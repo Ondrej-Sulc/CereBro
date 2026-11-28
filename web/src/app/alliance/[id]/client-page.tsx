@@ -223,8 +223,8 @@ export function AlliancePublicClient({ alliance, currentUser, pendingJoinRequest
                             </div>
                             <p>
                                 {unlocked
-                                    ? euro.format(currentMonthMinor / 100) + " in support over the last 30 days. Alliance members have unlimited roster uploads."
-                                    : euro.format(currentMonthMinor / 100) + " of " + euro.format(thresholdMinor / 100) + " funded in the last 30 days. " + euro.format(remainingMinor / 100) + " more for unlimited roster uploads."}
+                                    ? euro.format(currentMonthMinor / 100) + " in eligible support. Alliance members have unlimited roster uploads."
+                                    : euro.format(currentMonthMinor / 100) + " in eligible support toward the " + euro.format(thresholdMinor / 100) + " goal. " + euro.format(remainingMinor / 100) + " more for unlimited roster uploads."}
                             </p>
                         </div>
                     </details>

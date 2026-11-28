@@ -18,9 +18,12 @@ export function AllianceMemberSearch({ value, suggestions, inputRef, onChange, o
     const listId = useId();
     const listRef = useRef<HTMLUListElement>(null);
     const [open, setOpen] = useState(false);
-    const [activeIndex, setActiveIndex] = useState(-1);
+    const [highlightedMemberId, setHighlightedMemberId] = useState<string | null>(null);
     const expanded = open && suggestions.length > 0;
-    const activeId = expanded && suggestions[activeIndex] ? listId + "-" + activeIndex : undefined;
+    const activeIndex = highlightedMemberId === null ? -1 : suggestions.findIndex(suggestion => suggestion.id === highlightedMemberId);
+    const activeSuggestion = expanded ? suggestions[activeIndex] : undefined;
+    const activeId = activeSuggestion ? listId + "-" + activeSuggestion.id : undefined;
+    if (highlightedMemberId !== null && activeIndex < 0) setHighlightedMemberId(null);
 
     useEffect(() => {
         if (activeId) listRef.current?.children[activeIndex]?.scrollIntoView?.({ block: "nearest" });
@@ -28,7 +31,7 @@ export function AllianceMemberSearch({ value, suggestions, inputRef, onChange, o
 
     const close = () => {
         setOpen(false);
-        setActiveIndex(-1);
+        setHighlightedMemberId(null);
     };
     const select = (suggestion: Suggestion) => {
         inputRef.current?.focus();
@@ -44,10 +47,12 @@ export function AllianceMemberSearch({ value, suggestions, inputRef, onChange, o
             event.preventDefault();
             setOpen(true);
             const last = suggestions.length - 1;
-            setActiveIndex(index => event.key === "ArrowDown" ? (index + 1) % suggestions.length : index <= 0 || index > last ? last : index - 1);
+            const nextIndex = event.key === "ArrowDown" ? (activeIndex + 1) % suggestions.length : activeIndex <= 0 ? last : activeIndex - 1;
+            setHighlightedMemberId(suggestions[nextIndex].id);
         } else if (event.key === "Enter" && expanded) {
             event.preventDefault();
-            select(suggestions[activeIndex] ?? suggestions[0]);
+            if (activeSuggestion) select(activeSuggestion);
+            else close();
         }
     };
 
@@ -72,7 +77,7 @@ export function AllianceMemberSearch({ value, suggestions, inputRef, onChange, o
                 onClick={() => setOpen(true)}
                 onChange={event => {
                     onChange(event.target.value);
-                    setActiveIndex(-1);
+                    setHighlightedMemberId(null);
                     setOpen(true);
                 }}
                 onKeyDown={handleKeyDown}
@@ -90,16 +95,16 @@ export function AllianceMemberSearch({ value, suggestions, inputRef, onChange, o
             {expanded && (
                 <ul id={listId} ref={listRef} role="listbox" aria-label="Matching alliance members"
                     className="absolute inset-x-0 top-full z-30 mt-2 max-h-64 overflow-y-auto rounded-xl border border-slate-700 bg-slate-900 p-1.5 shadow-xl shadow-black/40 sm:min-w-64">
-                    {suggestions.map((suggestion, index) => (
+                    {suggestions.map(suggestion => (
                         <li
                             key={suggestion.id}
-                            id={listId + "-" + index}
+                            id={listId + "-" + suggestion.id}
                             role="option"
-                            aria-selected={activeIndex === index}
+                            aria-selected={activeSuggestion?.id === suggestion.id}
                             onMouseDown={event => event.preventDefault()}
-                            onPointerMove={event => { if (event.pointerType === "mouse") setActiveIndex(index); }}
+                            onPointerMove={event => { if (event.pointerType === "mouse") setHighlightedMemberId(suggestion.id); }}
                             onClick={() => select(suggestion)}
-                            className={cn("flex cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-sm text-slate-100", activeIndex === index && "bg-indigo-400/15")}
+                            className={cn("flex cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-sm text-slate-100", activeSuggestion?.id === suggestion.id && "bg-indigo-400/15")}
                         >
                             <span className="min-w-0 truncate font-medium">{suggestion.name}</span>
                             <span className="flex shrink-0 items-center gap-1.5 text-xs text-slate-400">

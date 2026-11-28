@@ -415,6 +415,10 @@
   .attributeField { flex: 0 1 175px; width: 175px; }
   .attributeTrigger.attributeTrigger { height: 36px; }
 }
+@media (min-width: 951px) and (any-pointer: coarse) {
+  .classOptions { grid-template-columns: repeat(6, 44px); }
+  .classOptions button { min-height: 44px; }
+}
 @media (max-width: 950px) {
   .primaryRow {
     flex-direction: column;

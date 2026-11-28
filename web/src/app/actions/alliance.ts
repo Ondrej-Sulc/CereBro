@@ -280,11 +280,16 @@ export const updatePlayerRole = withActionContext('updatePlayerRole', async (tar
         throw new Error("Insufficient permissions");
     }
 
+    const { battlegroup } = data;
+    if (battlegroup !== undefined && battlegroup !== null && ![1, 2, 3].includes(battlegroup)) {
+        throw new Error("Battlegroup must be 1, 2, 3, or unassigned");
+    }
+
     await prisma.$transaction(async (tx) => {
         await tx.player.update({
             where: { id: targetPlayerId, allianceId: targetPlayer.allianceId },
             data: {
-                battlegroup: data.battlegroup,
+                battlegroup,
                 isOfficer: data.isOfficer,
                 isPlanner: data.isPlanner,
             },

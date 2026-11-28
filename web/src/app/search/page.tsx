@@ -115,7 +115,7 @@ export default async function DirectorySearchPage({ searchParams }: SearchPagePr
         </>
       ) : view === "players" && playerResults ? (
         <>
-          <ResultToolbar tab="players" query={query}>
+          <ResultToolbar tab="players" query={query} params={params}>
             <PlayerControls options={playerOptions} params={params} />
           </ResultToolbar>
           <ResultHeading count={playerResults.totalCount} label="player" query={query} />
@@ -129,7 +129,7 @@ export default async function DirectorySearchPage({ searchParams }: SearchPagePr
         </>
       ) : allianceResults && (
         <>
-          <ResultToolbar tab="alliances" query={query}>
+          <ResultToolbar tab="alliances" query={query} params={params}>
             <AllianceControls options={allianceOptions} params={params} />
           </ResultToolbar>
           <ResultHeading count={allianceResults.totalCount} label="alliance" query={query} />

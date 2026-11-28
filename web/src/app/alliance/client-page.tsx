@@ -150,9 +150,14 @@ function averagePrestige(players: PlayerWithRoster[]) {
     return scores.length ? Math.round(scores.reduce((sum, score) => sum + score, 0) / scores.length) : null;
 }
 
-export function AllianceManagementClient({ members, currentUser, alliance }: ClientPageProps) {
+export function AllianceManagementClient({ members: sourceMembers, currentUser, alliance }: ClientPageProps) {
     const { toast } = useToast();
     const router = useRouter();
+    const members = useMemo(() => sourceMembers.map(member =>
+        member.battlegroup === null || [1, 2, 3].includes(member.battlegroup)
+            ? member
+            : { ...member, battlegroup: null },
+    ), [sourceMembers]);
     const [loadingId, setLoadingId] = useState<string | null>(null);
     const [isSettingsOpen, setIsSettingsOpen] = useState(false);
     const [isRoleHelpOpen, setIsRoleHelpOpen] = useState(false);

@@ -98,6 +98,13 @@ async function startSolomonDrag() {
     return data;
 }
 
+it("shows legacy out-of-range assignments in Unassigned", async () => {
+    await render([4, 2]);
+    expect(results().querySelector("#unassigned")?.textContent).toContain("Solomon");
+    await click(editGroups);
+    expect(host.querySelector(solomonAssignment)?.textContent).toContain("Unassigned");
+});
+
 it("opens empty groups from the compact row and returns focus to the group filter", async () => {
     await render([2, null]);
     expect(cards()).toEqual(["battlegroup-2", "unassigned"]);

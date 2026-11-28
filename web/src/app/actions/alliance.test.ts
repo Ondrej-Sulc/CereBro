@@ -112,6 +112,13 @@ describe("alliance member assignments", () => {
     expect(prismaFake.$transaction).toHaveBeenCalledTimes(1);
     expect(cacheFake.revalidatePath).not.toHaveBeenCalled();
   });
+
+  it.each([0, 4, 1.5])("rejects invalid battlegroup %s without updating the member or queue", async (battlegroup) => {
+    await expect(updatePlayerRole("member", { battlegroup })).rejects.toThrow("Battlegroup must be 1, 2, 3, or unassigned");
+    expect(prismaFake.$transaction).not.toHaveBeenCalled();
+    expect(txFake.player.update).not.toHaveBeenCalled();
+    expect(txFake.botJob.create).not.toHaveBeenCalled();
+  });
 });
 
 describe("alliance Discord configuration actions", () => {
