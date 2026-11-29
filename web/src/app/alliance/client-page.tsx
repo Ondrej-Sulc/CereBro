@@ -472,9 +472,9 @@ export function AllianceManagementClient({ members: sourceMembers, currentUser, 
     };
 
     const handleBgChange = async (playerId: string, battlegroup: number | null) => {
-        const player = members.find(member => member.id === playerId);
+        const player = sourceMembers.find(member => member.id === playerId);
         if (!isEditingBattlegroups || assignmentInFlight.current || loadingId === playerId || !player ||
-            (player.battlegroup || null) === battlegroup || (battlegroup !== null && ![1, 2, 3].includes(battlegroup))) return;
+            player.battlegroup === battlegroup || (battlegroup !== null && ![1, 2, 3].includes(battlegroup))) return;
 
         assignmentInFlight.current = true;
         setPendingAssignment(playerId);
@@ -628,6 +628,8 @@ export function AllianceManagementClient({ members: sourceMembers, currentUser, 
     }, [members, selectedPalette]);
 
     const renderMember = (player: PlayerWithRoster) => {
+        // Keep invalid stored values selectable as Unassigned instead of treating them as already cleared.
+        const storedBattlegroup = sourceMembers.find(member => member.id === player.id)?.battlegroup;
         const freshness = freshnessByMember.get(player.id);
         const needsAttention = needsRosterAttention(player.id);
         const FreshnessIcon = needsAttention ? AlertTriangle : Clock;
@@ -691,7 +693,7 @@ export function AllianceManagementClient({ members: sourceMembers, currentUser, 
                     </div>
                     {isEditingBattlegroups && (
                         <div className={cn(styles.editor, "flex items-center justify-end gap-1")}>
-                            <Select disabled={isUpdating || pendingAssignment !== null} onValueChange={value => handleBgChange(player.id, value === "unassigned" ? null : Number(value))} value={player.battlegroup?.toString() || "unassigned"}>
+                            <Select disabled={isUpdating || pendingAssignment !== null} onValueChange={value => handleBgChange(player.id, value === "unassigned" ? null : Number(value))} value={storedBattlegroup?.toString() ?? "unassigned"}>
                                 <SelectTrigger aria-label={"Battlegroup for " + player.ingameName} className="h-8 w-auto gap-1 rounded-md border-slate-700/80 bg-slate-950/60 px-2 py-1 text-xs text-slate-300 [&_svg]:size-3">
                                     <SelectValue>{player.battlegroup ? "BG " + player.battlegroup : "Unassigned"}</SelectValue>
                                 </SelectTrigger>

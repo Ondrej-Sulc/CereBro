@@ -446,15 +446,19 @@ it("offers every section from the last section, selects and closes with focus re
 })
 
 it("dismisses the section dialog with Escape without changing the URL", async () => {
-  window.history.replaceState(null, "", "/champions/current?tab=abilities&chapter=base&ability=123&rarity=7&rank=5&sig=75")
-  await act(async () => root.render(<ChampionDetailsClient {...props} />))
-  const href = window.location.href
-  const trigger = sectionPicker()
-  await openSectionPicker()
-  const focusedChoice = document.activeElement!
-  expect(focusedChoice.textContent).toBe("Full abilities")
-  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
+  vi.useFakeTimers({ toFake: ["requestAnimationFrame", "cancelAnimationFrame", "setTimeout", "clearTimeout"] })
   try {
+    window.history.replaceState(null, "", "/champions/current?tab=abilities&chapter=base&ability=123&rarity=7&rank=5&sig=75")
+    await act(async () => root.render(<ChampionDetailsClient {...props} />))
+    // Let the initial deep link focus its record before opening the dialog.
+    await act(async () => { vi.advanceTimersToNextFrame() })
+    expect(document.activeElement?.id).toBe("ability-record-123")
+
+    const href = window.location.href
+    const trigger = sectionPicker()
+    await openSectionPicker()
+    const focusedChoice = document.activeElement!
+    expect(focusedChoice.textContent).toBe("Full abilities")
     await act(async () => {
       focusedChoice.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }))
     })

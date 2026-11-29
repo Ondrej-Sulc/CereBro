@@ -38,6 +38,7 @@ let host: HTMLDivElement;
 beforeEach(() => {
     vi.clearAllMocks();
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    Object.defineProperty(HTMLElement.prototype, "scrollIntoView", { configurable: true, value: vi.fn() });
     host = document.createElement("div");
     document.body.append(host);
     root = createRoot(host);
@@ -98,11 +99,19 @@ async function startSolomonDrag() {
     return data;
 }
 
-it("shows legacy out-of-range assignments in Unassigned", async () => {
-    await render([4, 2]);
+it.each([0, 4])("can clear a legacy battlegroup value of %i", async (legacyGroup) => {
+    await render([legacyGroup, 2]);
     expect(results().querySelector("#unassigned")?.textContent).toContain("Solomon");
     await click(editGroups);
     expect(host.querySelector(solomonAssignment)?.textContent).toContain("Unassigned");
+
+    await click(solomonAssignment);
+    const option = [...document.querySelectorAll<HTMLElement>('[role="option"]')]
+        .find(item => item.textContent === "Unassigned");
+    expect(option).toBeDefined();
+    await act(async () => option!.click());
+
+    expect(updatePlayerRole).toHaveBeenCalledExactlyOnceWith("member-0", { battlegroup: null });
 });
 
 it("opens empty groups from the compact row and returns focus to the group filter", async () => {
