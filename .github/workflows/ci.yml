@@ -207,5 +207,5 @@ jobs:
 
       - name: Build Web (web)
         env:
-          NODE_OPTIONS: --max-old-space-size=4096
+          NODE_OPTIONS: --max-old-space-size=6144
         run: pnpm --filter ./web... run build
