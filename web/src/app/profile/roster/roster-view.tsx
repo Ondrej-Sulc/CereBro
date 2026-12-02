@@ -15,7 +15,7 @@ import { Champion } from "@/types/champion";
 import { TrendingUp, Grid3X3, Swords } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Player, Alliance } from "@prisma/client";
-import { CollectionHeading, useCollectionState, useIsCollectionScreen } from "@/components/collections/collection-navigation";
+import { CollectionHeading, useCollectionState, useIsCollectionScreen, useRosterOwnershipPreference } from "@/components/collections/collection-navigation";
 
 // Local imports
 import { ProfileRosterEntry, Recommendation, SigRecommendation, PotentialRecommendation, PrestigePoint, PrestigeInsightTab, RosterSortField, SortDirection } from "./types";
@@ -150,6 +150,7 @@ interface RosterViewProps {
   initialImmunities: ProtectionOption[];
   initialLimit: number;
   initialShowInsights?: boolean;
+  initialShowUnowned?: boolean;
   initialInsightTab: PrestigeInsightTab;
   initialGlobalPrestigeOptions: GlobalPrestigeListOptions;
   /** When false, hides all edit/add controls. Default: true */
@@ -192,6 +193,7 @@ export function RosterView({
   initialRankSagaFilter, initialSigSagaFilter, initialSigAwakenedOnly,
   initialTags, initialAbilityCategories, initialAbilities, initialImmunities, initialLimit,
   initialShowInsights = false,
+  initialShowUnowned = true,
   initialInsightTab,
   initialGlobalPrestigeOptions,
   canEdit = true,
@@ -218,7 +220,7 @@ export function RosterView({
   const [ascensionEligible, setAscensionEligible] = useAscensionEligibilityFilter();
   const [sortBy, setSortBy] = useCollectionState<RosterSortField>("sort", enablePrestigeInsights ? "PRESTIGE" : "NAME");
   const [sortDirection, setSortDirection] = useCollectionState<SortDirection>("direction", enablePrestigeInsights ? "DESC" : "ASC");
-  const [showUnowned, setShowUnowned] = useCollectionState("unowned", true);
+  const { showUnowned, onShowUnownedChange, setQuestShowUnowned } = useRosterOwnershipPreference(initialShowUnowned);
   const [championScope, setChampionScope] = useChampionScopeFilter();
   const playableChampions = useMemo(() => allChampions.filter(champion => matchesChampionScope(champion)), [allChampions]);
   const [editingItem, setEditingItem] = useState<ProfileRosterEntry | null>(null);
@@ -259,10 +261,10 @@ export function RosterView({
     setIncludeResistances(true); setMinResistancePotency(null); setShowInsights(false);
     // Guests requesting a personal view see catalog candidates plus the sign-in
     // prompt; the preserved personal URL retains its ownership choice after login.
-    if (unowned !== undefined) setShowUnowned(isChampionsCatalog || unowned);
+    setQuestShowUnowned(unowned === undefined ? undefined : isChampionsCatalog || unowned);
   }, [setSearch, setFilterClasses, setFilterStars, setFilterRanks, setFilterAscensionLevels, setAscensionEligible, setChampionScope,
     setAbilityCategoryFilter, setAbilityCategoryLogic, setAbilityFilter, setAbilityLogic, setEffectForms, setEffectDirections,
-    setImmunityFilter, setImmunityLogic, setIncludeResistances, setMinResistancePotency, setShowUnowned, isChampionsCatalog]);
+    setImmunityFilter, setImmunityLogic, setIncludeResistances, setMinResistancePotency, setQuestShowUnowned, isChampionsCatalog]);
   const questChampionFilter = useQuestChampionFilter(initialTags, resetForQuestGate);
   const { tags: tagFilter, setTags: setTagFilter, tagLogic, setTagLogic, questGate } = questChampionFilter;
 
@@ -700,7 +702,7 @@ export function RosterView({
             championScope={championScope} onChampionScopeChange={setChampionScope}
             facetCounts={facetCounts}
             search={search} onSearchChange={setSearch} viewMode={viewMode} onViewModeChange={setViewMode}
-            showUnowned={showUnowned} onShowUnownedChange={setShowUnowned}
+            showUnowned={showUnowned} onShowUnownedChange={onShowUnownedChange}
             onAddClick={handleOpenAddChampion}
             sortBy={sortBy} onSortByChange={setSortBy} sortDirection={sortDirection} onSortDirectionChange={setSortDirection} filterStars={filterStars} onFilterStarsChange={setFilterStars}
             visibleChampionCount={visibleChampionCount}

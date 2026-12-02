@@ -2,8 +2,10 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import type { CollectionView } from "@/lib/collection-view";
-import { CollectionHeading, CollectionMemoryProvider, CollectionScreen } from "./collection-navigation";
+import { OwnedOnlyFilter } from "@/app/profile/roster/components/roster-filter-fields";
+import { useQuestChampionFilter } from "@/hooks/use-quest-champion-filter";
+import { rosterOwnershipPreferenceCookie, type CollectionView } from "@/lib/collection-view";
+import { CollectionHeading, CollectionMemoryProvider, CollectionScreen, useRosterOwnershipPreference } from "./collection-navigation";
 
 const router = { push: vi.fn() };
 vi.mock("next/navigation", () => ({ useRouter: () => router, useSearchParams: () => new URLSearchParams(window.location.search) }));
@@ -15,6 +17,9 @@ beforeEach(() => {
   vi.spyOn(window, "scrollTo").mockImplementation(() => {});
   router.push.mockClear();
   document.cookie = "cerebro-champions-view=; Path=/; Max-Age=0";
+  for (const profileId of ["one", "two"]) {
+    document.cookie = `${rosterOwnershipPreferenceCookie(profileId)}=; Path=/; Max-Age=0`;
+  }
   document.body.innerHTML = '<div id="root"></div>';
   root = createRoot(document.getElementById("root")!);
 });
@@ -33,6 +38,62 @@ async function renderChampions(view: CollectionView, signedIn = true, canUsePers
     </CollectionMemoryProvider>,
   ));
 }
+
+const questTags = [{ name: "Hero" }];
+
+function RosterOwnership({ initialShowUnowned }: { initialShowUnowned: boolean }) {
+  const ownership = useRosterOwnershipPreference(initialShowUnowned);
+  useQuestChampionFilter(questTags, ownership.setQuestShowUnowned);
+  return <OwnedOnlyFilter showUnowned={ownership.showUnowned} onChange={ownership.onShowUnownedChange} />;
+}
+
+async function renderRosterOwnership(profileId: string, initialShowUnowned: boolean, visit = 0) {
+  await act(async () => root.render(
+    <CollectionMemoryProvider key={visit}>
+      <CollectionScreen key={profileId} section="champions" view="personal" profileId={profileId} signedIn canUsePersonal>
+        <RosterOwnership initialShowUnowned={initialShowUnowned} />
+      </CollectionScreen>
+    </CollectionMemoryProvider>,
+  ));
+}
+
+const ownedOnly = () => document.querySelector<HTMLButtonElement>("button[aria-pressed]")!;
+const ownedOnlyCookie = (profileId: string, showUnowned: boolean) =>
+  `${rosterOwnershipPreferenceCookie(profileId)}=${showUnowned}`;
+
+it("remembers Owned only for the active roster across navigation and a fresh page load", async () => {
+  window.history.replaceState(null, "", "/champions?view=personal");
+  await renderRosterOwnership("one", true);
+  expect(ownedOnly().getAttribute("aria-pressed")).toBe("false");
+  await act(async () => ownedOnly().click());
+  expect(document.cookie).toContain(ownedOnlyCookie("one", false));
+
+  await renderRosterOwnership("two", true);
+  expect(ownedOnly().getAttribute("aria-pressed")).toBe("false");
+  await renderRosterOwnership("one", true);
+  expect(ownedOnly().getAttribute("aria-pressed")).toBe("true");
+
+  const initialShowUnowned = !document.cookie.split("; ").includes(ownedOnlyCookie("one", false));
+  await renderRosterOwnership("one", initialShowUnowned, 1);
+  expect(ownedOnly().getAttribute("aria-pressed")).toBe("true");
+  await act(async () => ownedOnly().click());
+  expect(document.cookie).toContain(ownedOnlyCookie("one", true));
+});
+
+it("applies a quest link's ownership filter without replacing the saved choice", async () => {
+  window.history.replaceState(null, "", "/champions?view=personal");
+  await renderRosterOwnership("one", true);
+  await act(async () => ownedOnly().click());
+
+  window.history.replaceState(null, "", '/champions?view=personal&questGate=1&unowned=true&tags=' + encodeURIComponent('["Hero"]'));
+  await renderRosterOwnership("one", true);
+  expect(ownedOnly().getAttribute("aria-pressed")).toBe("false");
+  expect(document.cookie).toContain(ownedOnlyCookie("one", false));
+
+  window.history.replaceState(null, "", "/champions?view=personal");
+  await renderRosterOwnership("one", true);
+  expect(ownedOnly().getAttribute("aria-pressed")).toBe("true");
+});
 
 const destination = () => document.querySelector<HTMLAnchorElement>('nav[aria-label="Champion pages"] a')!;
 

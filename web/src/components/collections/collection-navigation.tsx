@@ -19,6 +19,7 @@ import {
   collectionStateKey,
   createCollectionMemory,
   resolveCollectionView,
+  rosterOwnershipPreferenceCookie,
   type CollectionSection,
   type CollectionView,
 } from "@/lib/collection-view";
@@ -137,8 +138,26 @@ export function useCollectionState<T>(key: string, initial: T, shared = false) {
   return [value, setValue] as const;
 }
 
-function remember(section: CollectionSection, view: CollectionView) {
-  document.cookie = `${collectionPreferenceCookie(section)}=${view}; Path=/; Max-Age=31536000; SameSite=Lax${location.protocol === "https:" ? "; Secure" : ""}`;
+function rememberCollectionPreference(name: string, value: string) {
+  document.cookie = `${name}=${value}; Path=/; Max-Age=31536000; SameSite=Lax${location.protocol === "https:" ? "; Secure" : ""}`;
+}
+
+export function useRosterOwnershipPreference(initialShowUnowned: boolean) {
+  const screen = useContext(Screen);
+  const params = useSearchParams();
+  const [preferred, setPreferred] = useCollectionState("unowned", initialShowUnowned);
+  const [questShowUnowned, setQuestShowUnowned] = useState<boolean>();
+  const showUnowned = params.has("unowned") ? questShowUnowned ?? preferred : preferred;
+
+  const onShowUnownedChange = (next: boolean) => {
+    setQuestShowUnowned(undefined);
+    setPreferred(next);
+    if (screen?.section === "champions" && screen.view === "personal" && screen.canUsePersonal) {
+      rememberCollectionPreference(rosterOwnershipPreferenceCookie(screen.profileId), String(next));
+    }
+  };
+
+  return { showUnowned, onShowUnownedChange, setQuestShowUnowned };
 }
 
 export function CollectionHeading() {
@@ -202,7 +221,7 @@ function CollectionPageHeader({ screen }: { screen: CollectionScreenContext }) {
                 const search = gateContext
                   ? gateSearch(target)
                   : memory?.get(collectionStateKey(section, profileId, target, "url"), "") ?? "";
-                remember(section, target);
+                rememberCollectionPreference(collectionPreferenceCookie(section), target);
                 startTransition(() =>
                   router.push(collectionHref(section, target, search), {
                     scroll: gateContext,
