@@ -27,6 +27,14 @@ it("retains exact materialized tokens and resolved resource labels", () => {
   expect(getAscensionResource("inv", "ascension_token_champion_medusa")).toMatchObject({ metadataResolved: false })
 })
 
+it("loads the manual Quantum Tangle entry for seven-star Ghost through A2", () => {
+  const rules = getChampionAscensionByBlueprintId("ghost_t7")
+  expect(rules).toMatchObject({ gameId: "ghost", rarity: 7, maxLevel: 2 })
+  expect(rules?.steps.map(step => step.tierId)).toEqual(["7s_t1", "7s_t2"])
+  expect(getChampionAscensionEligibility("ghost").ascendableRarities).toEqual([7, 6, 5, 4])
+  expect(getAscensionResource("inv", "ascension_token_champion_ghost")).toMatchObject({ metadataResolved: false })
+})
+
 it("includes only the verified collectible Carina event blueprint with its exact A1 costs", () => {
   expect(snapshot.blueprints).toHaveLength(1941)
   expect(snapshot.blueprints.filter(row => row.isEventCharacter).map(row => row.id)).toEqual(["carina_white_t7"])
@@ -44,7 +52,7 @@ it("includes only the verified collectible Carina event blueprint with its exact
   expect(hasRecordedAscensionPath(eligibility, 7)).toBe(true)
   expect(hasRecordedAscensionPath(eligibility, 6)).toBe(false)
   expect(hasRecordedAscensionPath(eligibility)).toBe(true)
-  expect(listChampionAscensionEligibility().filter(row => row.ascendableRarities.includes(7))).toHaveLength(113)
+  expect(listChampionAscensionEligibility().filter(row => row.ascendableRarities.includes(7))).toHaveLength(114)
 })
 
 it("excludes unreviewed event/NPC variants and tuning while retaining exact player Magik", () => {
