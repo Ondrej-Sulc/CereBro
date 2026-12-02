@@ -29,8 +29,8 @@ it("keeps the raw incremental tier values while deriving effective combat multip
   expect(rules).toEqual(before)
   // Every shipped positive seven-star path binds t1, optionally t2; no future globals.
   const positive = snapshot.blueprints.filter(row => row.rarity === 7 && row.steps.length)
-  expect(positive).toHaveLength(113)
-  expect(positive.filter(row => row.steps.length === 2)).toHaveLength(112)
+  expect(positive).toHaveLength(114)
+  expect(positive.filter(row => row.steps.length === 2)).toHaveLength(113)
   for (const row of positive) {
     expect(row.steps.map(step => step.tierId)).toEqual(row.steps.length === 1 ? ["7s_t1"] : ["7s_t1", "7s_t2"])
     const effects = getAscensionEffects(getChampionAscension(row.gameId, 7), 99)
