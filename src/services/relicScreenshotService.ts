@@ -47,7 +47,7 @@ export async function parseRelicScreenshot(image: Buffer, catalog: readonly Scre
   const words = ocr.filter(d => d.description && d.boundingPoly.vertices.length >= 4).map(d => ({ text: d.description!, ...box(d) }))
     .filter(w => !w.text.includes('\n') && w.y > info.height * .24 && w.height > 5);
   const labels = new Set(catalog.map(r => normalizeRelicLabel(r.shortName)));
-  const ratings = words.filter(w => /^(?:\d{3,7}|\d{1,3}(?:[., ]\d{3}){1,2})$/.test(w.text))
+  const ratings = words.filter(w => /^(?:\d[\d, ]{1,5}\d|\d{1,3}(?:[., ]\d{3}){1,2})$/.test(w.text))
     .map(w => ({ ...w, rating: Number(w.text.replace(/[., ]/g, '')) }))
     .filter(w => w.rating >= 100);
   const rows: RelicScreenshotRow[] = [];

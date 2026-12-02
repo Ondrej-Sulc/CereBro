@@ -49,11 +49,11 @@ describe('relic screenshot recognition', () => {
     expect(parsed).toHaveLength(6);
     expect(parsed.find(row=>row.name==='ANT - MAN')!.matches).toContainEqual(expect.objectContaining({rank:4,sigLevel:87}));
   });
-  it('recognizes a rating when OCR reads its thousands separator as a period', async () => {
+  it.each(['1.962', '1, 962'])('recognizes an OCR rating of %s', async ratingText => {
     const [image, source, evidence] = await Promise.all(['cards.webp', 'catalog.json', 'cards.ocr.json'].map(name => readFile(fixture + name)));
     const detections: VisionTextDetection[] = JSON.parse(evidence.toString());
     const misread = detections.map(detection => detection.description === '1,962'
-      ? { ...detection, description: '1.962' }
+      ? { ...detection, description: ratingText }
       : detection);
 
     const parsed = await parseRelicScreenshot(image, JSON.parse(source.toString()), misread);

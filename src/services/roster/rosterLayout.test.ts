@@ -21,7 +21,7 @@ function rankAndSignature(x: number, signature: string) {
 }
 
 describe('RosterLayoutService', () => {
-  it('recovers adjacent cards when OCR joins their power ratings into one wide detection', async () => {
+  it.each([0, 15])('recovers joined power ratings with a %ipx left shift', async offset => {
     const image = await sharp({ create: { width: 2796, height: 1290, channels: 3, background: '#222' } }).png().toBuffer();
     const detections = [
       detection('combined OCR text', 0, 0, 2796),
@@ -31,7 +31,7 @@ describe('RosterLayoutService', () => {
       ...rankAndSignature(1924, '20'),
       ...rankAndSignature(2147, '100'),
       ...rankAndSignature(2372, '20'),
-      detection('4174841646', 1955, 1010, 329),
+      detection('4174841646', 1955 - offset, 1010, 329 + offset),
       detection('41634', 2403, 1010, 103),
     ];
 

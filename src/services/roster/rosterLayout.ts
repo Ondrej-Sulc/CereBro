@@ -254,7 +254,7 @@ export class RosterLayoutService {
       if (hasSeparateRating) return [position];
 
       return [
-        { ...position, text: position.text.slice(0, 5), bounds: { ...position.bounds, width: ratingWidth } },
+        { ...position, text: position.text.slice(0, 5), x: firstX, bounds: { ...position.bounds, width: ratingWidth } },
         { ...position, text: position.text.slice(5), x: secondX, bounds: { ...position.bounds, x: secondX, width: ratingWidth } },
       ];
     });
