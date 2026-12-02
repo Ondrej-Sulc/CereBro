@@ -312,6 +312,10 @@ export class RosterFeatureService {
     w: number,
     h: number
   ): { level: number; digit: string; score: number } | undefined {
+    if (this.hasAscensionLevelOneStem(rawImage, imgW, left, top, w, h)) {
+      return { level: 1, digit: "1", score: 1 };
+    }
+
     if (this.looksLikeAscensionLevelTwo(rawImage, imgW, left, top, w, h)) {
       return { level: 2, digit: "2", score: 1 };
     }
@@ -355,6 +359,27 @@ export class RosterFeatureService {
     }
 
     return { level: match.level, digit: String(match.level), score: match.score };
+  }
+
+  private hasAscensionLevelOneStem(rawImage: Buffer, imgW: number, left: number, top: number, w: number, h: number): boolean {
+    // JPEG compression can tint the white numeral and make the gold rim look like a horizontal stroke.
+    // The bright green channel still isolates the narrow stem against the dark center of the medal.
+    const mask: boolean[][] = Array.from({ length: h }, () => Array(w).fill(false));
+    const right = Math.min(w - 1, Math.ceil(w * 0.72));
+    for (let y = Math.floor(h * 0.30); y < Math.ceil(h * 0.76); y++) {
+      const rowOffset = ((top + y) * imgW + left) * 4;
+      for (let x = Math.floor(w * 0.34); x <= right; x++) {
+        mask[y][x] = rawImage[rowOffset + x * 4 + 1] >= 160;
+      }
+    }
+
+    return this.findDigitComponents(mask, w, h).some(component => {
+      const height = component.maxY - component.minY + 1;
+      const width = component.maxX - component.minX + 1;
+      return height >= Math.max(4, Math.round(h * 0.23)) &&
+        width <= Math.max(3, Math.round(height * 0.55)) &&
+        component.minX >= Math.floor(w * 0.4) && component.maxX <= Math.ceil(w * 0.69);
+    });
   }
 
   private looksLikeAscensionLevelTwo(

@@ -11,6 +11,13 @@ interface OCRDetection {
   };
 }
 
+interface RatingPosition {
+  x: number;
+  y: number;
+  text: string;
+  bounds: NonNullable<GridCell['piBounds']>;
+}
+
 export class RosterLayoutService {
   public async estimateGridFromBG(detections: OCRDetection[], imageBuffer: Buffer): Promise<{
     grid: GridCell[],
@@ -57,19 +64,23 @@ export class RosterLayoutService {
       const v0 = vertices[0] || { x: 0, y: 0 };
       const v2 = vertices[2] || { x: 0, y: 0 };
       
-      let x = v0.x || 0;
+      const left = v0.x || 0;
+      const top = v0.y || 0;
+      const bottom = v2.y || 0;
+      let x = left;
       const text = pi.description || '';
       const firstDigitIndex = text.search(/\d/);
-      const height = (v2.y || 0) - (v0.y || 0);
+      const height = bottom - top;
 
       if (firstDigitIndex > 0 && text.length > 0) {
         x += (height * 1.15);
       }
 
       return {
-        x: x,
-        y: v2.y || 0,
-        pi
+        x,
+        y: bottom,
+        text,
+        bounds: { x: left, y: top, width: (v2.x || 0) - left, height },
       };
     }).filter(pos => pos.y > headerMinY);
 
@@ -130,8 +141,8 @@ export class RosterLayoutService {
     const cellHeight = avgColDist * CONFIG.CELL_HEIGHT_RATIO;
     const cellDims = { width: cellWidth, height: cellHeight };
 
-    for (const pos of positions) {
-      let powerRating = parseInt(pos.pi.description?.replace(/[^\d]/g, '') || '0', 10);
+    for (const pos of this.splitMergedRatings(positions, uniqueCols, avgColDist)) {
+      let powerRating = parseInt(pos.text.replace(/[^\d]/g, ''), 10);
 
       const closestColX = uniqueCols.reduce((prev, curr) =>
         Math.abs(curr - pos.x) < Math.abs(prev - pos.x) ? curr : prev
@@ -197,13 +208,9 @@ export class RosterLayoutService {
       if (rankMatch) rank = parseInt(rankMatch[1], 10);
       if (sigMatch) sigLevel = parseInt(sigMatch[1], 10);
 
-      const v = pos.pi.boundingPoly.vertices;
-      const piW = (v[2]?.x || 0) - (v[0]?.x || 0);
-      const piH = (v[2]?.y || 0) - (v[0]?.y || 0);
-
       cells.push({
         bounds: cellBounds,
-        piBounds: { x: v[0]?.x || 0, y: v[0]?.y || 0, width: piW, height: piH },
+        piBounds: pos.bounds,
         powerRating: powerRating,
         rank,
         sigLevel
@@ -222,6 +229,35 @@ export class RosterLayoutService {
     });
 
     return { grid: cells, avgColDist, cellDims, headerMinY };
+  }
+
+  private splitMergedRatings(positions: RatingPosition[], columns: number[], stride: number): RatingPosition[] {
+    const columnTolerance = stride * 0.12;
+
+    return positions.flatMap(position => {
+      // Vision can join two five-digit ratings across the gap between adjacent cards.
+      if (!/^[1-9]\d{4}[1-9]\d{4}$/.test(position.text)) return [position];
+
+      const firstIndex = columns.findIndex(x => Math.abs(x - position.x) < columnTolerance);
+      const firstX = columns[firstIndex];
+      const secondX = columns[firstIndex + 1];
+      if (firstIndex < 0 || secondX === undefined || Math.abs(secondX - firstX - stride) > columnTolerance) {
+        return [position];
+      }
+
+      const ratingWidth = position.bounds.x + position.bounds.width - secondX;
+      if (ratingWidth < stride * 0.3 || ratingWidth > stride * 0.65) return [position];
+
+      const hasSeparateRating = positions.some(other => other !== position &&
+        Math.abs(other.y - position.y) <= position.bounds.height &&
+        (Math.abs(other.x - firstX) < columnTolerance || Math.abs(other.x - secondX) < columnTolerance));
+      if (hasSeparateRating) return [position];
+
+      return [
+        { ...position, text: position.text.slice(0, 5), bounds: { ...position.bounds, width: ratingWidth } },
+        { ...position, text: position.text.slice(5), x: secondX, bounds: { ...position.bounds, x: secondX, width: ratingWidth } },
+      ];
+    });
   }
 
   /**

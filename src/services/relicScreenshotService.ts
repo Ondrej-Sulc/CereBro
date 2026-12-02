@@ -47,7 +47,9 @@ export async function parseRelicScreenshot(image: Buffer, catalog: readonly Scre
   const words = ocr.filter(d => d.description && d.boundingPoly.vertices.length >= 4).map(d => ({ text: d.description!, ...box(d) }))
     .filter(w => !w.text.includes('\n') && w.y > info.height * .24 && w.height > 5);
   const labels = new Set(catalog.map(r => normalizeRelicLabel(r.shortName)));
-  const ratings = words.filter(w => /^\d[\d, ]{1,5}\d$/.test(w.text) && Number(w.text.replace(/[, ]/g, '')) >= 100);
+  const ratings = words.filter(w => /^(?:\d{3,7}|\d{1,3}(?:[., ]\d{3}){1,2})$/.test(w.text))
+    .map(w => ({ ...w, rating: Number(w.text.replace(/[., ]/g, '')) }))
+    .filter(w => w.rating >= 100);
   const rows: RelicScreenshotRow[] = [];
   for (const rating of ratings) {
     const h = rating.height;
@@ -134,7 +136,7 @@ export async function parseRelicScreenshot(image: Buffer, catalog: readonly Scre
         attributeStatus: primary && secondary ? 'recognized' : 'unclear',
       };
     }
-    const observation = { name, rating: Number(rating.text.replace(/[, ]/g, '')), stars, awakened, className, ...attributes };
+    const observation = { name, rating: rating.rating, stars, awakened, className, ...attributes };
     rows.push({ id: randomUUID(), ...observation, bounds, matches: matchRelicScreenshot(observation, catalog) });
   }
   if (!rows.length) throw new Error('No complete relic cards recognized. Use the My Relics grid with names, stars and ratings visible.');

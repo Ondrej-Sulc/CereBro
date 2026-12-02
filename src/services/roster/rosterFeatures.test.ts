@@ -89,4 +89,18 @@ describe('RosterFeatureService ascension detection', () => {
       ascensionLevel: 2,
     });
   });
+
+  it.each([1, 2])('reads A%i from a compressed screenshot badge', async level => {
+    const service = new RosterFeatureService();
+    const bounds = { x: 0, y: 0, width: 200, height: 250 };
+    const badge = await sharp('src/tests/fixtures/roster-images/compressed-ascension-badges.png')
+      .extract({ left: (level - 1) * 32, top: 0, width: 32, height: 25 }).png().toBuffer();
+    const { data, info } = await sharp({
+      create: { width: 220, height: 260, channels: 4, background: '#222' },
+    }).composite([{ input: badge, left: 156, top: 210 }]).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+
+    await expect(service.identifyAscension(data, { raw: { width: info.width, height: info.height, channels: 4 } }, {
+      bounds, stars: 7,
+    })).resolves.toEqual({ isAscended: true, ascensionLevel: level });
+  });
 });
