@@ -5,6 +5,10 @@ export function collectionPreferenceCookie(section: CollectionSection) {
   return `cerebro-${section}-view`;
 }
 
+export function rosterOwnershipPreferenceCookie(profileId: string) {
+  return `cerebro-roster-show-unowned-${encodeURIComponent(profileId)}`;
+}
+
 export function resolveCollectionView(
   explicit: unknown,
   remembered: unknown,

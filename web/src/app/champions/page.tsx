@@ -3,6 +3,7 @@ import { auth } from "@/auth";
 import {
   collectionPreferenceCookie,
   resolveCollectionView,
+  rosterOwnershipPreferenceCookie,
 } from "@/lib/collection-view";
 import { CollectionScreen } from "@/components/collections/collection-navigation";
 import { getCachedAllChampions } from "@/lib/data/champions";
@@ -59,9 +60,10 @@ export default async function RosterPage(props: {
   const searchParams = await props.searchParams;
   const player = await getUserPlayerWithAlliance();
   const session = await auth();
+  const preferences = await cookies();
   const view = resolveCollectionView(
     searchParams.view,
-    (await cookies()).get(collectionPreferenceCookie("champions"))?.value,
+    preferences.get(collectionPreferenceCookie("champions"))?.value,
     !!player,
   );
   const screen = {
@@ -240,6 +242,7 @@ export default async function RosterPage(props: {
           initialAbilities={abilities}
           initialImmunities={immunities}
           initialLimit={insightOptions.limit ?? 5}
+          initialShowUnowned={preferences.get(rosterOwnershipPreferenceCookie(player.id))?.value !== "false"}
           initialShowInsights={showInsights}
           initialInsightTab={initialInsightTab}
           initialGlobalPrestigeOptions={initialGlobalPrestigeOptions}
