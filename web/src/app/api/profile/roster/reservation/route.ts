@@ -10,8 +10,9 @@ import { withRouteContext } from "@/lib/with-request-context";
 
 const reservationSchema = z.object({
   rosterId: z.string().min(1),
-  reservedForAttack: z.boolean(),
-});
+  reservedForAttack: z.boolean().optional(),
+  preferAvoidOnAttack: z.boolean().optional(),
+}).refine(data => (data.reservedForAttack === undefined) !== (data.preferAvoidOnAttack === undefined));
 
 export const PATCH = withRouteContext(async (req: Request) => {
   try {
@@ -21,10 +22,10 @@ export const PATCH = withRouteContext(async (req: Request) => {
     }
 
     const body = await req.json();
-    const data = reservationSchema.parse(body);
+    const { rosterId, reservedForAttack, preferAvoidOnAttack } = reservationSchema.parse(body);
 
     const rosterEntry = await prisma.roster.findUnique({
-      where: { id: data.rosterId },
+      where: { id: rosterId },
       include: {
         player: {
           select: {
@@ -41,6 +42,10 @@ export const PATCH = withRouteContext(async (req: Request) => {
     }
 
     const isOwner = rosterEntry.playerId === player.id;
+    if (!isOwner && preferAvoidOnAttack !== undefined) {
+      return NextResponse.json({ error: "Only the roster owner can change this preference" }, { status: 403 });
+    }
+
     const canPlanSameAlliance =
       player.allianceId !== null &&
       player.allianceId === rosterEntry.player.allianceId &&
@@ -60,16 +65,24 @@ export const PATCH = withRouteContext(async (req: Request) => {
           rosterId: rosterEntry.id,
           championId: rosterEntry.championId,
           stars: rosterEntry.stars,
-          reservedForAttack: data.reservedForAttack,
+          reservedForAttack,
         },
         "Planner/admin roster attack reservation update"
       );
     }
 
-    const updatedRoster = await prisma.roster.update({
-      where: { id: data.rosterId },
-      data: { reservedForAttack: data.reservedForAttack },
-    });
+    let result;
+    if (preferAvoidOnAttack !== undefined) {
+      const preference = { playerId: rosterEntry.playerId, championId: rosterEntry.championId };
+      if (preferAvoidOnAttack) {
+        await prisma.playerAttackPreference.createMany({ data: [preference], skipDuplicates: true });
+      } else {
+        await prisma.playerAttackPreference.deleteMany({ where: preference });
+      }
+      result = { preferAvoidOnAttack };
+    } else {
+      result = await prisma.roster.update({ where: { id: rosterId }, data: { reservedForAttack } });
+    }
 
     revalidatePath("/profile/roster");
     revalidatePath("/champions");
@@ -78,9 +91,9 @@ export const PATCH = withRouteContext(async (req: Request) => {
       clearCache(`alliance-members-${rosterEntry.player.allianceId}`);
     }
 
-    return NextResponse.json(updatedRoster);
+    return NextResponse.json(result);
   } catch (error) {
-    logger.error({ error }, "Error updating roster attack reservation");
+    logger.error({ error }, "Error updating roster war preference");
     if (error instanceof z.ZodError) {
       return NextResponse.json({ error: "Invalid data", details: error.issues }, { status: 400 });
     }

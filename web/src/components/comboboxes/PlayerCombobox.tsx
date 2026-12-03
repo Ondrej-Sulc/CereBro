@@ -21,6 +21,7 @@ import {
 } from "@/components/ui/popover"
 import { PlayerWithRoster } from "@cerebro/core/data/war-planning/types"; // Or import from @prisma/client if simpler, but we need the type with roster
 import { Virtuoso } from "react-virtuoso";
+import { AttackPreferenceBadge } from "@/components/war-planning/attack-preference-badge";
 
 interface PlayerComboboxProps {
   players: PlayerWithRoster[];
@@ -32,6 +33,7 @@ interface PlayerComboboxProps {
   compact?: boolean;
   disabled?: boolean;
   showAttackReservationMarker?: boolean;
+  showAttackPreferenceMarker?: boolean;
 }
 
 function compareRosterEntries(
@@ -54,7 +56,8 @@ export const PlayerCombobox = React.memo(function PlayerCombobox({
   attackerId,
   compact,
   disabled,
-  showAttackReservationMarker = false
+  showAttackReservationMarker = false,
+  showAttackPreferenceMarker = false,
 }: PlayerComboboxProps) {
   const [open, setOpen] = React.useState(false);
   const [search, setSearch] = React.useState("");
@@ -221,6 +224,9 @@ export const PlayerCombobox = React.memo(function PlayerCombobox({
                                          <span className="text-xs text-amber-400 ml-1">⚔️</span>
                                        )}
                                    </span>
+                                   {showAttackPreferenceMarker && p.attackPreferences?.some(preference => preference.championId === attackerId) && (
+                                     <AttackPreferenceBadge />
+                                   )}
                                  </CommandItem>
                                );
                            }}

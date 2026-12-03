@@ -1200,6 +1200,7 @@ export default function DefenseDetailsClient(props: DefenseDetailsClientProps) {
              )}
              {(isDesktop && rightPanelState === 'tools') && (
                  <PlanningToolsPanel
+                    planningSide="defense"
                     key={currentBattlegroup}
                     players={props.players}
                     champions={props.champions}

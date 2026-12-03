@@ -1,7 +1,12 @@
 import { Player, WarFight, WarNode, WarNodeAllocation, NodeModifier, ChampionClass, SeasonBan, WarBan, WarDefensePlacement } from "@prisma/client";
 import { ChampionImages } from "../../utils/championHelper";
 
+export type ActiveDefensePlan = {
+  placements: Pick<WarDefensePlacement, "defenderId" | "playerId" | "starLevel">[];
+};
+
 export type PlayerWithRoster = Player & {
+  attackPreferences?: { championId: number }[];
   roster: {
     id: string;
     championId: number;

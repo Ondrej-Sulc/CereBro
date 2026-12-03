@@ -1,6 +1,7 @@
 import { cn } from "@/lib/utils";
 import { RightPanelState, WarTacticWithTags } from "../hooks/use-war-planning";
 import PlanningToolsPanel from "../planning-tools-panel";
+import type { ActiveDefensePlan } from "@cerebro/core/data/war-planning/types";
 import NodeEditor from "../node-editor";
 import { PlayerWithRoster, FightWithNode, SeasonBanWithChampion, WarBanWithChampion } from "@cerebro/core/data/war-planning/types";
 import { Champion } from "@/types/champion";
@@ -38,7 +39,7 @@ interface DesktopSidebarProps {
   currentFights: FightWithNode[];
   extraChampions: ExtraChampion[];
   isReadOnly?: boolean;
-  activeDefensePlan?: { placements: { defenderId: number | null; playerId: string | null }[] } | null;
+  activeDefensePlan?: ActiveDefensePlan | null;
   error?: string | null;
 }
 
@@ -83,6 +84,7 @@ export function DesktopSidebar({
             currentBattlegroup={currentBattlegroup}
             onClose={onClose} 
             onAddExtra={onAddExtra}
+            activeDefensePlan={activeDefensePlan}
             assignedChampions={currentFights
                 .flatMap(f => f.player?.id && f.attackerId 
                     ? [{ playerId: f.player.id, championId: f.attackerId }] 

@@ -1,0 +1,101 @@
+// @vitest-environment jsdom
+
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import type { Player } from "@prisma/client";
+import PlanningToolsPanel from "./planning-tools-panel";
+import { PlayerColorProvider } from "./player-color-context";
+
+const mocks = vi.hoisted(() => ({ getPlayerRoster: vi.fn(), toast: vi.fn() }));
+vi.mock("@/app/planning/actions", () => ({
+  getPlayerRoster: mocks.getPlayerRoster,
+  getOwnersOfChampion: vi.fn(),
+}));
+vi.mock("@/hooks/use-toast", () => ({ useToast: () => ({ toast: mocks.toast }) }));
+
+const player = { id: "player", ingameName: "Planner", battlegroup: 1 } as Player;
+const rosterEntry = (stars: number) => ({
+  id: `champion-${stars}`,
+  playerId: player.id,
+  championId: 1,
+  champion: { id: 1, name: "Ghost", class: "TECH" },
+  stars,
+  rank: 3,
+});
+let root: Root;
+
+beforeEach(() => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  mocks.toast.mockClear();
+  document.body.innerHTML = '<div id="root"></div>';
+  root = createRoot(document.getElementById("root")!);
+});
+
+afterEach(async () => {
+  await act(async () => root.unmount());
+  vi.unstubAllGlobals();
+});
+
+async function renderPanel(props: Partial<React.ComponentProps<typeof PlanningToolsPanel>> = {}) {
+  await act(async () => root.render(
+    <PlayerColorProvider players={[player]}>
+      <PlanningToolsPanel players={[player]} champions={[]} allianceId="alliance"
+        assignedChampions={[]} initialPlayerId={player.id} {...props} />
+    </PlayerColorProvider>,
+  ));
+}
+
+it("marks the copy placed on defense before the planner selects an attacker", async () => {
+  mocks.getPlayerRoster.mockResolvedValue([rosterEntry(7), rosterEntry(6), {
+    ...rosterEntry(7),
+    id: "other-champion",
+    championId: 2,
+    champion: { id: 2, name: "Wasp", class: "SCIENCE" },
+  }]);
+
+  await renderPanel({ activeDefensePlan: { placements: [
+    { defenderId: 1, playerId: player.id, starLevel: 7 },
+    { defenderId: 2, playerId: "teammate", starLevel: 7 },
+  ] } });
+
+  const badges = document.querySelectorAll('[title="Placed on Defense"]');
+  expect(badges).toHaveLength(1);
+  expect(badges[0].closest(".rounded-md")?.textContent).toContain("Ghost7");
+});
+
+it("adds a reserved champion to the attack team without warning the planner", async () => {
+  mocks.getPlayerRoster.mockResolvedValue([{ ...rosterEntry(7), reservedForAttack: true }]);
+  const addChampion = vi.fn();
+  await renderPanel({ onAddExtra: addChampion });
+
+  await act(async () => document.querySelector<HTMLElement>('img[alt="Ghost"]')!.click());
+
+  expect(addChampion).toHaveBeenCalledWith(player.id, 1, 7);
+  expect(mocks.toast).not.toHaveBeenCalled();
+});
+
+it("still warns when placing an attack-reserved champion on defense", async () => {
+  mocks.getPlayerRoster.mockResolvedValue([{ ...rosterEntry(7), reservedForAttack: true }]);
+  const addChampion = vi.fn();
+  await renderPanel({ planningSide: "defense", onAddExtra: addChampion });
+
+  await act(async () => document.querySelector<HTMLElement>('img[alt="Ghost"]')!.click());
+
+  expect(addChampion).toHaveBeenCalledWith(player.id, 1, 7);
+  expect(mocks.toast).toHaveBeenCalledWith(expect.objectContaining({ title: "Reserved for attack" }));
+});
+
+it("shows a player's attack preference before assignment and still lets the planner add them", async () => {
+  mocks.getPlayerRoster.mockResolvedValue([
+    { ...rosterEntry(7), preferAvoidOnAttack: true },
+    { ...rosterEntry(6), preferAvoidOnAttack: true },
+  ]);
+  const addChampion = vi.fn();
+  await renderPanel({ onAddExtra: addChampion });
+
+  const badges = document.querySelectorAll('[aria-label="Prefer to avoid on attack"]');
+  expect(badges).toHaveLength(2);
+  await act(async () => badges[1].closest<HTMLElement>(".rounded-md")!.click());
+  expect(addChampion).toHaveBeenCalledWith(player.id, 1, 6);
+});

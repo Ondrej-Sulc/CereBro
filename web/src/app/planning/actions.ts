@@ -527,22 +527,27 @@ export const getPlayerRoster = withActionContext('getPlayerRoster', async (playe
     return [];
   }
 
-  return await prisma.roster.findMany({
-    where: { playerId },
-    include: { 
-      champion: {
-        include: { tags: true }
-      } 
-    },
-    orderBy: [
-      { stars: 'desc' },
-      { rank: 'desc' },
-      { isAscended: 'desc' },
-      { isAwakened: 'desc' },
-      { sigLevel: 'desc' },
-      { champion: { name: 'asc' } }
-    ]
-  });
+  const canSeeAttackPreferences = requester.id === playerId ||
+    ((requester.allianceId !== null || requester.isBotAdmin) && canPlanAllianceWar(requester, requester.isBotAdmin));
+  const [roster, preferences] = await Promise.all([
+    prisma.roster.findMany({
+      where: { playerId },
+      include: { champion: { include: { tags: true } } },
+      orderBy: [
+        { stars: 'desc' },
+        { rank: 'desc' },
+        { isAscended: 'desc' },
+        { isAwakened: 'desc' },
+        { sigLevel: 'desc' },
+        { champion: { name: 'asc' } }
+      ],
+    }),
+    canSeeAttackPreferences ? prisma.playerAttackPreference.findMany({
+      where: { playerId }, select: { championId: true },
+    }) : [],
+  ]);
+  const avoidedChampions = new Set(preferences.map(preference => preference.championId));
+  return roster.map(entry => ({ ...entry, preferAvoidOnAttack: avoidedChampions.has(entry.championId) }));
 });
 
 export const getOwnersOfChampion = withActionContext('getOwnersOfChampion', async (championId: number, allianceId: string, battlegroup?: number) => {
@@ -554,24 +559,26 @@ export const getOwnersOfChampion = withActionContext('getOwnersOfChampion', asyn
     return [];
   }
 
-  return await prisma.roster.findMany({
-    where: { 
-      championId,
-      player: { 
-        allianceId,
-        ...(battlegroup ? { battlegroup } : {})
-      }
-    },
-    include: { player: true },
-    orderBy: [
-      { stars: 'desc' },
-      { rank: 'desc' },
-      { isAscended: 'desc' },
-      { isAwakened: 'desc' },
-      { sigLevel: 'desc' },
-      { player: { ingameName: 'asc' } }
-    ]
-  });
+  const playerFilter = { allianceId, ...(battlegroup ? { battlegroup } : {}) };
+  const [roster, preferences] = await Promise.all([
+    prisma.roster.findMany({
+      where: { championId, player: playerFilter },
+      include: { player: true },
+      orderBy: [
+        { stars: 'desc' },
+        { rank: 'desc' },
+        { isAscended: 'desc' },
+        { isAwakened: 'desc' },
+        { sigLevel: 'desc' },
+        { player: { ingameName: 'asc' } }
+      ],
+    }),
+    canPlanAllianceWar(requester, requester.isBotAdmin) ? prisma.playerAttackPreference.findMany({
+      where: { championId, player: playerFilter }, select: { playerId: true },
+    }) : [],
+  ]);
+  const playersPreferringToAvoid = new Set(preferences.map(preference => preference.playerId));
+  return roster.map(entry => ({ ...entry, preferAvoidOnAttack: playersPreferringToAvoid.has(entry.playerId) }));
 });
 
 export const updateWarStatus = withActionContext('updateWarStatus', async (

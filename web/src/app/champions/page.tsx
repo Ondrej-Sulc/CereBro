@@ -124,7 +124,7 @@ export default async function RosterPage(props: {
     );
   }
 
-  const [profiles, rosterEntries, catalogData] = await Promise.all([
+  const [profiles, rosterEntries, catalogData, attackPreferences] = await Promise.all([
     getUserProfiles(),
     prisma.roster.findMany({
       where: { playerId: player.id },
@@ -157,6 +157,7 @@ export default async function RosterPage(props: {
       orderBy: [{ stars: "desc" }, { rank: "desc" }],
     }),
     loadChampionCatalogData(),
+    prisma.playerAttackPreference.findMany({ where: { playerId: player.id }, select: { championId: true } }),
   ]);
   const { allChampions, tags, abilityCategories, abilities, immunities } =
     catalogData;
@@ -220,6 +221,7 @@ export default async function RosterPage(props: {
         <RosterView
           key={player.id}
           initialRoster={typedRosterEntries}
+          initialAttackPreferences={attackPreferences.map(preference => preference.championId)}
           allChampions={allChampions}
           player={player}
           profiles={profiles}

@@ -1,12 +1,13 @@
 "use client";
 
-import { memo } from "react";
+import { memo, type ReactNode } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger, TooltipProvider } from "@/components/ui/tooltip";
-import { Trophy, Edit2, Swords, UserRound } from "lucide-react";
+import { Trophy, Edit2, Swords, UserRound, CircleMinus } from "lucide-react";
+import { AttackPreferenceBadge } from "@/components/war-planning/attack-preference-badge";
 import { cn } from "@/lib/utils";
 import { getStarBorderClass, getChampionImageUrlOrPlaceholder, isChampionImages } from '@/lib/championHelper';
 import { getChampionClassColors } from "@/lib/championClassHelper";
@@ -25,9 +26,38 @@ interface ChampionCardProps {
     catalogMode?: boolean;
     canManageAttackReservations?: boolean;
     onToggleAttackReservation?: (item: ProfileRosterEntry) => void;
+    preferAvoidOnAttack?: boolean;
+    onToggleAttackPreference?: (item: ProfileRosterEntry) => void;
 }
 
-export const ChampionCard = memo(({ item, prestige, onClick, onQuickView, mode, catalogMode = false, canManageAttackReservations = false, onToggleAttackReservation }: ChampionCardProps) => {
+function WarPreferenceToggle({ label, tooltip = label, pressed, activeClass, onToggle, children }: {
+    label: string;
+    tooltip?: string;
+    pressed: boolean;
+    activeClass: string;
+    onToggle: () => void;
+    children: ReactNode;
+}) {
+    return (
+        <Tooltip>
+            <TooltipTrigger asChild>
+                <Button type="button" variant="ghost" size="icon" aria-label={label} aria-pressed={pressed}
+                    className={cn("pointer-events-auto h-6 w-6 rounded-full border bg-black/80 p-0 shadow-sm",
+                        pressed ? activeClass : "border-white/10 text-slate-500 hover:bg-slate-900 hover:text-slate-200")}
+                    onClick={(event) => {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        onToggle();
+                    }}>
+                    {children}
+                </Button>
+            </TooltipTrigger>
+            <TooltipContent side="left">{tooltip}</TooltipContent>
+        </Tooltip>
+    );
+}
+
+export const ChampionCard = memo(({ item, prestige, onClick, onQuickView, mode, catalogMode = false, canManageAttackReservations = false, onToggleAttackReservation, preferAvoidOnAttack = false, onToggleAttackPreference }: ChampionCardProps) => {
     const classColors = getChampionClassColors(item.champion.class);
     const nonPlayable = item.champion.isPlayable === false;
     const editing = mode === 'edit' && !nonPlayable;
@@ -93,7 +123,7 @@ export const ChampionCard = memo(({ item, prestige, onClick, onQuickView, mode, 
 
             <div className="absolute top-1 left-1 flex flex-col items-start gap-0.5 z-10">
                 {nonPlayable && <Badge variant="outline" className="bg-slate-950/90 border-slate-500/40 text-slate-200 text-[8px] px-1 py-0 h-4 leading-none">NPC &amp; legacy</Badge>}
-                {!nonPlayable && !item.isUnowned && (
+                {!nonPlayable && !item.isUnowned && (preferAvoidOnAttack || onToggleAttackPreference || canManageAttackReservations && onToggleAttackReservation) && (
                     <>
                         <Badge variant="outline" className="bg-black/80 border-white/20 text-white text-[9px] px-1 py-0 h-4 font-black leading-none">
                             {item.stars}<span className="text-yellow-500 mx-0.5">★</span>R{item.rank}{item.stars === 7 && item.ascensionLevel > 0 && <span className="text-amber-400 ml-0.5">A{item.ascensionLevel}</span>}
@@ -114,35 +144,27 @@ export const ChampionCard = memo(({ item, prestige, onClick, onQuickView, mode, 
                     </div>
                 )}
 
-                {!nonPlayable && !item.isUnowned && canManageAttackReservations && onToggleAttackReservation && (
+                {!nonPlayable && !item.isUnowned && (
                     <TooltipProvider>
-                        <Tooltip>
-                            <TooltipTrigger asChild>
-                                <Button
-                                    type="button"
-                                    variant="ghost"
-                                    size="icon"
-                                    aria-label={item.reservedForAttack ? "Remove attack reservation" : "Reserve for attack"}
-                                    aria-pressed={item.reservedForAttack}
-                                    className={cn(
-                                        "pointer-events-auto h-6 w-6 rounded-full border bg-black/80 p-0 shadow-sm",
-                                        item.reservedForAttack
-                                            ? "border-amber-400/60 text-amber-300 hover:bg-amber-950/80 hover:text-amber-200"
-                                            : "border-white/10 text-slate-500 hover:bg-slate-900 hover:text-slate-200"
-                                    )}
-                                    onClick={(event) => {
-                                        event.preventDefault();
-                                        event.stopPropagation();
-                                        onToggleAttackReservation(item);
-                                    }}
-                                >
-                                    <Swords className="h-3.5 w-3.5" />
-                                </Button>
-                            </TooltipTrigger>
-                            <TooltipContent side="left">
-                                {item.reservedForAttack ? "Reserved for attack" : "Reserve for attack"}
-                            </TooltipContent>
-                        </Tooltip>
+                        {canManageAttackReservations && onToggleAttackReservation && (
+                            <WarPreferenceToggle label={item.reservedForAttack ? "Remove attack reservation" : "Reserve for attack"}
+                                tooltip={item.reservedForAttack ? "Reserved for attack" : "Reserve for attack"}
+                                pressed={item.reservedForAttack} activeClass="border-amber-400/60 text-amber-300 hover:bg-amber-950/80 hover:text-amber-200"
+                                onToggle={() => onToggleAttackReservation(item)}>
+                                <Swords className="size-3.5" />
+                            </WarPreferenceToggle>
+                        )}
+                        {onToggleAttackPreference ? (
+                            <WarPreferenceToggle label="Prefer to avoid on attack" pressed={preferAvoidOnAttack}
+                                activeClass="border-violet-400/60 text-violet-300 hover:bg-violet-950/80 hover:text-violet-200"
+                                onToggle={() => onToggleAttackPreference(item)}>
+                                <CircleMinus className="size-3.5" />
+                            </WarPreferenceToggle>
+                        ) : preferAvoidOnAttack && (
+                            <div className="rounded border border-violet-400/50 bg-black/80 p-0.5">
+                                <AttackPreferenceBadge />
+                            </div>
+                        )}
                     </TooltipProvider>
                 )}
 

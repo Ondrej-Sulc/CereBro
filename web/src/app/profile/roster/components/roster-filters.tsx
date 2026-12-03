@@ -187,7 +187,7 @@ export function RosterFilters(props: SharedRosterFiltersProps) {
       {p.contextControls && <div className="grid grid-cols-2 items-end gap-3 border-t border-slate-800/60 pt-3 sm:hidden">{p.contextControls}</div>}
       {(editing || reserving) && <div aria-label="Active roster modes" className="flex flex-wrap gap-1 border-t border-slate-800/60 pt-2">
         {editing && <Button type="button" variant="ghost" onClick={() => p.onViewModeChange("view")} className="h-10 gap-2 bg-amber-500/10 px-3 text-xs text-amber-200"><PenLine className="h-3.5 w-3.5" />Done editing<X className="h-3 w-3" /></Button>}
-        {reserving && <Button type="button" variant="ghost" onClick={() => p.onShowAttackReservationControlsChange?.(false)} className="h-10 gap-2 bg-amber-500/10 px-3 text-xs text-amber-200"><Swords className="h-3.5 w-3.5" />Attack reservations on<X className="h-3 w-3" /></Button>}
+        {reserving && <Button type="button" variant="ghost" onClick={() => p.onShowAttackReservationControlsChange?.(false)} className="h-10 gap-2 bg-amber-500/10 px-3 text-xs text-amber-200"><Swords className="h-3.5 w-3.5" />Done editing war preferences<X className="h-3 w-3" /></Button>}
       </div>}
 
       <div className="hidden flex-wrap items-center gap-x-4 gap-y-2 sm:flex">
@@ -321,7 +321,7 @@ function RosterActions({ p, compact = false }: { p: RosterFiltersProps; compact?
       </>}
       {showAttackToggle && <>
         {p.canEdit !== false && <DropdownMenuSeparator className="bg-slate-800" />}
-        <DropdownMenuCheckboxItem checked={p.showAttackReservationControls ?? false} onCheckedChange={checked => p.onShowAttackReservationControlsChange?.(checked)} className="min-h-11 gap-3 pl-8"><Swords className="h-4 w-4" />Attack reservations</DropdownMenuCheckboxItem>
+        <DropdownMenuCheckboxItem checked={p.showAttackReservationControls ?? false} onCheckedChange={checked => p.onShowAttackReservationControlsChange?.(checked)} className="min-h-11 gap-3 pl-8"><Swords className="h-4 w-4" />War preferences</DropdownMenuCheckboxItem>
       </>}
     </DropdownMenuContent>
   </DropdownMenu>;

@@ -160,6 +160,7 @@ interface RosterViewProps {
   /** When set, shows a Share button that copies this URL to the clipboard */
   shareUrl?: string;
   canManageAttackReservations?: boolean;
+  initialAttackPreferences?: number[];
   profileTools?: ReactNode;
 }
 
@@ -200,6 +201,7 @@ export function RosterView({
   targetPlayerId,
   shareUrl,
   canManageAttackReservations = false,
+  initialAttackPreferences,
   profileTools,
 }: RosterViewProps) {
   const router = useRouter();
@@ -209,6 +211,9 @@ export function RosterView({
   const enablePrestigeInsights = !isChampionsCatalog && !!player;
   const effectiveCanEdit = canEdit && !isChampionsCatalog && !!player;
   const effectiveCanManageAttackReservations = canManageAttackReservations && !isChampionsCatalog;
+  const canEditAttackPreferences = effectiveCanManageAttackReservations && !targetPlayerId;
+  const [attackPreferences, setAttackPreferences] = useState(() => new Set(initialAttackPreferences));
+  const savingAttackPreferences = useRef(new Set<number>());
 
   const canonicalInitialRoster = useMemo(() => initialRoster.map(entry => ({ ...entry, ...normalizeRosterAscensionState(entry) })), [initialRoster]);
   const [roster, setRoster] = useState<ProfileRosterEntry[]>(canonicalInitialRoster);
@@ -281,6 +286,7 @@ export function RosterView({
 
   // Sync state with props (for back/forward navigation or server-side updates)
   useEffect(() => { setRoster(memoizedRoster); }, [memoizedRoster]);
+  useEffect(() => { setAttackPreferences(new Set(initialAttackPreferences)); }, [initialAttackPreferences]);
   useEffect(() => { setSigBudget(initialSigBudget); }, [initialSigBudget]);
   useEffect(() => { setLimit(initialLimit); }, [initialLimit]);
   useEffect(() => { setRankUpClassFilter(memoizedRankClassFilter); }, [memoizedRankClassFilter]);
@@ -610,6 +616,39 @@ export function RosterView({
     }
   }, [roster, toast]);
 
+  const handleToggleAttackPreference = useCallback(async (item: ProfileRosterEntry) => {
+    const { championId } = item;
+    if (item.isUnowned || item.champion.isPlayable === false || savingAttackPreferences.current.has(championId)) return;
+
+    const previous = attackPreferences.has(championId);
+    const updatePreference = (preferAvoidOnAttack: boolean) => {
+      setAttackPreferences(current => {
+        const next = new Set(current);
+        if (preferAvoidOnAttack) next.add(championId);
+        else next.delete(championId);
+        return next;
+      });
+    };
+
+    savingAttackPreferences.current.add(championId);
+    updatePreference(!previous);
+    try {
+      const response = await fetch("/api/profile/roster/reservation", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ rosterId: item.id, preferAvoidOnAttack: !previous }),
+      });
+      if (!response.ok) throw new Error("Failed to update attack preference");
+      const { preferAvoidOnAttack } = await response.json() as { preferAvoidOnAttack: boolean };
+      updatePreference(preferAvoidOnAttack);
+    } catch {
+      updatePreference(previous);
+      toast({ title: "Error", description: "Failed to update attack preference.", variant: "destructive" });
+    } finally {
+      savingAttackPreferences.current.delete(championId);
+    }
+  }, [attackPreferences, toast]);
+
   const itemContent = useCallback((index: number) => {
     const item = filteredRoster[index];
     return (
@@ -619,9 +658,11 @@ export function RosterView({
         catalogMode={isChampionsCatalog}
         canManageAttackReservations={effectiveCanManageAttackReservations && showAttackReservationControls}
         onToggleAttackReservation={handleToggleAttackReservation}
+        preferAvoidOnAttack={attackPreferences.has(item.championId)}
+        onToggleAttackPreference={canEditAttackPreferences && showAttackReservationControls ? handleToggleAttackPreference : undefined}
       />
     );
-  }, [filteredRoster, prestigeMap, viewMode, effectiveCanEdit, isChampionsCatalog, effectiveCanManageAttackReservations, showAttackReservationControls, handleToggleAttackReservation]);
+  }, [filteredRoster, prestigeMap, viewMode, effectiveCanEdit, isChampionsCatalog, effectiveCanManageAttackReservations, showAttackReservationControls, handleToggleAttackReservation, attackPreferences, canEditAttackPreferences, handleToggleAttackPreference]);
 
   const handleShareRoster = async () => {
     if (!shareUrl) return;
@@ -736,7 +777,8 @@ export function RosterView({
             <div className="flex items-start gap-3 rounded-lg border border-amber-500/30 bg-amber-950/20 px-4 py-3 text-sm text-amber-100 shadow-inner">
               <Swords className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" />
               <p>
-                Reserve champions you want kept available for Alliance War attack. Defense planners will be warned if they try to place a reserved champion on defense.
+                Use the swords to reserve champions for attack and warn planners when they place them on defense.
+                {canEditAttackPreferences && " Use the minus icon to tell attack planners which champions you’d prefer to avoid. This applies to every rarity of that champion."}
               </p>
             </div>
           )}

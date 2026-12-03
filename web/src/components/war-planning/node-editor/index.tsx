@@ -13,6 +13,7 @@ import { PlayerCombobox } from "@/components/comboboxes/PlayerCombobox";
 import { PrefightSelector } from "./prefight-selector";
 import { HistoricalFightStat } from "@/app/planning/history-actions";
 import { X, TriangleAlert } from "lucide-react";
+import { AttackPreferenceBadge } from "../attack-preference-badge";
 import { PlayerWithRoster, FightWithNode, SeasonBanWithChampion, WarBanWithChampion } from "@cerebro/core/data/war-planning/types";
 import { ActiveModifiers } from "./active-modifiers";
 import { NodeHistory } from "./node-history";
@@ -260,7 +261,8 @@ export default function NodeEditor({
     if (!player) return allowedChampions;
 
     // Create a map of the "Best" version of each champion in the player's roster
-    const rosterMap = new Map();
+    type RosterEntry = PlayerWithRoster['roster'][number];
+    const rosterMap = new Map<number, RosterEntry>();
     player.roster.forEach(r => {
         const existing = rosterMap.get(r.championId);
         if (!existing) {
@@ -290,17 +292,19 @@ export default function NodeEditor({
         if (ex.playerId === playerId && ex.battlegroup === battlegroup) warTeamIds.add(ex.championId);
     });
 
-    type RosterEntry = PlayerWithRoster['roster'][number];
-    const warTeam: (Champion & { group: string; originalName: string; rankData: RosterEntry | null })[] = [];
-    const roster: (Champion & { group: string; originalName: string; rankData: RosterEntry | null })[] = [];
-    const others: (Champion & { group: string; originalName: string; rankData: RosterEntry | null })[] = [];
+    type AttackerOption = Champion & { group: string; originalName: string; rankData?: RosterEntry; indicator?: React.ReactNode };
+    const warTeam: AttackerOption[] = [];
+    const roster: AttackerOption[] = [];
+    const others: AttackerOption[] = [];
+    const avoidedChampions = new Set(player.attackPreferences?.map(preference => preference.championId));
 
     allowedChampions.forEach(c => {
         const r = rosterMap.get(c.id);
         const rankStr = r ? `(${r.stars}* R${r.rank}${r.isAscended ? '+' : ''}${r.isAwakened && r.sigLevel > 0 ? ` S${r.sigLevel}` : ''})` : "";
         const displayName = `${c.name} ${rankStr}`.trim();
         
-        const item = { ...c, name: displayName, originalName: c.name, rankData: r };
+        const indicator = avoidedChampions.has(c.id) ? <AttackPreferenceBadge /> : undefined;
+        const item = { ...c, name: displayName, originalName: c.name, rankData: r, indicator };
 
         if (warTeamIds.has(c.id)) {
             warTeam.push({ ...item, group: "War Team" });
@@ -465,6 +469,7 @@ export default function NodeEditor({
                 value={playerId}
                 onSelect={handlePlayerChange}
                 attackerId={attackerId}
+                showAttackPreferenceMarker
                 disabled={isReadOnly}
               />
             </div>
