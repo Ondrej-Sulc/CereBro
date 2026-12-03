@@ -85,7 +85,7 @@ export default async function PlayerRosterPage({ params, searchParams }: PlayerR
     // targetPlayerId is only set when viewing someone else's roster (for edit API calls)
     const targetPlayerId = currentUser?.id !== targetPlayer.id ? targetPlayer.id : undefined;
 
-    const [rosterEntries, allChampions, tags, abilityCategories] = await Promise.all([
+    const [rosterEntries, allChampions, tags, abilityCategories, attackPreferences] = await Promise.all([
         prisma.roster.findMany({
             where: { playerId: targetPlayer.id },
             include: {
@@ -117,6 +117,9 @@ export default async function PlayerRosterPage({ params, searchParams }: PlayerR
         getCachedAllChampions(),
         prisma.tag.findMany({ orderBy: { name: "asc" } }),
         prisma.abilityCategory.findMany({ orderBy: { name: "asc" } }),
+        targetPlayerId ? [] : prisma.playerAttackPreference.findMany({
+            where: { playerId: targetPlayer.id }, select: { championId: true },
+        }),
     ]);
 
     const { abilities, immunities } = rosterKitOptions(allChampions.flatMap(champion => champion.abilities ?? []));
@@ -176,6 +179,7 @@ export default async function PlayerRosterPage({ params, searchParams }: PlayerR
             <RosterView
                 key={targetPlayer.id}
                 initialRoster={typedRosterEntries}
+                initialAttackPreferences={attackPreferences.map(preference => preference.championId)}
                 allChampions={allChampions.map(withChampionAscensionLimits)}
                 player={targetPlayer}
                 profiles={[]}

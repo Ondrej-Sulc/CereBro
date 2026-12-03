@@ -15,6 +15,20 @@ beforeEach(() => {
 afterEach(async () => { await act(async () => root.unmount()); vi.unstubAllGlobals(); });
 const item = (isPlayable: boolean, isUnowned = false) => ({ id: "entry", championId: 1, stars: 7, rank: 3, sigLevel: 0, ascensionLevel: 0, isUnowned, champion: { id: 1, name: "Ares", class: "SKILL", isPlayable, images: {} } }) as unknown as ProfileRosterEntry;
 
+it("lets owners change their attack preference without opening the champion card", async () => {
+  const entry = item(true);
+  const onQuickView = vi.fn();
+  const onToggleAttackPreference = vi.fn();
+  await act(async () => root.render(<ChampionCard item={entry} onClick={vi.fn()} onQuickView={onQuickView} mode="view"
+    preferAvoidOnAttack onToggleAttackPreference={onToggleAttackPreference} />));
+
+  const toggle = document.querySelector<HTMLButtonElement>('button[aria-label="Prefer to avoid on attack"]');
+  expect(toggle?.getAttribute("aria-pressed")).toBe("true");
+  await act(async () => toggle!.click());
+  expect(onToggleAttackPreference).toHaveBeenCalledWith(entry);
+  expect(onQuickView).not.toHaveBeenCalled();
+});
+
 it("keeps NPC cards viewable without offering editing, reservation or owned prestige", async () => {
   const onClick = vi.fn(), onQuickView = vi.fn(), onToggleAttackReservation = vi.fn();
   const npc = item(false);

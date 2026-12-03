@@ -30,6 +30,7 @@ export interface ChampionComboboxOption {
   images?: ChampionImages | null;
   portraitUrl?: string | null;
   group?: string;
+  indicator?: React.ReactNode;
 }
 
 interface ChampionComboboxProps {
@@ -192,6 +193,7 @@ export const ChampionCombobox = React.memo(function ChampionCombobox({
                 >
                   {selectedChampion.name}
                 </span>
+                {selectedChampion.indicator}
               </>
             ) : (
               <span className="text-slate-500 text-sm pl-3 truncate">
@@ -322,6 +324,7 @@ export const ChampionCombobox = React.memo(function ChampionCombobox({
                           >
                             {item.name}
                           </span>
+                          {item.indicator}
                         </CommandItem>
                       );
                     }}

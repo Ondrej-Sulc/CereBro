@@ -3,7 +3,8 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import type { Player, Roster, ChampionClass, Tag } from "@prisma/client";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Users, Shield, Star, X, CircleOff, Check, Swords } from "lucide-react";
+import { Users, Shield, Star, X, CircleOff, Check, Swords, TriangleAlert } from "lucide-react";
+import type { ActiveDefensePlan } from "@cerebro/core/data/war-planning/types";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ChampionCombobox } from "@/components/comboboxes/ChampionCombobox";
 import { getPlayerRoster, getOwnersOfChampion } from "@/app/planning/actions";
@@ -15,6 +16,7 @@ import { useToast } from "@/hooks/use-toast";
 import { usePlayerColor } from "./player-color-context";
 import { getChampionClassColors } from "@/lib/championClassHelper";
 import { Champion, ChampionImages } from "@/types/champion";
+import { AttackPreferenceBadge } from "./attack-preference-badge";
 
 interface PlanningToolsPanelProps {
   players: Player[];
@@ -26,12 +28,33 @@ interface PlanningToolsPanelProps {
   initialPlayerId?: string | null;
   assignedChampions: { playerId: string; championId: number }[];
   activeTag?: Tag | null;
+  activeDefensePlan?: ActiveDefensePlan | null;
+  planningSide?: "attack" | "defense";
   isReadOnly?: boolean;
 }
 
 type ChampionWithTags = Champion & { tags?: { name: string }[] };
-type RosterWithChampion = Roster & { champion: ChampionWithTags };
-type RosterWithPlayer = Roster & { player: Player };
+type PlanningRosterEntry = Roster & { preferAvoidOnAttack: boolean };
+type RosterWithChampion = PlanningRosterEntry & { champion: ChampionWithTags };
+type RosterWithPlayer = PlanningRosterEntry & { player: Player };
+
+function DefensePlacementBadge({ plan, playerId, championId, stars }: {
+  plan?: ActiveDefensePlan | null;
+  playerId: string;
+  championId: number;
+  stars: number;
+}) {
+  const isOnDefense = plan?.placements.some(placement =>
+    placement.playerId === playerId && placement.defenderId === championId &&
+    (placement.starLevel === null || placement.starLevel === stars)
+  );
+  if (!isOnDefense) return null;
+  return (
+    <span role="img" aria-label="Placed on Defense" title="Placed on Defense" className="shrink-0 text-amber-500">
+      <TriangleAlert className="h-4 w-4" aria-hidden="true" />
+    </span>
+  );
+}
 
 const CLASS_ICONS: Record<ChampionClass, string> = {
   SCIENCE: "/assets/icons/Science.png",
@@ -55,6 +78,8 @@ export default function PlanningToolsPanel({
   initialPlayerId,
   assignedChampions,
   activeTag,
+  activeDefensePlan,
+  planningSide = "attack",
   isReadOnly = false
 }: PlanningToolsPanelProps) {
   const { toast } = useToast();
@@ -149,7 +174,7 @@ export default function PlanningToolsPanel({
   const handleAddChampion = (item: RosterWithChampion) => {
     if (onAddExtra && selectedPlayerId) {
       onAddExtra(selectedPlayerId, item.champion.id, item.stars);
-      if (item.reservedForAttack) {
+      if (planningSide === "defense" && item.reservedForAttack) {
         toast({
           title: "Reserved for attack",
           description: `${item.champion.name} is marked as attack-reserved for this player.`,
@@ -167,7 +192,7 @@ export default function PlanningToolsPanel({
 
     if (onAddExtra && champion) {
       onAddExtra(item.player.id, champion.id, item.stars);
-      if (item.reservedForAttack) {
+      if (planningSide === "defense" && item.reservedForAttack) {
         toast({
           title: "Reserved for attack",
           description: `${champion.name} is marked as attack-reserved for ${item.player.ingameName}.`,
@@ -355,7 +380,6 @@ export default function PlanningToolsPanel({
                           <div className="flex items-center gap-1.5">
                             <p className={cn("font-bold text-sm", classColors.text)}>{item.champion.name}</p>
                             {isTacticChampion && <Shield className="h-3 w-3 text-teal-400 flex-shrink-0" />}
-                            {item.reservedForAttack && <Swords className="h-3 w-3 text-amber-400 flex-shrink-0" />}
                           </div>
                           <div className="flex items-center gap-2 text-xs text-muted-foreground">
                             <span className={cn("flex items-center font-bold", item.isAwakened ? "text-slate-300" : "text-yellow-500")}>
@@ -371,8 +395,12 @@ export default function PlanningToolsPanel({
                         {isAssigned && (
                           <Check className="h-4 w-4 text-green-500 flex-shrink-0" />
                         )}
+                        <DefensePlacementBadge plan={activeDefensePlan} playerId={item.playerId} championId={item.championId} stars={item.stars} />
+                        {planningSide === "attack" && item.preferAvoidOnAttack && <AttackPreferenceBadge />}
                         {item.reservedForAttack && (
-                          <Swords className="h-4 w-4 text-amber-400 flex-shrink-0" />
+                          <span role="img" aria-label="Reserved for attack" title="Reserved for attack" className="shrink-0 text-amber-400">
+                            <Swords className="size-4" aria-hidden="true" />
+                          </span>
                         )}
                       </div>
                     );
@@ -442,7 +470,13 @@ export default function PlanningToolsPanel({
                             <span className="text-sky-400 font-bold">S{item.sigLevel}</span>
                         )}
                         {item.isAscended && <span className="text-amber-400 font-bold">{item.ascensionLevel > 0 ? `A${item.ascensionLevel}` : 'ASC'}</span>}
-                        {item.reservedForAttack && <Swords className="h-3 w-3 text-amber-400" />}
+                        <DefensePlacementBadge plan={activeDefensePlan} playerId={item.player.id} championId={item.championId} stars={item.stars} />
+                        {planningSide === "attack" && item.preferAvoidOnAttack && <AttackPreferenceBadge />}
+                        {item.reservedForAttack && (
+                          <span role="img" aria-label="Reserved for attack" title="Reserved for attack" className="shrink-0 text-amber-400">
+                            <Swords className="size-4" aria-hidden="true" />
+                          </span>
+                        )}
                       </div>
                     </div>
                   ))}

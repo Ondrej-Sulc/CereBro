@@ -7,6 +7,7 @@ import { WarFight, War, WarStatus } from "@prisma/client";
 import { Champion } from "@/types/champion";
 import { cn } from "@/lib/utils";
 import { PlayerWithRoster, SeasonBanWithChampion, WarBanWithChampion } from "@cerebro/core/data/war-planning/types";
+import type { ActiveDefensePlan } from "@cerebro/core/data/war-planning/types";
 import { useWarPlanning } from "./hooks/use-war-planning";
 import { WarHeader } from "./details/war-header";
 import { WarTabs } from "./details/war-tabs";
@@ -37,7 +38,7 @@ interface WarDetailsClientProps {
   isOfficer?: boolean;
   canConfigureDiscord?: boolean;
   bgColors?: Record<number, string>;
-  activeDefensePlan?: { placements: { defenderId: number | null; playerId: string | null }[] } | null;
+  activeDefensePlan?: ActiveDefensePlan | null;
   userBattlegroup?: number | null;
   paletteStyle?: PlayerPaletteStyle;
   initialBattlegroup?: number;
@@ -407,6 +408,7 @@ export default function WarDetailsClient(props: WarDetailsClientProps) {
                   .map(f => ({ playerId: f.player!.id, championId: f.attackerId! }))
               }
               activeTag={activeTactic?.attackTag}
+              activeDefensePlan={props.activeDefensePlan}
               isReadOnly={isReadOnly}
               bgColors={props.bgColors}
               warProgress={warProgress}

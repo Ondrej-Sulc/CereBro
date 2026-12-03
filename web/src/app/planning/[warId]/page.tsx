@@ -124,6 +124,7 @@ export default async function WarDetailsPage({ params, searchParams }: WarDetail
       where: { allianceId: war.allianceId },
       orderBy: { ingameName: 'asc' },
       include: {
+        attackPreferences: { select: { championId: true } },
         roster: {
           select: {
             id: true,
@@ -155,7 +156,8 @@ export default async function WarDetailsPage({ params, searchParams }: WarDetail
           placements: {
              select: {
                  defenderId: true,
-                 playerId: true
+                 playerId: true,
+                 starLevel: true
              }
           }
         }
@@ -170,7 +172,10 @@ export default async function WarDetailsPage({ params, searchParams }: WarDetail
       updateWarFight={updateWarFight}
       updateWarStatus={updateWarStatus}
       champions={champions}
-      players={allianceMembers}
+      players={allianceMembers.map(({ attackPreferences, ...member }) => ({
+        ...member,
+        attackPreferences: canPlan || member.id === player.id ? attackPreferences : undefined,
+      }))}
       seasonBans={seasonBans}
       warBans={warBans}
       isOfficer={canPlan}

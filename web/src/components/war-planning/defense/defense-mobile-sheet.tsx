@@ -245,6 +245,7 @@ export function DefenseMobileSheet({
                  )}
                  {rightPanelState === 'tools' && (
                      <PlanningToolsPanel
+                        planningSide="defense"
                         key={currentBattlegroup}
                         players={players}
                         champions={champions}

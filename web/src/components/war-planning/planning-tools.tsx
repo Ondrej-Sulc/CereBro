@@ -2,6 +2,7 @@ import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTrigger, SheetTitle, SheetDescription } from "@/components/ui/sheet"; // Import SheetTitle and SheetDescription
 import { PanelRightOpen } from "lucide-react";
 import PlanningToolsPanel from "./planning-tools-panel";
+import type { ActiveDefensePlan } from "@cerebro/core/data/war-planning/types";
 import { Player, Tag } from "@prisma/client";
 import { Champion } from "@/types/champion";
 
@@ -14,6 +15,7 @@ interface PlanningToolsProps {
   onAddExtra?: (playerId: string, championId: number) => void;
   assignedChampions?: { playerId: string; championId: number }[];
   activeTag?: Tag | null;
+  activeDefensePlan?: ActiveDefensePlan | null;
   isReadOnly?: boolean;
 }
 
@@ -25,6 +27,7 @@ export default function PlanningTools({
   onAddExtra,
   assignedChampions = [],
   activeTag,
+  activeDefensePlan,
   isReadOnly = false
 }: PlanningToolsProps) {
   return (
@@ -48,6 +51,7 @@ export default function PlanningTools({
             onAddExtra={onAddExtra}
             assignedChampions={assignedChampions}
             activeTag={activeTag}
+            activeDefensePlan={activeDefensePlan}
             isReadOnly={isReadOnly}
         />
       </SheetContent>

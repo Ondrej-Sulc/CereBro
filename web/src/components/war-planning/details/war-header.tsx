@@ -4,6 +4,7 @@ import { Badge } from "@/components/ui/badge";
 import { Lock, Unlock, PanelRightClose, PanelRightOpen, Ban, Plus, X, Share, ChevronLeft, Pencil, Trophy, XCircle, Loader2, AlertTriangle, Download, Copy, Send, Hash, Users, FileOutput } from "lucide-react";
 import { RightPanelState, WarProgress } from "../hooks/use-war-planning";
 import PlanningTools from "../planning-tools";
+import type { ActiveDefensePlan } from "@cerebro/core/data/war-planning/types";
 import { Champion } from "@/types/champion";
 import { PlayerWithRoster, SeasonBanWithChampion, WarBanWithChampion } from "@cerebro/core/data/war-planning/types";
 import { cn } from "@/lib/utils";
@@ -49,6 +50,7 @@ interface WarHeaderProps {
   onDistribute: (battlegroup?: number, targetChannelId?: string) => void;
   assignedChampions?: { playerId: string; championId: number }[];
   activeTag?: Tag | null;
+  activeDefensePlan?: ActiveDefensePlan | null;
   isReadOnly?: boolean;
   bgColors?: Record<number, string>;
   warProgress?: WarProgress | null;
@@ -78,6 +80,7 @@ export function WarHeader({
   onDistribute,
   assignedChampions = [],
   activeTag,
+  activeDefensePlan,
   isReadOnly = false,
   bgColors,
   warProgress,
@@ -450,6 +453,7 @@ export function WarHeader({
               onAddExtra={onAddExtra}
               assignedChampions={assignedChampions}
               activeTag={activeTag}
+              activeDefensePlan={activeDefensePlan}
               isReadOnly={isReadOnly}
             />
           </div>
