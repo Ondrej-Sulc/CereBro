@@ -154,6 +154,7 @@ model Champion {
   questSynergyPicks            PlayerQuestSynergyChampion[]
   questDefenderEncounters      QuestEncounter[]
   roster                       Roster[]
+  attackPreferences            PlayerAttackPreference[]
   seasonBans                   SeasonBan[]
   warBans                      WarBan[]
   defensePlacements            WarDefensePlacement[]
@@ -484,6 +485,7 @@ model Player {
   prestigeHistory    PrestigeLog[]
   createdQuestPlans  QuestPlan[]                 @relation("QuestCreator")
   roster             Roster[]
+  attackPreferences  PlayerAttackPreference[]
   relics             PlayerRelic[]
   uploadTokens       UploadToken[]
   encounterVideos    QuestEncounterVideo[]
@@ -664,6 +666,16 @@ model Roster {
 
   @@unique([playerId, championId, stars])
   @@index([playerId])
+  @@index([championId])
+}
+
+model PlayerAttackPreference {
+  playerId   String
+  championId Int
+  player     Player   @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  champion   Champion @relation(fields: [championId], references: [id], onDelete: Cascade)
+
+  @@id([playerId, championId])
   @@index([championId])
 }
 
