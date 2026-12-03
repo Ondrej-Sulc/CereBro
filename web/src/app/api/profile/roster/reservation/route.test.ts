@@ -4,6 +4,7 @@ const mocks = vi.hoisted(() => ({
   requester: vi.fn(), findRoster: vi.fn(), updateRoster: vi.fn(),
   createPreference: vi.fn(), deletePreference: vi.fn(),
 }));
+vi.mock("@/auth", () => ({ auth: vi.fn().mockResolvedValue({ user: { id: "user" } }) }));
 vi.mock("@/lib/auth-helpers", () => ({ getUserPlayerWithAlliance: mocks.requester }));
 vi.mock("@/lib/prisma", () => ({
   prisma: {
@@ -11,7 +12,8 @@ vi.mock("@/lib/prisma", () => ({
     playerAttackPreference: { createMany: mocks.createPreference, deleteMany: mocks.deletePreference },
   },
 }));
-vi.mock("@/lib/with-request-context", () => ({ withRouteContext: (handler: unknown) => handler }));
+vi.mock("@/lib/discord-alert", () => ({ sendErrorToDiscord: vi.fn() }));
+vi.mock("@/lib/observability/server", () => ({ captureServerException: vi.fn(), captureServerOperation: vi.fn() }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
 import { PATCH } from "./route";
@@ -37,6 +39,7 @@ it("saves the roster owner's attack preference without changing their reservatio
   const response = await patchRoster({ preferAvoidOnAttack: true });
 
   expect(response.status).toBe(200);
+  expect(response.headers.get("x-correlation-id")).toBeTruthy();
   await expect(response.json()).resolves.toMatchObject({ preferAvoidOnAttack: true });
   expect(mocks.updateRoster).not.toHaveBeenCalled();
   expect(mocks.createPreference).toHaveBeenCalledWith({

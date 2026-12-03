@@ -1,14 +1,15 @@
 import { beforeEach, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({ requester: vi.fn(), player: vi.fn(), roster: vi.fn(), preferences: vi.fn() }));
-vi.mock("@/auth", () => ({ auth: vi.fn() }));
+vi.mock("@/auth", () => ({ auth: vi.fn().mockResolvedValue({ user: { id: "user" } }) }));
 vi.mock("@/lib/auth-helpers", () => ({ getUserPlayerWithAlliance: mocks.requester }));
 vi.mock("@/lib/prisma", () => ({ prisma: {
   player: { findUnique: mocks.player },
   roster: { findMany: mocks.roster },
   playerAttackPreference: { findMany: mocks.preferences },
 } }));
-vi.mock("@/lib/with-request-context", () => ({ withActionContext: (_name: string, handler: unknown) => handler }));
+vi.mock("@/lib/discord-alert", () => ({ sendErrorToDiscord: vi.fn() }));
+vi.mock("@/lib/observability/server", () => ({ captureServerException: vi.fn(), captureServerOperation: vi.fn() }));
 vi.mock("@cerebro/core/services/mapImageService", () => ({ MapImageService: {} }));
 
 import { getOwnersOfChampion, getPlayerRoster } from "./actions";
