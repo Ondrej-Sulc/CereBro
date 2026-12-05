@@ -15,6 +15,16 @@ beforeEach(() => {
 afterEach(async () => { await act(async () => root.unmount()); vi.unstubAllGlobals(); });
 const item = (isPlayable: boolean, isUnowned = false) => ({ id: "entry", championId: 1, stars: 7, rank: 3, sigLevel: 0, ascensionLevel: 0, isUnowned, champion: { id: 1, name: "Ares", class: "SKILL", isPlayable, images: {} } }) as unknown as ProfileRosterEntry;
 
+it("shows the owned champion's build badges during normal roster browsing", async () => {
+  const entry = { ...item(true), isAwakened: true, isAscended: true, sigLevel: 123, ascensionLevel: 1 };
+  await act(async () => root.render(<ChampionCard item={entry} onClick={vi.fn()} onQuickView={vi.fn()}
+    mode="view" onToggleAttackReservation={vi.fn()} />));
+
+  const card = document.querySelector('[data-roster-entry-id="entry"]')!;
+  expect(card.textContent).toContain("S123");
+  expect(card.textContent).toContain("7★R3A1");
+});
+
 it("lets owners change their attack preference without opening the champion card", async () => {
   const entry = item(true);
   const onQuickView = vi.fn();
