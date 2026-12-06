@@ -103,4 +103,32 @@ describe('RosterFeatureService ascension detection', () => {
       bounds, stars: 7,
     })).resolves.toEqual({ isAscended: true, ascensionLevel: level });
   });
+
+  it.each([
+    { source: 'phone', champion: 'Peni Parker', offset: 0, level: 2 },
+    { source: 'phone', champion: 'Patriot', offset: 33, level: 2 },
+    { source: 'phone', champion: 'Moondragon', offset: 66, level: 1 },
+    { source: 'tablet', champion: 'Peni Parker', offset: 99, level: 2 },
+    { source: 'tablet', champion: 'Patriot', offset: 132, level: 2 },
+  ])('reads $champion as A$level from a small $source badge', async ({ source, offset, level }) => {
+    const service = new RosterFeatureService();
+    const bounds = {
+      x: 0,
+      y: 0,
+      width: source === 'phone' ? 181 : 206,
+      height: source === 'phone' ? 230 : 250,
+    };
+    const { x, y, width, height } = CONFIG.ASCENSION_ICON_RATIO;
+    const badge = await sharp('src/tests/fixtures/roster-images/small-ascension-badges.png')
+      .extract({ left: offset, top: 0, width: Math.round(bounds.width * width), height: Math.round(bounds.height * height) })
+      .png().toBuffer();
+    const { data, info } = await sharp({
+      create: { width: 220, height: 260, channels: 4, background: '#222' },
+    }).composite([{ input: badge, left: Math.round(bounds.width * x), top: Math.round(bounds.height * y) }])
+      .ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+
+    await expect(service.identifyAscension(data, { raw: { width: info.width, height: info.height, channels: 4 } }, {
+      bounds, stars: 7,
+    })).resolves.toEqual({ isAscended: true, ascensionLevel: level });
+  });
 });

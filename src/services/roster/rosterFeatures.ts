@@ -15,6 +15,14 @@ export interface RawImageOptions {
   };
 }
 
+type DigitComponent = {
+  points: Array<[number, number]>;
+  minX: number;
+  minY: number;
+  maxX: number;
+  maxY: number;
+};
+
 export class RosterFeatureService {
   private classIcons: Map<ChampionClass, Buffer> = new Map();
   private classHues: Map<ChampionClass, number> = new Map();
@@ -312,6 +320,12 @@ export class RosterFeatureService {
     w: number,
     h: number
   ): { level: number; digit: string; score: number } | undefined {
+    const centeredLevel = this.readCenteredAscensionDigit(rawImage, imgW, left, top, w, h, 155)
+      ?? this.readCenteredAscensionDigit(rawImage, imgW, left, top, w, h, 170);
+    if (centeredLevel) {
+      return { level: centeredLevel, digit: String(centeredLevel), score: 1 };
+    }
+
     if (this.hasAscensionLevelOneStem(rawImage, imgW, left, top, w, h)) {
       return { level: 1, digit: "1", score: 1 };
     }
@@ -359,6 +373,54 @@ export class RosterFeatureService {
     }
 
     return { level: match.level, digit: String(match.level), score: match.score };
+  }
+
+  private readCenteredAscensionDigit(
+    rawImage: Buffer,
+    imgW: number,
+    left: number,
+    top: number,
+    w: number,
+    h: number,
+    greenThreshold: number,
+  ): 1 | 2 | undefined {
+    // At phone resolution, JPEG tint can put most of the numeral outside the white mask.
+    // Isolate the lit numeral in the dark center before measuring strokes on the gold badge.
+    const mask = Array.from({ length: h }, (_, y) => Array.from({ length: w }, (_, x) =>
+      rawImage[((top + y) * imgW + left + x) * 4 + 1] >= greenThreshold
+    ));
+    const distanceToCenter = ({ minX, maxX, minY, maxY }: DigitComponent) =>
+      Math.abs((minX + maxX + 1) / (2 * w) - 0.48) + Math.abs((minY + maxY + 1) / (2 * h) - 0.49);
+    const [digit] = this.findDigitComponents(mask, w, h).filter(({ minX, maxX, minY, maxY }) => {
+      const width = maxX - minX + 1;
+      const height = maxY - minY + 1;
+      return minX >= Math.floor(w * 0.12) && maxX <= Math.ceil(w * 0.87) &&
+        minY >= Math.floor(h * 0.08) && maxY <= Math.ceil(h * 0.92) &&
+        width <= Math.ceil(w * 0.35) && height >= Math.max(4, Math.round(h * 0.19)) &&
+        height <= Math.ceil(h * 0.55);
+    }).sort((a, b) => distanceToCenter(a) - distanceToCenter(b));
+    if (!digit || distanceToCenter(digit) > 0.36) return undefined;
+
+    const { points, minX, maxX, minY, maxY } = digit;
+    const width = maxX - minX + 1;
+    const height = maxY - minY + 1;
+    if (width <= Math.max(2, Math.floor(height * 0.55))) return 1;
+    if (width < 4 || height < 5) return undefined;
+
+    // The 2 has horizontal strokes at both ends and shifts from right to left between them.
+    // Requiring both features helps rule out the rim and other digits.
+    const rowWidths = Array<number>(height).fill(0);
+    for (const [, y] of points) rowWidths[y - minY]++;
+    const minimumStrokeWidth = Math.ceil(width * 0.6);
+    const hasTopStroke = rowWidths.slice(0, Math.ceil(height * 0.30)).some(count => count >= minimumStrokeWidth);
+    const hasBottomStroke = rowWidths.slice(Math.floor(height * 0.70)).some(count => count >= minimumStrokeWidth);
+    if (!hasTopStroke || !hasBottomStroke) return undefined;
+
+    const upper = points.filter(([, y]) => y - minY >= Math.floor(height * 0.20) && y - minY < Math.round(height * 0.50));
+    const lower = points.filter(([, y]) => y - minY >= Math.ceil(height * 0.55) && y - minY < Math.ceil(height * 0.80));
+    if (!upper.length || !lower.length) return undefined;
+    const meanX = (points: DigitComponent['points']) => points.reduce((sum, [x]) => sum + x, 0) / points.length;
+    return meanX(upper) - meanX(lower) >= width * 0.19 ? 2 : undefined;
   }
 
   private hasAscensionLevelOneStem(rawImage: Buffer, imgW: number, left: number, top: number, w: number, h: number): boolean {
@@ -482,7 +544,7 @@ export class RosterFeatureService {
     mask: boolean[][],
     width: number,
     height: number
-  ): { points: Array<[number, number]>; minX: number; minY: number; maxX: number; maxY: number } | undefined {
+  ): DigitComponent | undefined {
     return this.findDigitComponents(mask, width, height)[0];
   }
 
@@ -490,9 +552,9 @@ export class RosterFeatureService {
     mask: boolean[][],
     width: number,
     height: number
-  ): Array<{ points: Array<[number, number]>; minX: number; minY: number; maxX: number; maxY: number }> {
+  ): DigitComponent[] {
     const seen = Array.from({ length: height }, () => Array(width).fill(false));
-    const components: Array<{ points: Array<[number, number]>; minX: number; minY: number; maxX: number; maxY: number }> = [];
+    const components: DigitComponent[] = [];
 
     for (let y = 0; y < height; y++) {
       for (let x = 0; x < width; x++) {
@@ -535,7 +597,7 @@ export class RosterFeatureService {
   }
 
   private normalizeDigitComponent(
-    component: { points: Array<[number, number]>; minX: number; minY: number; maxX: number; maxY: number },
+    component: DigitComponent,
     columns: number,
     rows: number
   ): boolean[][] {
