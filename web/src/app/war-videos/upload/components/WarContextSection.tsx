@@ -230,11 +230,16 @@ export function WarContextSection({
               value={visibility === "alliance"}
               onChange={(value) => setVisibility(value ? "alliance" : "public")}
               leftLabel="Public"
-              rightLabel="Alliance Only"
+              rightLabel="Alliance"
               leftIcon={<Eye className="h-4 w-4" />}
               rightIcon={<Users className="h-4 w-4" />}
               className="flex-1"
             />
+            {visibility === "alliance" && (
+              <p className="mt-2 text-sm text-slate-400">
+                Listed for your alliance. Anyone with the direct link can watch.
+              </p>
+            )}
           </div>
         )}
       </div>

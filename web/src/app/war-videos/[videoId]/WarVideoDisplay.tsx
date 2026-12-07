@@ -14,8 +14,7 @@ import { Check, Trash, Swords, Shield, Diamond, Info, Play, Pencil } from 'lucid
 import { getChampionClassColors } from '@/lib/championClassHelper';
 import { cn } from '@/lib/utils';
 import { Champion } from '@/types/champion';
-import { useState } from 'react';
-import { getYoutubeEmbedUrl, getYoutubeVideoId } from '@/lib/youtube';
+import WarVideoPlayer from './WarVideoPlayer';
 
 export interface WarFight {
   id: string;
@@ -49,47 +48,9 @@ interface WarVideoDisplayProps {
   activeTactic?: (WarTactic & { attackTag: Tag | null; defenseTag: Tag | null }) | null;
 }
 
-const VideoThumbnail = ({ videoId }: { videoId: string }) => {
-  const [src, setSrc] = useState(`https://img.youtube.com/vi/${videoId}/maxresdefault.jpg`);
-  const [attempt, setAttempt] = useState(0);
-
-  return (
-    <Image 
-      src={src}
-      alt="Video thumbnail"
-      fill
-      className={cn(
-        "object-cover opacity-80 group-hover:opacity-100 transition-opacity duration-300",
-        // If we are on the final fallback (attempt 3), apply specific styling if needed (e.g. contain)
-        attempt >= 3 && "object-contain p-8 bg-slate-900"
-      )}
-      priority
-      unoptimized // Prevent Next.js from failing on upstream 404s
-      onError={() => {
-        if (attempt === 0) {
-            // Try HQ
-            setSrc(`https://img.youtube.com/vi/${videoId}/hqdefault.jpg`);
-            setAttempt(1);
-        } else if (attempt === 1) {
-            // Try MQ (almost always exists if video exists)
-            setSrc(`https://img.youtube.com/vi/${videoId}/mqdefault.jpg`);
-            setAttempt(2);
-        } else if (attempt === 2) {
-            // Fallback to logo
-            setSrc('/CereBro_logo_512.png');
-            setAttempt(3);
-        }
-      }}
-    />
-  );
-};
-
 export default function WarVideoDisplay({ warVideo, isAdmin, canEdit, activeTactic }: WarVideoDisplayProps) {
   const router = useRouter();
   const { toast } = useToast();
-  const videoId = getYoutubeVideoId(warVideo.url);
-  const embedUrl = getYoutubeEmbedUrl(warVideo.url);
-  const [isPlaying, setIsPlaying] = useState(false);
 
   if (!warVideo.fights || warVideo.fights.length === 0) {
     return (
@@ -191,34 +152,7 @@ export default function WarVideoDisplay({ warVideo, isAdmin, canEdit, activeTact
 
       {sortedFights.length === 1 && <RecordingLinks fight={sortedFights[0]} videoId={warVideo.id} />}
 
-      {/* Video Player */}
-      {videoId && (
-        <div className="rounded-xl overflow-hidden border border-slate-800/50 shadow-2xl bg-black">
-          <div className="aspect-video relative group cursor-pointer" onClick={() => setIsPlaying(true)}>
-            {!isPlaying ? (
-              <>
-                <VideoThumbnail videoId={videoId} />
-                <div className="absolute inset-0 flex items-center justify-center">
-                  <div className="bg-red-600/90 text-white rounded-full p-4 shadow-lg scale-90 group-hover:scale-100 transition-transform duration-300">
-                    <Play className="h-8 w-8 fill-white" />
-                  </div>
-                </div>
-              </>
-            ) : (
-              <iframe
-                width="100%"
-                height="100%"
-                src={embedUrl || ''}
-                title="YouTube video player"
-                frameBorder="0"
-                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                allowFullScreen
-                className="w-full h-full"
-              ></iframe>
-            )}
-          </div>
-        </div>
-      )}
+      <WarVideoPlayer url={warVideo.url} />
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Fights List Section */}
