@@ -3,8 +3,8 @@ import { getUserPlayerWithAlliance } from '@/lib/auth-helpers';
 import type { Metadata } from "next";
 import { prisma } from '@cerebro/core/services/prismaService';
 import { notFound } from 'next/navigation';
-import WarVideoDisplay, { WarVideo } from './WarVideoDisplay';
-import { canManageWarVideos } from "@/lib/admin-war-video-auth";
+import WarVideoDisplay, { type WarVideo } from './WarVideoDisplay';
+import WarVideoPlayer from './WarVideoPlayer';
 import { getWarVideoEditAccess } from "@/lib/war-video-edit-auth";
 import { cache } from "react";
 
@@ -14,16 +14,13 @@ interface PageProps {
     params: Promise<{ videoId: string }>;
 }
 
-const getWarVideoForMetadata = cache(async (videoId: string) => {
-  const video = await prisma.warVideo.findUnique({ where: { id: videoId }, include: { submittedBy: true } });
-  if (!video) return null;
-  const fights = await prisma.warFight.findMany({ where: fightHasRecording({ id: videoId }), take: 1, orderBy: { createdAt: 'asc' }, select: { war: true } });
-  return { ...video, fights };
-});
+const getWarVideo = cache((videoId: string) =>
+  prisma.warVideo.findUnique({ where: { id: videoId }, include: { submittedBy: true } })
+);
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { videoId } = await params;
-  const warVideo = await getWarVideoForMetadata(videoId);
+  const warVideo = await getWarVideo(videoId);
 
   if (!warVideo) {
     return {
@@ -33,15 +30,20 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     };
   }
 
-  const isAdmin = await canManageWarVideos();
-  if (!isAdmin && (warVideo.status !== 'PUBLISHED' || warVideo.visibility !== 'public')) {
+  if (warVideo.status !== 'PUBLISHED' || warVideo.visibility !== 'public') {
     return {
       title: "Alliance War Video - CereBro",
       description: "Watch a submitted Alliance War video.",
+      robots: { index: false, follow: false },
     };
   }
 
-  const war = warVideo.fights[0]?.war;
+  const firstFight = await prisma.warFight.findFirst({
+    where: fightHasRecording({ id: videoId }),
+    orderBy: { createdAt: 'asc' },
+    select: { war: true },
+  });
+  const war = firstFight?.war;
   if (!war) {
     return {
       title: "Alliance War Video - CereBro",
@@ -59,36 +61,44 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 }
 
 export default async function WarVideoPage(props: PageProps) {
-  const { params } = props;
-
-  const isAdmin = await canManageWarVideos();
-
-  const resolvedParams = await params;
-  const { videoId } = resolvedParams;
-
+  const { videoId } = await props.params;
   if (!videoId) {
     notFound();
   }
 
-  const videoRecord = await prisma.warVideo.findUnique({ where: { id: videoId }, include: { submittedBy: true } });
+  const videoRecord = await getWarVideo(videoId);
   if (!videoRecord) notFound();
-  const [linkedFights, viewer] = await Promise.all([
-    prisma.warFight.findMany({
-      where: fightHasRecording({ id: videoId }),
-      orderBy: { createdAt: 'asc' },
-      include: {
-        war: true, node: true, player: true, video: true,
-        recordings: { include: { video: true }, orderBy: [{ position: 'asc' }, { videoId: 'asc' }] },
-        attacker: { include: { tags: true, abilities: { include: { ability: true } } } },
-        defender: { include: { tags: true, abilities: { include: { ability: true } } } },
-        prefightChampions: { include: { champion: { include: { abilities: { include: { ability: true } } } } } },
-      },
-    }),
+  const [viewer, { canEdit, isAdmin }] = await Promise.all([
     getUserPlayerWithAlliance(),
+    getWarVideoEditAccess(videoRecord.submittedById),
   ]);
+  if (!canEdit && videoRecord.status !== 'PUBLISHED') notFound();
+  const restrictFightDetails = !canEdit && videoRecord.visibility !== 'public';
+  const allianceId = restrictFightDetails ? viewer?.allianceId : null;
+  const linkedFights = restrictFightDetails && !allianceId
+    ? []
+    : await prisma.warFight.findMany({
+        where: {
+          ...fightHasRecording({ id: videoId }),
+          ...(allianceId ? { war: { allianceId } } : {}),
+        },
+        orderBy: { createdAt: 'asc' },
+        include: {
+          war: true, node: true, player: true, video: true,
+          recordings: { include: { video: true }, orderBy: [{ position: 'asc' }, { videoId: 'asc' }] },
+          attacker: { include: { tags: true, abilities: { include: { ability: true } } } },
+          defender: { include: { tags: true, abilities: { include: { ability: true } } } },
+          prefightChampions: { include: { champion: { include: { abilities: { include: { ability: true } } } } } },
+        },
+      });
+
+  if (restrictFightDetails && !linkedFights.length) {
+    if (videoRecord.visibility !== 'alliance' || !videoRecord.url) notFound();
+    return <SharedWarVideo url={videoRecord.url} />;
+  }
   const warVideo = { ...videoRecord, fights: linkedFights.map(fight => {
     const { video, recordings, ...details } = fight;
-    const visible = getFightRecordings(fight).filter(video => isAdmin || canViewFightRecording(video, fight.war.allianceId, viewer));
+    const visible = getFightRecordings({ video, recordings }).filter(video => isAdmin || canViewFightRecording(video, fight.war.allianceId, viewer));
     return {
       ...details,
       videoId: visible[0]?.id || null,
@@ -96,10 +106,6 @@ export default async function WarVideoPage(props: PageProps) {
       canAddRecording: !!viewer && (viewer.id === fight.playerId || viewer.isBotAdmin || (viewer.isOfficer && viewer.allianceId === fight.war.allianceId)),
     };
   }) };
-
-  const editAccess = await getWarVideoEditAccess(warVideo.submittedById);
-  if (!isAdmin && !editAccess.canEdit && (warVideo.status !== 'PUBLISHED' ||
-    (warVideo.visibility !== 'public' && !linkedFights.some(fight => viewer?.allianceId === fight.war.allianceId)))) notFound();
 
   let activeTactic = null;
   const war = warVideo.fights[0]?.war;
@@ -114,5 +120,24 @@ export default async function WarVideoPage(props: PageProps) {
      });
   }
 
-  return <WarVideoDisplay warVideo={warVideo as unknown as WarVideo} isAdmin={isAdmin} canEdit={editAccess.canEdit} activeTactic={activeTactic} />;
+  return <WarVideoDisplay warVideo={warVideo as unknown as WarVideo} isAdmin={isAdmin} canEdit={canEdit} activeTactic={activeTactic} />;
+}
+
+function SharedWarVideo({ url }: { url: string }) {
+  return (
+    <div className="container mx-auto max-w-4xl space-y-4 p-4 sm:p-6">
+      <h1 className="text-xl font-bold text-white sm:text-2xl">Alliance War Video</h1>
+      <WarVideoPlayer url={url} />
+      {/^https?:\/\//i.test(url) && (
+        <a
+          href={url}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex min-h-11 items-center rounded-md border border-slate-700 bg-slate-900 px-4 text-sm font-medium text-sky-300 hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-sky-400"
+        >
+          Open original video
+        </a>
+      )}
+    </div>
+  );
 }
