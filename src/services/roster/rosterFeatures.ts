@@ -320,8 +320,11 @@ export class RosterFeatureService {
     w: number,
     h: number
   ): { level: number; digit: string; score: number } | undefined {
-    const centeredLevel = this.readCenteredAscensionDigit(rawImage, imgW, left, top, w, h, 155)
-      ?? this.readCenteredAscensionDigit(rawImage, imgW, left, top, w, h, 170);
+    const lowerThresholdLevel = this.readCenteredAscensionDigit(rawImage, imgW, left, top, w, h, 155);
+    // The higher threshold can separate a 2 from the rim even when the lower threshold finds a stem.
+    const centeredLevel = lowerThresholdLevel === 2
+      ? 2
+      : this.readCenteredAscensionDigit(rawImage, imgW, left, top, w, h, 170) ?? lowerThresholdLevel;
     if (centeredLevel) {
       return { level: centeredLevel, digit: String(centeredLevel), score: 1 };
     }
@@ -391,21 +394,28 @@ export class RosterFeatureService {
     ));
     const distanceToCenter = ({ minX, maxX, minY, maxY }: DigitComponent) =>
       Math.abs((minX + maxX + 1) / (2 * w) - 0.48) + Math.abs((minY + maxY + 1) / (2 * h) - 0.49);
-    const [digit] = this.findDigitComponents(mask, w, h).filter(({ minX, maxX, minY, maxY }) => {
+    const candidates = this.findDigitComponents(mask, w, h).filter(component => {
+      const { minX, maxX, minY, maxY } = component;
       const width = maxX - minX + 1;
       const height = maxY - minY + 1;
       return minX >= Math.floor(w * 0.12) && maxX <= Math.ceil(w * 0.87) &&
         minY >= Math.floor(h * 0.08) && maxY <= Math.ceil(h * 0.92) &&
         width <= Math.ceil(w * 0.35) && height >= Math.max(4, Math.round(h * 0.19)) &&
-        height <= Math.ceil(h * 0.55);
-    }).sort((a, b) => distanceToCenter(a) - distanceToCenter(b));
-    if (!digit || distanceToCenter(digit) > 0.36) return undefined;
+        height <= Math.ceil(h * 0.55) && distanceToCenter(component) <= 0.36;
+    });
+    if (candidates.some(component => this.hasAscensionLevelTwoStrokes(component))) return 2;
 
-    const { points, minX, maxX, minY, maxY } = digit;
+    const [closest] = candidates.sort((a, b) => distanceToCenter(a) - distanceToCenter(b));
+    if (!closest) return undefined;
+    const width = closest.maxX - closest.minX + 1;
+    const height = closest.maxY - closest.minY + 1;
+    return width <= Math.max(2, Math.floor(height * 0.55)) ? 1 : undefined;
+  }
+
+  private hasAscensionLevelTwoStrokes({ points, minX, maxX, minY, maxY }: DigitComponent): boolean {
     const width = maxX - minX + 1;
     const height = maxY - minY + 1;
-    if (width <= Math.max(2, Math.floor(height * 0.55))) return 1;
-    if (width < 4 || height < 5) return undefined;
+    if (width < 4 || height < 5) return false;
 
     // The 2 has horizontal strokes at both ends and shifts from right to left between them.
     // Requiring both features helps rule out the rim and other digits.
@@ -414,13 +424,13 @@ export class RosterFeatureService {
     const minimumStrokeWidth = Math.ceil(width * 0.6);
     const hasTopStroke = rowWidths.slice(0, Math.ceil(height * 0.30)).some(count => count >= minimumStrokeWidth);
     const hasBottomStroke = rowWidths.slice(Math.floor(height * 0.70)).some(count => count >= minimumStrokeWidth);
-    if (!hasTopStroke || !hasBottomStroke) return undefined;
+    if (!hasTopStroke || !hasBottomStroke) return false;
 
     const upper = points.filter(([, y]) => y - minY >= Math.floor(height * 0.20) && y - minY < Math.round(height * 0.50));
     const lower = points.filter(([, y]) => y - minY >= Math.ceil(height * 0.55) && y - minY < Math.ceil(height * 0.80));
-    if (!upper.length || !lower.length) return undefined;
+    if (!upper.length || !lower.length) return false;
     const meanX = (points: DigitComponent['points']) => points.reduce((sum, [x]) => sum + x, 0) / points.length;
-    return meanX(upper) - meanX(lower) >= width * 0.19 ? 2 : undefined;
+    return meanX(upper) - meanX(lower) >= width * 0.19;
   }
 
   private hasAscensionLevelOneStem(rawImage: Buffer, imgW: number, left: number, top: number, w: number, h: number): boolean {

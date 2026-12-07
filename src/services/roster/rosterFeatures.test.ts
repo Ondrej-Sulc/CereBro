@@ -8,7 +8,7 @@ const imageWidth = 260;
 const imageHeight = 300;
 const cellBounds = { x: 0, y: 0, width: 220, height: 270 };
 
-async function buildRawImageWithAscensionDigit(digit?: string): Promise<{
+async function buildRawImageWithAscensionDigit(digit?: string, customDigitMarkup?: string): Promise<{
   rawImage: Buffer;
   rawOpts: RawImageOptions;
   cell: GridCell;
@@ -20,9 +20,9 @@ async function buildRawImageWithAscensionDigit(digit?: string): Promise<{
 
   const overlays: sharp.OverlayOptions[] = [];
   if (digit) {
-    const digitMarkup = digit === '1'
+    const digitMarkup = customDigitMarkup ?? (digit === '1'
       ? '<rect x="14" y="5" width="3" height="16" rx="1" fill="#f4f3ee"/>'
-      : `<text x="15" y="21" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="700" fill="#f4f3ee">${digit}</text>`;
+      : `<text x="15" y="21" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="700" fill="#f4f3ee">${digit}</text>`);
 
     overlays.push({
       left,
@@ -83,6 +83,23 @@ describe('RosterFeatureService ascension detection', () => {
   it('detects level 2 for a 7-star ascension badge with a 2 digit', async () => {
     const service = new RosterFeatureService();
     const { rawImage, rawOpts, cell } = await buildRawImageWithAscensionDigit('2');
+
+    await expect(service.identifyAscension(rawImage, rawOpts, cell)).resolves.toEqual({
+      isAscended: true,
+      ascensionLevel: 2,
+    });
+  });
+
+  it.each([
+    { badge: 'a separate bright fragment', rimConnection: '' },
+    { badge: 'a bright fragment and a dim connection to the rim', rimConnection: '<rect x="13" y="2" width="1" height="8" fill="#d6a331"/>' },
+  ])('reads A2 from a badge with $badge', async ({ rimConnection }) => {
+    const service = new RosterFeatureService();
+    const { rawImage, rawOpts, cell } = await buildRawImageWithAscensionDigit('2', `
+      ${rimConnection}
+      <path d="M9 10H16V13H14V15H12V16H16V17H9V15H10V14H12V13H14V11H9Z" fill="#f4f3ee"/>
+      <rect x="17" y="10" width="1" height="7" fill="#f4f3ee"/>
+    `);
 
     await expect(service.identifyAscension(rawImage, rawOpts, cell)).resolves.toEqual({
       isAscended: true,
