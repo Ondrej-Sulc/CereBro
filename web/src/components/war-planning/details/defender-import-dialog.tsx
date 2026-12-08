@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ClipboardEvent } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { ImageUp, Images, Loader2, ScanLine } from "lucide-react";
+import { getWarMapNodeNumbers } from "@cerebro/core/domain/war-map";
 import { ChampionCombobox, type ChampionComboboxOption } from "@/components/comboboxes/ChampionCombobox";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -28,6 +29,7 @@ type Props = {
 };
 type Edit = { defenderId: number | null; selected: boolean };
 type Filter = "review" | "all" | "selected";
+const standardNodeNumbers = getWarMapNodeNumbers("STANDARD");
 
 function canSelect(row: WarDefenseImportRow, defenderId: number | null): defenderId is number {
   return !row.ambiguousFight && defenderId !== null && defenderId !== row.currentDefenderId;
@@ -140,6 +142,8 @@ export function DefenderImportDialog({ warId, battlegroup, accessMode, champions
   }
 
   const rows = preview?.rows ?? [];
+  const detectedNodes = new Set(rows.map(row => row.node));
+  const missingNodes = preview ? standardNodeNumbers.filter(node => !detectedNodes.has(node)) : [];
   const reviewRows = rows.filter(row => reviewReason(row, edits[row.node].defenderId) !== null);
   const selections = rows.flatMap((row): WarDefenseImportSelection[] => {
     const edit = edits[row.node];
@@ -147,10 +151,9 @@ export function DefenderImportDialog({ warId, battlegroup, accessMode, champions
     return [{ node: row.node, defenderId: edit.defenderId, expectedDefenderId: row.currentDefenderId }];
   });
   const selectedNodes = new Set(selections.map(row => row.node));
-  const reviewRemaining = reviewRows.filter(row => !selectedNodes.has(row.node) && !row.ambiguousFight).length;
   const filters: { id: Filter; label: string; count: number }[] = [
-    { id: "review", label: "Review", count: reviewRows.length },
-    { id: "all", label: "All nodes", count: rows.length },
+    { id: "review", label: "Flagged", count: reviewRows.length },
+    { id: "all", label: "Detected", count: rows.length },
     { id: "selected", label: "Selected", count: selections.length },
   ];
   const visibleRows = filter === "review" ? reviewRows : filter === "selected" ? rows.filter(row => selectedNodes.has(row.node)) : rows;
@@ -225,7 +228,7 @@ export function DefenderImportDialog({ warId, battlegroup, accessMode, champions
               </span>
             </div>
             <DialogDescription className="text-slate-400">
-              {preview ? `${rows.length} of ${rows.length + preview.missingCount} nodes detected from ${fileCount}.`
+              {preview ? `${rows.length} of ${standardNodeNumbers.length} nodes detected from ${fileCount}.`
                 : "Use overlapping war map screenshots from this battlegroup."}
             </DialogDescription>
           </DialogHeader>
@@ -285,6 +288,20 @@ export function DefenderImportDialog({ warId, battlegroup, accessMode, champions
           </div>
         ) : (
           <>
+            {missingNodes.length > 0 && (
+              <details
+                open={missingNodes.length <= 12}
+                className="mx-4 mb-3 shrink-0 rounded-lg border border-amber-400/25 bg-amber-400/10 px-3 py-2 text-sm sm:mx-6"
+              >
+                <summary className="cursor-pointer font-semibold text-amber-200">
+                  {missingNodes.length} missing {missingNodes.length === 1 ? "node" : "nodes"}
+                </summary>
+                <p className="mt-1 font-mono tabular-nums text-slate-100">{missingNodes.join(", ")}</p>
+                {rows.length > 0 && (
+                  <p className="mt-1 text-xs text-slate-300">You can save this batch and scan the missing nodes separately.</p>
+                )}
+              </details>
+            )}
             <div className="shrink-0 space-y-2 border-y border-slate-800 bg-slate-900/60 px-3 py-2 sm:px-5">
               <div className="flex flex-wrap items-center justify-between gap-1">
                 <div className="flex flex-wrap gap-1" role="group" aria-label="Filter detected nodes">
@@ -320,11 +337,6 @@ export function DefenderImportDialog({ warId, battlegroup, accessMode, champions
               {preview.unavailablePortraits > 0 && (
                 <p className="px-2 text-xs text-amber-300">Some catalog portraits were unavailable. Check every suggestion.</p>
               )}
-              {preview.unreadCount > 0 && (
-                <p className="px-2 text-xs text-amber-300">
-                  {preview.unreadCount === 1 ? "One badge needs a clearer screenshot." : `${preview.unreadCount} badges need clearer screenshots.`}
-                </p>
-              )}
             </div>
             <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto">
               {visibleRows.length ? (
@@ -348,9 +360,9 @@ export function DefenderImportDialog({ warId, battlegroup, accessMode, champions
                       const checked = selectedNodes.has(row.node);
                       const status = reason === "multiple" ? "Multiple fights · edit on map"
                         : alreadySaved ? "Already on plan"
-                          : reason === "replacement" ? `Replaces ${current}`
-                            : reason === "missing" && row.currentDefenderId !== null ? `Current defender · ${current}`
-                              : reason === "match" && !checked && filter !== "review" ? "Check match" : null;
+                          : reason === "replacement" ? `${row.nodeNeedsReview ? "Check node number · " : ""}Replaces ${current}`
+                            : reason === "missing" ? (row.currentDefenderId !== null ? `Current defender · ${current}` : "Choose a defender to save")
+                              : reason === "match" ? (row.nodeNeedsReview ? "Check node number" : "Check defender match") : null;
                       return (
                         <tr key={row.node} className={cn("focus-within:bg-slate-900/80", reason && !checked && "bg-amber-400/[0.035]")}>
                           <th scope="row" className="py-2 text-center font-mono font-semibold tabular-nums text-slate-200">{row.node}</th>
@@ -377,7 +389,7 @@ export function DefenderImportDialog({ warId, battlegroup, accessMode, champions
                               placeholder="Choose defender"
                               className="min-h-10 rounded-md border-slate-700 bg-slate-900/70 py-0.5 pl-1 [&>div:first-child>span]:text-slate-100"
                             />
-                            {status && <p className={cn("mt-1 text-xs", reason && !alreadySaved ? "text-amber-300" : "text-slate-400")}>{status}</p>}
+                            {status && <p className={cn("mt-1 text-xs", reason && !checked ? "text-amber-300" : "text-slate-400")}>{status}</p>}
                           </td>
                           <td className="py-2 text-center">
                             <Checkbox
@@ -398,18 +410,17 @@ export function DefenderImportDialog({ warId, battlegroup, accessMode, champions
               ) : (
                 <p className="px-4 py-10 text-center text-sm text-slate-400">
                   {!rows.length ? "No numbered defender badges found. Try a closer view of the war map."
-                    : filter === "review" ? "No matches need review." : "Choose which defenders to include from All nodes."}
+                    : filter === "review" ? "No detected nodes are flagged for review." : "Choose defenders to save from the Detected list."}
                 </p>
               )}
             </div>
           </>
         )}
         <DialogFooter className="shrink-0 flex-row flex-wrap items-center gap-2 border-t border-slate-800 bg-slate-950 px-4 py-3 sm:px-6">
-          {preview && (reviewRemaining > 0 || replacements > 0) && (
-            <div className="mr-auto text-xs text-slate-300" role="status">
-              {reviewRemaining > 0 && <p>{reviewRemaining} {reviewRemaining === 1 ? "node still needs" : "nodes still need"} review</p>}
-              {replacements > 0 && <p className="text-amber-300">{replacements} existing {replacements === 1 ? "defender selected for replacement" : "defenders selected for replacement"}</p>}
-            </div>
+          {replacements > 0 && (
+            <p className="mr-auto text-xs text-amber-300" role="status">
+              {replacements} existing {replacements === 1 ? "defender selected for replacement" : "defenders selected for replacement"}
+            </p>
           )}
           <Button type="button" variant="ghost" className="ml-auto sm:ml-0" disabled={busy !== null} onClick={() => changeOpen(false)}>Cancel</Button>
           <Button

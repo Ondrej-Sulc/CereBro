@@ -129,6 +129,7 @@ export async function previewWarDefenseImport(
           suggestedDefenderId: row.candidate ? Number(row.candidate.reference) : null,
           currentDefenderId: atNode[0]?.defenderId ?? null,
           review: row.status === "review" || row.nodeNeedsReview || missing > 0,
+          nodeNeedsReview: row.nodeNeedsReview,
           ambiguousFight: atNode.length > 1,
           evidence: row.evidence,
         };
