@@ -3,6 +3,10 @@ import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { getMonthlyTargetMinor, getCurrentMonthCoveredMinor } from "@/lib/support-config";
 import { listTopSupporters } from "@/lib/support-donations";
+import {
+  ALLIANCE_SUPPORT_UNLOCK_WINDOW_DAYS,
+  ALLIANCE_UNLOCK_THRESHOLD_MINOR,
+} from "@cerebro/core/services/rosterScreenshotQuotaService";
 
 const ACTIVE_SUBSCRIPTION_STATUSES = ["active", "trialing", "past_due"];
 
@@ -63,6 +67,10 @@ export default async function SupportPage() {
       subscriptionTierMinor={subscriptionTierMinor}
       supporterRank={supporterRank}
       currentUserName={currentUserName}
+      allianceScreenshotUnlock={{
+        thresholdMinor: ALLIANCE_UNLOCK_THRESHOLD_MINOR,
+        windowDays: ALLIANCE_SUPPORT_UNLOCK_WINDOW_DAYS,
+      }}
     />
   );
 }

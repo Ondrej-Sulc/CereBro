@@ -104,6 +104,8 @@ export function useWarPlanning({
   const [isUpdatingStatus, setIsUpdatingStatus] = useState(false);
   const [isCloseDialogOpen, setIsCloseDialogOpen] = useState(false);
   const [loadingFights, setLoadingFights] = useState(true);
+  const [fightsRefresh, setFightsRefresh] = useState(0);
+  const refreshFights = useCallback(() => setFightsRefresh(value => value + 1), []);
   const [fightsError, setFightsError] = useState<string | null>(null);
   const [fightsLoadError, setFightsLoadError] = useState<{ warId: string; battlegroup: number; message: string } | null>(null);
   const [activeTactic, setActiveTactic] = useState<WarTacticWithTags | null>(null);
@@ -181,20 +183,16 @@ export function useWarPlanning({
           }));
           latestSuccessfulRequest = request;
 
-          if (initial) {
-            setCurrentFights(newFights);
-          } else {
-            setCurrentFights(prev => {
-              // Preserve optimistic updates while a node is being saved.
-              const mergedFights = newFights.map(newFight => {
-                if (pendingSaveNodeIds.current.has(newFight.node.nodeNumber)) {
-                  return prev.find(f => f.id === newFight.id) || newFight;
-                }
-                return newFight;
-              });
-              return JSON.stringify(prev) !== JSON.stringify(mergedFights) ? mergedFights : prev;
+          setCurrentFights(prev => {
+            const mergedFights = newFights.map(newFight => {
+              // Fight IDs are unique across wars and battlegroups.
+              if (pendingSaveNodeIds.current.has(newFight.node.nodeNumber)) {
+                return prev.find(f => f.id === newFight.id) ?? newFight;
+              }
+              return newFight;
             });
-          }
+            return JSON.stringify(prev) !== JSON.stringify(mergedFights) ? mergedFights : prev;
+          });
           setLoadedFightsContext(previous => previous?.warId === warId && previous.battlegroup === currentBattlegroup ? previous : { warId, battlegroup: currentBattlegroup });
           // Poll recovery only clears load failures; save/status errors remain.
           setFightsLoadError(null);
@@ -228,7 +226,7 @@ export function useWarPlanning({
       active = false;
       clearInterval(pollInterval);
     };
-  }, [warId, currentBattlegroup, nodesMap]);
+  }, [warId, currentBattlegroup, nodesMap, fightsRefresh]);
 
   const validatePlayerAssignment = useCallback((playerId: string, newChampionId: number, nodeId: number) => {
     // 1. Check Bans
@@ -668,6 +666,7 @@ export function useWarPlanning({
     handleEditorClose,
     toggleTools,
     handleSaveFight,
+    refreshFights,
     handleAddExtra,
     handleRemoveExtra,
     handleAddWarBan,

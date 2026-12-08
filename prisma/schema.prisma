@@ -586,6 +586,7 @@ model Alliance {
   membershipRequests     AllianceMembershipRequest[]
   members                Player[]
   rosterUploadEvents     RosterUploadEvent[]
+  warDefenseImportTrial  WarDefenseImportTrial?
   wars                   War[]
   defensePlans           WarDefensePlan[]
 }
@@ -733,6 +734,14 @@ model War {
 
   @@unique([allianceId, season, warNumber])
   @@index([allianceId])
+}
+
+model WarDefenseImportTrial {
+  allianceId String   @id
+  // Keep the claim if the war plan is deleted.
+  warId      String
+  createdAt  DateTime @default(now())
+  alliance   Alliance @relation(fields: [allianceId], references: [id], onDelete: Cascade)
 }
 
 model WarDefensePlan {

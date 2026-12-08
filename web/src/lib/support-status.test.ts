@@ -27,9 +27,10 @@ describe("support status", () => {
       },
     ]);
 
-    await expect(getAllianceScreenshotUnlockStatus("alliance-1", now)).resolves.toMatchObject({
+    await expect(getAllianceScreenshotUnlockStatus("alliance-1", { now })).resolves.toMatchObject({
       currentMonthMinor: ALLIANCE_UNLOCK_THRESHOLD_MINOR,
       thresholdMinor: ALLIANCE_UNLOCK_THRESHOLD_MINOR,
+      windowDays: 30,
       unlocked: true,
     });
 

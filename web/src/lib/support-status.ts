@@ -1,5 +1,6 @@
 import {
   ALLIANCE_UNLOCK_THRESHOLD_MINOR,
+  ALLIANCE_SUPPORT_UNLOCK_WINDOW_DAYS,
   ACTIVE_SUPPORT_SUBSCRIPTION_STATUSES,
   getAllianceSupportUnlockWindowStart,
 } from "@cerebro/core/services/rosterScreenshotQuotaService";
@@ -112,10 +113,13 @@ export async function listSupporterPlayerIds(players: SupportStatusPlayerIdentit
   return supporterPlayerIds;
 }
 
-export async function getAllianceScreenshotUnlockStatus(allianceId: string, now = new Date()) {
+export async function getAllianceScreenshotUnlockStatus(
+  allianceId: string,
+  { now = new Date(), db = prisma }: { now?: Date; db?: Pick<Prisma.TransactionClient, "supportDonation"> } = {},
+) {
   const supportWindowStart = getAllianceSupportUnlockWindowStart(now);
 
-  const donations = await prisma.supportDonation.findMany({
+  const donations = await db.supportDonation.findMany({
     where: {
       ...visibleSucceededDonationWhere,
       player: { allianceId },
@@ -161,6 +165,9 @@ export async function getAllianceScreenshotUnlockStatus(allianceId: string, now 
   return {
     currentMonthMinor: supportWindowMinor,
     thresholdMinor: ALLIANCE_UNLOCK_THRESHOLD_MINOR,
+    windowDays: ALLIANCE_SUPPORT_UNLOCK_WINDOW_DAYS,
     unlocked: supportWindowMinor >= ALLIANCE_UNLOCK_THRESHOLD_MINOR,
   };
 }
+
+export type AllianceScreenshotUnlockStatus = Awaited<ReturnType<typeof getAllianceScreenshotUnlockStatus>>;

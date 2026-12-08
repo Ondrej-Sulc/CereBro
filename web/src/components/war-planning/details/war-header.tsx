@@ -57,6 +57,7 @@ interface WarHeaderProps {
   onCopyBgText?: () => void;
   onCopyBgMarkdown?: () => void;
   deathSummaryTrigger?: React.ReactNode;
+  defenderImportTrigger?: React.ReactNode;
 }
 
 export function WarHeader({
@@ -87,6 +88,7 @@ export function WarHeader({
   onCopyBgText,
   onCopyBgMarkdown,
   deathSummaryTrigger,
+  defenderImportTrigger,
 }: WarHeaderProps) {
   const { toast } = useToast();
   const [isBanPopoverOpen, setIsBanPopoverOpen] = useState(false);
@@ -304,6 +306,7 @@ export function WarHeader({
 
         <div className="flex max-w-full flex-wrap items-center justify-end gap-2 shrink-0 self-end lg:self-auto">
           {deathSummaryTrigger}
+          {defenderImportTrigger}
           {!isReadOnly && (
             <>
               <DropdownMenu>

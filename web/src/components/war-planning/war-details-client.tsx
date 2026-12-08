@@ -10,6 +10,8 @@ import { PlayerWithRoster, SeasonBanWithChampion, WarBanWithChampion } from "@ce
 import type { ActiveDefensePlan } from "@cerebro/core/data/war-planning/types";
 import { useWarPlanning } from "./hooks/use-war-planning";
 import { WarHeader } from "./details/war-header";
+import { DefenderImportDialog } from "./details/defender-import-dialog";
+import { DefenderImportUnlockDialog } from "./details/defender-import-unlock-dialog";
 import { WarTabs } from "./details/war-tabs";
 import { DesktopSidebar } from "./details/desktop-sidebar";
 import { PlayerListPanel } from "./details/player-list-panel";
@@ -23,6 +25,7 @@ import { PlayerColorProvider } from "./player-color-context";
 import { PlayerPaletteStyle } from "@/lib/player-colors";
 import { parseMissingDiscordChannelMessage } from "@/lib/discord-config-validation";
 import { MissingDiscordConfigDialog } from "@/components/alliance/missing-discord-config-dialog";
+import type { WarDefenseImportAccess } from "@/lib/war-defense-import-access";
 
 interface WarDetailsClientProps {
   war: War;
@@ -35,6 +38,7 @@ interface WarDetailsClientProps {
   players: PlayerWithRoster[];
   seasonBans: SeasonBanWithChampion[];
   warBans: WarBanWithChampion[];
+  defenderImportAccess: WarDefenseImportAccess | null;
   isOfficer?: boolean;
   canConfigureDiscord?: boolean;
   bgColors?: Record<number, string>;
@@ -94,6 +98,7 @@ export default function WarDetailsClient(props: WarDetailsClientProps) {
     fightsError,
     deathSummaryLoading,
     deathSummaryError,
+    refreshFights,
   } = useWarPlanning(props);
 
   const deathSummaries = useMemo(() => summarizeWarDeaths([{ ...props.war, fights: currentFights }]), [props.war, currentFights]);
@@ -415,6 +420,18 @@ export default function WarDetailsClient(props: WarDetailsClientProps) {
               onCopyBgText={handleCopyBgText}
               onCopyBgMarkdown={handleCopyBgMarkdown}
               deathSummaryTrigger={<WarDeathSummaryDialog summary={deathSummaries[0]} battlegroup={currentBattlegroup} loading={deathSummaryLoading} error={deathSummaryError} onSelectNode={handleNodeClick} />}
+              defenderImportTrigger={!isReadOnly && status === "PLANNING" && props.war.mapType === "STANDARD" && props.defenderImportAccess && (
+                props.defenderImportAccess.mode !== "locked"
+                  ? <DefenderImportDialog
+                      key={`${props.warId}-${currentBattlegroup}`}
+                      warId={props.warId}
+                      battlegroup={currentBattlegroup}
+                      accessMode={props.defenderImportAccess.mode}
+                      champions={props.champions}
+                      onSaved={refreshFights}
+                    />
+                  : <DefenderImportUnlockDialog allianceId={props.war.allianceId} support={props.defenderImportAccess.support} />
+              )}
             />
             
             <WarTabs 

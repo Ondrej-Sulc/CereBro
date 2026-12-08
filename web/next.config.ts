@@ -52,8 +52,10 @@ const nextConfig: NextConfig = {
     proxyClientMaxBodySize: '50mb',
   },
   outputFileTracingRoot: path.join(__dirname, '../../'),
+  serverExternalPackages: ['tesseract.js', '@tesseract.js-data/eng'],
   outputFileTracingIncludes: {
     '/nodes/*': ['../src/data/game-node-modifiers/v2/details/*.json'],
+    '/api/war-planning/defender-import': ['../node_modules/@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz'],
   },
   images: {
     qualities: [10, 75, 90],

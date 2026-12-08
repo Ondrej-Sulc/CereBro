@@ -1,6 +1,6 @@
 import type { NextRequest } from 'next/server';
 
-export function sameRelicOrigin(req: NextRequest) {
+export function isSameRequestOrigin(req: NextRequest) {
   const origin = req.headers.get('origin');
   if (!origin) return req.headers.get('sec-fetch-site') !== 'cross-site';
   const host = req.headers.get('x-forwarded-host')?.split(',')[0].trim() || req.headers.get('host') || req.nextUrl.host;
@@ -9,7 +9,7 @@ export function sameRelicOrigin(req: NextRequest) {
   return ['http', 'https'].includes(protocol) && URL.canParse(origin) && URL.canParse(expected) && new URL(origin).origin === new URL(expected).origin;
 }
 
-export async function boundedRelicBody(req: Request, limit: number) {
+export async function readBoundedBody(req: Request | Response, limit: number) {
   if (Number(req.headers.get('content-length')) > limit) throw new RangeError('Upload is too large.');
   const reader = req.body?.getReader();
   if (!reader) return new Uint8Array();
