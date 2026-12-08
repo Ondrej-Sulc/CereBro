@@ -9,6 +9,7 @@ export type WarDefenseImportRow = {
   suggestedDefenderId: number | null;
   currentDefenderId: number | null;
   review: boolean;
+  nodeNeedsReview?: boolean;
   ambiguousFight: boolean;
   evidence?: string;
 };

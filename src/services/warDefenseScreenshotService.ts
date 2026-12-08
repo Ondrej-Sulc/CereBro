@@ -5,12 +5,15 @@ import { getWarMapNodeNumbers } from "../domain/war-map.js";
 
 type Pixels = { data: Buffer; width: number; height: number };
 type Box = { x: number; y: number; width: number; height: number };
+type Badge = Box & { bossOnly: boolean };
+type OcrVote = { text: string; confidence: number };
 type Match = { reference: string; error: number };
 type Reading = {
   screenshot: number;
   badge: Box;
   node: number | null;
-  ocr: { text: string; confidence: number }[];
+  ocr: OcrVote[];
+  nodeReliable: boolean;
   candidates: Match[];
   portrait: Box | null;
   evidence?: string;
@@ -19,8 +22,11 @@ type Reading = {
 export class WarDefenseScreenshotReadError extends Error {}
 
 const SCREEN_WIDTH = 1536;
+const MAX_OCR_WIDTH = 2560;
 const allowedNodes = new Set(getWarMapNodeNumbers("STANDARD"));
+const bossNode = Math.max(...allowedNodes);
 const badgeOcrModes = [PSM.SINGLE_WORD, PSM.SINGLE_LINE] as const;
+const RELIABLE_OCR_CONFIDENCE = 55;
 // Allow extra candidate shapes in each view and overlapping views in a batch.
 const MAX_BADGES_PER_SCREENSHOT = allowedNodes.size * 2;
 const MAX_OCR_CALLS_PER_BATCH = allowedNodes.size * 6 * badgeOcrModes.length;
@@ -34,7 +40,7 @@ async function loadRgb(input: string | Buffer, width?: number, flatten = false):
   return { data, width: info.width, height: info.height };
 }
 
-function findBadges(image: Pixels): Box[] {
+function findBadges(image: Pixels): Badge[] {
   const { data, width, height } = image;
   const dark = new Uint8Array(width * height);
   for (let pixel = 0; pixel < dark.length; pixel++) {
@@ -43,7 +49,7 @@ function findBadges(image: Pixels): Box[] {
   }
 
   const queue = new Int32Array(dark.length);
-  const badges: Box[] = [];
+  const badges: Badge[] = [];
   for (let seed = 0; seed < dark.length; seed++) {
     if (!dark[seed]) continue;
     let tail = 0;
@@ -80,15 +86,16 @@ function findBadges(image: Pixels): Box[] {
         if (data[offset] + data[offset + 1] + data[offset + 2] > 330) ink++;
       }
     }
-    if (ink < 6 || ink > w * h * 0.32) continue;
+    if (ink < 4 || ink > w * h * 0.32) continue;
 
     const box = { x: left, y: top, width: w, height: h };
-    if (hasBadgeRim(image, box)) badges.push(box);
+    const rim = classifyBadgeRim(image, box);
+    if (rim && (ink >= 6 || rim === "faintSilver")) badges.push({ ...box, bossOnly: rim === "faintSilver" });
   }
   return badges.sort((a, b) => a.y - b.y || a.x - b.x);
 }
 
-function hasBadgeRim(image: Pixels, { x, y, width: w, height: h }: Box): boolean {
+function classifyBadgeRim(image: Pixels, { x, y, width: w, height: h }: Box) {
   const centerX = x + Math.round(w * 0.32);
   const centerWidth = x + Math.round(w * 0.68) - centerX;
   const centerY = y + Math.round(h * 0.25);
@@ -115,18 +122,30 @@ function hasBadgeRim(image: Pixels, { x, y, width: w, height: h }: Box): boolean
   const [upper, lower, left, right] = colors;
   const orange = upper.orange + lower.orange + left.orange + right.orange;
   const silver = upper.silver + lower.silver + left.silver + right.silver;
-  // The boss badge has a silver rim. Other badges can lose a rim edge in bright lava.
-  return (Math.min(upper.orange, lower.orange) >= 0.02 && Math.min(left.orange, right.orange) >= 0.06 && orange >= 0.5)
+  // Ordinary badges can lose a rim edge in bright lava.
+  if ((Math.min(upper.orange, lower.orange) >= 0.02 && Math.min(left.orange, right.orange) >= 0.06 && orange >= 0.5)
     || (Math.min(left.orange, right.orange) >= 0.35 && orange >= 0.9)
-    || (Math.min(upper.silver, lower.silver) >= 0.13 && Math.min(left.silver, right.silver) >= 0.08 && silver >= 0.8);
+    || (Math.min(upper.silver, lower.silver) >= 0.13 && Math.min(left.silver, right.silver) >= 0.08 && silver >= 0.8)) {
+    return "standard";
+  }
+  // A faint silver rim only supports a reading of the boss number.
+  if (Math.min(left.silver, right.silver) >= 0.06 && upper.silver + lower.silver >= 0.06 && silver >= 0.24) {
+    return "faintSilver";
+  }
+  return null;
 }
 
-async function badgeForOcr(image: Pixels, box: Box): Promise<Buffer> {
-  const insetX = Math.round(box.width * 0.132), insetY = Math.round(box.height * 0.15);
-  const width = box.width - 2 * insetX, height = box.height - 2 * insetY;
+async function badgeForOcr(image: Pixels, box: Box, wider: boolean): Promise<Buffer> {
+  const scale = image.width / SCREEN_WIDTH;
+  const insetX = box.width * (wider ? 0.065 : 0.132);
+  const insetY = box.height * (wider ? 0.075 : 0.15);
+  const left = Math.round((box.x + insetX) * scale), top = Math.round((box.y + insetY) * scale);
+  const right = Math.round((box.x + box.width - insetX) * scale);
+  const bottom = Math.round((box.y + box.height - insetY) * scale);
+  const width = right - left, height = bottom - top;
   const ink = [];
-  for (let y = box.y + insetY; y < box.y + insetY + height; y++) {
-    for (let x = box.x + insetX; x < box.x + insetX + width; x++) {
+  for (let y = top; y < bottom; y++) {
+    for (let x = left; x < right; x++) {
       const offset = (y * image.width + x) * 3;
       const { data } = image;
       ink.push(Math.min(data[offset], data[offset + 1], data[offset + 2]));
@@ -146,21 +165,50 @@ async function badgeForOcr(image: Pixels, box: Box): Promise<Buffer> {
     .toBuffer();
 }
 
-async function readBadge(worker: Worker, image: Pixels, box: Box) {
-  const crop = await badgeForOcr(image, box);
-  const ocr: Reading["ocr"] = [];
+async function recognizeBadge(worker: Worker, image: Pixels, box: Box, wider: boolean) {
+  const crop = await badgeForOcr(image, box, wider);
+  const ocr: OcrVote[] = [];
   for (const mode of badgeOcrModes) {
     await worker.setParameters({ tessedit_pageseg_mode: mode });
     const { data } = await worker.recognize(crop);
     ocr.push({ text: data.text.trim(), confidence: data.confidence });
   }
-  const [word, line] = ocr;
-  const number = ({ text }: typeof word) => /^\d{1,2}$/.test(text) && allowedNodes.has(Number(text))
-    ? Number(text) : null;
-  const node = line.confidence >= 70 && line.confidence > word.confidence + 10
-    ? number(line) ?? number(word)
-    : number(word) ?? (line.confidence >= 70 ? number(line) : null);
-  return { node, ocr };
+  return ocr;
+}
+
+function chooseNode(ocr: OcrVote[], bossOnly: boolean) {
+  const votes = new Map<number, { confidence: number; count: number }>();
+  for (const { text, confidence } of ocr) {
+    if (!/^\d{1,2}$/.test(text)) continue;
+    const node = Number(text);
+    if (!allowedNodes.has(node) || (bossOnly && node !== bossNode)) continue;
+    const previous = votes.get(node);
+    votes.set(node, { confidence: Math.max(previous?.confidence ?? 0, confidence), count: (previous?.count ?? 0) + 1 });
+  }
+  const candidates = Array.from(votes, ([node, { confidence, count }]) => ({
+    node, confidence, count, score: confidence + Math.min(20, (count - 1) * 10),
+  })).filter(candidate => bossOnly ? candidate.confidence >= RELIABLE_OCR_CONFIDENCE : candidate.confidence >= 12 || candidate.count >= 2)
+    .sort((a, b) => b.score - a.score);
+  const [best, ...alternatives] = candidates;
+  const runnerUp = alternatives[0];
+  if (!best || (runnerUp && best.score - runnerUp.score < 12)) return { node: null, nodeReliable: false };
+  const confidentAlternative = alternatives.some(candidate => candidate.confidence >= RELIABLE_OCR_CONFIDENCE);
+  return { node: best.node, nodeReliable: best.confidence >= RELIABLE_OCR_CONFIDENCE && !confidentAlternative };
+}
+
+async function readBadge(worker: Worker, image: Pixels, ocrImage: Pixels, badge: Badge, reserveRetry: () => boolean) {
+  const ocr = await recognizeBadge(worker, ocrImage, badge, false);
+  let choice = chooseNode(ocr, badge.bossOnly);
+  // A single digit can be the visible part of a two-digit badge.
+  if ((!choice.nodeReliable || (choice.node !== null && choice.node < 10)) && reserveRetry()) {
+    ocr.push(...await recognizeBadge(worker, ocrImage, badge, true));
+    choice = chooseNode(ocr, badge.bossOnly);
+  }
+  if (choice.node === null && image !== ocrImage && reserveRetry()) {
+    ocr.push(...await recognizeBadge(worker, image, badge, false));
+    choice = chooseNode(ocr, badge.bossOnly);
+  }
+  return { ...choice, ocr };
 }
 
 // Take samples from the interior of the art to reduce interference from the
@@ -247,7 +295,9 @@ function rankPortraits(image: Pixels, variations: Box[], references: WarDefenseP
 function mergeReadings(readings: Reading[]) {
   return Array.from(allowedNodes, node => {
     const sources = readings.filter(reading => reading.node === node);
-    const ranked = sources.filter(reading => reading.candidates.length >= 2)
+    const withPortrait = sources.filter(reading => reading.candidates.length >= 2);
+    const confirmed = withPortrait.filter(reading => reading.nodeReliable);
+    const ranked = (confirmed.length ? confirmed : withPortrait)
       .sort((a, b) => a.candidates[0].error - b.candidates[0].error);
     const reliable = ranked.filter(({ candidates: [first, second] }) => first.error <= 35 && second.error - first.error >= 8);
     const best = reliable[0] ?? ranked[0];
@@ -255,12 +305,7 @@ function mergeReadings(readings: Reading[]) {
     const conflict = reliable.some(reading => reading.candidates[0].reference !== candidate?.reference);
     const status = !sources.length ? "missing" : reliable.length && !conflict ? "matched" : "review";
     const corroborated = reliable.filter(({ candidates }) => candidates[0].reference === candidate?.reference).length >= 2;
-    const clearBadge = corroborated || ranked.some(({ candidates, ocr }) => {
-      if (candidates[0].reference !== candidate?.reference) return false;
-      const votes = ocr.filter(read => Number(read.text) === node);
-      return votes.length === ocr.length || (votes.some(read => read.confidence >= 55)
-        && !ocr.some(read => allowedNodes.has(Number(read.text)) && Number(read.text) !== node && read.confidence >= 70));
-    });
+    const clearBadge = corroborated || best?.nodeReliable;
     return {
       node,
       status,
@@ -286,6 +331,21 @@ async function cropEvidence(image: Pixels, portrait: Box) {
   return `data:image/webp;base64,${patch.toString("base64")}`;
 }
 
+async function loadWarScreenshot(input: string | Buffer) {
+  const metadata = await sharp(input, { limitInputPixels: 24_000_000 }).metadata();
+  const image = await loadRgb(input, SCREEN_WIDTH);
+  const ocrWidth = Math.min(metadata.autoOrient?.width ?? metadata.width ?? SCREEN_WIDTH, MAX_OCR_WIDTH);
+  // Keep the map geometry stable while reading digits with the source's extra pixels.
+  const ocrImage = ocrWidth > SCREEN_WIDTH ? await loadRgb(input, ocrWidth) : image;
+  return { image, ocrImage };
+}
+
+function unreadableScreenshot(index: number, cause: unknown): never {
+  throw new WarDefenseScreenshotReadError(
+    `Screenshot ${index + 1} could not be decoded. Try uploading the original image.`, { cause },
+  );
+}
+
 /** Analyze screenshots from one battlegroup on the standard war map. */
 export async function analyzeWarDefenseScreenshots(
   inputs: readonly (string | Buffer)[],
@@ -293,26 +353,32 @@ export async function analyzeWarDefenseScreenshots(
   { includeEvidence = false }: { includeEvidence?: boolean } = {},
 ) {
   if (references.length < 2) throw new Error("Too few champion portraits to compare.");
-  let worker: Worker | undefined;
-  let ocrCalls = 0;
-  const readings: Reading[] = [];
-  try {
-    for (const [index, input] of inputs.entries()) {
-      const image = await loadRgb(input, SCREEN_WIDTH).catch(cause => {
-        throw new WarDefenseScreenshotReadError(
-          `Screenshot ${index + 1} could not be decoded. Try uploading the original image.`, { cause },
-        );
-      });
-      const badges = findBadges(image);
-      if (badges.length > MAX_BADGES_PER_SCREENSHOT) {
-        throw new WarDefenseScreenshotReadError(`Screenshot ${index + 1} has too many node markers. Use a closer view of the war map.`);
-      }
-      ocrCalls += badges.length * badgeOcrModes.length;
-      if (ocrCalls > MAX_OCR_CALLS_PER_BATCH) {
-        throw new WarDefenseScreenshotReadError("This batch has too many node markers. Scan fewer screenshots at a time.");
-      }
-      if (!badges.length) continue;
+  const screenshots: { input: string | Buffer; index: number; badges: Badge[] }[] = [];
+  let remainingOcrCalls = MAX_OCR_CALLS_PER_BATCH;
+  // Count every initial read before permitting retries. Keep only the badge locations between passes.
+  for (const [index, input] of inputs.entries()) {
+    const image = await loadRgb(input, SCREEN_WIDTH).catch(cause => unreadableScreenshot(index, cause));
+    const badges = findBadges(image);
+    if (badges.length > MAX_BADGES_PER_SCREENSHOT) {
+      throw new WarDefenseScreenshotReadError(`Screenshot ${index + 1} has too many node markers. Use a closer view of the war map.`);
+    }
+    remainingOcrCalls -= badges.length * badgeOcrModes.length;
+    if (remainingOcrCalls < 0) {
+      throw new WarDefenseScreenshotReadError("This batch has too many node markers. Scan fewer screenshots at a time.");
+    }
+    if (badges.length) screenshots.push({ input, index, badges });
+  }
 
+  const reserveRetry = () => {
+    if (remainingOcrCalls < badgeOcrModes.length) return false;
+    remainingOcrCalls -= badgeOcrModes.length;
+    return true;
+  };
+  const readings: Reading[] = [];
+  let worker: Worker | undefined;
+  try {
+    for (const { input, index, badges } of screenshots) {
+      const { image, ocrImage } = await loadWarScreenshot(input).catch(cause => unreadableScreenshot(index, cause));
       if (!worker) {
         const { langPath: legacyLanguagePath }: { langPath: string } = require("@tesseract.js-data/eng");
         const langPath = join(dirname(legacyLanguagePath), "4.0.0_best_int");
@@ -320,11 +386,11 @@ export async function analyzeWarDefenseScreenshots(
         await worker.setParameters({ tessedit_char_whitelist: "0123456789", user_defined_dpi: "70" });
       }
       for (const badge of badges) {
-        const { node, ocr } = await readBadge(worker, image, badge);
+        const { node, nodeReliable, ocr } = await readBadge(worker, image, ocrImage, badge, reserveRetry);
         const portrait = node === null ? null : portraitForBadge(image, badge);
         const candidates = portrait ? rankPortraits(image, portrait.variations, references) : [];
         const evidence = includeEvidence && portrait ? await cropEvidence(image, portrait.bounds) : undefined;
-        readings.push({ screenshot: index + 1, badge, node, ocr, candidates, portrait: portrait?.bounds ?? null, evidence });
+        readings.push({ screenshot: index + 1, badge, node, nodeReliable, ocr, candidates, portrait: portrait?.bounds ?? null, evidence });
       }
     }
   } finally {

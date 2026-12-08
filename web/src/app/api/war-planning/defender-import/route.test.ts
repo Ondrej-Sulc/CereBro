@@ -43,7 +43,7 @@ const missingNodes = getWarMapNodeNumbers("STANDARD").map(node => ({ node, statu
 const analysis = {
   nodes: missingNodes.map(row => {
     if (row.node === 37) return { node: 37, status: "matched", candidate: { reference: "54" } };
-    if (row.node === 38) return { node: 38, status: "review", candidate: { reference: "55" } };
+    if (row.node === 38) return { node: 38, status: "matched", nodeNeedsReview: true, candidate: { reference: "55" } };
     return row;
   }),
   readings: [{ node: null }, { node: null }, { node: null }],
@@ -100,7 +100,7 @@ it("scans multiple screenshots and tracks aggregate review counts before any sav
     profileId: actor.id,
     rows: [
       { node: 37, suggestedDefenderId: 54, review: false },
-      { node: 38, suggestedDefenderId: 55, review: true },
+      { node: 38, suggestedDefenderId: 55, review: true, nodeNeedsReview: true },
     ],
   });
   expect(mocks.analyze).toHaveBeenCalledExactlyOnceWith([png, png], [

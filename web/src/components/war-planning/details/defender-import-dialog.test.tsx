@@ -2,6 +2,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { getWarMapNodeNumbers } from "@cerebro/core/domain/war-map";
 import type { ChampionComboboxOption } from "@/components/comboboxes/ChampionCombobox";
 import { captureClientEvent } from "@/lib/observability/client";
 import { ProductEvents } from "@/lib/observability/events";
@@ -143,6 +144,36 @@ it("keeps the existing screenshots when a paste would exceed the batch limit", a
   expect(action("Scan screenshots").disabled).toBe(false);
 });
 
+it("lists the four missing nodes separately from the flagged matches and the save selection", async () => {
+  const missing = [11, 26, 41, 46];
+  const rows = getWarMapNodeNumbers("STANDARD").filter(node => !missing.includes(node)).map((node, index) => ({
+    node, suggestedDefenderId: 1, currentDefenderId: null, review: index < 13, nodeNeedsReview: node === 2, ambiguousFight: false,
+  }));
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(Response.json({
+    ...preview, rows, missingCount: missing.length, unreadCount: 3,
+  })));
+  await openImport();
+  await chooseScreenshots(7);
+  await act(async () => action("Scan screenshots").click());
+
+  const coverage = dialog().querySelector("details")!;
+  expect(coverage.open).toBe(true);
+  expect(coverage.querySelector("summary")?.textContent).toBe("4 missing nodes");
+  expect(coverage.querySelector("p")?.textContent).toBe("11, 26, 41, 46");
+  expect(dialog().textContent).toContain("46 of 50 nodes detected from 7 screenshots");
+  expect(dialog().textContent).not.toContain("badges");
+  expect(action("Flagged 13")).toBeTruthy();
+  expect(action("Detected 46")).toBeTruthy();
+  expect(action("Save 33 defenders")).toBeTruthy();
+  expect(nodes()).toHaveLength(13);
+  expect(checkbox(2).closest("tr")?.textContent).toContain("Check node number");
+  expect(checkbox(1).closest("tr")?.textContent).toContain("Check defender match");
+
+  await act(async () => action("Detected 46").click());
+  expect(nodes()).toEqual(rows.map(row => row.node));
+  expect(coverage.querySelector("p")?.textContent).toBe("11, 26, 41, 46");
+});
+
 it("keeps selections across filters and requires review for replacements before saving", async () => {
   const request = vi.fn()
     .mockResolvedValueOnce(Response.json(preview))
@@ -164,7 +195,7 @@ it("keeps selections across filters and requires review for replacements before 
   await act(async () => checkbox(2).click());
   await act(async () => action("Selected 2").click());
   expect(nodes()).toEqual([1, 2]);
-  await act(async () => action("All nodes 4").click());
+  await act(async () => action("Detected 4").click());
   expect(nodes()).toEqual([1, 2, 3, 4]);
   await act(async () => checkbox(3).click());
   await act(async () => action("Save 3 defenders").click());
@@ -208,7 +239,7 @@ it("selects and deselects eligible rows in the current view as one action", asyn
 
   await act(async () => action("Deselect all").click());
   expect(action("Save 1 defender").disabled).toBe(false);
-  await act(async () => action("All nodes 6").click());
+  await act(async () => action("Detected 6").click());
   await act(async () => action("Select all").click());
   expect(checkbox(6).disabled).toBe(true);
   expect(checkbox(6).getAttribute("aria-checked")).toBe("false");
