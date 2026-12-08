@@ -26,6 +26,7 @@ const MAX_OCR_WIDTH = 2560;
 const allowedNodes = new Set(getWarMapNodeNumbers("STANDARD"));
 const bossNode = Math.max(...allowedNodes);
 const badgeOcrModes = [PSM.SINGLE_WORD, PSM.SINGLE_LINE] as const;
+const RELIABLE_OCR_CONFIDENCE = 55;
 // Allow extra candidate shapes in each view and overlapping views in a batch.
 const MAX_BADGES_PER_SCREENSHOT = allowedNodes.size * 2;
 const MAX_OCR_CALLS_PER_BATCH = allowedNodes.size * 6 * badgeOcrModes.length;
@@ -186,11 +187,13 @@ function chooseNode(ocr: OcrVote[], bossOnly: boolean) {
   }
   const candidates = Array.from(votes, ([node, { confidence, count }]) => ({
     node, confidence, count, score: confidence + Math.min(20, (count - 1) * 10),
-  })).filter(candidate => bossOnly ? candidate.confidence >= 55 : candidate.confidence >= 12 || candidate.count >= 2)
+  })).filter(candidate => bossOnly ? candidate.confidence >= RELIABLE_OCR_CONFIDENCE : candidate.confidence >= 12 || candidate.count >= 2)
     .sort((a, b) => b.score - a.score);
-  const [best, alternative] = candidates;
-  if (!best || (alternative && best.score - alternative.score < 12)) return { node: null, nodeReliable: false };
-  return { node: best.node, nodeReliable: best.confidence >= 55 && (!alternative || alternative.confidence < 55) };
+  const [best, ...alternatives] = candidates;
+  const runnerUp = alternatives[0];
+  if (!best || (runnerUp && best.score - runnerUp.score < 12)) return { node: null, nodeReliable: false };
+  const confidentAlternative = alternatives.some(candidate => candidate.confidence >= RELIABLE_OCR_CONFIDENCE);
+  return { node: best.node, nodeReliable: best.confidence >= RELIABLE_OCR_CONFIDENCE && !confidentAlternative };
 }
 
 async function readBadge(worker: Worker, image: Pixels, ocrImage: Pixels, badge: Badge, reserveRetry: () => boolean) {
@@ -337,6 +340,12 @@ async function loadWarScreenshot(input: string | Buffer) {
   return { image, ocrImage };
 }
 
+function unreadableScreenshot(index: number, cause: unknown): never {
+  throw new WarDefenseScreenshotReadError(
+    `Screenshot ${index + 1} could not be decoded. Try uploading the original image.`, { cause },
+  );
+}
+
 /** Analyze screenshots from one battlegroup on the standard war map. */
 export async function analyzeWarDefenseScreenshots(
   inputs: readonly (string | Buffer)[],
@@ -344,31 +353,32 @@ export async function analyzeWarDefenseScreenshots(
   { includeEvidence = false }: { includeEvidence?: boolean } = {},
 ) {
   if (references.length < 2) throw new Error("Too few champion portraits to compare.");
-  let worker: Worker | undefined;
-  let ocrCalls = 0;
+  const screenshots: { input: string | Buffer; index: number; badges: Badge[] }[] = [];
+  let remainingOcrCalls = MAX_OCR_CALLS_PER_BATCH;
+  // Count every initial read before permitting retries. Keep only the badge locations between passes.
+  for (const [index, input] of inputs.entries()) {
+    const image = await loadRgb(input, SCREEN_WIDTH).catch(cause => unreadableScreenshot(index, cause));
+    const badges = findBadges(image);
+    if (badges.length > MAX_BADGES_PER_SCREENSHOT) {
+      throw new WarDefenseScreenshotReadError(`Screenshot ${index + 1} has too many node markers. Use a closer view of the war map.`);
+    }
+    remainingOcrCalls -= badges.length * badgeOcrModes.length;
+    if (remainingOcrCalls < 0) {
+      throw new WarDefenseScreenshotReadError("This batch has too many node markers. Scan fewer screenshots at a time.");
+    }
+    if (badges.length) screenshots.push({ input, index, badges });
+  }
+
   const reserveRetry = () => {
-    if (ocrCalls + badgeOcrModes.length > MAX_OCR_CALLS_PER_BATCH) return false;
-    ocrCalls += badgeOcrModes.length;
+    if (remainingOcrCalls < badgeOcrModes.length) return false;
+    remainingOcrCalls -= badgeOcrModes.length;
     return true;
   };
   const readings: Reading[] = [];
+  let worker: Worker | undefined;
   try {
-    for (const [index, input] of inputs.entries()) {
-      const { image, ocrImage } = await loadWarScreenshot(input).catch(cause => {
-        throw new WarDefenseScreenshotReadError(
-          `Screenshot ${index + 1} could not be decoded. Try uploading the original image.`, { cause },
-        );
-      });
-      const badges = findBadges(image);
-      if (badges.length > MAX_BADGES_PER_SCREENSHOT) {
-        throw new WarDefenseScreenshotReadError(`Screenshot ${index + 1} has too many node markers. Use a closer view of the war map.`);
-      }
-      ocrCalls += badges.length * badgeOcrModes.length;
-      if (ocrCalls > MAX_OCR_CALLS_PER_BATCH) {
-        throw new WarDefenseScreenshotReadError("This batch has too many node markers. Scan fewer screenshots at a time.");
-      }
-      if (!badges.length) continue;
-
+    for (const { input, index, badges } of screenshots) {
+      const { image, ocrImage } = await loadWarScreenshot(input).catch(cause => unreadableScreenshot(index, cause));
       if (!worker) {
         const { langPath: legacyLanguagePath }: { langPath: string } = require("@tesseract.js-data/eng");
         const langPath = join(dirname(legacyLanguagePath), "4.0.0_best_int");
