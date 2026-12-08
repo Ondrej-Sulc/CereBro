@@ -343,4 +343,26 @@ describe("war planning fight availability", () => {
     expect(current.currentFights[0].death).toBe(8);
     expect(current.fightsError).toBeNull();
   });
+
+  it("applies imported defenders without replacing a pending edit during refresh", async () => {
+    await render();
+    await settle(requests[0], [fight("bg1", 1)]);
+    await act(async () => current.refreshFights());
+    const refresh = requests.at(-1)!;
+
+    const save = deferred<{ success: boolean }>();
+    vi.mocked(props.updateWarFight).mockReturnValueOnce(save.promise);
+    let saving!: Promise<void>;
+    await act(async () => { saving = current.handleSaveFight({ id: "bg1", death: 8 }); });
+
+    await settle(refresh, [
+      fight("bg1", 1),
+      { ...fight("imported", 1), nodeId: 5, node: { ...node, id: 5, nodeNumber: 5 }, defenderId: 54 },
+    ]);
+    expect(current.currentFights.map(row => [row.id, row.death, row.defenderId])).toEqual([
+      ["bg1", 8, undefined],
+      ["imported", 3, 54],
+    ]);
+    await act(async () => { save.resolve({ success: true }); await saving; });
+  });
 });

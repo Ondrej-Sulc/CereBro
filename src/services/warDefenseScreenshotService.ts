@@ -16,14 +16,14 @@ type Reading = {
   evidence?: string;
 };
 
-export class WarDefenseScreenshotReadError extends Error {
-  constructor(screenshot: number, cause: unknown) {
-    super(`Screenshot ${screenshot} could not be decoded. Try uploading the original image.`, { cause });
-  }
-}
+export class WarDefenseScreenshotReadError extends Error {}
 
 const SCREEN_WIDTH = 1536;
 const allowedNodes = new Set(getWarMapNodeNumbers("STANDARD"));
+const badgeOcrModes = [PSM.SINGLE_WORD, PSM.SINGLE_LINE] as const;
+// Allow extra candidate shapes in each view and overlapping views in a batch.
+const MAX_BADGES_PER_SCREENSHOT = allowedNodes.size * 2;
+const MAX_OCR_CALLS_PER_BATCH = allowedNodes.size * 6 * badgeOcrModes.length;
 const roundScore = (score: number) => Number(score.toFixed(2));
 
 async function loadRgb(input: string | Buffer, width?: number, flatten = false): Promise<Pixels> {
@@ -149,7 +149,7 @@ async function badgeForOcr(image: Pixels, box: Box): Promise<Buffer> {
 async function readBadge(worker: Worker, image: Pixels, box: Box) {
   const crop = await badgeForOcr(image, box);
   const ocr: Reading["ocr"] = [];
-  for (const mode of [PSM.SINGLE_WORD, PSM.SINGLE_LINE]) {
+  for (const mode of badgeOcrModes) {
     await worker.setParameters({ tessedit_pageseg_mode: mode });
     const { data } = await worker.recognize(crop);
     ocr.push({ text: data.text.trim(), confidence: data.confidence });
@@ -293,17 +293,33 @@ export async function analyzeWarDefenseScreenshots(
   { includeEvidence = false }: { includeEvidence?: boolean } = {},
 ) {
   if (references.length < 2) throw new Error("Too few champion portraits to compare.");
-  const { langPath: legacyLanguagePath }: { langPath: string } = require("@tesseract.js-data/eng");
-  const langPath = join(dirname(legacyLanguagePath), "4.0.0_best_int");
-  const worker = await createWorker("eng", OEM.LSTM_ONLY, { langPath, cacheMethod: "none" });
+  let worker: Worker | undefined;
+  let ocrCalls = 0;
   const readings: Reading[] = [];
   try {
-    await worker.setParameters({ tessedit_char_whitelist: "0123456789", user_defined_dpi: "70" });
     for (const [index, input] of inputs.entries()) {
       const image = await loadRgb(input, SCREEN_WIDTH).catch(cause => {
-        throw new WarDefenseScreenshotReadError(index + 1, cause);
+        throw new WarDefenseScreenshotReadError(
+          `Screenshot ${index + 1} could not be decoded. Try uploading the original image.`, { cause },
+        );
       });
-      for (const badge of findBadges(image)) {
+      const badges = findBadges(image);
+      if (badges.length > MAX_BADGES_PER_SCREENSHOT) {
+        throw new WarDefenseScreenshotReadError(`Screenshot ${index + 1} has too many node markers. Use a closer view of the war map.`);
+      }
+      ocrCalls += badges.length * badgeOcrModes.length;
+      if (ocrCalls > MAX_OCR_CALLS_PER_BATCH) {
+        throw new WarDefenseScreenshotReadError("This batch has too many node markers. Scan fewer screenshots at a time.");
+      }
+      if (!badges.length) continue;
+
+      if (!worker) {
+        const { langPath: legacyLanguagePath }: { langPath: string } = require("@tesseract.js-data/eng");
+        const langPath = join(dirname(legacyLanguagePath), "4.0.0_best_int");
+        worker = await createWorker("eng", OEM.LSTM_ONLY, { langPath, cacheMethod: "none" });
+        await worker.setParameters({ tessedit_char_whitelist: "0123456789", user_defined_dpi: "70" });
+      }
+      for (const badge of badges) {
         const { node, ocr } = await readBadge(worker, image, badge);
         const portrait = node === null ? null : portraitForBadge(image, badge);
         const candidates = portrait ? rankPortraits(image, portrait.variations, references) : [];
@@ -312,7 +328,7 @@ export async function analyzeWarDefenseScreenshots(
       }
     }
   } finally {
-    await worker.terminate();
+    await worker?.terminate();
   }
   return { nodes: mergeReadings(readings), readings };
 }

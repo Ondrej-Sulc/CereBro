@@ -183,20 +183,16 @@ export function useWarPlanning({
           }));
           latestSuccessfulRequest = request;
 
-          if (initial) {
-            setCurrentFights(newFights);
-          } else {
-            setCurrentFights(prev => {
-              // Preserve optimistic updates while a node is being saved.
-              const mergedFights = newFights.map(newFight => {
-                if (pendingSaveNodeIds.current.has(newFight.node.nodeNumber)) {
-                  return prev.find(f => f.id === newFight.id) || newFight;
-                }
-                return newFight;
-              });
-              return JSON.stringify(prev) !== JSON.stringify(mergedFights) ? mergedFights : prev;
+          setCurrentFights(prev => {
+            const mergedFights = newFights.map(newFight => {
+              // Fight IDs are unique across wars and battlegroups.
+              if (pendingSaveNodeIds.current.has(newFight.node.nodeNumber)) {
+                return prev.find(f => f.id === newFight.id) ?? newFight;
+              }
+              return newFight;
             });
-          }
+            return JSON.stringify(prev) !== JSON.stringify(mergedFights) ? mergedFights : prev;
+          });
           setLoadedFightsContext(previous => previous?.warId === warId && previous.battlegroup === currentBattlegroup ? previous : { warId, battlegroup: currentBattlegroup });
           // Poll recovery only clears load failures; save/status errors remain.
           setFightsLoadError(null);
