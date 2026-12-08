@@ -5,7 +5,7 @@ import sharp from 'sharp';
 import { prisma } from '@/lib/prisma';
 import { getUserPlayerWithAlliance } from '@/lib/auth-helpers';
 import { withRouteContext } from '@/lib/with-request-context';
-import { boundedRelicBody, sameRelicOrigin } from '@/lib/relic-request';
+import { isSameRequestOrigin, readBoundedBody } from '@/lib/bounded-request';
 import logger from '@/lib/logger';
 import { getRosterScreenshotQuota } from '@cerebro/core/services/rosterScreenshotQuotaService';
 import { loadScreenshotRelics, parseRelicScreenshot } from '@cerebro/core/services/relicScreenshotService';
@@ -28,10 +28,10 @@ export const POST = withRouteContext(async (req: NextRequest) => {
   try {
     const player = await getUserPlayerWithAlliance();
     if (!player) return json({ error: 'Sign in and select a game profile first.' }, 401);
-    if (!sameRelicOrigin(req)) return json({ error: 'Invalid request origin.' }, 403);
+    if (!isSameRequestOrigin(req)) return json({ error: 'Invalid request origin.' }, 403);
     const contentType = req.headers.get('content-type') ?? '';
     if (!contentType.startsWith('multipart/form-data;')) return json({ error: 'Screenshot upload required.' }, 415);
-    const bytes = await boundedRelicBody(req, 8 * 1024 * 1024);
+    const bytes = await readBoundedBody(req, 8 * 1024 * 1024);
     const form = await new Response(bytes, { headers: { 'content-type': contentType } }).formData();
     if (form.get('profileId') !== player.id) return json({ error: 'Your active profile changed. Refresh before importing.' }, 409);
     const file = form.get('image');
@@ -72,9 +72,9 @@ export const PUT = withRouteContext(async (req: NextRequest) => {
   try {
     const player = await getUserPlayerWithAlliance();
     if (!player) return json({ error: 'Sign in and select a game profile first.' }, 401);
-    if (!sameRelicOrigin(req)) return json({ error: 'Invalid request origin.' }, 403);
+    if (!isSameRequestOrigin(req)) return json({ error: 'Invalid request origin.' }, 403);
     if (!req.headers.get('content-type')?.includes('application/json')) return json({ error: 'JSON request required.' }, 415);
-    const { profileId, ...data } = z.object({ profileId: z.string() }).passthrough().parse(JSON.parse(new TextDecoder().decode(await boundedRelicBody(req, 64 * 1024))));
+    const { profileId, ...data } = z.object({ profileId: z.string() }).passthrough().parse(JSON.parse(new TextDecoder().decode(await readBoundedBody(req, 64 * 1024))));
     if (profileId !== player.id) return json({ error: 'Your active profile changed. Refresh before importing.' }, 409);
     const inventory = { profile: { id: player.id, name: player.ingameName }, ...await importPlayerRelics(prisma, player.id, data) };
     revalidatePath('/relics', 'layout'); revalidatePath('/profile/relics'); revalidatePath('/profile'); revalidatePath(`/player/${player.id}`);

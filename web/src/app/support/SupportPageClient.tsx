@@ -2,7 +2,7 @@
 
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { Heart, Server, Sparkles, Info, LogIn, Settings, Crown, Trophy, Award, ChevronDown, Lock, ArrowRight } from "lucide-react";
+import { Heart, Server, Sparkles, Info, LogIn, Settings, Crown, Trophy, Award, ChevronDown, Lock, ArrowRight, ImageUp } from "lucide-react";
 import PageBackground from "@/components/PageBackground";
 import { signInAction } from "@/app/actions/auth";
 import { FundingBar } from "./components/FundingBar";
@@ -55,6 +55,7 @@ export default function SupportPageClient({
   subscriptionTierMinor,
   supporterRank,
   currentUserName,
+  allianceScreenshotUnlock,
 }: {
   isLoggedIn: boolean;
   stripeCustomerId: string | null;
@@ -64,6 +65,7 @@ export default function SupportPageClient({
   subscriptionTierMinor: number | null;
   supporterRank: number | null;
   currentUserName: string | null;
+  allianceScreenshotUnlock: { thresholdMinor: number; windowDays: number };
 }) {
   const [mode, setMode] = useState<Mode>("subscription");
   const [selectedTier, setSelectedTier] = useState<number>(10);
@@ -260,8 +262,8 @@ export default function SupportPageClient({
           <div className="rounded-3xl border border-slate-800/60 bg-slate-900/50 p-8">
             <h2 className="text-2xl font-bold text-white mb-3">Why support?</h2>
             <p className="text-slate-300 mb-8">
-              CereBro stays free for everyone. Donations help cover server costs,
-              keep image processing reliable, and fund active development.
+              Donations help cover server costs, keep image processing reliable,
+              and fund active development.
             </p>
 
             <div className="space-y-4">
@@ -284,6 +286,21 @@ export default function SupportPageClient({
                 <div>
                   <p className="text-white font-medium">Supporter role on Discord</p>
                   <p className="text-sm text-slate-400">Get a special role on the CereBro server as a thank-you.</p>
+                </div>
+              </div>
+              <div className="flex items-start gap-3 rounded-xl border border-slate-800 bg-slate-950/40 p-4">
+                <ImageUp aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 text-indigo-400" />
+                <div>
+                  <p className="text-white font-medium">Alliance defender screenshot import</p>
+                  <p className="text-sm text-slate-400">
+                    Planners and officers can try defender screenshot import for one free war per alliance. To keep importing in future wars, meet the shared <strong className="font-semibold text-slate-200">{formatCurrency(allianceScreenshotUnlock.thresholdMinor / 100, 2)} monthly support goal</strong>. Contributions linked to alliance members count toward the goal.
+                  </p>
+                  <p className="mt-1 text-sm text-slate-400">
+                    One-time donations count in a rolling {allianceScreenshotUnlock.windowDays}-day window. Each monthly plan counts once at its latest paid amount while active or for {allianceScreenshotUnlock.windowDays} days after that payment.
+                  </p>
+                  <p className="mt-1 text-sm text-slate-400">
+                    Before contributing, sign in and select a game profile that belongs to the alliance.
+                  </p>
                 </div>
               </div>
             </div>

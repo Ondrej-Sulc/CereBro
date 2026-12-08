@@ -12,6 +12,7 @@ import { DEFAULT_PALETTE_STYLE, PlayerPaletteStyle } from "@/lib/player-colors";
 import logger from "@/lib/logger";
 import { cache } from "react";
 import { getAvailableSeasons } from "@/lib/war-seasons";
+import { getWarDefenseImportAccess } from "@/lib/war-defense-import-access";
 
 interface WarDetailsPageProps {
   params: Promise<{ warId: string }>;
@@ -84,8 +85,16 @@ export default async function WarDetailsPage({ params, searchParams }: WarDetail
 
   const canPlan = canPlanAllianceWar(player, player.isBotAdmin);
 
-  const champions = await getCachedChampions();
-  const historySeasons = await getAvailableSeasons(war.allianceId);
+  const [champions, historySeasons, defenderImportAccess] = await Promise.all([
+    getCachedChampions(),
+    getAvailableSeasons(war.allianceId),
+    canPlan && war.mapType === "STANDARD"
+      ? getWarDefenseImportAccess(war.allianceId, warId).catch(error => {
+          logger.error({ error, warId }, "Could not load defender import access");
+          return null;
+        })
+      : null,
+  ]);
 
   // Fetch Season Bans
   const seasonBans = await getFromCache(`season-bans-${war.season}-${war.warTier}`, 300, async () => {
@@ -178,6 +187,7 @@ export default async function WarDetailsPage({ params, searchParams }: WarDetail
       }))}
       seasonBans={seasonBans}
       warBans={warBans}
+      defenderImportAccess={defenderImportAccess}
       isOfficer={canPlan}
       canConfigureDiscord={player.isOfficer || isBotAdmin}
       bgColors={bgColors}

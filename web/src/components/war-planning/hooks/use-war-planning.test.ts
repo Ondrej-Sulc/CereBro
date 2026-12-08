@@ -100,6 +100,22 @@ afterEach(async () => {
 });
 
 describe("war planning fight availability", () => {
+  it("refreshes the selected battlegroup after importing defenders and ignores an older poll", async () => {
+    await render();
+    await settle(requests[0]);
+    await switchBg(2);
+    await settle(requests.at(-1)!);
+    const obsolete = await poll();
+
+    await act(async () => current.refreshFights());
+    const refresh = requests.at(-1)!;
+    expect(refresh).not.toBe(obsolete);
+    expect(refresh.battlegroup).toBe(2);
+    await settle(refresh, [{ ...fight("imported", 2), defenderId: 54 }]);
+    await settle(obsolete, [fight("older", 2)]);
+    expect(current.currentFights.map(row => [row.id, row.defenderId])).toEqual([["imported", 54]]);
+  });
+
   it("distinguishes an initial empty BG from an uncompleted load", async () => {
     await render();
     expect(current.loadingFights).toBe(true);

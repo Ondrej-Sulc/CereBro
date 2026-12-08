@@ -104,6 +104,8 @@ export function useWarPlanning({
   const [isUpdatingStatus, setIsUpdatingStatus] = useState(false);
   const [isCloseDialogOpen, setIsCloseDialogOpen] = useState(false);
   const [loadingFights, setLoadingFights] = useState(true);
+  const [fightsRefresh, setFightsRefresh] = useState(0);
+  const refreshFights = useCallback(() => setFightsRefresh(value => value + 1), []);
   const [fightsError, setFightsError] = useState<string | null>(null);
   const [fightsLoadError, setFightsLoadError] = useState<{ warId: string; battlegroup: number; message: string } | null>(null);
   const [activeTactic, setActiveTactic] = useState<WarTacticWithTags | null>(null);
@@ -228,7 +230,7 @@ export function useWarPlanning({
       active = false;
       clearInterval(pollInterval);
     };
-  }, [warId, currentBattlegroup, nodesMap]);
+  }, [warId, currentBattlegroup, nodesMap, fightsRefresh]);
 
   const validatePlayerAssignment = useCallback((playerId: string, newChampionId: number, nodeId: number) => {
     // 1. Check Bans
@@ -668,6 +670,7 @@ export function useWarPlanning({
     handleEditorClose,
     toggleTools,
     handleSaveFight,
+    refreshFights,
     handleAddExtra,
     handleRemoveExtra,
     handleAddWarBan,

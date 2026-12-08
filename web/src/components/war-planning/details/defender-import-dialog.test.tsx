@@ -1,0 +1,233 @@
+// @vitest-environment jsdom
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import type { ChampionComboboxOption } from "@/components/comboboxes/ChampionCombobox";
+import { captureClientEvent } from "@/lib/observability/client";
+import { ProductEvents } from "@/lib/observability/events";
+import type { WarDefenseImportMode, WarDefenseImportPreview } from "@/lib/war-defense-import";
+import { DefenderImportDialog } from "./defender-import-dialog";
+import { DefenderImportUnlockDialog } from "./defender-import-unlock-dialog";
+
+vi.mock("@/components/comboboxes/ChampionCombobox", () => ({
+  ChampionCombobox: ({ id, champions, value, onSelect, disabled }: {
+    id: string;
+    champions: ChampionComboboxOption[];
+    value: string;
+    onSelect: (value: string) => void;
+    disabled: boolean;
+  }) => (
+    <select id={id} value={value} onChange={event => onSelect(event.target.value)} disabled={disabled}>
+      <option value="">Choose defender</option>
+      {champions.map(champion => <option key={champion.id} value={champion.id}>{champion.name}</option>)}
+    </select>
+  ),
+}));
+vi.mock("@/hooks/use-toast", () => ({ useToast: () => ({ toast: vi.fn() }) }));
+vi.mock("@/lib/observability/client", () => ({ captureClientEvent: vi.fn() }));
+const { refresh } = vi.hoisted(() => ({ refresh: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
+
+const champions = [{ id: 1, name: "Domino" }, { id: 2, name: "Photon" }, { id: 3, name: "Rhino" }];
+const preview: WarDefenseImportPreview = {
+  profileId: "officer",
+  rows: [
+    { node: 1, suggestedDefenderId: 1, currentDefenderId: null, review: false, ambiguousFight: false },
+    { node: 2, suggestedDefenderId: 2, currentDefenderId: null, review: true, ambiguousFight: false },
+    { node: 3, suggestedDefenderId: 2, currentDefenderId: 3, review: false, ambiguousFight: false },
+    { node: 4, suggestedDefenderId: 1, currentDefenderId: null, review: false, ambiguousFight: true },
+  ],
+  missingCount: 46,
+  unreadCount: 0,
+  unavailablePortraits: 0,
+};
+
+let container: HTMLDivElement;
+let root: Root;
+
+beforeEach(() => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  container = document.createElement("div");
+  document.body.append(container);
+  root = createRoot(container);
+});
+
+afterEach(async () => {
+  await act(async () => root.unmount());
+  container.remove();
+  vi.unstubAllGlobals();
+});
+
+const dialog = () => document.querySelector<HTMLElement>('[role="dialog"]')!;
+const nodes = () => Array.from(dialog().querySelectorAll("tbody th"), node => Number(node.textContent));
+const action = (label: string) => Array.from(dialog().querySelectorAll("button"))
+  .find(button => button.textContent?.replace(/\s+/g, " ").trim() === label)!;
+const checkbox = (node: number) => dialog().querySelector<HTMLButtonElement>(`[aria-label="Save defender on node ${node}"]`)!;
+
+async function openImport(onSaved = vi.fn(), accessMode: WarDefenseImportMode = "paid") {
+  await act(async () => root.render(<DefenderImportDialog warId="war" battlegroup={2} accessMode={accessMode} champions={champions} onSaved={onSaved} />));
+  await act(async () => container.querySelector("button")!.click());
+}
+
+async function chooseScreenshots(count: number) {
+  const input = dialog().querySelector<HTMLInputElement>("input[type=file]")!;
+  const files = Array.from({ length: count }, (_, index) => new File(["image"], `war-${index}.png`, { type: "image/png" }));
+  Object.defineProperty(input, "files", { configurable: true, value: files });
+  await act(async () => input.dispatchEvent(new Event("change", { bubbles: true })));
+}
+
+async function pasteScreenshots(files: File[], items: { kind: string; getAsFile?: () => File }[] = []) {
+  const event = new Event("paste", { bubbles: true, cancelable: true });
+  Object.defineProperty(event, "clipboardData", { value: { files, items } });
+  const active = document.activeElement;
+  const target = active && dialog().contains(active) ? active : dialog();
+  await act(async () => target.dispatchEvent(event));
+  return event.defaultPrevented;
+}
+
+it("explains the shared goal, time window and balance when import is locked", async () => {
+  await act(async () => root.render(<DefenderImportUnlockDialog allianceId="alliance" support={{
+    currentMonthMinor: 1000, thresholdMinor: 2500, windowDays: 30, unlocked: false,
+  }} />));
+  await act(async () => container.querySelector("button")!.click());
+  expect(dialog().textContent).toContain("Unlock defender screenshot import");
+  expect(dialog().textContent).toContain("Your alliance has used its one free war.");
+  expect(dialog().querySelector('[role="progressbar"]')?.getAttribute("aria-valuetext")).toBe("€10 of €25");
+  expect(dialog().textContent).toContain("shared €25 monthly support goal");
+  expect(dialog().textContent).toContain("€15 more to unlock");
+  expect(dialog().textContent).toContain("One-time donations count in a rolling 30-day window");
+  expect(dialog().textContent).toContain("Each monthly plan counts once at its latest paid amount");
+  expect(captureClientEvent).toHaveBeenCalledExactlyOnceWith(ProductEvents.warDefenderImportUnlockOpened, { alliance_id: "alliance" });
+  const supportLink = dialog().querySelector<HTMLAnchorElement>('a[href="/support"]')!;
+  expect(supportLink.textContent).toBe("Support CereBro");
+  expect(dialog().querySelector('input[type="file"]')).toBeNull();
+  supportLink.addEventListener("click", event => event.preventDefault(), { once: true });
+  await act(async () => supportLink.click());
+  expect(captureClientEvent).toHaveBeenLastCalledWith(ProductEvents.warDefenderImportSupportClicked, { alliance_id: "alliance" });
+});
+
+it("explains the free war before scanning and refreshes the planner once it starts", async () => {
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(Response.json(preview)));
+  await openImport(vi.fn(), "trial_available");
+  expect(dialog().textContent).toContain("Your alliance gets one free war.");
+  expect(dialog().textContent).toContain("multiple batches across all three battlegroups");
+  await chooseScreenshots(2);
+  await act(async () => action("Scan for free").click());
+  expect(dialog().textContent).toContain("Review enemy defenders");
+  expect(refresh).toHaveBeenCalledTimes(1);
+});
+
+it("adds multiple clipboard screenshots to one upload batch", async () => {
+  const request = vi.fn().mockResolvedValueOnce(Response.json(preview));
+  vi.stubGlobal("fetch", request);
+  await openImport();
+  const first = new File(["first"], "paste-1.png", { type: "image/png" });
+  const second = new File(["second"], "paste-2.webp", { type: "image/webp" });
+
+  expect(await pasteScreenshots([first])).toBe(true);
+  expect(await pasteScreenshots([], [{ kind: "string" }, { kind: "file", getAsFile: () => second }])).toBe(true);
+  expect(await pasteScreenshots([new File(["notes"], "notes.txt", { type: "text/plain" })])).toBe(false);
+  expect(dialog().textContent).toContain("2 screenshots added");
+  await act(async () => action("Scan screenshots").click());
+  const form: FormData = request.mock.calls[0][1].body;
+  expect(form.getAll("image").map(file => (file as File).name)).toEqual(["paste-1.png", "paste-2.webp"]);
+});
+
+it("keeps the existing screenshots when a paste would exceed the batch limit", async () => {
+  await openImport();
+  await chooseScreenshots(12);
+  await pasteScreenshots([new File(["image"], "extra.png", { type: "image/png" })]);
+
+  expect(dialog().querySelector('[role="alert"]')?.textContent).toBe("Choose up to 12 screenshots.");
+  expect(dialog().textContent).toContain("12 screenshots added");
+  expect(action("Scan screenshots").disabled).toBe(false);
+});
+
+it("keeps selections across filters and requires review for replacements before saving", async () => {
+  const request = vi.fn()
+    .mockResolvedValueOnce(Response.json(preview))
+    .mockResolvedValueOnce(Response.json({ changed: 3 }));
+  vi.stubGlobal("fetch", request);
+  const onSaved = vi.fn();
+  await openImport(onSaved);
+  expect(action("Scan screenshots").disabled).toBe(true);
+
+  await chooseScreenshots(7);
+  expect(dialog().textContent).toContain("7 screenshots added");
+  await act(async () => action("Scan screenshots").click());
+  expect(dialog().textContent).toContain("4 of 50 nodes detected from 7 screenshots");
+  expect(nodes()).toEqual([2, 3, 4]);
+  expect(checkbox(3).getAttribute("aria-checked")).toBe("false");
+  expect(checkbox(4).disabled).toBe(true);
+  expect(dialog().textContent).toContain("Replaces Rhino");
+
+  await act(async () => checkbox(2).click());
+  await act(async () => action("Selected 2").click());
+  expect(nodes()).toEqual([1, 2]);
+  await act(async () => action("All nodes 4").click());
+  expect(nodes()).toEqual([1, 2, 3, 4]);
+  await act(async () => checkbox(3).click());
+  await act(async () => action("Save 3 defenders").click());
+  const [url, options] = request.mock.calls[1];
+  expect(url).toBe("/api/war-planning/defender-import?warId=war&battlegroup=2");
+  expect(options.method).toBe("PUT");
+  expect(JSON.parse(options.body)).toEqual({
+    profileId: "officer",
+    selections: [
+      { node: 1, defenderId: 1, expectedDefenderId: null },
+      { node: 2, defenderId: 2, expectedDefenderId: null },
+      { node: 3, defenderId: 2, expectedDefenderId: 3 },
+    ],
+  });
+  expect(onSaved).toHaveBeenCalledOnce();
+});
+
+it("selects and deselects eligible rows in the current view as one action", async () => {
+  const request = vi.fn().mockResolvedValueOnce(Response.json({
+    ...preview,
+    rows: [
+      ...preview.rows,
+      { node: 5, suggestedDefenderId: null, currentDefenderId: null, review: true, ambiguousFight: false },
+      { node: 6, suggestedDefenderId: 1, currentDefenderId: 1, review: false, ambiguousFight: false },
+    ],
+    missingCount: 44,
+  })).mockResolvedValueOnce(Response.json({ changed: 3 }));
+  vi.stubGlobal("fetch", request);
+  await openImport();
+  await chooseScreenshots(1);
+  await act(async () => action("Scan screenshots").click());
+  expect(nodes()).toEqual([2, 3, 4, 5]);
+
+  await act(async () => action("Select all").click());
+  expect(checkbox(2).getAttribute("aria-checked")).toBe("true");
+  expect(checkbox(3).getAttribute("aria-checked")).toBe("true");
+  expect(checkbox(4).disabled).toBe(true);
+  expect(checkbox(5).disabled).toBe(true);
+  expect(dialog().textContent).toContain("1 existing defender selected for replacement");
+  expect(request).toHaveBeenCalledOnce();
+
+  await act(async () => action("Deselect all").click());
+  expect(action("Save 1 defender").disabled).toBe(false);
+  await act(async () => action("All nodes 6").click());
+  await act(async () => action("Select all").click());
+  expect(checkbox(6).disabled).toBe(true);
+  expect(checkbox(6).getAttribute("aria-checked")).toBe("false");
+  await act(async () => action("Save 3 defenders").click());
+  const body = JSON.parse(request.mock.calls[1][1].body);
+  expect(body.selections.map(({ node }: { node: number }) => node)).toEqual([1, 2, 3]);
+});
+
+it("keeps a review open when the replacement screenshot batch exceeds the limit", async () => {
+  const request = vi.fn().mockResolvedValueOnce(Response.json(preview));
+  vi.stubGlobal("fetch", request);
+  await openImport();
+  await chooseScreenshots(1);
+  await act(async () => action("Scan screenshots").click());
+  await act(async () => checkbox(2).click());
+  await chooseScreenshots(13);
+
+  expect(dialog().querySelector('[role="alert"]')?.textContent).toBe("Choose up to 12 screenshots.");
+  expect(nodes()).toEqual([2, 3, 4]);
+  expect(checkbox(2).getAttribute("aria-checked")).toBe("true");
+  expect(request).toHaveBeenCalledOnce();
+});
