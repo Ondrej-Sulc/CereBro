@@ -39,10 +39,12 @@ const url = "https://cerebro.example/api/war-planning/defender-import?warId=war&
 const allianceId = "target-alliance";
 const actor = { id: "officer", allianceId, isOfficer: true };
 const selections = [{ node: 37, defenderId: 54, expectedDefenderId: null }];
+const portrait = "data:image/webp;base64,cG9ydHJhaXQ=";
+const badge = "data:image/webp;base64,YmFkZ2U=";
 const missingNodes = getWarMapNodeNumbers("STANDARD").map(node => ({ node, status: "missing" }));
 const analysis = {
   nodes: missingNodes.map(row => {
-    if (row.node === 37) return { node: 37, status: "matched", candidate: { reference: "54" } };
+    if (row.node === 37) return { node: 37, status: "matched", candidate: { reference: "54" }, evidence: portrait, badgeEvidence: badge, screenshot: 2 };
     if (row.node === 38) return { node: 38, status: "matched", nodeNeedsReview: true, candidate: { reference: "55" } };
     return row;
   }),
@@ -99,7 +101,7 @@ it("scans multiple screenshots and tracks aggregate review counts before any sav
   expect(await result.json()).toMatchObject({
     profileId: actor.id,
     rows: [
-      { node: 37, suggestedDefenderId: 54, review: false },
+      { node: 37, suggestedDefenderId: 54, review: false, evidence: portrait, badgeEvidence: badge, screenshot: 2 },
       { node: 38, suggestedDefenderId: 55, review: true, nodeNeedsReview: true },
     ],
   });
