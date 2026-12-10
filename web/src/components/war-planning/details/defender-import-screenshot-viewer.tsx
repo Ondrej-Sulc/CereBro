@@ -1,9 +1,9 @@
 "use client";
 
 /* eslint-disable @next/next/no-img-element -- Local blob URLs keep the original file in the browser. */
-import { useCallback, useState } from "react";
+import { useCallback, useState, type KeyboardEvent } from "react";
 import { ArrowLeft, ChevronLeft, ChevronRight, RotateCcw, ZoomIn, ZoomOut } from "lucide-react";
-import { TransformComponent, TransformWrapper } from "react-zoom-pan-pinch";
+import { TransformComponent, TransformWrapper, type ReactZoomPanPinchContentRef } from "react-zoom-pan-pinch";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 
@@ -13,6 +13,20 @@ type Props = {
   onIndexChange: (index: number | null) => void;
   onCloseAutoFocus: (event: Event) => void;
 };
+
+const keyboardPanOffsets = new Map<string, [number, number]>([
+  ["ArrowLeft", [48, 0]], ["ArrowRight", [-48, 0]], ["ArrowUp", [0, 48]], ["ArrowDown", [0, -48]],
+]);
+
+function panScreenshot(event: KeyboardEvent<HTMLDivElement>, { instance, setTransform }: ReactZoomPanPinchContentRef) {
+  const offset = keyboardPanOffsets.get(event.key);
+  const { bounds, transformState: { scale, positionX, positionY } } = instance;
+  if (!offset || !bounds || scale <= 1 || event.altKey || event.ctrlKey || event.metaKey) return;
+  event.preventDefault();
+  const x = Math.min(bounds.maxPositionX, Math.max(bounds.minPositionX, positionX + offset[0]));
+  const y = Math.min(bounds.maxPositionY, Math.max(bounds.minPositionY, positionY + offset[1]));
+  setTransform(x, y, scale, 0);
+}
 
 export function DefenderImportScreenshotViewer({ files, index, onIndexChange, onCloseAutoFocus }: Props) {
   return (
@@ -43,7 +57,7 @@ export function DefenderImportScreenshotViewer({ files, index, onIndexChange, on
           </div>
           <ScreenshotCanvas key={index} file={files[index]} />
           <DialogDescription className="px-4 py-2 text-center text-xs text-slate-400">
-            Pinch or scroll to zoom. Drag to move around.
+            Pinch or scroll to zoom. Drag or use arrow keys while focused on the image to pan.
           </DialogDescription>
         </DialogContent>
       )}
@@ -63,16 +77,22 @@ function ScreenshotCanvas({ file }: { file: File }) {
 
   return (
     <TransformWrapper minScale={1} maxScale={6} centerOnInit wheel={{ step: 0.2 }}>
-      {({ zoomIn, zoomOut, resetTransform }) => (
+      {controls => (
         <>
           <div className="flex justify-end gap-1 border-y border-slate-800 px-4 py-1" role="group" aria-label="Screenshot zoom">
-            <Button type="button" variant="ghost" size="icon" aria-label="Zoom out" onClick={() => zoomOut()}><ZoomOut aria-hidden="true" /></Button>
-            <Button type="button" variant="ghost" size="icon" aria-label="Reset zoom" onClick={() => resetTransform()}><RotateCcw aria-hidden="true" /></Button>
-            <Button type="button" variant="ghost" size="icon" aria-label="Zoom in" onClick={() => zoomIn()}><ZoomIn aria-hidden="true" /></Button>
+            <Button type="button" variant="ghost" size="icon" aria-label="Zoom out" onClick={() => controls.zoomOut()}><ZoomOut aria-hidden="true" /></Button>
+            <Button type="button" variant="ghost" size="icon" aria-label="Reset zoom" onClick={() => controls.resetTransform()}><RotateCcw aria-hidden="true" /></Button>
+            <Button type="button" variant="ghost" size="icon" aria-label="Zoom in" onClick={() => controls.zoomIn()}><ZoomIn aria-hidden="true" /></Button>
           </div>
           <TransformComponent
             wrapperStyle={{ width: "100%", height: "56dvh" }}
-            wrapperClass="touch-none cursor-grab bg-black active:cursor-grabbing"
+            wrapperClass="touch-none cursor-grab bg-black active:cursor-grabbing focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-indigo-400"
+            wrapperProps={{
+              role: "region",
+              "aria-label": "Screenshot viewport. Use arrow keys to pan when zoomed.",
+              tabIndex: 0,
+              onKeyDown: event => panScreenshot(event, controls),
+            }}
             contentClass="!flex min-h-full min-w-full items-center justify-center"
           >
             {failed ? <p className="p-4 text-sm text-slate-300">This screenshot could not be displayed.</p>

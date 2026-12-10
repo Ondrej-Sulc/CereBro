@@ -248,6 +248,19 @@ it("opens the original screenshot from the number and portrait crops without los
   const viewer = () => Array.from(document.querySelectorAll<HTMLElement>('[role="dialog"]')).at(-1)!;
   expect(viewer().textContent).toContain("Screenshot 2 of 2");
   expect(viewer().querySelector('img[alt="war-1.png"]')?.getAttribute("src")).toBe("blob:war-1.png");
+  const viewport = viewer().querySelector<HTMLElement>('[role="region"]')!;
+  const imagePosition = viewport.firstElementChild as HTMLElement;
+  for (const element of [viewport, imagePosition]) {
+    Object.defineProperties(element, { offsetWidth: { value: 400 }, offsetHeight: { value: 250 } });
+  }
+  await act(async () => viewport.dispatchEvent(new WheelEvent("wheel", { deltaY: -120, bubbles: true, cancelable: true })));
+  const zoomedPosition = imagePosition.style.transform;
+  await act(async () => viewport.focus());
+  expect(document.activeElement).toBe(viewport);
+  await act(async () => viewport.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true })));
+  expect(imagePosition.style.transform).not.toBe(zoomedPosition);
+  await act(async () => viewport.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true, cancelable: true })));
+  expect(imagePosition.style.transform).toBe(zoomedPosition);
   await act(async () => viewer().querySelector<HTMLButtonElement>('[aria-label="Previous screenshot"]')!.click());
   expect(viewer().textContent).toContain("Screenshot 1 of 2");
   expect(viewer().querySelector('img[alt="war-0.png"]')?.getAttribute("src")).toBe("blob:war-0.png");
