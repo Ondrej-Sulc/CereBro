@@ -213,6 +213,67 @@ it("keeps selections across filters and requires review for replacements before 
   expect(onSaved).toHaveBeenCalledOnce();
 });
 
+it("opens the original screenshot from the number and portrait crops without losing edits", async () => {
+  const createObjectURL = vi.fn((file: File) => `blob:${file.name}`);
+  const revokeObjectURL = vi.fn();
+  vi.stubGlobal("URL", class extends URL {
+    static createObjectURL = createObjectURL;
+    static revokeObjectURL = revokeObjectURL;
+  });
+  vi.stubGlobal("ResizeObserver", class {
+    observe() {}
+    disconnect() {}
+  });
+  const crop = "data:image/webp;base64,Y3JvcA==";
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(Response.json({
+    ...preview,
+    rows: [{ ...preview.rows[1], screenshot: 2, evidence: crop, badgeEvidence: crop }],
+  })));
+  await openImport();
+  await chooseScreenshots(2);
+  await act(async () => action("Scan screenshots").click());
+  const row = checkbox(2).closest("tr")!;
+  const select = row.querySelector("select")!;
+  await act(async () => {
+    select.value = "3";
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+
+  const source = row.querySelector<HTMLButtonElement>('[aria-label="View source screenshot for node 2"]')!;
+  expect(Array.from(source.querySelectorAll("img"), img => img.alt)).toEqual([
+    "Screenshot portrait on node 2", "Node badge read as 2",
+  ]);
+  await act(async () => source.click());
+
+  const viewer = () => Array.from(document.querySelectorAll<HTMLElement>('[role="dialog"]')).at(-1)!;
+  expect(viewer().textContent).toContain("Screenshot 2 of 2");
+  expect(viewer().querySelector('img[alt="war-1.png"]')?.getAttribute("src")).toBe("blob:war-1.png");
+  const viewport = viewer().querySelector<HTMLElement>('[role="region"]')!;
+  const imagePosition = viewport.firstElementChild as HTMLElement;
+  for (const element of [viewport, imagePosition]) {
+    Object.defineProperties(element, { offsetWidth: { value: 400 }, offsetHeight: { value: 250 } });
+  }
+  await act(async () => viewport.dispatchEvent(new WheelEvent("wheel", { deltaY: -120, bubbles: true, cancelable: true })));
+  const zoomedPosition = imagePosition.style.transform;
+  await act(async () => viewport.focus());
+  expect(document.activeElement).toBe(viewport);
+  await act(async () => viewport.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true })));
+  expect(imagePosition.style.transform).not.toBe(zoomedPosition);
+  await act(async () => viewport.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true, cancelable: true })));
+  expect(imagePosition.style.transform).toBe(zoomedPosition);
+  await act(async () => viewer().querySelector<HTMLButtonElement>('[aria-label="Previous screenshot"]')!.click());
+  expect(viewer().textContent).toContain("Screenshot 1 of 2");
+  expect(viewer().querySelector('img[alt="war-0.png"]')?.getAttribute("src")).toBe("blob:war-0.png");
+  expect(revokeObjectURL).toHaveBeenCalledWith("blob:war-1.png");
+  await act(async () => Array.from(viewer().querySelectorAll("button")).find(button => button.textContent?.includes("Back to review"))!.click());
+  expect(revokeObjectURL).toHaveBeenCalledWith("blob:war-0.png");
+  expect(select.value).toBe("3");
+  expect(checkbox(2).getAttribute("aria-checked")).toBe("true");
+
+  await act(async () => action("View screenshots").click());
+  expect(viewer().textContent).toContain("Screenshot 1 of 2");
+});
+
 it("selects and deselects eligible rows in the current view as one action", async () => {
   const request = vi.fn().mockResolvedValueOnce(Response.json({
     ...preview,

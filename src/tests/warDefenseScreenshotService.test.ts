@@ -9,18 +9,18 @@ vi.mock("tesseract.js", async importOriginal => {
   return { ...actual, createWorker: createWorker.mockImplementation(actual.createWorker) };
 });
 
-function prepareReferences() {
-  return Promise.all(["black", "white"].map(async color => {
+function prepareReferences(colors = ["black", "white"]) {
+  return Promise.all(colors.map(async color => {
     const image = await sharp({ create: { width: 48, height: 48, channels: 3, background: color } }).png().toBuffer();
     return prepareWarDefensePortrait(color, image);
   }));
 }
 
-function screenshotWithBadges(count: number) {
+function screenshotWithBadges(count: number, y = 240) {
   const badges = Array.from({ length: count }, (_, index) => {
     const x = 40 + index * 48;
-    return `<rect x="${x}" y="240" width="32" height="20" fill="#141414" stroke="#dc8214" stroke-width="2"/>
-      <rect x="${x + 14}" y="247" width="5" height="5" fill="white"/>`;
+    return `<rect x="${x}" y="${y}" width="32" height="20" fill="#141414" stroke="#dc8214" stroke-width="2"/>
+      <rect x="${x + 14}" y="${y + 7}" width="5" height="5" fill="white"/>`;
   }).join("");
   const image = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="1536" height="512">
     <rect width="1536" height="512" fill="#555"/>${badges}</svg>`);
@@ -33,6 +33,31 @@ it("reads tightly framed mobile node numbers, including a faint silver boss badg
   const result = await analyzeWarDefenseScreenshots([fixture], await prepareReferences());
   expect(result.nodes.filter(row => row.status !== "missing").map(row => row.node)).toEqual([1, 11, 28, 46, 49, 50]);
 }, 20_000);
+
+it.each([
+  ["#313131", "#2a2a2a", "matched"],
+  ["#313131", "#2d2d2d", "review"],
+  ["#2e2e2e", "#242424", "review"],
+])("rates portrait %s against %s as %s", async (first, second, status) => {
+  const recognize = vi.fn().mockResolvedValue({ data: { text: "10", confidence: 90 } });
+  createWorker.mockResolvedValueOnce({ setParameters: vi.fn(), recognize, terminate: vi.fn() });
+
+  const result = await analyzeWarDefenseScreenshots([await screenshotWithBadges(1)], await prepareReferences([first, second]));
+
+  expect(result.nodes.find(row => row.node === 10)).toMatchObject({ status, candidate: { reference: first } });
+});
+
+it("keeps the node badge and its source when the portrait is behind the HUD", async () => {
+  const recognize = vi.fn().mockResolvedValue({ data: { text: "10", confidence: 90 } });
+  createWorker.mockResolvedValueOnce({ setParameters: vi.fn(), recognize, terminate: vi.fn() });
+  const inputs = await Promise.all([screenshotWithBadges(0), screenshotWithBadges(1, 100)]);
+  const result = await analyzeWarDefenseScreenshots(inputs, await prepareReferences(), { includeEvidence: true });
+
+  const node = result.nodes.find(row => row.node === 10);
+  expect(node).toMatchObject({ screenshot: 2, candidate: null });
+  expect(node?.badgeEvidence).toMatch(/^data:image\/webp;base64,/);
+  expect(node?.evidence).toBeUndefined();
+});
 
 it("flags the winning number when another reading is confident, even below the runner-up", async () => {
   const recognize = vi.fn()

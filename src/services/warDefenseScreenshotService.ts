@@ -17,6 +17,7 @@ type Reading = {
   candidates: Match[];
   portrait: Box | null;
   evidence?: string;
+  badgeEvidence?: string;
 };
 
 export class WarDefenseScreenshotReadError extends Error {}
@@ -27,6 +28,8 @@ const allowedNodes = new Set(getWarMapNodeNumbers("STANDARD"));
 const bossNode = Math.max(...allowedNodes);
 const badgeOcrModes = [PSM.SINGLE_WORD, PSM.SINGLE_LINE] as const;
 const RELIABLE_OCR_CONFIDENCE = 55;
+const MAX_PORTRAIT_MATCH_ERROR = 38;
+const MIN_PORTRAIT_MATCH_LEAD = 6;
 // Allow extra candidate shapes in each view and overlapping views in a batch.
 const MAX_BADGES_PER_SCREENSHOT = allowedNodes.size * 2;
 const MAX_OCR_CALLS_PER_BATCH = allowedNodes.size * 6 * badgeOcrModes.length;
@@ -299,36 +302,51 @@ function mergeReadings(readings: Reading[]) {
     const confirmed = withPortrait.filter(reading => reading.nodeReliable);
     const ranked = (confirmed.length ? confirmed : withPortrait)
       .sort((a, b) => a.candidates[0].error - b.candidates[0].error);
-    const reliable = ranked.filter(({ candidates: [first, second] }) => first.error <= 35 && second.error - first.error >= 8);
+    const reliable = ranked.filter(({ candidates: [first, second] }) =>
+      first.error <= MAX_PORTRAIT_MATCH_ERROR && second.error - first.error >= MIN_PORTRAIT_MATCH_LEAD,
+    );
     const best = reliable[0] ?? ranked[0];
     const candidate = best?.candidates[0] ?? null;
     const conflict = reliable.some(reading => reading.candidates[0].reference !== candidate?.reference);
     const status = !sources.length ? "missing" : reliable.length && !conflict ? "matched" : "review";
     const corroborated = reliable.filter(({ candidates }) => candidates[0].reference === candidate?.reference).length >= 2;
-    const clearBadge = corroborated || best?.nodeReliable;
+    const source = best ?? sources.find(reading => reading.nodeReliable) ?? sources[0];
+    const clearBadge = corroborated || source?.nodeReliable;
     return {
       node,
       status,
       nodeNeedsReview: !clearBadge,
       candidate,
-      screenshot: best?.screenshot ?? null,
+      screenshot: source?.screenshot ?? null,
       sightings: sources.length,
-      ...(best?.evidence && { evidence: best.evidence }),
+      ...(source?.evidence && { evidence: source.evidence }),
+      ...(source?.badgeEvidence && { badgeEvidence: source.badgeEvidence }),
     };
   });
 }
 
-async function cropEvidence(image: Pixels, portrait: Box) {
+async function cropEvidence(image: Pixels, bounds: Box) {
   const patch = await sharp(image.data, { raw: { width: image.width, height: image.height, channels: 3 } })
     .extract({
-      left: Math.floor(portrait.x),
-      top: Math.floor(portrait.y),
-      width: Math.floor(portrait.width),
-      height: Math.floor(portrait.height),
+      left: Math.floor(bounds.x),
+      top: Math.floor(bounds.y),
+      width: Math.floor(bounds.width),
+      height: Math.floor(bounds.height),
     })
     .webp({ quality: 85 })
     .toBuffer();
   return `data:image/webp;base64,${patch.toString("base64")}`;
+}
+
+function cropBadgeEvidence(image: Pixels, badge: Box) {
+  const scale = image.width / SCREEN_WIDTH;
+  const padding = 3;
+  return cropEvidence(image, {
+    x: (badge.x - padding) * scale,
+    y: (badge.y - padding) * scale,
+    width: (badge.width + 2 * padding) * scale,
+    height: (badge.height + 2 * padding) * scale,
+  });
 }
 
 async function loadWarScreenshot(input: string | Buffer) {
@@ -389,8 +407,11 @@ export async function analyzeWarDefenseScreenshots(
         const { node, nodeReliable, ocr } = await readBadge(worker, image, ocrImage, badge, reserveRetry);
         const portrait = node === null ? null : portraitForBadge(image, badge);
         const candidates = portrait ? rankPortraits(image, portrait.variations, references) : [];
-        const evidence = includeEvidence && portrait ? await cropEvidence(image, portrait.bounds) : undefined;
-        readings.push({ screenshot: index + 1, badge, node, nodeReliable, ocr, candidates, portrait: portrait?.bounds ?? null, evidence });
+        const [evidence, badgeEvidence] = includeEvidence && node !== null ? await Promise.all([
+          portrait ? cropEvidence(image, portrait.bounds) : undefined,
+          cropBadgeEvidence(ocrImage, badge),
+        ]) : [];
+        readings.push({ screenshot: index + 1, badge, node, nodeReliable, ocr, candidates, portrait: portrait?.bounds ?? null, evidence, badgeEvidence });
       }
     }
   } finally {

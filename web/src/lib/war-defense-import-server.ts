@@ -132,6 +132,8 @@ export async function previewWarDefenseImport(
           nodeNeedsReview: row.nodeNeedsReview,
           ambiguousFight: atNode.length > 1,
           evidence: row.evidence,
+          badgeEvidence: row.badgeEvidence,
+          screenshot: row.screenshot ?? undefined,
         };
       }),
       missingCount: analysis.nodes.length - detected.length,

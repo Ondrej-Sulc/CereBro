@@ -19,6 +19,7 @@ import {
   WAR_DEFENSE_SCREENSHOT_LIMIT, WAR_DEFENSE_UPLOAD_BYTES, WAR_DEFENSE_IMAGE_BYTES,
   type WarDefenseImportMode, type WarDefenseImportPreview, type WarDefenseImportRow, type WarDefenseImportSelection,
 } from "@/lib/war-defense-import";
+import { DefenderImportScreenshotViewer } from "./defender-import-screenshot-viewer";
 
 type Props = {
   warId: string;
@@ -55,6 +56,7 @@ export function DefenderImportDialog({ warId, battlegroup, accessMode, champions
   const [open, setOpen] = useState(false);
   const [files, setFiles] = useState<File[]>([]);
   const [preview, setPreview] = useState<WarDefenseImportPreview | null>(null);
+  const [screenshotIndex, setScreenshotIndex] = useState<number | null>(null);
   const [edits, setEdits] = useState<Record<number, Edit>>({});
   const [filter, setFilter] = useState<Filter>("review");
   const [dragging, setDragging] = useState(false);
@@ -63,6 +65,7 @@ export function DefenderImportDialog({ warId, battlegroup, accessMode, champions
   const inputRef = useRef<HTMLInputElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  const screenshotTriggerRef = useRef<HTMLButtonElement>(null);
   const { toast } = useToast();
   const url = `/api/war-planning/defender-import?${new URLSearchParams({ warId, battlegroup: String(battlegroup) })}`;
 
@@ -74,6 +77,7 @@ export function DefenderImportDialog({ warId, battlegroup, accessMode, champions
     setOpen(false);
     setFiles([]);
     setPreview(null);
+    setScreenshotIndex(null);
     setEdits({});
     setDragging(false);
     setError("");
@@ -99,6 +103,7 @@ export function DefenderImportDialog({ warId, battlegroup, accessMode, champions
     }
     setFiles(batch);
     setPreview(null);
+    setScreenshotIndex(null);
     setEdits({});
     setError("");
   }
@@ -161,6 +166,11 @@ export function DefenderImportDialog({ warId, battlegroup, accessMode, champions
   const allVisibleSelected = selectableRows.length > 0 && selectableRows.every(row => selectedNodes.has(row.node));
   const replacements = selections.filter(row => row.expectedDefenderId !== null).length;
   const fileCount = `${files.length} screenshot${files.length === 1 ? "" : "s"}`;
+
+  function openScreenshot(index: number, trigger: HTMLButtonElement) {
+    screenshotTriggerRef.current = trigger;
+    setScreenshotIndex(index);
+  }
 
   function toggleVisibleSelection() {
     setEdits(current => {
@@ -233,10 +243,14 @@ export function DefenderImportDialog({ warId, battlegroup, accessMode, champions
             </DialogDescription>
           </DialogHeader>
           {preview && (
-            <Button type="button" variant="ghost" size="sm" className="text-slate-300" disabled={busy !== null} onClick={() => inputRef.current?.click()}>
-              <ImageUp aria-hidden="true" />
-              Change screenshots
-            </Button>
+            <div className="flex flex-wrap gap-1">
+              <Button type="button" variant="outline" size="sm" className="border-slate-700" disabled={busy !== null} onClick={event => openScreenshot(0, event.currentTarget)}>
+                <Images aria-hidden="true" /> View screenshots
+              </Button>
+              <Button type="button" variant="ghost" size="sm" className="text-slate-300" disabled={busy !== null} onClick={() => inputRef.current?.click()}>
+                <ImageUp aria-hidden="true" /> Change screenshots
+              </Button>
+            </div>
           )}
         </div>
         {!preview && accessMode !== "paid" && (
@@ -344,9 +358,7 @@ export function DefenderImportDialog({ warId, battlegroup, accessMode, champions
                   <thead className="sticky top-0 z-10 bg-slate-950 text-xs font-medium text-slate-400">
                     <tr className="shadow-[0_1px_0_0_rgb(30_41_59)]">
                       <th scope="col" className="w-12 py-2 text-center sm:w-16">Node</th>
-                      <th scope="col" className="w-12 py-2 text-center sm:w-24">
-                        <span className="sm:hidden">Crop</span><span className="hidden sm:inline">Screenshot</span>
-                      </th>
+                      <th scope="col" className="w-14 py-2 text-center sm:w-28">Crops</th>
                       <th scope="col" className="py-2 pl-2 text-left sm:pl-3">Defender</th>
                       <th scope="col" className="w-12 py-2 text-center sm:w-16">Save</th>
                     </tr>
@@ -358,6 +370,17 @@ export function DefenderImportDialog({ warId, battlegroup, accessMode, champions
                       const alreadySaved = edit.defenderId !== null && edit.defenderId === row.currentDefenderId;
                       const current = champions.find(champion => champion.id === row.currentDefenderId)?.name ?? "saved defender";
                       const checked = selectedNodes.has(row.node);
+                      const sourceIndex = (row.screenshot ?? 0) - 1;
+                      const crops = <>
+                        {row.evidence && (
+                          <Image src={row.evidence} alt={`Screenshot portrait on node ${row.node}`} width={44} height={44} unoptimized
+                            className="ph-no-capture size-9 rounded-md border border-slate-700 bg-slate-900 object-cover sm:size-11" />
+                        )}
+                        {row.badgeEvidence && (
+                          <Image src={row.badgeEvidence} alt={`Node badge read as ${row.node}`} width={44} height={27} unoptimized
+                            className="ph-no-capture h-auto w-9 rounded border border-slate-700 bg-slate-900 sm:w-11" />
+                        )}
+                      </>;
                       const status = reason === "multiple" ? "Multiple fights · edit on map"
                         : alreadySaved ? "Already on plan"
                           : reason === "replacement" ? `${row.nodeNeedsReview ? "Check node number · " : ""}Replaces ${current}`
@@ -366,17 +389,18 @@ export function DefenderImportDialog({ warId, battlegroup, accessMode, champions
                       return (
                         <tr key={row.node} className={cn("focus-within:bg-slate-900/80", reason && !checked && "bg-amber-400/[0.035]")}>
                           <th scope="row" className="py-2 text-center font-mono font-semibold tabular-nums text-slate-200">{row.node}</th>
-                          <td className="py-2">
-                            {row.evidence ? (
-                              <Image
-                                src={row.evidence}
-                                alt={`Screenshot portrait on node ${row.node}`}
-                                width={48}
-                                height={48}
-                                unoptimized
-                                className="ph-no-capture mx-auto size-9 rounded-md border border-slate-700 bg-slate-900 object-cover sm:size-11"
-                              />
-                            ) : <span className="block text-center text-slate-500" aria-label="Portrait unavailable">—</span>}
+                          <td className="py-1.5">
+                            {files[sourceIndex] ? (
+                              <button type="button" aria-label={`View source screenshot for node ${row.node}`}
+                                title={`View screenshot ${row.screenshot}`} disabled={busy !== null}
+                                onClick={event => openScreenshot(sourceIndex, event.currentTarget)}
+                                className="mx-auto flex min-h-11 cursor-zoom-in flex-col items-center justify-center gap-1 rounded-md p-1 hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-indigo-400 sm:flex-row">
+                                {crops}
+                                {!row.evidence && !row.badgeEvidence && <Images aria-hidden="true" className="size-4 text-slate-400" />}
+                              </button>
+                            ) : row.evidence || row.badgeEvidence ? (
+                              <div className="flex flex-col items-center justify-center gap-1 sm:flex-row">{crops}</div>
+                            ) : <span className="block text-center text-slate-500" aria-label="Crops unavailable">—</span>}
                           </td>
                           <td className="py-2 pl-2 sm:pl-3">
                             <Label htmlFor={`war-defender-${row.node}`} className="sr-only">Defender on node {row.node}</Label>
@@ -435,6 +459,14 @@ export function DefenderImportDialog({ warId, battlegroup, accessMode, champions
               : accessMode === "trial_available" ? "Scan for free" : "Scan screenshots"}
           </Button>
         </DialogFooter>
+        {preview && (
+          <DefenderImportScreenshotViewer files={files} index={screenshotIndex} onIndexChange={setScreenshotIndex}
+            onCloseAutoFocus={event => {
+              event.preventDefault();
+              screenshotTriggerRef.current?.focus();
+              screenshotTriggerRef.current = null;
+            }} />
+        )}
       </DialogContent>
     </Dialog>
   );

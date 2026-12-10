@@ -12,6 +12,9 @@ export type WarDefenseImportRow = {
   nodeNeedsReview?: boolean;
   ambiguousFight: boolean;
   evidence?: string;
+  badgeEvidence?: string;
+  /** One-based position in the uploaded batch. */
+  screenshot?: number;
 };
 
 export type WarDefenseImportPreview = {
