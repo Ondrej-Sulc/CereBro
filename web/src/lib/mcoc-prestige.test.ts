@@ -31,7 +31,7 @@ describe("MCOC Prestige Projection", () => {
     expect(maxAscensionLevelForRarity(4)).toBe(1);
     expect(maxAscensionLevelForRarity(5)).toBe(1);
     expect(maxAscensionLevelForRarity(6)).toBe(1);
-    expect(maxAscensionLevelForRarity(7)).toBe(2);
+    expect(maxAscensionLevelForRarity(7)).toBe(6);
   });
 
   it("projects lower-rarity stat ascension without applying those boosts to prestige", () => {

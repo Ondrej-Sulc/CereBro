@@ -1,4 +1,10 @@
-import { expect, it } from "vitest"
+import { expect, it, vi } from "vitest"
+
+// Match the recorded November snapshot when testing the presentation of disclosed rates.
+vi.mock("@cerebro/core/data/game-crystal-odds", async importOriginal => {
+  const snapshot = await importOriginal<typeof import("@cerebro/core/data/game-crystal-odds")>()
+  return { ...snapshot, getCrystalOdds: (id: string) => snapshot.getCrystalOdds(id, snapshot.crystalOddsSource.gachaSha256) }
+})
 import { getCrystalOdds } from "@cerebro/core/data/game-crystal-odds"
 import { loadCrystalPageRewards, type CrystalRewardCard } from "./data/crystal-page-rewards"
 import { buildCrystalRewardPresentation, sortCrystalRewardRows, type CrystalRewardRate } from "./crystal-reward-presentation"

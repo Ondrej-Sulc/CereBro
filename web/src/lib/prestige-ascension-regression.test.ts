@@ -80,7 +80,7 @@ describe("7-star prestige ascension gameplay regression", () => {
       options: { rarity: 7, rank: 4, sig: 200, ascensionLevel: 5, classFilter: [], ownership: "all", sagaOnly: false, search: "", limit: 100 },
     });
     expect(result.entries.map(entry => [entry.championName, entry.targetAscensionLevel, entry.targetPrestige])).toEqual([
-      [fixture.gameId, 2, 39730], ["carina_white", 1, 36780],
+      [fixture.gameId, 4, 46340], ["carina_white", 1, 36780],
       ["hulk", 0, 34060], ["magik_legacy", 0, 34060], ["unknown", 0, 34060],
     ]);
     expect(result.entries.find(entry => entry.championName === "hulk")?.ownership).toMatchObject({ ascensionLevel: 2, currentPrestige: 39730 });

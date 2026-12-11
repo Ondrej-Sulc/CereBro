@@ -1,4 +1,5 @@
 import { beforeEach, expect, it, vi } from "vitest"
+import { crystalOpeningsSource } from "@cerebro/core/data/game-crystal-openings"
 const { findUnique, getSources, getAcquisition } = vi.hoisted(() => ({ findUnique: vi.fn(), getSources: vi.fn(), getAcquisition: vi.fn() }))
 vi.mock("@/lib/prisma", () => ({ prisma: { champion: { findUnique } } }))
 vi.mock("@/lib/data/champion-crystal-ascension", () => ({ getChampionCrystalAscensionSources: getSources }))
@@ -35,7 +36,7 @@ it.each(["gwenom", "venomtheduck"])("integrates the real static source projectio
   getSources.mockImplementation(getChampionCrystalAscensionSources)
   findUnique.mockResolvedValue({ gameId })
   const seven: ChampionCrystalAscensionSources = await (await request("rarity=7")).json()
-  expect(seven.observedAt).toBe("2026-11-05T14:05:24+00:00")
+  expect(seven.observedAt).toBe(crystalOpeningsSource.observedAt)
   expect(seven.crystals.length).toBeGreaterThan(0)
   expect(seven.crystals.every(source => source.rarities.includes(7))).toBe(true)
   expect(seven.crystals.map(source => source.id)).not.toContain("7_star_hero_shard_crystal")

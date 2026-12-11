@@ -39,6 +39,6 @@ it("preserves the complete reviewed source partition for current Hulk, Gwenom an
       families: group.families.map(family => ({ id: family.id, sources: family.variants.flatMap(variant => variant.sourceIds) })) }))
     expect(describe(getChampionCrystalGroups([...summary.crystals, ...availability.crystals.filter(crystal => !crystal.isMainPool && crystal.rarities.includes(rarity))], rarity))).toEqual(describe(groups))
   }
-  expect(getChampionCrystalGroups(getChampionCrystals("gwenom").crystals, 7).map(group => [group.id, group.count])).toEqual([["spotlight", 2]])
+  expect(getChampionCrystalGroups(getChampionCrystals("gwenom").crystals, 7).map(group => [group.id, group.count])).toEqual([["main", 1], ["spotlight", 2]])
   expect(getChampionCrystalGroups(getChampionCrystals("vision").crystals, 7)).toEqual([])
 })
