@@ -1,10 +1,6 @@
 import { crystalOpeningsSource } from "@cerebro/core/data/game-crystal-openings"
 import { beforeEach, expect, it, vi } from "vitest"
-// Match the recorded November snapshot when testing the presentation of disclosed rates.
-vi.mock("@cerebro/core/data/game-crystal-odds", async importOriginal => {
-  const snapshot = await importOriginal<typeof import("@cerebro/core/data/game-crystal-odds")>()
-  return { ...snapshot, getCrystalOdds: (id: string) => snapshot.getCrystalOdds(id, snapshot.crystalOddsSource.gachaSha256) }
-})
+import { useRecordedCrystalOpenings } from "@/lib/data/fixtures/recorded-crystal-openings"
 const findMany = vi.hoisted(() => vi.fn())
 vi.mock("@/lib/prisma", () => ({ prisma: { champion: { findMany } } }))
 vi.mock("next/cache", () => ({ unstable_cache: (fn: unknown) => fn }))
@@ -18,6 +14,7 @@ import { loadCrystalPageRewards } from "./crystal-page-rewards"
 import { getChampionCrystalAscensionSources } from "./champion-crystal-ascension"
 
 it("keeps named champion rate portraits independent of champion search and star filters", async () => {
+  useRecordedCrystalOpenings("vfh_ghostrider_reyes_all_rider_crystal")
   findMany.mockResolvedValue([{ gameId: "ghostrider_reyes", name: "Ghost Rider (Robbie Reyes)", slug: "ghost-rider-robbie-reyes", class: "MYSTIC", images: { p_64: "/robbie.png" }, obtainable: ["5", "6", "7"] }])
   const data = (await loadCrystalDetails("vfh_ghostrider_reyes_all_rider_crystal", { q: "hulk", rarity: "5" }))!
   expect(data.champions.some(champion => champion.gameId === "ghostrider_reyes")).toBe(false)
@@ -163,11 +160,13 @@ it("excludes the unverified duplicate-name pool from acquisition lookup while ke
   const details = await loadCrystalDetails("jessies_crystal", {})
   expect(details).toMatchObject({ availabilityReview: expect.objectContaining({ title: "Player availability unverified" }) })
   expect(details?.champions.some(champion => champion.gameId === "thanos_deathless_trophy")).toBe(true)
+  const nexus = await loadCrystalDetails("jessies_nexus_crystal", {})
+  expect(nexus?.availabilityReview?.description).toContain("Jessie's recorded Hero Crystal")
 })
 
 it("browses reward-only crystals beside champion families and searches exact source IDs", async () => {
   const banquet = await loadCrystalCatalog({ scope: "all", q: "superior_banquet_crystal_dec25" })
-  expect(banquet.families).toEqual([expect.objectContaining({ id: "superior_banquet_crystal_dec25", championCount: 0, rewardKind: "items", hasRates: true })])
+  expect(banquet.families).toEqual([expect.objectContaining({ id: "superior_banquet_crystal_dec25", championCount: 0, rewardKind: "items", hasRates: false })])
   expect(banquet.observedAt).toBe(crystalOpeningsSource.observedAt)
   const catalyst = await loadCrystalCatalog({ scope: "all", q: "t7_class_cat_crystal" })
   expect(catalyst.families.map(family => family.id)).toEqual(["t7_class_cat_crystal"])
@@ -191,10 +190,11 @@ it("partitions the unified catalog by rewards and filters main pools as a catego
   expect((await loadCrystalCatalog({ scope: "all", reward: "invalid" })).reward).toBe("all")
 })
 
-it("combines Paragon's exact rates and extra Nexus rewards with the current champion pool", async () => {
+it("keeps Paragon's current champion pool and Nexus rewards without mismatched rates", async () => {
   const data = (await loadCrystalDetails("paragon_crystal_v2", {}))!
   expect(data.opening?.id).toBe("paragon_crystal_v2")
-  expect(data.opening?.odds?.groups?.[0].rows.map(row => row.percentValue)).toEqual(["1.25", "8", "33.2", "47.25", "8.3", "2"])
+  expect(data.opening?.odds).toBeNull()
+  expect(data.opening?.rewardPresentation.hasRates).toBe(false)
   expect(data.opening?.otherRewards.map(reward => [reward.data, reward.href])).toEqual([
     ["sg_5star_nexus_crystal", "/crystals/sg_5star_nexus_crystal"],
     ["sg_6star_nexus_crystal", "/crystals/sg_6star_nexus_crystal"],
@@ -218,9 +218,9 @@ it("uses the refreshed opening and family membership", async () => {
 it("preserves exact opening aliases and rejects a foreign legacy opening choice", async () => {
   const legacyShards = (await loadCrystalDetails("paragon_shards", {}))!
   expect(legacyShards.opening?.id).toBe("paragon_shards")
-  expect(legacyShards.opening?.odds?.status).toBe("empty_disclosure")
+  expect(legacyShards.opening?.odds).toBeNull()
   const legacyStandard = (await loadCrystalDetails("paragon_crystal", {}))!
-  expect(legacyStandard.opening?.odds?.groups?.[0].rows.map(row => row.percentValue)).toEqual(["1", "8", "41", "50"])
+  expect(legacyStandard.opening?.odds).toBeNull()
   expect(legacyStandard.opening?.otherRewards).toHaveLength(0)
   const nexus = (await loadCrystalDetails("paragon_crystal_v2", { variant: "paragon_nexus_crystal" }))!
   expect(nexus.opening?.id).toBe("paragon_nexus_crystal")

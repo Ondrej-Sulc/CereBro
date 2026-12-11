@@ -1,11 +1,9 @@
-﻿import { expect, it, vi } from 'vitest'
-// Match the recorded November snapshot when testing the presentation of disclosed rates.
-vi.mock("@cerebro/core/data/game-crystal-odds", async importOriginal => {
-  const snapshot = await importOriginal<typeof import("@cerebro/core/data/game-crystal-odds")>()
-  return { ...snapshot, getCrystalOdds: (id: string) => snapshot.getCrystalOdds(id, snapshot.crystalOddsSource.gachaSha256) }
-})
+﻿import { beforeEach, expect, it } from 'vitest'
+import { useRecordedCrystalOpenings } from "@/lib/data/fixtures/recorded-crystal-openings"
 import { loadCrystalPageRewards } from './crystal-page-rewards'
 import { withCrystalChampionRateVisuals } from './crystal-champion-odds'
+
+beforeEach(() => useRecordedCrystalOpenings())
 const id = 'vfh_ghostrider_reyes_all_rider_crystal'
 const portrait = { gameId:'ghostrider_reyes', slug:'ghost-rider-robbie-reyes', portraitUrl:'/robbie.png' }
 it('uses exact hero/cosmetic and native bonus bindings for named outcomes without changing overlapping source groups', () => {

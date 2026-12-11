@@ -1,14 +1,11 @@
-import { expect, it, vi } from "vitest"
-// Match the recorded November snapshot when testing the presentation of disclosed rates.
-vi.mock("@cerebro/core/data/game-crystal-odds", async importOriginal => {
-  const snapshot = await importOriginal<typeof import("@cerebro/core/data/game-crystal-odds")>()
-  return { ...snapshot, getCrystalOdds: (id: string) => snapshot.getCrystalOdds(id, snapshot.crystalOddsSource.gachaSha256) }
-})
+import { expect, it } from "vitest"
+import { useRecordedCrystalOpenings } from "@/lib/data/fixtures/recorded-crystal-openings"
 import { getRewardArtwork } from "@cerebro/core/data/game-reward-artwork"
-import { getCrystalOdds } from "@cerebro/core/data/game-crystal-odds"
+import { crystalOddsSource, getCrystalOdds } from "@cerebro/core/data/game-crystal-odds"
 import { loadCrystalPageRewards } from "./crystal-page-rewards"
 
 it("reuses the published gold, fragment and crystal artwork for the exact Banquet rate rows", () => {
+  useRecordedCrystalOpenings("superior_banquet_crystal_dec25")
   const opening = loadCrystalPageRewards("superior_banquet_crystal_dec25")!
   expect(opening.oddsVisuals["0:0"].imageUrl).toBe(getRewardArtwork("res", "sc")?.url)
   expect(opening.oddsVisuals["2:3"].imageUrl).toBe(getRewardArtwork("ebpf", "rare_event")?.url)
@@ -20,13 +17,26 @@ it("reuses the published gold, fragment and crystal artwork for the exact Banque
 })
 
 it("links Paragon's exact Nexus drops and leaves its original rate evidence intact", () => {
-  const recorded = getCrystalOdds("paragon_crystal_v2")!
+  useRecordedCrystalOpenings("paragon_crystal_v2")
+  const recorded = getCrystalOdds("paragon_crystal_v2", crystalOddsSource.gachaSha256)!
   const before = JSON.stringify(recorded)
   const opening = loadCrystalPageRewards("paragon_crystal_v2")!
+  expect(opening.odds).toBe(recorded)
+  expect(opening.odds?.groups?.[0].rows.map(row => row.percentValue)).toEqual(["1.25", "8", "33.2", "47.25", "8.3", "2"])
   expect(opening.oddsVisuals["0:5"].href).toBe("/crystals/sg_6star_nexus_crystal")
   expect(opening.oddsVisuals["0:5"].imageUrl).toMatch(/^https:\/\/storage.googleapis.com\/champion-images\/crystals\//)
   expect(opening.oddsVisuals["0:0"].imageUrl).toBeNull()
   expect(JSON.stringify(recorded)).toBe(before)
+})
+
+it("rejects recorded rates from a different opening snapshot", () => {
+  const id = "paragon_crystal_v2"
+  expect(getCrystalOdds(id, crystalOddsSource.gachaSha256)?.status).toBe("captured")
+  const current = loadCrystalPageRewards(id)!
+  expect(current.odds).toBeNull()
+  expect(current.oddsVisuals).toEqual({})
+  expect(current.rewardPresentation.hasRates).toBe(false)
+  expect(current.otherRewards).toHaveLength(2)
 })
 
 it("does not expose raw selector object IDs as Jubilant reward names", () => {

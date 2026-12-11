@@ -1,11 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server"
 import type { ImgHTMLAttributes } from "react"
 import { expect, it, vi } from "vitest"
-// Match the recorded November snapshot when testing the presentation of disclosed rates.
-vi.mock("@cerebro/core/data/game-crystal-odds", async importOriginal => {
-  const snapshot = await importOriginal<typeof import("@cerebro/core/data/game-crystal-odds")>()
-  return { ...snapshot, getCrystalOdds: (id: string) => snapshot.getCrystalOdds(id, snapshot.crystalOddsSource.gachaSha256) }
-})
 const relics = vi.hoisted(() => vi.fn())
 
 vi.mock("next/navigation", () => ({
@@ -34,7 +29,8 @@ it("serves mixed and reward-only crystals at the same unified route", async () =
   const page = await CrystalPage({ params: Promise.resolve({ id: "superior_banquet_crystal_dec25" }), searchParams: Promise.resolve({}) })
   const html = renderToStaticMarkup(page)
   expect(html).toContain('aria-label="Crystal page sections"')
-  expect(html).toContain("Rewards &amp; drop rates")
+  expect(html).toContain("Possible rewards")
+  expect(html).not.toContain("Rewards &amp; drop rates")
   expect(html).toContain("data-reward-artwork")
   expect(html).toContain('href="/crystals/jubilant_crystal_dec25"')
 })

@@ -2,11 +2,7 @@
 import { act, type AnchorHTMLAttributes, type ImgHTMLAttributes } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest"
-// Match the recorded November snapshot when testing the presentation of disclosed rates.
-vi.mock("@cerebro/core/data/game-crystal-odds", async importOriginal => {
-  const snapshot = await importOriginal<typeof import("@cerebro/core/data/game-crystal-odds")>()
-  return { ...snapshot, getCrystalOdds: (id: string) => snapshot.getCrystalOdds(id, snapshot.crystalOddsSource.gachaSha256) }
-})
+import { useRecordedCrystalOpenings } from "@/lib/data/fixtures/recorded-crystal-openings"
 const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }))
 vi.mock("next/navigation", () => ({ useRouter: () => router }))
 vi.mock("next/link", () => ({ default: ({ href, onNavigate, scroll: _scroll, prefetch: _prefetch, ...props }: AnchorHTMLAttributes<HTMLAnchorElement> & { href: string; prefetch?: boolean | null; scroll?: boolean; onNavigate?: (event: { preventDefault: () => void }) => void }) => <a {...props} href={href} onClick={event => { event.preventDefault(); onNavigate?.({ preventDefault: () => {} }) }} /> }))
@@ -64,6 +60,7 @@ it.each([
   "jubilant_crystal_dec25",
   "elder_web_of_corruption_saga_crystal",
 ])("renders %s without duplicate sibling keys", async id => {
+  useRecordedCrystalOpenings()
   const errors = vi.spyOn(console, "error").mockImplementation(() => {})
   try {
     const details = await loadCrystalDetails(id, {})
@@ -92,6 +89,7 @@ async function click(selector: string, text: string) {
 }
 
 it("keeps the complete Elder rate group unchanged while filtering champions and retains the Ascension return link", async () => {
+  useRecordedCrystalOpenings("elder_web_of_corruption_saga_crystal")
   const id = "elder_web_of_corruption_saga_crystal"
   const returnTo = "/crystals?reward=ascension"
   const data = (await loadCrystalDetails(id, { returnTo }))!
@@ -113,6 +111,7 @@ it("keeps the complete Elder rate group unchanged while filtering champions and 
 })
 
 it("resets the local champion filter and cancels its old search when navigating to another crystal", async () => {
+  useRecordedCrystalOpenings("jubilant_crystal_dec25", "paragon_crystal_v2")
   const first = (await loadCrystalDetails("jubilant_crystal_dec25", { q: "punisher" }))!
   const next = (await loadCrystalDetails("paragon_crystal_v2", {}))!
   expect(next.opening?.odds?.status).toBe("captured")
@@ -353,6 +352,7 @@ it("filters an already loaded champion pool immediately without server navigatio
 })
 
 it("can expand the loaded gallery, search it, and collapse it without losing champions or category rates", async () => {
+  useRecordedCrystalOpenings("paragon_crystal_v2")
   const details = (await loadCrystalDetails("paragon_crystal_v2", {}))!
   window.history.replaceState(null, "", "/crystals/paragon_crystal_v2")
   await act(async () => root.render(<CrystalDetailView data={details} />))

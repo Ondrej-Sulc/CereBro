@@ -18,7 +18,7 @@ export type CrystalAvailabilityReview = {
 const reviews: Readonly<Record<string, Readonly<CrystalAvailabilityReview> | undefined>> = Object.freeze({
   jessies_nexus_crystal: Object.freeze({
     title: "Player availability unverified",
-    description: "This recorded 6-Star Nexus definition references the same mixed-rarity reward pool as Jessie?s recorded Hero Crystal. CereBro lists its recorded contents and excludes it from acquisition recommendations until player access is verified.",
+    description: "This recorded 6-Star Nexus definition references the same mixed-rarity reward pool as Jessie's recorded Hero Crystal. CereBro lists its recorded contents and excludes it from acquisition recommendations until player access is verified.",
     reviewedAt: "2026-12-11",
     standardCrystalId: "sg_6star_nexus_crystal",
   }),

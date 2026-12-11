@@ -1,11 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server"
 import type { ImgHTMLAttributes } from "react"
 import { expect, it, vi } from "vitest"
-// Match the recorded November snapshot when testing the presentation of disclosed rates.
-vi.mock("@cerebro/core/data/game-crystal-odds", async importOriginal => {
-  const snapshot = await importOriginal<typeof import("@cerebro/core/data/game-crystal-odds")>()
-  return { ...snapshot, getCrystalOdds: (id: string) => snapshot.getCrystalOdds(id, snapshot.crystalOddsSource.gachaSha256) }
-})
+import { useRecordedCrystalOpenings } from "@/lib/data/fixtures/recorded-crystal-openings"
 vi.mock("next/image", () => ({ default: ({ fill, priority, alt = "", ...props }: ImgHTMLAttributes<HTMLImageElement> & { fill?: boolean; priority?: boolean }) => {
   void fill; void priority
   // eslint-disable-next-line @next/next/no-img-element -- DOM boundary for server-page rendering.
@@ -17,6 +13,7 @@ import { loadCrystalPageRewards } from "@/lib/data/crystal-page-rewards"
 import { CrystalOpeningDetail } from "./crystal-opening-detail"
 
 it("renders the exact Banquet edition's mixed reward categories without inventing drop counts or dates", () => {
+  useRecordedCrystalOpenings("superior_banquet_crystal_dec25")
   const data = loadCrystalOpening("superior_banquet_crystal_dec25")!
   const html = renderToStaticMarkup(<CrystalOpeningDetail data={data} opening={loadCrystalPageRewards(data.id)!} />)
   expect(html).toContain("Dec 2025")
