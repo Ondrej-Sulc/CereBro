@@ -49,6 +49,16 @@ describe("real catalog discovery retrieval",()=>{
     expect(result.items[0].name).toBe("031089AF1443DD41715FCA9465FD79B87742D546.png");
     expect(discovery.detail(nexus).identities).toContainEqual(expect.objectContaining({basis:"registry",label:"GRANDMASTER NEXUS CRYSTAL",domain:"crystal"}));
   });
+  it("finds the December Empire of Doom Valiant Crystal by its exact registry identity",()=>{
+    const result = search("q=Empire%20of%20Doom%20Valiant%20Crystal&family=crystals&evidence=registry");
+    const art = "338f3130d1c868717ea6104937a873963c1819fc6484243cf0d56e1204bff8e2";
+    expect(result.items.map(asset=>asset.id)).toContain(art);
+    expect(discovery.detail(art).identities).toContainEqual(expect.objectContaining({
+      id:"valiant_empire_of_doom_saga_crystal",
+      label:"EMPIRE OF DOOM VALIANT CRYSTAL",
+      basis:"registry",
+    }));
+  });
   it("finds Old Man Logan through canonical-name initials and Gold through the canonical resource display map",()=>{
     expect(search("q=OML&family=portraits").items.map(a=>a.id)).toContain("bea5cb4475a20fc3bfcb204958e88dae7b1d642830589ac35449219e2e9d855a");
     const gold=search("q=Gold&family=currencies&evidence=registry");
@@ -82,8 +92,8 @@ describe("real catalog discovery retrieval",()=>{
     for(let page=1;page<=105;page++)ids.push(...search(`page=${page}&pageSize=96`).items.map(a=>a.id));
     expect(ids).toHaveLength(10049); expect(new Set(ids).size).toBe(10049);
     const all=search("");
-    expect(all.families.find(f=>f.id==="unclassified")?.count).toBe(3269);
-    expect(search("family=unclassified").total).toBe(3269);
+    expect(all.families.find(f=>f.id==="unclassified")?.count).toBe(3268);
+    expect(search("family=unclassified").total).toBe(3268);
     expect(all.families.reduce((sum,f)=>sum+f.count,0)).toBeGreaterThan(10049);
     expect(search("page=99999").page).toBe(210);
   });

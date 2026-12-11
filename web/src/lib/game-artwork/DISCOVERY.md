@@ -60,9 +60,9 @@ evidence filters. Reset returns to native browsing. No wrong-catalog joins are u
 
 Counts describe **distinct asset IDs**, never alias rows. All 10,049 assets remain
 in the projection. Families overlap; they are browse aids, not exclusive identities.
-Current reviewed coverage is 414 registry-linked assets, 583 assets with native
-champion ID links, and 218 previously anonymous hash-named assets with registry
-lookup. Unclassified coverage is explicit: **3,269 assets** after the final family
+Current reviewed coverage is 415 registry-linked assets, 583 assets with native
+champion ID links, and 219 previously anonymous hash-named assets with registry
+lookup. Unclassified coverage is explicit: **3,268 assets** after the final family
 refinement. A match can have several tags and several recorded uses.
 
 * **Registry use**: an artwork manifest's encoded **input** SHA-256 equals a
