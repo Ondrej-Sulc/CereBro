@@ -34,6 +34,14 @@ describe("7-star prestige ascension gameplay regression", () => {
     expect(projector.project({ championId: 1, rarity: 7, rank: 4, sigLevel: 200, ascensionLevel: 2 })).toBe(39730);
   });
 
+  it.each([[5, 50050], [6, 54050]])("compounds level %i across the prestige projection entry points", (ascensionLevel, expected) => {
+    const curve = expandMcocPrestigeCurve({ prestigeData: rows, stat });
+    const projector = createMcocPrestigeProjector(rows);
+    expect(projectMcocPrestige({ prestigeData: rows, stat, sigLevel: 200, ascensionLevel })).toBe(expected);
+    expect(projectMcocPrestigeFromCurve({ curve, rarity: 7, sigLevel: 200, ascensionLevel })).toBe(expected);
+    expect(projector.project({ championId: 1, rarity: 7, rank: 4, sigLevel: 200, ascensionLevel })).toBe(expected);
+  });
+
   it("uses the selected signature/rank before applying ascension once", () => {
     const curve = expandMcocPrestigeCurve({ prestigeData: rows, stat });
     const projector = createMcocPrestigeProjector(rows);
@@ -69,20 +77,20 @@ describe("7-star prestige ascension gameplay regression", () => {
   });
 
   it("keeps exact target caps, Carina A1 and unknown/empty paths separate from owned observations", () => {
-    const identities = [fixture.gameId, "carina_white", "hulk", "unknown", "magik_legacy"];
+    const identities = [fixture.gameId, "carina_white", "hulk", "unknown", "magik_legacy", "lumatrix"];
     const result = buildGlobalPrestigeList({
       champions: identities.map((gameId, index) => ({
         ...champion, id: index + 1, slug: gameId, name: gameId, obtainable: ["7*"], isPlayable: true,
         ascensionMaxLevels: { "7": getChampionAscension(gameId, 7)?.maxLevel ?? 0 },
       })),
-      roster: [{ ...owned("historical", 2), championId: 3 }],
+      roster: [{ ...owned("historical", 6), championId: 3 }],
       prestigeRows: identities.flatMap((_, index) => rows.map(row => ({ ...row, championId: index + 1 }))),
-      options: { rarity: 7, rank: 4, sig: 200, ascensionLevel: 5, classFilter: [], ownership: "all", sagaOnly: false, search: "", limit: 100 },
+      options: { rarity: 7, rank: 4, sig: 200, ascensionLevel: 6, classFilter: [], ownership: "all", sagaOnly: false, search: "", limit: 100 },
     });
     expect(result.entries.map(entry => [entry.championName, entry.targetAscensionLevel, entry.targetPrestige])).toEqual([
-      [fixture.gameId, 2, 39730], ["carina_white", 1, 36780],
+      ["lumatrix", 6, 54050], [fixture.gameId, 4, 46340], ["carina_white", 1, 36780],
       ["hulk", 0, 34060], ["magik_legacy", 0, 34060], ["unknown", 0, 34060],
     ]);
-    expect(result.entries.find(entry => entry.championName === "hulk")?.ownership).toMatchObject({ ascensionLevel: 2, currentPrestige: 39730 });
+    expect(result.entries.find(entry => entry.championName === "hulk")?.ownership).toMatchObject({ ascensionLevel: 6, currentPrestige: 54050 });
   });
 });

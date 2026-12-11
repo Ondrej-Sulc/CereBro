@@ -153,16 +153,16 @@ it("adds exact CR steps in the prototype advanced panel without multiplying its 
   }
 })
 
-it("projects verified 7-star A2 effects and resets to the 6-star path when rarity changes", async () => {
+it("clamps a 7-star build to the recorded A4 cap and resets when rarity changes", async () => {
   window.history.replaceState(null, "", "/champions/adamwarlock?tab=stats&rarity=7&rank=5&ascension=5")
   await act(async () => root.render(<ChampionDetailsClient {...props("adamwarlock")} />))
-  expect(metric("health")).toBe("11,664Health")
-  expect(metric("attack")).toBe("1,166Attack")
-  expect(challengerRating()).toBe("280")
+  expect(metric("health")).toBe("13,605Health")
+  expect(metric("attack")).toBe("1,360Attack")
+  expect(challengerRating()).toBe("310")
   await openBuild()
   const ascension = document.querySelector<HTMLSelectElement>('select[aria-label="Ascension"]')!
-  expect([...ascension.options].map(option => option.textContent)).toEqual(["A0", "A1", "A2"])
-  expect(ascension.value).toBe("2")
+  expect([...ascension.options].map(option => option.textContent)).toEqual(["A0", "A1", "A2", "A3", "A4"])
+  expect(ascension.value).toBe("4")
   const rarity = document.querySelector<HTMLSelectElement>('select[aria-label="Rarity"]')!
   await act(async () => {
     rarity.value = "6"
@@ -191,14 +191,15 @@ it.each(["hulk", "unknown-champion"])("keeps a 7-star build without a recorded p
 })
 
 it.each([
-  { gameId: "adamwarlock", level: 2, health: "11,664", attack: "1,166" },
-  { gameId: "carina_white", level: 1, health: "10,800", attack: "1,080" },
-])("preserves exact prototype stats and the recorded cap when generic 7-star stats disagree ($gameId)", async ({ gameId, level, health, attack }) => {
+  { gameId: "adamwarlock", level: 2, maxLevel: 4, health: "11,664", attack: "1,166" },
+  { gameId: "carina_white", level: 1, maxLevel: 1, health: "10,800", attack: "1,080" },
+  { gameId: "lumatrix", level: 6, maxLevel: 6, health: "15,869", attack: "1,587" },
+])("preserves exact prototype stats and the recorded cap when generic 7-star stats disagree ($gameId)", async ({ gameId, level, maxLevel, health, attack }) => {
   await act(async () => root.render(<ChampionPrototype key={gameId} concept="field-guide" {...props(gameId)} />))
   const label = [...document.querySelectorAll("span")].find(item => item.textContent === "Ascension · A0")!
   const buttons = [...label.parentElement!.querySelectorAll("button")]
   await act(async () => buttons[level].click())
   expect(document.body.textContent).toContain(health)
   expect(document.body.textContent).toContain(attack)
-  expect(buttons.map(button => button.textContent)).toEqual(Array.from({ length: level + 1 }, (_, value) => String(value)))
+  expect(buttons.map(button => button.textContent)).toEqual(Array.from({ length: maxLevel + 1 }, (_, value) => String(value)))
 })

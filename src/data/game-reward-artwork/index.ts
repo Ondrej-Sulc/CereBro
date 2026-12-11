@@ -3,13 +3,23 @@ import palette from "./palette.json"
 import corrections from "./corrections.json"
 import rankGemCorrections from "./rank-gem-corrections.json"
 import { createRewardArtworkCatalog, createRewardColorPalette, createLocalRewardArtworkCatalog, type RewardArtworkRole } from "../../domain/reward-artwork"
-import { crystalOpeningsSource } from "../game-crystal-openings"
+import { crystalHistoryObservations } from "../game-crystal-history"
 
 // Server-only sidecar; callers project selected reward images into client data.
 const colorPalette = createRewardColorPalette(palette)
-const catalog = createRewardArtworkCatalog(manifest, { gachaSha256: crystalOpeningsSource.gachaSha256, colorPalette })
-const corrected = createLocalRewardArtworkCatalog(corrections, { gachaSha256: crystalOpeningsSource.gachaSha256, colorPalette })
-const rankGems = createLocalRewardArtworkCatalog(rankGemCorrections, { gachaSha256: crystalOpeningsSource.gachaSha256, colorPalette })
+const artworkObservation = crystalHistoryObservations.find(observation =>
+  observation.gachaSha256 === manifest.source.gachaSha256 &&
+  observation.inputSha256 === manifest.source.openingCatalogSha256 &&
+  observation.observedAt === manifest.source.observedAt)
+if (!artworkObservation) throw new Error("Reward artwork source is missing from crystal history")
+const artworkSource = {
+  gachaSha256: artworkObservation.gachaSha256,
+  openingCatalogSha256: artworkObservation.inputSha256,
+  colorPalette,
+}
+const catalog = createRewardArtworkCatalog(manifest, artworkSource)
+const corrected = createLocalRewardArtworkCatalog(corrections, artworkSource)
+const rankGems = createLocalRewardArtworkCatalog(rankGemCorrections, artworkSource)
 if (JSON.stringify(corrected.source.registries) !== JSON.stringify(catalog.source.registries)) throw new Error("Reward correction registry mismatch")
 for (const row of corrections.assets) {
   const original = catalog.getRewardArtwork(row.type, row.data, row.role as RewardArtworkRole)

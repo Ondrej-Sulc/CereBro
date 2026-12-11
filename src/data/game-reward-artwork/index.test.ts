@@ -2,6 +2,7 @@ import { createHash } from "node:crypto"
 import { readFileSync } from "node:fs"
 import path from "node:path"
 import { expect, it } from "vitest"
+import { crystalHistoryObservations } from "../game-crystal-history"
 import { getRewardArtwork, getRewardArtworkStatus, rewardArtworkCoverage, rewardArtworkSource, rewardClassColors } from "./index"
 
 it("renders native class rank-up gem pixels distinctly while retaining the neutral generic gem", () => {
@@ -21,9 +22,12 @@ it("renders native class rank-up gem pixels distinctly while retaining the neutr
   expect(new Set(images).size).toBe(6)
 })
 
-it("binds published game reward images to the unchanged all-opening source", () => {
-  const bytes = readFileSync(path.resolve(process.cwd(), "src/data/game-crystal-openings/catalog.json"))
-  expect(rewardArtworkSource.openingCatalogSha256).toBe(createHash("sha256").update(bytes).digest("hex"))
+it("binds published game reward images to their retained opening observation", () => {
+  expect(crystalHistoryObservations).toContainEqual(expect.objectContaining({
+    observedAt: rewardArtworkSource.observedAt,
+    gachaSha256: rewardArtworkSource.gachaSha256,
+    inputSha256: rewardArtworkSource.openingCatalogSha256,
+  }))
   expect(rewardArtworkCoverage.resolved).toBe(1397)
   expect(JSON.stringify(rewardArtworkSource)).not.toMatch(/Users|LocalLow|[A-Z]:\\|CodexArtifacts/)
 })

@@ -101,8 +101,11 @@ describe("reviewed non-crystal ascension sources", () => {
     expect(read("magneto_marvelnow", 7, asOf).routes[0]).toMatchObject({ availability: "activity_dependent", periodStatus: "within_announced_period" })
     expect(read("magik", 7, asOf).routes[0]).toMatchObject({ availability: "current_stock_unverified", periodStatus: "start_passed_end_unknown" })
     expect(read("starlord_stellar", 7, asOf).routes[0].periodStatus).toBe("not_dated")
-    expect(read("medusa", 7, asOf).paths[0].maxLevel).toBe(2)
-    expect(read("doctordoom", 7, asOf).paths[0].maxLevel).toBe(2)
+    const medusa = read("medusa", 7, asOf)
+    expect(medusa.paths[0].maxLevel).toBe(3)
+    expect(medusa.routes[0].description).toContain("recorded path reaches A3")
+    expect(medusa.routes[0].missingEvidence.join(" ")).toContain("No current offer verified")
+    expect(read("doctordoom", 7, asOf).paths[0].maxLevel).toBe(4)
   })
   it("does not present an old objective announcement as an ended event without a deadline", () => {
     for (const date of [asOf, "2027-01-01"]) {

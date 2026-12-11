@@ -2,7 +2,7 @@
 import copy
 import unittest
 
-from extract_mcoc_crystal_rules import build_rules
+from extract_mcoc_crystal_rules import build_rules, validate_contracts
 
 
 def fixture():
@@ -22,6 +22,27 @@ def fixture():
 
 
 class CrystalRulesTests(unittest.TestCase):
+    def test_accepts_the_v60_category_display_label_and_rejects_other_additions(self):
+        types = {
+            'EB.Sparx.GachaDataBuffer': {1: 'categories', 2: 'groups', 3: 'tabs', 4: 'pityTemplates', 5: 'pityGroups', 6: 'bonusRewards'},
+            'EB.Sparx.GachaCategory': {1: 'Name', 2: 'Items', 3: 'DisplayRarityIndex'},
+            'EB.Sparx.GachaBox': {28: 'Name', 42: '_possiblePrizeCategories', 57: 'IsBoxGacha', 58: 'BoxGachaOpenLimit',
+                               59: 'PityTemplate', 67: 'HideOddsInfo', 73: 'BoxGachaAllowManualReset', 74: 'BoxGachaManualResetItem'},
+            'EB.Sparx.RedeemerItem': {5: 'Type', 6: 'Data', 10: 'ContextProto'},
+            'EB.Sparx.PityTemplate': {1: 'Name', 2: 'PityGroups'},
+            'EB.Sparx.PityGroup': {1: 'Name', 2: 'PayoutLimit', 3: '_description', 4: '_shortDescription', 5: 'PityTags'},
+            'EB.Sparx.BonusReward': {1: 'Name', 11: 'Redeemers', 12: 'AutoAscend'},
+        }
+        schema = {'types': {kind: {'fields': [{'tag': tag, 'name': name} for tag, name in members.items()]}
+                            for kind, members in types.items()}}
+        validate_contracts(schema)
+        fields = schema['types']['EB.Sparx.GachaCategory']['fields']
+        fields.append({'tag': 4, 'name': '_displayName', 'type': 'EB.Sparx.LocText', 'options': {}})
+        validate_contracts(schema)
+        fields[-1]['type'] = 'int'
+        with self.assertRaisesRegex(ValueError, 'Unreviewed probability-bearing contract change'):
+            validate_contracts(schema)
+
     def test_preserves_source_openings_and_exact_pity_bonus_bindings(self):
         result = build_rules(fixture())
         boxes = {row['id']: row for row in result['crystals']}

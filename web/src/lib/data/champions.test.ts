@@ -30,6 +30,6 @@ it.each([getCachedChampions, getCachedAllChampions])("projects explicit stars an
 
 it.each([getCachedChampions, getCachedAllChampions])("keeps the exact game identity through the cached champion projection (%#)", async load => {
   const [champion] = await load()
-  expect(withChampionAscensionLimits(champion).ascensionMaxLevels).toMatchObject({ "6": 1, "7": 2 })
+  expect(withChampionAscensionLimits(champion).ascensionMaxLevels).toMatchObject({ "6": 1, "7": 4 })
   expect(champion.ascendableRarities).toEqual([7, 6, 5, 4])
 })

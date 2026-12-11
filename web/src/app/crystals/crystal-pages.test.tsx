@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server"
 import { expect, it, vi } from "vitest"
+import { useRecordedCrystalOpenings } from "@/lib/data/fixtures/recorded-crystal-openings"
 import type { ImgHTMLAttributes } from "react"
 import { JSDOM } from "jsdom"
 vi.mock("next/image", () => ({ default: ({ fill, priority, alt = "", ...props }: ImgHTMLAttributes<HTMLImageElement> & { fill?: boolean; priority?: boolean }) => {
@@ -20,6 +21,7 @@ import { CrystalFamilyGrid } from "./crystal-catalog-browser"
 import { parseCrystalReturnTo } from "@/lib/crystal-browse-return"
 
 it("renders named featured and ascended champion portraits with compact featured rows and neutral star categories", async () => {
+  useRecordedCrystalOpenings("vfh_ghostrider_reyes_all_rider_crystal")
   const data = (await loadCrystalDetails("vfh_ghostrider_reyes_all_rider_crystal", { q: "hulk", rarity: "5" }))!
   const original = JSON.stringify(data.opening?.odds)
   const document = new JSDOM(renderToStaticMarkup(<CrystalDetailView data={data} />)).window.document
@@ -66,6 +68,7 @@ it("uses one catalog with Main pools as a category and all reward filters availa
 })
 
 it("gives a small mixed crystal a rewards-first layout without redundant champion filters", async () => {
+  useRecordedCrystalOpenings("superior_banquet_crystal_dec24")
   const data = (await loadCrystalDetails("superior_banquet_crystal_dec24", {}))!
   const html = renderToStaticMarkup(<CrystalDetailView data={data} />)
   expect(html).toContain('data-crystal-layout="rewards"')
@@ -115,6 +118,7 @@ it("goes straight from the Abyss crystal header to its pool when rates are unava
 })
 
 it("carries browsing context into crystal links and back out of the detail page", async () => {
+  useRecordedCrystalOpenings("jubilant_crystal_dec25")
   const returnTo = "/crystals?q=banquet&category=events&sort=name&page=3"
   const data = (await loadCrystalDetails("jubilant_crystal_dec25", { returnTo }))!
   const html = renderToStaticMarkup(<CrystalDetailView data={data} />)
@@ -226,6 +230,7 @@ it("has one browse destination and illustrated reward-only cards with no empty c
 })
 
 it("shows rates on Paragon and illustrated extra crystal drops beneath the champion pool", async () => {
+  useRecordedCrystalOpenings("paragon_crystal_v2")
   const data = (await loadCrystalDetails("paragon_crystal_v2", { rarity: "7", q: "hulk" }))!
   const html = renderToStaticMarkup(<CrystalDetailView data={data} />)
   expect(html).toContain("Rewards &amp; drop rates")
@@ -244,7 +249,7 @@ it("links catalog cards to stable family pages with the selected star filter", a
   const html = renderToStaticMarkup(<CrystalCatalogView data={data} />)
   expect(html).toContain('href="/crystals/7_star_hero_shard_crystal?rarity=7&amp;returnTo=')
   expect(html).toContain("Main pools")
-  expect(html).toContain("5 Nov 2026")
+  expect(html).toContain("11 Dec 2026")
   expect(html).toContain("on sale")
 })
 
@@ -259,6 +264,7 @@ it.each(["paragon_crystal_v2", "abyss_7star_sg_mutant_nexus_crystal"])("retains 
 })
 
 it("shows opening options for one shared pool without a variant switcher", async () => {
+  useRecordedCrystalOpenings("7star_nexus_crystal")
   const data = (await loadCrystalDetails("7star_nexus_crystal", { rarity: "7", q: "hulk" }))!
   const html = renderToStaticMarkup(<CrystalDetailView data={data} />)
   expect(html).toContain("Choose 1 of 3")

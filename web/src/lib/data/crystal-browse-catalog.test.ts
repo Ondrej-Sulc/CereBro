@@ -21,7 +21,7 @@ it("covers every exact opening once while preserving explicitly grouped champion
   expect([...ids].sort()).toEqual(listCrystalOpenings().map(opening => opening.id).sort())
   const hero = entries.find(entry => entry.id === "7_star_hero_shard_crystal")!
   expect(hero.variants.flatMap(variant => variant.sourceIds)).toContain("7star_nexus_crystal")
-  expect(hero.championCount).toBe(180)
+  expect(hero.championCount).toBe(195)
   expect(entries.filter(entry => entry.isMainPool)).toHaveLength(11)
 })
 
@@ -38,7 +38,7 @@ it("keeps preordered catalog views equivalent to the original ordering rules", (
 
 it("uses current direct rewards for counts and separates mixed crystals from item-only outcomes", () => {
   const entries = getCrystalBrowseEntries()
-  expect(entries.find(entry => entry.id === "paragon_crystal_v2")).toMatchObject({ rewardKind: "mixed", championCount: 303, hasRates: true })
+  expect(entries.find(entry => entry.id === "paragon_crystal_v2")).toMatchObject({ rewardKind: "mixed", championCount: 306, hasRates: false })
   expect(entries.find(entry => entry.id === "superior_banquet_crystal_dec25")).toMatchObject({ rewardKind: "items", championCount: 0, hasPity: true })
   const empire = entries.find(entry => entry.id === "valiant_empire_of_doom_saga_crystal")!
   const raw = getCrystalOpening(empire.id)!

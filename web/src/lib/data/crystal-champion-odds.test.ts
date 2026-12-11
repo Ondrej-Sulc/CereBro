@@ -1,6 +1,9 @@
-﻿import { expect, it } from 'vitest'
+﻿import { beforeEach, expect, it } from 'vitest'
+import { useRecordedCrystalOpenings } from "@/lib/data/fixtures/recorded-crystal-openings"
 import { loadCrystalPageRewards } from './crystal-page-rewards'
 import { withCrystalChampionRateVisuals } from './crystal-champion-odds'
+
+beforeEach(() => useRecordedCrystalOpenings())
 const id = 'vfh_ghostrider_reyes_all_rider_crystal'
 const portrait = { gameId:'ghostrider_reyes', slug:'ghost-rider-robbie-reyes', portraitUrl:'/robbie.png' }
 it('uses exact hero/cosmetic and native bonus bindings for named outcomes without changing overlapping source groups', () => {

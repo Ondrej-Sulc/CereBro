@@ -17,8 +17,8 @@ it("projects names and exact already-published artwork without changing evidence
   }
   expect(Buffer.byteLength(JSON.stringify(result))).toBeLessThan(16000)
 })
-it("preserves unresolved names, definitions and defensive copies", () => {
-  expect(read("medusa", 7, asOf).routes[0].offers[0].rewards[0].name).toBeNull()
+it("uses the resolved Medusa token name and preserves definitions and defensive copies", () => {
+  expect(read("medusa", 7, asOf).routes[0].offers[0].rewards[0].name).toBe("MEDUSA ASCENSION TOKEN")
   const result = read("arnimzola", 7, asOf)
   expect(result.routes).toEqual([])
   expect(result.definitions[0].offers[0].rewards.find(reward => reward.type === "hero")!.name).toContain("ARNIM ZOLA")

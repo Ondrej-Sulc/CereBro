@@ -23,16 +23,22 @@ it.each([
 it("keeps the raw incremental tier values while deriving effective combat multipliers", () => {
   const rules = getChampionAscension(fixture.gameId, 7)!
   const before = structuredClone(rules)
-  expect(rules.steps.map(step => step.attackBonus)).toEqual([0.07999999821186066, 0.07999999821186066])
+  const incrementalBonus = 0.07999999821186066
+  expect(rules.steps.map(step => step.attackBonus)).toEqual(Array(4).fill(incrementalBonus))
+  expect(rules.steps.map(step => step.healthBonus)).toEqual(Array(4).fill(incrementalBonus))
+  expect(getAscensionEffects(rules, 4).attackMultiplier).toBeCloseTo(1.36048896, 7)
   expect(getAscensionEffects(rules, 2).attackMultiplier).toBeCloseTo(1.1664, 7)
   expect(getAscensionEffects(rules, 2).healthMultiplier).toBeCloseTo(1.1664, 7)
   expect(rules).toEqual(before)
-  // Every shipped positive seven-star path binds t1, optionally t2; no future globals.
+  // Check that each seven-star path binds its exact ordered set of tiers.
   const positive = snapshot.blueprints.filter(row => row.rarity === 7 && row.steps.length)
-  expect(positive).toHaveLength(114)
-  expect(positive.filter(row => row.steps.length === 2)).toHaveLength(113)
+  expect(positive).toHaveLength(135)
+  expect([1, 2, 3, 4, 5, 6].map(level => positive.filter(row => row.steps.length === level).length))
+    .toEqual([1, 36, 8, 86, 0, 4])
   for (const row of positive) {
-    expect(row.steps.map(step => step.tierId)).toEqual(row.steps.length === 1 ? ["7s_t1"] : ["7s_t1", "7s_t2"])
+    expect(row.steps.map(step => step.tierId)).toEqual(
+      Array.from({ length: row.steps.length }, (_, index) => "7s_t" + (index + 1)),
+    )
     const effects = getAscensionEffects(getChampionAscension(row.gameId, 7), 99)
     expect(effects.challengeRating).toBe(row.steps.length * 15)
     expect(effects.mightGain).toBeCloseTo(3.6)

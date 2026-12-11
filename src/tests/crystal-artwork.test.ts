@@ -12,14 +12,14 @@ it("ships only source-bound immutable cloud references, without local deployment
 
 it("uses actual, distinct in-game artwork for basic, Titan and Nexus crystals", () => {
   const hulk = getChampionCrystals("hulk").crystals
-  const strange = getChampionCrystals("drstrange").crystals
+  const kitty = getChampionCrystals("starlord_kittypryde").crystals
   const basic = hulk.find(c => c.sourceIds.includes("7_star_hero_shard_crystal"))!
-  const titan = strange.find(c => c.sourceIds.includes("7_star_titan_hero_shard_crystal"))!
-  const nexus = strange.find(c => c.sourceIds.includes("7_star_nexus_titan_hero_shard_crystal"))!
+  const titan = kitty.find(c => c.sourceIds.includes("7_star_titan_hero_shard_crystal"))!
+  const nexus = kitty.find(c => c.sourceIds.includes("7_star_nexus_titan_hero_shard_crystal"))!
   expect(new Set([basic.artworkUrl, titan.artworkUrl, nexus.artworkUrl]).size).toBe(3)
-  expect([...hulk, ...strange].filter(c => c.isMainPool).every(c => c.artworkUrl?.startsWith("https://storage.googleapis.com/champion-images/crystals/primary/"))).toBe(true)
+  expect([...hulk, ...kitty].filter(c => c.isMainPool).every(c => c.artworkUrl?.startsWith("https://storage.googleapis.com/champion-images/crystals/primary/"))).toBe(true)
   expect(basic.bannerArtworkUrl).toMatch(/^https:\/\/storage.googleapis.com\/champion-images\/crystals\/banner\/[a-f0-9]{64}\.webp$/)
-  const titanBanner = artwork.assets.find(asset => asset.role === "banner" && asset.reference === "gacha/7_star_titan_hero_shard_crystal/Gacha_Titan_Pool_Sep_26_7d4f7cb0ad51.jpg")
+  const titanBanner = artwork.assets.find(asset => asset.role === "banner" && asset.reference === "gacha/7_star_titan_hero_shard_crystal/Gacha_Titan_Pool_Dec_26_51a0d182e5f4.jpg")
   expect(titanBanner).toBeDefined()
   expect(titan.bannerArtworkUrl).toBe(titanBanner?.url)
 })

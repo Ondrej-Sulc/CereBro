@@ -175,9 +175,15 @@ def validate_contracts(schema):
         'EB.Sparx.BonusReward': {1: 'Name', 11: 'Redeemers', 12: 'AutoAscend'},
     }
     for kind, required in expected.items():
-        actual = {field['tag']: field['name'] for field in schema['types'][kind]['fields']}
+        fields = schema['types'][kind]['fields']
+        actual = {field['tag']: field['name'] for field in fields}
         if any(actual.get(tag) != name for tag, name in required.items()):
             raise ValueError(f'Changed protobuf contract: {kind}')
+        if kind == 'EB.Sparx.GachaCategory':
+            # V60 adds a localized category label without changing rewards or odds.
+            label = next((field for field in fields if field['tag'] == 4), None)
+            if label == {'tag': 4, 'name': '_displayName', 'type': 'EB.Sparx.LocText', 'options': {}}:
+                actual.pop(4)
         if kind in ('EB.Sparx.GachaDataBuffer', 'EB.Sparx.GachaCategory') and actual != required:
             raise ValueError(f'Unreviewed probability-bearing contract change: {kind}')
 

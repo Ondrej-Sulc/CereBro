@@ -9,6 +9,8 @@ vi.mock("./champion-crystal-ascension", () => ({
   getChampionCrystalAscensionSources: (gameId: string) => ({ observedAt: "2026-11-05T14:05:24+00:00", crystals: gameId === "reward-only" ? [{ id: "new-token-reward", rarities: [7] }] : [] }),
 }))
 import { loadCrystalFinder } from "./crystals"
+import { ascensionCatalogSource } from "@cerebro/core/data/game-ascension"
+import { crystalOpeningsSource } from "@cerebro/core/data/game-crystal-openings"
 
 beforeEach(() => findMany.mockResolvedValue([
   { gameId: "hulk", name: "Hulk", slug: "hulk", class: "SCIENCE", images: null, obtainable: ["6", "7"] },
@@ -23,8 +25,8 @@ it("attaches compact blueprint eligibility to all options without using crystal 
   expect(options.get("gwenom")?.ascendableRarities).toContain(7)
   for (const id of ["unknown", "reward-only"]) expect(options.get(id)).toMatchObject({ ascendableRarities: [], recordedRarities: [] })
   expect(JSON.stringify(data.championOptions)).not.toMatch(/"(?:steps|cost|eligibleTierIds|blueprintId)":/)
-  expect(data.ascensionEligibilityObservedAt).toBe("2026-11-03T09:10:42+00:00")
-  expect(data.observedAt).toBe("2026-11-05T14:05:24+00:00")
+  expect(data.ascensionEligibilityObservedAt).toBe(ascensionCatalogSource.observedAt)
+  expect(data.observedAt).toBe(crystalOpeningsSource.observedAt)
 })
 
 it("keeps eligible champions with zero sources selectable and preserves unsupported explicit identities", async () => {

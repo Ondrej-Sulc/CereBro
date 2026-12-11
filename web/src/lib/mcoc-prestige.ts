@@ -55,8 +55,9 @@ export function ascensionPrestigeMultiplierForRarity(rarity: number | null | und
   // Prestige compounds by 8% per level (see docs/champion-prestige.md).
   // Apply to the base signature value, then round only the final display value.
   // Combat-stat tuning has a separate, exact-rule boundary below.
-  // Historical owned levels remain readable; eligibility is enforced on new builds/writes.
-  const level = Number.isFinite(ascensionLevel) ? Math.max(0, Math.min(5, Math.round(ascensionLevel))) : 0;
+  // Keep levels supported by the December rules readable for historical owned builds.
+  const maxLevel = Math.max(6, maxAscensionLevelForRarity(7));
+  const level = Number.isFinite(ascensionLevel) ? Math.max(0, Math.min(maxLevel, Math.round(ascensionLevel))) : 0;
   return rarity === 7 && level > 0 ? Math.pow(1.08, level) : 1;
 }
 

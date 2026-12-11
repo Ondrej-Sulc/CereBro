@@ -11,9 +11,9 @@ it("includes Gwenom's 7-star First Edition rewards from both recorded Grace crys
 })
 
 it("validates the extracted snapshot and keeps basic, Titan and same-name special pools distinct", () => {
-  const strange = getChampionCrystals("drstrange").crystals
-  expect(strange.find(c => c.sourceIds.includes("7_star_titan_hero_shard_crystal"))?.rarities).toContain(7)
-  expect(strange.find(c => c.sourceIds.includes("7_star_hero_shard_crystal"))).toBeUndefined()
+  const titan = getChampionCrystals("starlord_kittypryde").crystals
+  expect(titan.find(c => c.sourceIds.includes("7_star_titan_hero_shard_crystal"))?.rarities).toContain(7)
+  expect(getCrystalDetails("7_star_titan_hero_shard_crystal")?.contents.some(row => row.championId === "drstrange")).toBe(false)
   const hulk = getChampionCrystals("hulk").crystals
   expect(hulk.find(c => c.sourceIds.includes("7_star_hero_shard_crystal"))?.rarities).toContain(7)
   expect(getChampionCrystals("not_a_source_id").crystals).toEqual([])
@@ -23,7 +23,9 @@ it("does not recommend an unverified same-name crystal as a way to obtain Deathl
   const thanos = "thanos_deathless_trophy"
   expect(getCrystalDetails("7_star_hero_shard_crystal")?.contents.some(reward => reward.championId === thanos)).toBe(false)
   // Preserve the extracted record for inspection without treating it as player availability.
-  expect(getCrystalDetails("jessies_crystal")?.contents.some(reward => reward.championId === thanos)).toBe(true)
+  for (const id of ["jessies_crystal", "jessies_nexus_crystal"]) {
+    expect(getCrystalDetails(id)?.contents.some(reward => reward.championId === thanos)).toBe(true)
+  }
   expect(getChampionCrystals(thanos).crystals).toEqual([])
   expect(getChampionCrystalSummary(thanos).otherCounts).toEqual({})
 })

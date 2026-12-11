@@ -1,3 +1,4 @@
+import { ascensionCatalogSource } from "@cerebro/core/data/game-ascension"
 import { expect, it, vi } from "vitest"
 
 vi.mock("@/lib/prisma", () => ({ prisma: { champion: { findMany: async () => [] } } }))
@@ -9,7 +10,7 @@ it("carries canonical Carina eligibility into finder options and exact-star sear
   expect(seven.matches.map(row => row.gameId)).toContain("carina_white")
   expect(seven.championOptions.find(row => row.id === "carina_white")).toMatchObject({ ascendableRarities: [7], recordedRarities: [7] })
   expect(seven.selected).toMatchObject({ gameId: "carina_white", ascendableRarities: [7], recordedRarities: [7] })
-  expect(seven.ascensionEligibilityObservedAt).toBe("2026-11-03T09:10:42+00:00")
+  expect(seven.ascensionEligibilityObservedAt).toBe(ascensionCatalogSource.observedAt)
   expect(seven.ascensionSources).toEqual([])
   const all = await loadCrystalFinder({ q: "carina_white", reward: "ascension" })
   expect(all.matches.map(row => row.gameId)).toContain("carina_white")

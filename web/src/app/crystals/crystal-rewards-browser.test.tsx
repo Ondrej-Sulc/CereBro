@@ -2,6 +2,7 @@
 import { act, type AnchorHTMLAttributes, type ImgHTMLAttributes } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
+import { useRecordedCrystalOpenings } from "@/lib/data/fixtures/recorded-crystal-openings"
 vi.mock("next/image", () => ({ default: ({ sizes, alt = "", ...props }: ImgHTMLAttributes<HTMLImageElement>) => {
   void sizes
   // eslint-disable-next-line @next/next/no-img-element -- DOM boundary for the real reward component tests.
@@ -17,6 +18,8 @@ import type { CrystalRewardPresentation } from "@/lib/crystal-reward-presentatio
 import { CrystalBrowseBoundary } from "./crystal-browse-boundary"
 import { CrystalOpeningRules } from "./crystal-reward-cards"
 import { CrystalRewardsBrowser } from "./crystal-rewards-browser"
+
+beforeEach(() => useRecordedCrystalOpenings())
 
 let container: HTMLDivElement
 let root: Root

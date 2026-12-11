@@ -1,4 +1,6 @@
+import { crystalOpeningsSource } from "@cerebro/core/data/game-crystal-openings"
 import { beforeEach, expect, it, vi } from "vitest"
+import { useRecordedCrystalOpenings } from "@/lib/data/fixtures/recorded-crystal-openings"
 const findMany = vi.hoisted(() => vi.fn())
 vi.mock("@/lib/prisma", () => ({ prisma: { champion: { findMany } } }))
 vi.mock("next/cache", () => ({ unstable_cache: (fn: unknown) => fn }))
@@ -12,6 +14,7 @@ import { loadCrystalPageRewards } from "./crystal-page-rewards"
 import { getChampionCrystalAscensionSources } from "./champion-crystal-ascension"
 
 it("keeps named champion rate portraits independent of champion search and star filters", async () => {
+  useRecordedCrystalOpenings("vfh_ghostrider_reyes_all_rider_crystal")
   findMany.mockResolvedValue([{ gameId: "ghostrider_reyes", name: "Ghost Rider (Robbie Reyes)", slug: "ghost-rider-robbie-reyes", class: "MYSTIC", images: { p_64: "/robbie.png" }, obtainable: ["5", "6", "7"] }])
   const data = (await loadCrystalDetails("vfh_ghostrider_reyes_all_rider_crystal", { q: "hulk", rarity: "5" }))!
   expect(data.champions.some(champion => champion.gameId === "ghostrider_reyes")).toBe(false)
@@ -65,7 +68,7 @@ it("finds exact newer ascension sources while preserving normal acquisition look
   expect(data.reward).toBe("ascension")
   expect(data.ascensionSources.map(source => source.id)).toContain("vfh_gwenom_broken_justice_crystal")
   expect(data.ascensionSources.every(source => source.rarities.includes(7))).toBe(true)
-  expect(data.observedAt).toBe("2026-11-05T14:05:24+00:00")
+  expect(data.observedAt).toBe(crystalOpeningsSource.observedAt)
   const unsupported = await loadCrystalFinder({ champion: "gwenom", rarity: "6", reward: "ascension" })
   expect(unsupported.rarity).toBe("7")
   expect(unsupported.ascensionSources).toEqual(data.ascensionSources)
@@ -157,12 +160,14 @@ it("excludes the unverified duplicate-name pool from acquisition lookup while ke
   const details = await loadCrystalDetails("jessies_crystal", {})
   expect(details).toMatchObject({ availabilityReview: expect.objectContaining({ title: "Player availability unverified" }) })
   expect(details?.champions.some(champion => champion.gameId === "thanos_deathless_trophy")).toBe(true)
+  const nexus = await loadCrystalDetails("jessies_nexus_crystal", {})
+  expect(nexus?.availabilityReview?.description).toContain("Jessie's recorded Hero Crystal")
 })
 
 it("browses reward-only crystals beside champion families and searches exact source IDs", async () => {
   const banquet = await loadCrystalCatalog({ scope: "all", q: "superior_banquet_crystal_dec25" })
-  expect(banquet.families).toEqual([expect.objectContaining({ id: "superior_banquet_crystal_dec25", championCount: 0, rewardKind: "items", hasRates: true })])
-  expect(banquet.observedAt).toBe("2026-11-05T14:05:24+00:00")
+  expect(banquet.families).toEqual([expect.objectContaining({ id: "superior_banquet_crystal_dec25", championCount: 0, rewardKind: "items", hasRates: false })])
+  expect(banquet.observedAt).toBe(crystalOpeningsSource.observedAt)
   const catalyst = await loadCrystalCatalog({ scope: "all", q: "t7_class_cat_crystal" })
   expect(catalyst.families.map(family => family.id)).toEqual(["t7_class_cat_crystal"])
   expect((await loadCrystalCatalog({ scope: "all", q: "paragon_shards_v2" })).families.map(family => family.id)).toEqual(["paragon_crystal_v2"])
@@ -176,7 +181,7 @@ it("partitions the unified catalog by rewards and filters main pools as a catego
   for (const data of kinds) expect(data.families.every(family => family.rewardKind === data.reward)).toBe(true)
   const items = await loadCrystalCatalog({ scope: "all", reward: "items", rarity: "7" })
   expect(items.rarity).toBe("")
-  expect(items.total).toBe(336)
+  expect(items.total).toBe(337)
   expect(items.categories.reduce((sum, category) => sum + category.count, 0)).toBe(items.total)
   expect(await loadCrystalCatalog({ reward: "items" })).toMatchObject({ category: "all", reward: "items", total: items.total })
   const main = await loadCrystalCatalog({ category: "main" })
@@ -185,36 +190,37 @@ it("partitions the unified catalog by rewards and filters main pools as a catego
   expect((await loadCrystalCatalog({ scope: "all", reward: "invalid" })).reward).toBe("all")
 })
 
-it("combines Paragon's exact rates and extra Nexus rewards with the current champion pool", async () => {
+it("keeps Paragon's current champion pool and Nexus rewards without mismatched rates", async () => {
   const data = (await loadCrystalDetails("paragon_crystal_v2", {}))!
   expect(data.opening?.id).toBe("paragon_crystal_v2")
-  expect(data.opening?.odds?.groups?.[0].rows.map(row => row.percentValue)).toEqual(["1.25", "8", "33.2", "47.25", "8.3", "2"])
+  expect(data.opening?.odds).toBeNull()
+  expect(data.opening?.rewardPresentation.hasRates).toBe(false)
   expect(data.opening?.otherRewards.map(reward => [reward.data, reward.href])).toEqual([
     ["sg_5star_nexus_crystal", "/crystals/sg_5star_nexus_crystal"],
     ["sg_6star_nexus_crystal", "/crystals/sg_6star_nexus_crystal"],
   ])
   expect(data.opening?.otherRewards.every(reward => reward.imageUrl?.startsWith("https://storage.googleapis.com/champion-images/crystals/primary/"))).toBe(true)
-  expect(data.observedAt).toBe("2026-11-05T14:05:24+00:00")
+  expect(data.observedAt).toBe(crystalOpeningsSource.observedAt)
   const filtered = (await loadCrystalDetails("paragon_crystal_v2", { rarity: "7", class: "SCIENCE", q: "hulk" }))!
   expect(filtered.opening).toEqual(data.opening)
   expect(filtered.champions.every(champion => champion.rarities.includes(7))).toBe(true)
 })
 
-it("uses current opening membership instead of older family contents", async () => {
+it("uses the refreshed opening and family membership", async () => {
   const id = "valiant_empire_of_doom_saga_crystal"
-  expect(getCrystalDetails(id)?.contents.some(champion => champion.championId === "gwenom")).toBe(true)
+  expect(getCrystalDetails(id)?.contents.some(champion => champion.championId === "gwenom")).toBe(false)
   const current = (await loadCrystalDetails(id, {}))!
   expect(current.opening?.id).toBe(id)
   expect(current.champions.some(champion => champion.gameId === "gwenom")).toBe(false)
-  expect(current.observedAt).toBe("2026-11-05T14:05:24+00:00")
+  expect(current.observedAt).toBe(crystalOpeningsSource.observedAt)
 })
 
 it("preserves exact opening aliases and rejects a foreign legacy opening choice", async () => {
   const legacyShards = (await loadCrystalDetails("paragon_shards", {}))!
   expect(legacyShards.opening?.id).toBe("paragon_shards")
-  expect(legacyShards.opening?.odds?.status).toBe("empty_disclosure")
+  expect(legacyShards.opening?.odds).toBeNull()
   const legacyStandard = (await loadCrystalDetails("paragon_crystal", {}))!
-  expect(legacyStandard.opening?.odds?.groups?.[0].rows.map(row => row.percentValue)).toEqual(["1", "8", "41", "50"])
+  expect(legacyStandard.opening?.odds).toBeNull()
   expect(legacyStandard.opening?.otherRewards).toHaveLength(0)
   const nexus = (await loadCrystalDetails("paragon_crystal_v2", { variant: "paragon_nexus_crystal" }))!
   expect(nexus.opening?.id).toBe("paragon_nexus_crystal")
@@ -246,7 +252,7 @@ it("groups a month's Login star ranges without combining the individual reward p
   const november = result.families.find(family => family.editionGroup?.label === "Nov 2026")!
   expect(november.editionGroup?.options.map(option => option.id)).toContain("login_crystal_7_star_nov26")
   expect(november.editionGroup?.options.map(option => option.id)).toContain("login_crystal_6_7_star_nov26")
-  expect(result.crystalCount).toBe(241)
+  expect(result.crystalCount).toBe(246)
   expect(result.total).toBeLessThan(result.crystalCount)
   const filtered = await loadCrystalCatalog({ scope: "all", q: "login", category: "calendar", rarity: "7" })
   expect(filtered.families.every(family => family.editionGroup?.options.every(option => option.rarities.includes(7)) ?? family.rarities.includes(7))).toBe(true)
@@ -273,7 +279,7 @@ it("keeps crystal browsing usable when optional portrait metadata is unavailable
 it("finds Gwenom's recorded First Edition crystals by champion name at the exact star", async () => {
   const result = await loadCrystalFinder({ q: "Gwenom", rarity: "7" })
   expect(result.selected?.gameId).toBe("gwenom")
-  expect(result.main).toHaveLength(0)
+  expect(result.main.some(family => family.variants.some(variant => variant.sourceIds.includes("7_star_titan_hero_shard_crystal")))).toBe(true)
   expect(result.other.some(family => family.variants.some(variant => variant.sourceIds.includes("pfh_gwenom_en_pointe_crystal")))).toBe(true)
   expect(Object.values(result.matchingRarities).every(values => values.includes(7))).toBe(true)
   const one = await loadCrystalFinder({ champion: "gwenom", rarity: "1" })
@@ -329,11 +335,11 @@ it("requires a choice for ambiguous champion searches and keeps archived results
 it("compares exact stars, resolves aliases and keeps unavailable tiers empty", async () => {
   const same = await loadCrystalComparison({ left: "7star_nexus_crystal", right: "7_star_hero_shard_crystal", rarity: "7" })
   expect(same.left?.id).toBe(same.right?.id)
-  expect(same.counts).toEqual({ left: 0, shared: 180, right: 0 })
+  expect(same.counts).toEqual({ left: 0, shared: 195, right: 0 })
   expect((await loadCrystalComparison({ left: "7_star_titan_hero_shard_crystal" })).right?.id).toBe("7_star_hero_shard_crystal")
   const differentStars = await loadCrystalComparison({ left: "7_star_hero_shard_crystal", right: "6_star_hero_shard_crystal", rarity: "7" })
   expect(differentStars.right?.championCount).toBe(0)
-  expect(differentStars.counts).toEqual({ left: 180, shared: 0, right: 0 })
+  expect(differentStars.counts).toEqual({ left: 195, shared: 0, right: 0 })
   const unknown = await loadCrystalComparison({ left: "unknown", right: "7_star_hero_shard_crystal", rarity: "7" })
   expect(unknown.left).toBeNull()
   expect(unknown.groups.every(group => group.champions.length === 0)).toBe(true)
@@ -344,7 +350,7 @@ it("attributes compared contents to the resolved opening captures", async () => 
   const [comparison, leftDetail, rightDetail] = await Promise.all([
     loadCrystalComparison({ left, right, rarity: "6" }), loadCrystalDetails(left, {}), loadCrystalDetails(right, {}),
   ])
-  expect(leftDetail?.observedAt).toBe("2026-11-05T14:05:24+00:00")
+  expect(leftDetail?.observedAt).toBe(crystalOpeningsSource.observedAt)
   expect(comparison.left).toMatchObject({ observedAt: leftDetail!.observedAt })
   expect(comparison.right).toMatchObject({ observedAt: rightDetail!.observedAt })
   expect(comparison.observedAt).toBe(leftDetail!.observedAt)

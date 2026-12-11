@@ -64,20 +64,24 @@ class CrystalHistoryTests(unittest.TestCase):
 class CatalogProvenanceCheckoutTests(unittest.TestCase):
     def test_byte_hashes_survive_lf_and_windows_checkouts(self):
         root = Path(__file__).resolve().parent.parent
-        files = [
+        byte_bound_files = [
             "game-crystals/catalog.json", "game-crystals/artwork.json",
-            "game-crystal-openings/catalog.json", "game-crystal-history/history.json",
-            "game-reward-artwork/palette.json", "game-reward-artwork/manifest.json",
-            "game-selectable-rewards/catalog.json",
+            "game-crystal-openings/catalog.json", "game-reward-artwork/palette.json",
+            "game-reward-artwork/manifest.json", "game-selectable-rewards/catalog.json",
         ]
+        source_dir = root / "src/data"
+        input_hashes = {
+            name: hashlib.sha256((source_dir / name).read_bytes()).hexdigest()
+            for name in byte_bound_files
+        }
         with tempfile.TemporaryDirectory() as directory:
             repository = Path(directory) / "repository"
             repository.mkdir()
             shutil.copyfile(root / ".gitattributes", repository / ".gitattributes")
-            for name in files:
+            for name in [*byte_bound_files, "game-crystal-history/history.json"]:
                 destination = repository / "src/data" / name
                 destination.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copyfile(root / "src/data" / name, destination)
+                shutil.copyfile(source_dir / name, destination)
 
             def git(*args):
                 subprocess.run(["git", "-c", "core.safecrlf=false", *args], cwd=repository,
@@ -91,22 +95,34 @@ class CatalogProvenanceCheckoutTests(unittest.TestCase):
                     git("-c", f"core.autocrlf={autocrlf}", "checkout-index", "--all",
                         f"--prefix={checkout.as_posix()}/")
                     data = checkout / "src/data"
-                    history = json.loads((data / "game-crystal-history/history.json").read_bytes())
-                    artwork = json.loads((data / "game-reward-artwork/manifest.json").read_bytes())["source"]
-                    selectors = json.loads((data / "game-selectable-rewards/catalog.json").read_bytes())["source"]
-                    bindings = [
-                        ("game-crystals/catalog.json", history["observations"][0]["inputSha256"]),
-                        ("game-crystal-openings/catalog.json", history["observations"][1]["inputSha256"]),
-                        ("game-crystal-openings/catalog.json", artwork["openingCatalogSha256"]),
-                        ("game-crystals/artwork.json", artwork["reusedCrystalManifestSha256"]),
-                        ("game-reward-artwork/palette.json", artwork["colorDictionary"]["paletteSha256"]),
-                        ("game-crystal-openings/catalog.json", selectors["openingCatalogSha256"]),
-                        ("game-selectable-rewards/catalog.json", artwork["selectableRewards"]["catalogSha256"]),
-                    ]
-                    for name, expected in bindings:
+                    for name, expected in input_hashes.items():
                         payload = (data / name).read_bytes()
                         self.assertFalse(b"\r\n" in payload, name)
                         self.assertEqual(hashlib.sha256(payload).hexdigest(), expected, name)
+
+                    history = json.loads((data / "game-crystal-history/history.json").read_bytes())
+                    observations = history["observations"]
+                    openings_file = "game-crystal-openings/catalog.json"
+                    openings = json.loads((data / openings_file).read_bytes())
+                    latest, _ = snapshot(openings, input_hashes[openings_file])
+                    self.assertEqual(observations[-1], latest)
+
+                    for name in ["game-crystals/catalog.json", "game-crystals/artwork.json"]:
+                        current_source = json.loads((data / name).read_bytes())["source"]
+                        self.assertEqual(current_source["gachaSha256"], latest["gachaSha256"], name)
+
+                    artwork = json.loads((data / "game-reward-artwork/manifest.json").read_bytes())["source"]
+                    selectors = json.loads((data / "game-selectable-rewards/catalog.json").read_bytes())["source"]
+                    # These sidecars retain their original opening observation across refreshes.
+                    self.assertTrue(any(
+                        row["inputSha256"] == artwork["openingCatalogSha256"]
+                        and row["gachaSha256"] == artwork["gachaSha256"]
+                        and row["observedAt"] == artwork["observedAt"]
+                        for row in observations
+                    ))
+                    self.assertIn(selectors["openingCatalogSha256"], {row["inputSha256"] for row in observations})
+                    self.assertEqual(input_hashes["game-reward-artwork/palette.json"], artwork["colorDictionary"]["paletteSha256"])
+                    self.assertEqual(input_hashes["game-selectable-rewards/catalog.json"], artwork["selectableRewards"]["catalogSha256"])
 
 
 if __name__ == "__main__": unittest.main()

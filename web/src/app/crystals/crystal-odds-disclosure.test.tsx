@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server"
 import { expect, it } from "vitest"
+import { useRecordedCrystalOpenings } from "@/lib/data/fixtures/recorded-crystal-openings"
 import { getCrystalOdds } from "@cerebro/core/data/game-crystal-odds"
 import { CrystalOddsDisclosure } from "./crystal-odds-disclosure"
 import { loadCrystalPageRewards } from "@/lib/data/crystal-page-rewards"
@@ -69,6 +70,7 @@ it("omits the rates section when no disclosure or no usable rate rows are record
 })
 
 it("renders the matched game artwork and links crystal prizes to their exact pages", () => {
+  useRecordedCrystalOpenings("superior_banquet_crystal_dec25")
   const opening = loadCrystalPageRewards("superior_banquet_crystal_dec25")!
   const html = renderToStaticMarkup(<CrystalOddsDisclosure odds={opening.odds} visuals={opening.oddsVisuals} compact />)
   expect(html).toContain("data-odds-reward-artwork")

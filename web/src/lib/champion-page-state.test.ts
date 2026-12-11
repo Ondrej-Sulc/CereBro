@@ -46,7 +46,7 @@ describe("shared champion page state", () => {
 
   it("restores a linked passage and the complete build, including an unawakened signature", () => {
     expect(read("tab=abilities&rarity=7&rank=5&sig=0&ascension=3&ability=42")).toEqual({
-      tab: "abilities", rarity: "7", rank: "5", sig: 0, ascension: 2, ability: "42", chapter: null, synergy: null,
+      tab: "abilities", rarity: "7", rank: "5", sig: 0, ascension: 3, ability: "42", chapter: null, synergy: null,
     })
   })
 
