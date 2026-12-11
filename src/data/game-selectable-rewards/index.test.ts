@@ -3,11 +3,16 @@ import { readFileSync } from "node:fs"
 import { expect, it } from "vitest"
 import { getSelectableReward, selectableRewardsSource } from "./index"
 import openings from "../game-crystal-openings/catalog.json"
+import { crystalHistoryObservations } from "../game-crystal-history"
 import { getRewardArtwork, rewardArtworkSource } from "../game-reward-artwork"
 
 it("binds selector metadata and artwork to the captured definition and opening snapshots", () => {
   const checksum = (file: string) => createHash("sha256").update(readFileSync(file)).digest("hex")
-  expect(selectableRewardsSource.openingCatalogSha256).toBe(checksum("src/data/game-crystal-openings/catalog.json"))
+  expect(selectableRewardsSource.openingCatalogSha256).toBe(rewardArtworkSource.openingCatalogSha256)
+  expect(crystalHistoryObservations).toContainEqual(expect.objectContaining({
+    inputSha256: selectableRewardsSource.openingCatalogSha256,
+    gachaSha256: rewardArtworkSource.gachaSha256,
+  }))
   expect(rewardArtworkSource.selectableRewards?.catalogSha256).toBe(checksum("src/data/game-selectable-rewards/catalog.json"))
   const selectors = [...openings.categories, ...openings.bonusRewards].flatMap(category => category.rewards.filter(row => row.type === "sra"))
   const ids = new Set(selectors.map(row => row.data))
