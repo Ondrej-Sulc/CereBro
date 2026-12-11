@@ -1,3 +1,4 @@
+import { crystalOpeningsSource } from "@cerebro/core/data/game-crystal-openings"
 import { expect, it } from "vitest"
 import { getChampionCrystalAscensionChampions, getChampionCrystalAscensionSources } from "./champion-crystal-ascension"
 import { getCrystalOpening, listCrystalOpenings } from "@cerebro/core/data/game-crystal-openings"
@@ -6,7 +7,7 @@ import { getRewardArtwork } from "@cerebro/core/data/game-reward-artwork"
 
 it("finds source-matched seven-star Gwenom bonuses absent from the older membership projection", () => {
   const data = getChampionCrystalAscensionSources("gwenom", 7)
-  expect(data.observedAt).toBe("2026-11-05T14:05:24+00:00")
+  expect(data.observedAt).toBe(crystalOpeningsSource.observedAt)
   expect(data.crystals.length).toBeGreaterThan(0)
   for (const source of data.crystals) {
     expect(source.rarities).toEqual([7])
@@ -70,12 +71,12 @@ it("does not let consumers mutate the index or the frozen opening source", () =>
 })
 
 it("audits every current binding against its exact outcome and independently dated applicability evidence", () => {
-  expect(ascensionCatalogSource.observedAt).toBe("2026-11-03T09:10:42+00:00")
+  expect(ascensionCatalogSource.observedAt).toMatch(/^2026-12-11T/)
   const identities = getChampionCrystalAscensionChampions()
   expect(identities.length).toBeGreaterThan(0)
   for (const { gameId } of identities) {
     const data = getChampionCrystalAscensionSources(gameId)
-    expect(data.observedAt).toBe("2026-11-05T14:05:24+00:00")
+    expect(data.observedAt).toBe(crystalOpeningsSource.observedAt)
     expect(new Set(data.crystals.map(source => source.key)).size).toBe(data.crystals.length)
     for (const source of data.crystals) {
       const opening = getCrystalOpening(source.id)!

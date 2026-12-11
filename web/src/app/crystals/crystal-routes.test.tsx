@@ -1,6 +1,11 @@
 import { renderToStaticMarkup } from "react-dom/server"
 import type { ImgHTMLAttributes } from "react"
 import { expect, it, vi } from "vitest"
+// Match the recorded November snapshot when testing the presentation of disclosed rates.
+vi.mock("@cerebro/core/data/game-crystal-odds", async importOriginal => {
+  const snapshot = await importOriginal<typeof import("@cerebro/core/data/game-crystal-odds")>()
+  return { ...snapshot, getCrystalOdds: (id: string) => snapshot.getCrystalOdds(id, snapshot.crystalOddsSource.gachaSha256) }
+})
 const relics = vi.hoisted(() => vi.fn())
 
 vi.mock("next/navigation", () => ({

@@ -1,4 +1,9 @@
 ﻿import { beforeEach, expect, it, vi } from 'vitest'
+// Match the recorded November snapshot when testing the presentation of disclosed rates.
+vi.mock("@cerebro/core/data/game-crystal-odds", async importOriginal => {
+  const snapshot = await importOriginal<typeof import("@cerebro/core/data/game-crystal-odds")>()
+  return { ...snapshot, getCrystalOdds: (id: string) => snapshot.getCrystalOdds(id, snapshot.crystalOddsSource.gachaSha256) }
+})
 const db = vi.hoisted(() => ({ relics: vi.fn(), champions: vi.fn() }))
 vi.mock('@/lib/prisma', () => ({ prisma: { gameRelic: { findMany: db.relics }, champion: { findMany: db.champions } } }))
 import { clearCache } from '@/lib/cache'

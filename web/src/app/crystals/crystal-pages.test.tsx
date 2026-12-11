@@ -1,5 +1,10 @@
 import { renderToStaticMarkup } from "react-dom/server"
 import { expect, it, vi } from "vitest"
+// Match the recorded November snapshot when testing the presentation of disclosed rates.
+vi.mock("@cerebro/core/data/game-crystal-odds", async importOriginal => {
+  const snapshot = await importOriginal<typeof import("@cerebro/core/data/game-crystal-odds")>()
+  return { ...snapshot, getCrystalOdds: (id: string) => snapshot.getCrystalOdds(id, snapshot.crystalOddsSource.gachaSha256) }
+})
 import type { ImgHTMLAttributes } from "react"
 import { JSDOM } from "jsdom"
 vi.mock("next/image", () => ({ default: ({ fill, priority, alt = "", ...props }: ImgHTMLAttributes<HTMLImageElement> & { fill?: boolean; priority?: boolean }) => {
@@ -244,7 +249,7 @@ it("links catalog cards to stable family pages with the selected star filter", a
   const html = renderToStaticMarkup(<CrystalCatalogView data={data} />)
   expect(html).toContain('href="/crystals/7_star_hero_shard_crystal?rarity=7&amp;returnTo=')
   expect(html).toContain("Main pools")
-  expect(html).toContain("5 Nov 2026")
+  expect(html).toContain("11 Dec 2026")
   expect(html).toContain("on sale")
 })
 

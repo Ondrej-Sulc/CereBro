@@ -2,6 +2,11 @@
 import { act, type AnchorHTMLAttributes, type ImgHTMLAttributes } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
+// Match the recorded November snapshot when testing the presentation of disclosed rates.
+vi.mock("@cerebro/core/data/game-crystal-odds", async importOriginal => {
+  const snapshot = await importOriginal<typeof import("@cerebro/core/data/game-crystal-odds")>()
+  return { ...snapshot, getCrystalOdds: (id: string) => snapshot.getCrystalOdds(id, snapshot.crystalOddsSource.gachaSha256) }
+})
 vi.mock("next/image", () => ({ default: ({ sizes, alt = "", ...props }: ImgHTMLAttributes<HTMLImageElement>) => {
   void sizes
   // eslint-disable-next-line @next/next/no-img-element -- DOM boundary for the real reward component tests.

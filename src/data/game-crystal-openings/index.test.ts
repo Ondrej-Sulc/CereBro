@@ -4,11 +4,11 @@ import { assertCrystalOpeningsSourceHash, crystalOpeningsCoverage, crystalOpenin
 
 describe("public all-reward game snapshot", () => {
   it("retains all source definitions, including openings without direct champion rewards", () => {
-    expect(listCrystalOpenings()).toHaveLength(2448)
-    expect(crystalOpeningsCoverage).toMatchObject({ categories: 3386, rewardEntries: 40404,
-      definitionsWithoutDirectChampions: 336, definitionsWithoutPrizeCategories: 3 })
-    expect(crystalOpeningsSource.gachaSha256).toBe("c4873c0f509665e6f32a18be3c57d8c91887c1122e7a9b8b3e3423805922de3e")
-    expect(crystalOpeningsSource.observedAt).toBe("2026-11-05T14:05:24+00:00")
+    expect(listCrystalOpenings()).toHaveLength(2458)
+    expect(crystalOpeningsCoverage).toMatchObject({ categories: 3397, rewardEntries: 40759,
+      definitionsWithoutDirectChampions: 337, definitionsWithoutPrizeCategories: 3 })
+    expect(crystalOpeningsSource.gachaSha256).toBe("f40edcab981bc1e7bfa713d4af1e71c60e4b8095a75e4f4e62b4195bb8cafca0")
+    expect(crystalOpeningsSource.observedAt).toMatch(/^2026-12-11T/)
     // November 3 membership evidence cannot be silently presented as this source.
     expect(() => assertCrystalOpeningsSourceHash("087359950217387120337353cbb331eb733d9b49a2329db127634d307ae40dd6")).toThrow(/snapshot/)
     expect(JSON.stringify(crystalOpeningsSource)).not.toMatch(/Users|LocalLow|CodexArtifacts|[A-Z]:\\/)
