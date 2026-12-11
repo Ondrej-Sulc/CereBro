@@ -99,13 +99,11 @@ See [the independent history audit](prestige-ascension-history-audit.md).
 
 ## Eligibility and combat boundaries
 
-The multiplier's historical owned-read guard remains 0–5. It does not grant
-eligibility for new builds: exact champion/star rules control those choices and
-writes. Current seven-star catalog scope has 113 positive paths: 112 max A2 and
-reviewed Carina max A1. Empty/unknown paths and excluded boss variants do not
-gain levels from unbound global tuning tiers. Lower-star prestige growth remains
-unchanged. Global targets clamp to exact caps while owned observations remain
-readable.
+The prestige multiplier accepts historical seven-star levels through A6 and
+follows the recorded seven-star cap when it exceeds A6. New builds use the
+recorded champion and star-level rules. The December snapshot includes Lumatrix
+at A6 and Carina at A1. Global prestige targets use each champion's recorded cap,
+and owned projections use the saved level within the prestige multiplier's range.
 
 Combat uses the separate `applyAscensionToStatValue` and exact recorded tier
 modifiers. The subsequent [combat follow-up](champion-combat-ascension.md) derives

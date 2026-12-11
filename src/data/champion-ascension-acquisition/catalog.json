@@ -760,7 +760,7 @@
         "Own seven-star Doom and any two Victorious Four at A2.",
         "Recorded first token offer requires four Victorious token purchases; later offer requires eight.",
         "Event-earned DoomScrip announced to support A1; extra offer currency supports chasing A2.",
-        "Announced top-100 A3 / top-five A4 rewards do not extend the canonical A2 path."
+        "The event announcement lists separate ranked rewards for top-100 A3 and top-five A4 finishes."
       ],
       "missingEvidence": [
         "Exact Ascended Talisman prices/recipe, stock and personal access are unverified."
@@ -1183,7 +1183,7 @@
       "rarity": 7,
       "kind": "sale",
       "title": "Quantum Tangle sale / webstore chase",
-      "description": "November 20 announcement identifies five Medusa champion tokens, associated with announced A3. The canonical recorded path still ends at A2.",
+      "description": "The Quantum Tangle sale announcement lists five Medusa champion tokens associated with A3. The December game data confirms that her recorded path reaches A3.",
       "confidence": "partial",
       "starScope": "explicit",
       "requiredTokenIds": [
