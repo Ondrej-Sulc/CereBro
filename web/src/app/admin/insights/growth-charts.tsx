@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { Bar, BarChart, CartesianGrid, Line, LineChart, XAxis, YAxis, ResponsiveContainer, Cell, Pie, PieChart, Area, AreaChart, ComposedChart } from "recharts"
+import { Bar, BarChart, CartesianGrid, Line, XAxis, YAxis, Area, AreaChart, ComposedChart } from "recharts"
 import { format, parseISO } from "date-fns"
 
 import {
@@ -83,7 +83,7 @@ const chartConfig: ChartConfig = {
     color: "hsl(var(--chart-4))",
   },
   totalRoster: {
-    label: "Total Champions",
+    label: "Total roster entries",
     color: "hsl(var(--chart-4))",
   },
   newDonations: {
@@ -174,7 +174,7 @@ export function GrowthCharts({ growthData, rosterDistribution, prestigeDistribut
       <Card className="flex flex-col">
         <CardHeader className="items-center pb-0">
           <CardTitle>Supporter Donations</CardTitle>
-          <CardDescription>Daily amount and cumulative revenue</CardDescription>
+          <CardDescription>Daily and cumulative payments in EUR</CardDescription>
         </CardHeader>
         <CardContent className="flex-1 pb-0">
           <ChartContainer config={chartConfig} className="mx-auto aspect-video max-h-[300px] w-full">

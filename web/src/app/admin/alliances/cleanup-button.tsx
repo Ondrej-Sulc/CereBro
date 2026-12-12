@@ -29,7 +29,7 @@ export function CleanupAlliancesButton() {
         title: "Cleanup Complete",
         description: `Successfully deleted ${count} empty alliance records.`,
       })
-    } catch (error) {
+    } catch {
       toast({
         title: "Cleanup Failed",
         description: "An error occurred during cleanup.",
@@ -43,9 +43,9 @@ export function CleanupAlliancesButton() {
   return (
     <AlertDialog>
       <AlertDialogTrigger asChild>
-        <Button variant="outline" size="sm" className="h-9 gap-2 border-amber-500/50 hover:bg-amber-500/10 hover:text-amber-600 transition-all">
+        <Button disabled={isLoading} variant="outline" size="sm" className="h-9 gap-2 border-amber-500/50 hover:bg-amber-500/10 hover:text-amber-600 transition-all">
           <Trash2 className="h-4 w-4" />
-          <span>Cleanup Orphans</span>
+          <span>Clean up empty alliances</span>
         </Button>
       </AlertDialogTrigger>
       <AlertDialogContent>
@@ -55,7 +55,7 @@ export function CleanupAlliancesButton() {
             Delete Empty Alliances?
           </AlertDialogTitle>
           <AlertDialogDescription>
-            This will permanently remove all alliance records that currently have <strong>0 members</strong>. 
+            This will permanently remove every alliance with <strong>0 members</strong> except GLOBAL, regardless of the current filters.
             Associated data like war history for these abandoned records will also be deleted.
           </AlertDialogDescription>
         </AlertDialogHeader>

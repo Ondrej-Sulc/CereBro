@@ -44,6 +44,7 @@ interface MembersTableProps {
 
 export function MembersTable({ allianceId }: MembersTableProps) {
   const [members, setMembers] = useState<Member[]>([]);
+  const [failedPage, setFailedPage] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(0);
@@ -53,6 +54,7 @@ export function MembersTable({ allianceId }: MembersTableProps) {
 
   const fetchMembers = useCallback(async (pageNum: number) => {
     const currentRequestId = ++requestIdRef.current;
+    setFailedPage(null);
     setLoading(true);
     try {
       const { data } = await axios.get(`/api/admin/alliances/${allianceId}/members`, {
@@ -64,9 +66,9 @@ export function MembersTable({ allianceId }: MembersTableProps) {
         setTotalCount(data.totalCount);
         setPage(data.currentPage);
       }
-    } catch (error) {
+    } catch {
       if (currentRequestId === requestIdRef.current) {
-        console.error("Error fetching members:", error);
+        setFailedPage(pageNum);
       }
     } finally {
       if (currentRequestId === requestIdRef.current) {
@@ -91,6 +93,9 @@ export function MembersTable({ allianceId }: MembersTableProps) {
 
   return (
     <div className="space-y-4">
+      {failedPage !== null && <p role="alert" className="text-sm text-rose-300">
+        Couldn’t load members. <button className="underline" onClick={() => fetchMembers(failedPage)}>Try again</button>
+      </p>}
       <div className="rounded-md border">
         <Table>
           <TableHeader>
@@ -131,7 +136,7 @@ export function MembersTable({ allianceId }: MembersTableProps) {
                 </TableCell>
                 <TableCell>
                   {member.isOfficer ? (
-                     <Badge variant="secondary" className="bg-amber-100 text-amber-800 border-amber-200">
+                     <Badge variant="secondary" className="bg-amber-500/10 text-amber-300 border-amber-400/30">
                           <ShieldAlert className="mr-1 h-3 w-3" /> Officer
                      </Badge>
                   ) : (
@@ -158,12 +163,13 @@ export function MembersTable({ allianceId }: MembersTableProps) {
                 </TableCell>
               </TableRow>
             ))}
+            {!members.length && failedPage === null && <TableRow><TableCell colSpan={7}>No members in this alliance.</TableCell></TableRow>}
           </TableBody>
         </Table>
       </div>
 
       {totalPages > 1 && (
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap gap-2 items-center justify-between">
            <p className="text-sm text-muted-foreground">
              Showing {((page - 1) * limit) + 1} to {Math.min(page * limit, totalCount)} of {totalCount} results
            </p>
@@ -172,7 +178,7 @@ export function MembersTable({ allianceId }: MembersTableProps) {
                <PaginationItem>
                  <PaginationPrevious 
                    href="#"
-                   onClick={(e) => { e.preventDefault(); page > 1 && fetchMembers(page - 1) }}
+                   onClick={(e) => { e.preventDefault(); if (page > 1) fetchMembers(page - 1) }}
                    className={page <= 1 ? "pointer-events-none opacity-50 cursor-not-allowed" : "cursor-pointer"}
                  />
                </PaginationItem>
@@ -196,7 +202,7 @@ export function MembersTable({ allianceId }: MembersTableProps) {
                <PaginationItem>
                  <PaginationNext 
                    href="#"
-                   onClick={(e) => { e.preventDefault(); page < totalPages && fetchMembers(page + 1) }}
+                   onClick={(e) => { e.preventDefault(); if (page < totalPages) fetchMembers(page + 1) }}
                    className={page >= totalPages ? "pointer-events-none opacity-50 cursor-not-allowed" : "cursor-pointer"}
                  />
                </PaginationItem>

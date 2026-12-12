@@ -1,16 +1,17 @@
+import { AdminHeader } from "../components/admin-header"
+import { SectionLinks } from "../components/section-links"
+import { canAccess } from "../navigation"
+import { Refresh } from "../components/refresh"
 import type { Metadata } from "next"
 import { prisma } from "@/lib/prisma"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { 
     Users, 
     Shield, 
-    UserPlus, 
-    Activity, 
     ExternalLink, 
     Sword, 
     Heart, 
     ArrowUpRight, 
-    TrendingUp 
 } from "lucide-react"
 import Link from "next/link"
 import { Button } from "@/components/ui/button"
@@ -34,13 +35,6 @@ export const metadata: Metadata = {
 
 import { GrowthCharts } from "./growth-charts"
 import { getGrowthData, getRosterDistribution, getPrestigeDistribution } from "./growth-data"
-import { 
-    Select, 
-    SelectContent, 
-    SelectItem, 
-    SelectTrigger, 
-    SelectValue 
-} from "@/components/ui/select"
 import { TimeframeSelector } from "./timeframe-selector"
 import { subDays, startOfDay } from "date-fns"
 import { Suspense } from "react"
@@ -51,9 +45,9 @@ export default async function InsightsPage(props: {
   const searchParams = await props.searchParams
   const rawDays = searchParams.days ? parseInt(searchParams.days, 10) : 30
   const days = (Number.isFinite(rawDays) && rawDays > 0 && rawDays <= 3650) ? rawDays : 30
-  const startDate = startOfDay(subDays(new Date(), days))
+  const startDate = startOfDay(subDays(new Date(), days - 1))
   
-  await ensureAdmin("VIEW_INSIGHTS")
+  const access = await ensureAdmin("VIEW_INSIGHTS")
   const lastUpdated = new Date().toISOString()
   
   const [
@@ -65,7 +59,6 @@ export default async function InsightsPage(props: {
     newChampions,
     totalDonations,
     periodDonations,
-    playersInAlliances,
     topAlliances,
     recentPlayers,
     topPrestigePlayers,
@@ -80,16 +73,13 @@ export default async function InsightsPage(props: {
     prisma.roster.count(),
     prisma.roster.count({ where: { createdAt: { gte: startDate } } }),
     prisma.supportDonation.aggregate({
-        where: { status: 'succeeded' },
+        where: { currency: { equals: "eur", mode: "insensitive" }, status: 'succeeded' },
         _sum: { amountMinor: true }
     }).then(res => (res._sum.amountMinor || 0) / 100),
     prisma.supportDonation.aggregate({
-        where: { status: 'succeeded', createdAt: { gte: startDate } },
+        where: { currency: { equals: "eur", mode: "insensitive" }, status: 'succeeded', createdAt: { gte: startDate } },
         _sum: { amountMinor: true }
     }).then(res => (res._sum.amountMinor || 0) / 100),
-    prisma.player.count({
-      where: { allianceId: { not: null } }
-    }),
     prisma.alliance.findMany({
       take: 5,
       orderBy: {
@@ -125,19 +115,15 @@ export default async function InsightsPage(props: {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-            <h1 className="text-3xl font-bold tracking-tight">Database Insights</h1>
-            <p className="text-muted-foreground mt-1">Platform growth, meta trends, and health metrics.</p>
-        </div>
-        <div className="flex items-center gap-3">
+      <AdminHeader id="insights">
             <Suspense fallback={<div className="w-[180px] h-10 bg-muted animate-pulse rounded-md" />}>
                 <TimeframeSelector currentDays={days} />
             </Suspense>
             <LastUpdated createdAtIso={lastUpdated} />
-        </div>
-      </div>
-      
+          <Refresh />
+      </AdminHeader>
+      <SectionLinks sections={{ growth: "Growth and activity", rankings: "Rankings and recent joins" }} />
+
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
         <Card className="relative overflow-hidden">
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
@@ -169,7 +155,7 @@ export default async function InsightsPage(props: {
 
         <Card className="relative overflow-hidden">
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Total Champions</CardTitle>
+            <CardTitle className="text-sm font-medium">Roster entries</CardTitle>
             <Sword className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
@@ -183,20 +169,20 @@ export default async function InsightsPage(props: {
 
         <Card className="relative overflow-hidden">
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Support Revenue</CardTitle>
+            <CardTitle className="text-sm font-medium">Support revenue (EUR)</CardTitle>
             <Heart className="h-4 w-4 text-rose-500" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">${totalDonations.toLocaleString()}</div>
+            <div className="text-2xl font-bold">€{totalDonations.toLocaleString(undefined, { minimumFractionDigits: 2 })}</div>
             <div className="flex items-center text-xs text-emerald-500 font-medium mt-1">
                 <ArrowUpRight className="h-3 w-3 mr-1" />
-                <span>+${periodDonations.toLocaleString()} in period</span>
+                <span>+€{periodDonations.toLocaleString(undefined, { minimumFractionDigits: 2 })} in period</span>
             </div>
           </CardContent>
         </Card>
       </div>
 
-      <div className="space-y-4">
+      <div id="growth" className="space-y-4">
         <div className="flex items-center justify-between">
           <h2 className="text-xl font-semibold tracking-tight">Growth & Activity (Last {days} Days)</h2>
         </div>
@@ -207,15 +193,15 @@ export default async function InsightsPage(props: {
         />
       </div>
 
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+      <div id="rankings" className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         <Card>
           <CardHeader className="flex flex-row items-center justify-between">
             <CardTitle className="text-lg">Largest Alliances</CardTitle>
-            <Button variant="ghost" size="sm" asChild className="h-8 px-2">
-                <Link href="/admin/alliances">
+            {canAccess("alliances", access) && (<Button variant="ghost" size="sm" asChild className="h-8 px-2">
+                <Link href="/admin/alliances?sortBy=members&amp;order=desc">
                     View All <ExternalLink className="ml-2 h-3 w-3" />
                 </Link>
-            </Button>
+            </Button>)}
           </CardHeader>
           <CardContent>
             <Table>
@@ -229,9 +215,7 @@ export default async function InsightsPage(props: {
                 {topAlliances.map((alliance) => (
                   <TableRow key={alliance.id}>
                     <TableCell className="font-medium truncate max-w-[150px]">
-                        <Link href={`/admin/alliances/${alliance.id}`} className="hover:underline">
-                            {alliance.name}
-                        </Link>
+                        {canAccess("alliances", access) ? <Link href={`/admin/alliances/${alliance.id}`} className="hover:underline">{alliance.name}</Link> : <span>{alliance.name}</span>}
                     </TableCell>
                     <TableCell className="text-right">{alliance._count.members}</TableCell>
                   </TableRow>
@@ -244,11 +228,11 @@ export default async function InsightsPage(props: {
         <Card>
           <CardHeader className="flex flex-row items-center justify-between">
             <CardTitle className="text-lg">Top Prestige Players</CardTitle>
-            <Button variant="ghost" size="sm" asChild className="h-8 px-2">
-                <Link href="/admin/players">
+            {canAccess("users", access) && (<Button variant="ghost" size="sm" asChild className="h-8 px-2">
+                <Link href="/admin/users?sortBy=summonerPrestige&amp;order=desc">
                     View All <ExternalLink className="ml-2 h-3 w-3" />
                 </Link>
-            </Button>
+            </Button>)}
           </CardHeader>
           <CardContent>
             <Table>
@@ -263,7 +247,7 @@ export default async function InsightsPage(props: {
                   <TableRow key={player.id}>
                     <TableCell className="font-medium truncate max-w-[150px]">
                         <div className="flex flex-col">
-                            <span className="truncate">{player.ingameName}</span>
+                            <Link href={`/player/${player.id}`} className="truncate hover:text-primary hover:underline">{player.ingameName}</Link>
                             <span className="text-[10px] text-muted-foreground truncate">{player.alliance?.name || "Unaffiliated"}</span>
                         </div>
                     </TableCell>
@@ -277,14 +261,14 @@ export default async function InsightsPage(props: {
           </CardContent>
         </Card>
 
-        <Card className="md:col-span-2 lg:col-span-1">
+        <Card className="md:col-span-2 xl:col-span-1">
           <CardHeader className="flex flex-row items-center justify-between">
             <CardTitle className="text-lg">Recent Joins</CardTitle>
-            <Button variant="ghost" size="sm" asChild className="h-8 px-2">
-                <Link href="/admin/players">
+            {canAccess("users", access) && (<Button variant="ghost" size="sm" asChild className="h-8 px-2">
+                <Link href="/admin/users">
                     View All <ExternalLink className="ml-2 h-3 w-3" />
                 </Link>
-            </Button>
+            </Button>)}
           </CardHeader>
           <CardContent>
             <Table>
@@ -299,7 +283,7 @@ export default async function InsightsPage(props: {
                   <TableRow key={player.id}>
                     <TableCell className="font-medium">
                         <div className="flex flex-col">
-                            <span className="truncate">{player.ingameName}</span>
+                            <Link href={`/player/${player.id}`} className="truncate hover:text-primary hover:underline">{player.ingameName}</Link>
                             <span className="text-[10px] text-muted-foreground truncate">{player.alliance?.name || "Unaffiliated"}</span>
                         </div>
                     </TableCell>

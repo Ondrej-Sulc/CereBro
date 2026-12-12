@@ -1,7 +1,7 @@
 import { beforeEach, expect, it, vi } from "vitest"
 
-const mocks = vi.hoisted(() => ({ ensureAdmin: vi.fn(), findUnique: vi.fn(), update: vi.fn(), revalidatePath: vi.fn() }))
-vi.mock("@/lib/prisma", () => ({ prisma: { champion: { findUnique: mocks.findUnique, update: mocks.update } } }))
+const mocks = vi.hoisted(() => ({ ensureAdmin: vi.fn(), findUnique: vi.fn(), update: vi.fn(), log: vi.fn(), revalidatePath: vi.fn() }))
+vi.mock("@/lib/prisma", () => ({ prisma: { $transaction: (fn: (tx: unknown) => unknown) => fn({ adminAuditEvent: { create: mocks.log }, champion: { findUnique: mocks.findUnique, update: mocks.update } }) } }))
 vi.mock("../actions", () => ({ ensureAdmin: mocks.ensureAdmin }))
 vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidatePath, revalidateTag: vi.fn() }))
 vi.mock("@/lib/with-request-context", () => ({ withActionContext: (_name: string, handler: unknown) => handler }))
@@ -15,13 +15,18 @@ const details = { name: "Collector", shortName: "Collector", class: "COSMIC", ob
 
 beforeEach(() => {
   vi.resetAllMocks()
-  mocks.findUnique.mockResolvedValue({ isPlayable: false })
+  mocks.ensureAdmin.mockResolvedValue({ id: "operator", ingameName: "Admin" })
+  mocks.update.mockImplementation(({ data }) => ({ id: 1, ...data }))
+  mocks.findUnique.mockResolvedValue({ id: 1, name: "Original", isPlayable: false })
 })
 
 it("preserves an unknown NPC release date when editing champion details", async () => {
   await updateChampionDetails(1, { ...details, releaseDate: null })
   expect(mocks.ensureAdmin).toHaveBeenCalledWith("MANAGE_CHAMPIONS")
-  expect(mocks.update).toHaveBeenCalledWith({ where: { id: 1 }, data: { ...details, slug: "collector", releaseDate: null } })
+  expect(mocks.update).toHaveBeenCalledWith({ where: { id: 1 }, select: expect.objectContaining({ isPlayable: true }), data: { ...details, slug: "collector", releaseDate: null } })
+  expect(mocks.log).toHaveBeenCalledWith({ data: expect.objectContaining({
+    actorId: "operator", targetId: "1", before: { name: "Original" }, after: expect.objectContaining({ releaseDate: null }),
+  }) })
 })
 
 it("still requires a release date for playable champions", async () => {

@@ -1,7 +1,9 @@
+import { AdminHeader } from "../components/admin-header"
+import { DirectoryPagination } from "../components/directory-pagination"
 import type { Metadata } from "next"
 import { prisma } from "@/lib/prisma"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { UserCircle, ArrowUpDown, ArrowUp, ArrowDown, Settings } from "lucide-react"
+import { Card } from "@/components/ui/card"
+import { UserCircle } from "lucide-react"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
 import {
@@ -13,24 +15,12 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { TableFilters } from "../components/table-filters"
-import {
-  Pagination,
-  PaginationContent,
-  PaginationEllipsis,
-  PaginationItem,
-  PaginationLink,
-  PaginationNext,
-  PaginationPrevious,
-} from "@/components/ui/pagination"
 import { Prisma } from "@prisma/client"
 import { Suspense } from "react"
-import { buildSearchParams, cn } from "@/lib/utils"
-import { Button } from "@/components/ui/button"
+import { canAccess } from "../navigation"
 import Link from "next/link"
 import { SortHeader } from "../components/sort-header"
-import { computePaginationWindow } from "@/lib/pagination"
 import { EditPermissionsDialog } from "./components/edit-permissions-dialog"
-import { auth } from "@/auth"
 import { ensureAdmin } from "../actions"
 
 export const metadata: Metadata = {
@@ -74,7 +64,8 @@ export default async function AdminUsersPage({ searchParams }: AdminUsersPagePro
     conditions.push({
       OR: [
         { ingameName: { contains: query, mode: 'insensitive' } },
-        { discordId: { contains: query, mode: 'insensitive' } }
+        { discordId: { contains: query, mode: 'insensitive' } },
+        { alliance: { name: { contains: query, mode: 'insensitive' } } }
       ]
     })
   }
@@ -83,6 +74,8 @@ export default async function AdminUsersPage({ searchParams }: AdminUsersPagePro
     conditions.push({
       botUser: { isBotAdmin: true }
     })
+  } else if (roleFilter === "delegated") {
+    conditions.push({ botUser: { isBotAdmin: false, permissions: { isEmpty: false } } })
   } else if (roleFilter === "officer") {
     conditions.push({ isOfficer: true })
   } else if (roleFilter === "trusted") {
@@ -103,15 +96,20 @@ export default async function AdminUsersPage({ searchParams }: AdminUsersPagePro
 
   const orderBy: Prisma.PlayerOrderByWithRelationInput = sortBy === "roster" 
     ? { roster: { _count: order } }
-    : { [sortBy]: order }
+    : sortBy === "summonerPrestige"
+      ? { summonerPrestige: { sort: order, nulls: "last" } }
+      : { [sortBy]: order }
 
   const [players, totalCount, alliances] = await Promise.all([
     prisma.player.findMany({
       where,
-      orderBy,
-      include: {
-        alliance: true,
-        botUser: true,
+      orderBy: [orderBy, { id: "asc" }],
+      select: {
+        id: true, avatar: true, discordId: true, ingameName: true, createdAt: true,
+        isOfficer: true, isTrustedUploader: true, isActive: true,
+        summonerPrestige: true, championPrestige: true,
+        alliance: { select: { id: true, name: true } },
+        botUser: { select: { id: true, permissions: true, isBotAdmin: true } },
         _count: {
           select: { roster: true }
         }
@@ -122,12 +120,10 @@ export default async function AdminUsersPage({ searchParams }: AdminUsersPagePro
     prisma.player.count({ where }),
     prisma.alliance.findMany({
       select: { id: true, name: true },
-      orderBy: { name: 'asc' },
-      take: 100 // Limit for performance in filter
+      orderBy: { name: 'asc' }
     })
   ])
 
-  const totalPages = Math.ceil(totalCount / pageSize)
 
   const filters = [
     {
@@ -136,6 +132,7 @@ export default async function AdminUsersPage({ searchParams }: AdminUsersPagePro
       pluralLabel: "Roles",
       options: [
         { label: "Bot Admin", value: "admin" },
+        { label: "Delegated admin", value: "delegated" },
         { label: "Officer", value: "officer" },
         { label: "Trusted Uploader", value: "trusted" }
       ]
@@ -159,22 +156,15 @@ export default async function AdminUsersPage({ searchParams }: AdminUsersPagePro
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-4 md:flex-row md:items-center justify-between">
-        <h1 className="text-3xl font-bold tracking-tight">Users</h1>
-        <Badge variant="outline" className="px-3 py-1 text-sm">
-          {totalCount.toLocaleString()} Total Profiles
-        </Badge>
-      </div>
+      <AdminHeader id="users">
+        <Badge variant="outline" className="px-3 py-1 text-sm">{totalCount.toLocaleString()} matching</Badge>
+      </AdminHeader>
 
       <Suspense fallback={<div className="h-10 w-full bg-muted animate-pulse rounded-md" />}>
-        <TableFilters placeholder="Search by name or Discord ID..." filters={filters} />
+        <TableFilters placeholder="Player, Discord ID or alliance" filters={filters} />
       </Suspense>
 
-      <Card>
-        <CardHeader className="pb-2">
-          <CardTitle>User Profiles Directory</CardTitle>
-        </CardHeader>
-        <CardContent>
+      <Card className="overflow-hidden">
           <Table>
             <TableHeader>
               <TableRow>
@@ -212,7 +202,9 @@ export default async function AdminUsersPage({ searchParams }: AdminUsersPagePro
                   <TableCell>
                     {player.alliance ? (
                       <Badge variant="outline" className="font-normal border-primary/20 bg-primary/5">
-                        {player.alliance.name}
+                        {canAccess("alliances", user) ? (
+                          <Link className="hover:underline" href={`/admin/alliances/${player.alliance.id}`}>{player.alliance.name}</Link>
+                        ) : player.alliance.name}
                       </Badge>
                     ) : (
                       <span className="text-xs text-muted-foreground italic">Unaffiliated</span>
@@ -232,10 +224,11 @@ export default async function AdminUsersPage({ searchParams }: AdminUsersPagePro
                            </Badge>
                         )}
                         {player.isOfficer && (
-                           <Badge variant="secondary" className="bg-amber-100 text-amber-800 border-amber-200 text-[10px] h-5 px-1.5">
+                           <Badge variant="secondary" className="bg-amber-500/10 text-amber-300 border-amber-400/30 text-[10px] h-5 px-1.5">
                                 Officer
                            </Badge>
                         )}
+                        {player.isActive && <span className="text-xs text-emerald-300">Active</span>}
                         {!player.isActive && (
                            <Badge variant="outline" className="text-red-500 border-red-200 text-[10px] h-5 px-1.5">
                                 Inactive
@@ -251,13 +244,14 @@ export default async function AdminUsersPage({ searchParams }: AdminUsersPagePro
                   <TableCell>
                     {player.botUser ? (
                         <EditPermissionsDialog 
+                            canGrantAdmin={user.isBotAdmin}
                             botUserId={player.botUser.id} 
                             initialPermissions={player.botUser.permissions} 
                             userName={player.ingameName}
                             isBotAdmin={player.botUser.isBotAdmin}
                         />
                     ) : (
-                        <span className="text-xs text-muted-foreground">No BotUser</span>
+                        <span className="text-xs text-muted-foreground">No linked account</span>
                     )}
                   </TableCell>
                   <TableCell>
@@ -280,54 +274,7 @@ export default async function AdminUsersPage({ searchParams }: AdminUsersPagePro
             </TableBody>
           </Table>
 
-          {totalPages > 1 && (
-            <div className="mt-4 flex items-center justify-between">
-              <p className="text-sm text-muted-foreground">
-                Showing {((page - 1) * pageSize) + 1} to {Math.min(page * pageSize, totalCount)} of {totalCount} results
-              </p>
-              <Pagination className="w-auto mx-0">
-                <PaginationContent>
-                  <PaginationItem>
-                    <PaginationPrevious 
-                      href={page > 1 ? buildSearchParams(params, { page: (page - 1).toString() }) : "#"} 
-                      className={page <= 1 ? "pointer-events-none opacity-50" : ""}
-                    />
-                  </PaginationItem>
-                  
-                  {(() => {
-                    const { windowStart, windowEnd } = computePaginationWindow(page, totalPages);
-                    return Array.from({ length: windowEnd - windowStart + 1 }, (_, i) => {
-                      const pageNum = windowStart + i;
-                      return (
-                        <PaginationItem key={pageNum}>
-                          <PaginationLink
-                            href={buildSearchParams(params, { page: pageNum.toString() })}
-                            isActive={page === pageNum}
-                          >
-                            {pageNum}
-                          </PaginationLink>
-                        </PaginationItem>
-                      );
-                    });
-                  })()}
-
-                  {totalPages > 5 && page < totalPages - 2 && (
-                    <PaginationItem>
-                      <PaginationEllipsis />
-                    </PaginationItem>
-                  )}
-
-                  <PaginationItem>
-                    <PaginationNext 
-                      href={page < totalPages ? buildSearchParams(params, { page: (page + 1).toString() }) : "#"} 
-                      className={page >= totalPages ? "pointer-events-none opacity-50" : ""}
-                    />
-                  </PaginationItem>
-                </PaginationContent>
-              </Pagination>
-            </div>
-          )}
-        </CardContent>
+          <DirectoryPagination page={page} pageSize={pageSize} total={totalCount} params={params} />
       </Card>
     </div>
   )

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useMemo, ChangeEvent, useRef } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import Image from "next/image";
 import { useToast } from "@/hooks/use-toast";
 import { QuestCategory, QuestPlanStatus } from "@prisma/client";
@@ -73,6 +73,8 @@ export default function AdminQuestManagerClient({ initialQuests, categories }: P
     const [categoryParentId, setCategoryParentId] = useState<string>("none");
     const [isCreatingCategory, setIsCreatingCategory] = useState(false);
 
+    const params = useSearchParams();
+    const status = Object.values(QuestPlanStatus).find(value => value === params.get("status"));
     const [searchQuery, setSearchQuery] = useState("");
     const [isCreating, setIsCreating] = useState(false);
     const [importJsonText, setImportJsonText] = useState("");
@@ -249,12 +251,14 @@ export default function AdminQuestManagerClient({ initialQuests, categories }: P
 
     // In search mode: flat filtered list. Otherwise: null (use grouped tree view)
     const filteredQuests = useMemo(() => {
-        if (!searchQuery) return null;
+        const query = searchQuery.trim().toLowerCase();
+        if (!query && !status) return null;
         return initialQuests.filter(q =>
-            q.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-            (q.category && q.category.name.toLowerCase().includes(searchQuery.toLowerCase()))
+            (!status || q.status === status) &&
+            [q.title, q.category?.name, ...(q.creators?.length ? q.creators.map(creator => creator.name) : [q.creator?.ingameName || "Cerebro Admin"])]
+                .some(value => value?.toLowerCase().includes(query))
         );
-    }, [initialQuests, searchQuery]);
+    }, [initialQuests, searchQuery, status]);
 
     // Build grouped sections from the tree (DFS, one section per node that has quests)
     // Returns flattened ordered sections with depth for indentation
@@ -292,7 +296,7 @@ export default function AdminQuestManagerClient({ initialQuests, categories }: P
         const StatusIcon = statusConfig.icon;
 
         return (
-            <Card key={quest.id} className="bg-slate-950/80 border-slate-800 hover:border-slate-700 transition-all flex flex-col group overflow-hidden relative">
+            <Card key={quest.id} className="flex flex-col group overflow-hidden relative hover:border-slate-600">
                 <div className={cn("h-0.5 w-full transition-colors", statusConfig.barClass)} />
                 <div className="relative aspect-[21/9] w-full overflow-hidden bg-slate-900 border-b border-slate-800">
                     {quest.bannerUrl ? (
@@ -314,7 +318,7 @@ export default function AdminQuestManagerClient({ initialQuests, categories }: P
                     )}
                     <div className="absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-black/80 via-black/40 to-transparent" />
                     <div className="absolute bottom-2.5 left-3 z-10">
-                        <Badge variant="outline" className={cn("flex items-center gap-1 font-black uppercase text-[9px] tracking-widest px-2 py-0.5 shadow-lg shadow-black/50", statusConfig.className)}>
+                        <Badge variant="outline" className={cn("flex items-center gap-1 font-black uppercase text-[11px] tracking-widest px-2 py-0.5 shadow-lg shadow-black/50", statusConfig.className)}>
                             <StatusIcon className="w-2.5 h-2.5" />
                             {statusConfig.label}
                         </Badge>
@@ -329,11 +333,11 @@ export default function AdminQuestManagerClient({ initialQuests, categories }: P
 
                 <CardContent className="p-4 flex flex-col flex-1 gap-3">
                     {quest.videoUrl && (
-                        <div className="flex items-center gap-1 text-red-500/80 text-[9px] font-bold uppercase tracking-wider">
+                        <div className="flex items-center gap-1 text-red-500/80 text-[11px] font-bold uppercase tracking-wider">
                             <Youtube className="w-3 h-3" /> Guide
                         </div>
                     )}
-                    <CardTitle className="text-base font-black group-hover:text-sky-400 transition-colors line-clamp-2 uppercase tracking-tight leading-snug">
+                    <CardTitle className="text-base font-semibold group-hover:text-sky-300 transition-colors line-clamp-2 tracking-tight leading-snug">
                         {quest.title}
                     </CardTitle>
                     <div className="flex items-center justify-between gap-2">
@@ -364,7 +368,7 @@ export default function AdminQuestManagerClient({ initialQuests, categories }: P
                         {quest._count && quest._count.playerPlans > 0 && (
                             <div className="flex items-center gap-1 text-slate-500 bg-slate-900/60 px-1.5 py-0.5 rounded border border-slate-800/60">
                                 <Users className="w-2.5 h-2.5 text-sky-500/60" />
-                                <span className="text-[9px] font-black">{quest._count.playerPlans}</span>
+                                <span className="text-[11px] font-black">{quest._count.playerPlans}</span>
                             </div>
                         )}
                     </div>
@@ -397,11 +401,11 @@ export default function AdminQuestManagerClient({ initialQuests, categories }: P
                     {quest.requiredTags && quest.requiredTags.length > 0 && (
                         <div className="flex flex-wrap gap-1">
                             {quest.requiredTags.slice(0, 3).map(tag => (
-                                <Badge key={tag.id} variant="outline" className="bg-slate-900/30 text-slate-500 border-slate-800 text-[8px] uppercase font-black px-1.5 py-0 h-4">
+                                <Badge key={tag.id} variant="outline" className="bg-slate-900/30 text-slate-500 border-slate-800 text-[11px] uppercase font-black px-1.5 py-0 h-4">
                                     <TagIcon className="w-2 h-2 mr-1 text-slate-600" />{tag.name}
                                 </Badge>
                             ))}
-                            {quest.requiredTags.length > 3 && <span className="text-[8px] text-slate-600 font-bold self-center">+{quest.requiredTags.length - 3}</span>}
+                            {quest.requiredTags.length > 3 && <span className="text-[11px] text-slate-600 font-bold self-center">+{quest.requiredTags.length - 3}</span>}
                         </div>
                     )}
                     {fightCount === 0 && (
@@ -424,7 +428,7 @@ export default function AdminQuestManagerClient({ initialQuests, categories }: P
                         <Copy className="h-3.5 w-3.5" />
                     </Button>
                     <Button variant="ghost" size="icon" onClick={() => handleDelete(quest.id)}
-                        className="text-slate-500 hover:text-red-400 hover:bg-red-950/30 shrink-0 h-9 w-9 border border-transparent hover:border-red-900/50 transition-all" title="Delete">
+                        className="text-slate-400 hover:text-red-400 hover:bg-red-950/30 shrink-0 h-9 w-9 border border-transparent hover:border-red-900/50 transition-all" title="Delete">
                         <Trash2 className="h-3.5 w-3.5" />
                     </Button>
                 </CardFooter>
@@ -449,7 +453,7 @@ export default function AdminQuestManagerClient({ initialQuests, categories }: P
                 <span className="flex-1 text-[11px] font-bold text-slate-400 uppercase tracking-wide truncate">{node.name}</span>
                 <Button
                     variant="ghost" size="icon"
-                    className="h-6 w-6 text-slate-600 hover:text-indigo-400 hover:bg-indigo-950/30 opacity-0 group-hover:opacity-100 transition-all shrink-0"
+                    className="h-6 w-6 text-slate-400 hover:text-indigo-400 hover:bg-indigo-950/30 transition-all shrink-0"
                     onClick={() => openEditDialog(node)}
                     title="Edit category"
                 >
@@ -489,13 +493,14 @@ export default function AdminQuestManagerClient({ initialQuests, categories }: P
     }, [editingCategory, flatCategories, categoryOptions]);
 
     return (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
 
             {/* ── Sidebar ────────────────────────────────────────── */}
-            <div className="lg:col-span-4 space-y-4">
+            <div id="quest-tools" className="min-w-0 lg:col-span-4 space-y-4">
+                <a className="block rounded-md border bg-card p-3 text-center text-sm text-cyan-200 lg:hidden" href="#quest-list">Jump to quest plans</a>
 
                 {/* New Quest */}
-                <Card className="bg-slate-950/80 border-slate-800 shadow-md overflow-hidden">
+                <Card className="overflow-hidden">
                     <div className="h-0.5 w-full bg-sky-500" />
                     <CardHeader className="pb-3 pt-4">
                         <CardTitle className="flex items-center gap-2.5 text-base">
@@ -541,7 +546,7 @@ export default function AdminQuestManagerClient({ initialQuests, categories }: P
                 </Card>
 
                 {/* Import Quest */}
-                <Card className="bg-slate-950/80 border-slate-800 shadow-md overflow-hidden">
+                <Card className="overflow-hidden">
                     <div className="h-0.5 w-full bg-emerald-500" />
                     <CardHeader className="pb-3 pt-4">
                         <CardTitle className="flex items-center gap-2.5 text-base">
@@ -605,7 +610,7 @@ export default function AdminQuestManagerClient({ initialQuests, categories }: P
                 </Card>
 
                 {/* New Category */}
-                <Card className="bg-slate-950/80 border-slate-800 shadow-md overflow-hidden">
+                <Card className="overflow-hidden">
                     <div className="h-0.5 w-full bg-indigo-500" />
                     <CardHeader className="pb-3 pt-4">
                         <CardTitle className="flex items-center gap-2.5 text-base">
@@ -665,10 +670,10 @@ export default function AdminQuestManagerClient({ initialQuests, categories }: P
             </div>
 
             {/* ── Main quest list ────────────────────────────────── */}
-            <div className="lg:col-span-8 flex flex-col gap-4">
+            <div id="quest-list" className="min-w-0 lg:col-span-8 flex flex-col gap-4">
 
                 {/* Header */}
-                <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 px-4 py-3 rounded-xl border border-slate-800 bg-slate-950/60">
+                <div className="flex flex-wrap justify-between items-center gap-3 px-4 py-3 rounded-xl border border-slate-800 bg-slate-950/60">
                     <div className="flex items-center gap-3">
                         <div className="flex items-center justify-center w-8 h-8 rounded-lg bg-slate-800 border border-slate-700 shrink-0">
                             <MapIcon className="w-4 h-4 text-sky-400" />
@@ -682,14 +687,26 @@ export default function AdminQuestManagerClient({ initialQuests, categories }: P
                             </p>
                         </div>
                     </div>
-                    <div className="relative w-full sm:w-64">
+                    <select className="h-9 rounded-md border bg-slate-900 px-2 text-sm" aria-label="Quest visibility"
+                        value={status ?? ""} onChange={event => {
+                            const url = new URL(window.location.href);
+                            if (event.target.value) url.searchParams.set("status", event.target.value);
+                            else url.searchParams.delete("status");
+                            window.history.replaceState(null, "", url);
+                        }}>
+                        <option value="">All statuses</option>
+                        {Object.values(QuestPlanStatus).map(value => (
+                            <option key={value} value={value}>{getStatusConfig(value).label}</option>
+                        ))}
+                    </select>
+                    <div className="relative min-w-0 grow basis-52">
                         <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-500" />
-                        <Input placeholder="Search quests or categories…"
+                        <Input aria-label="Search quests" placeholder="Quest, category or creator"
                             className="pl-8 pr-8 h-9 bg-slate-900 border-slate-800 text-sm"
                             value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} />
                         {searchQuery && (
                             <button className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-300 transition-colors"
-                                onClick={() => setSearchQuery("")}>
+                                aria-label="Clear quest search" onClick={() => setSearchQuery("")}>
                                 <X className="h-3.5 w-3.5" />
                             </button>
                         )}
@@ -706,7 +723,7 @@ export default function AdminQuestManagerClient({ initialQuests, categories }: P
                             <p className="text-slate-300 font-semibold">No quests found</p>
                             {searchQuery
                                 ? <p className="text-sm text-slate-500 mt-1">No results for &ldquo;{searchQuery}&rdquo;</p>
-                                : <p className="text-sm text-slate-500 mt-1">Create your first quest using the form on the left.</p>}
+                                : <p className="text-sm text-slate-500 mt-1">{status ? "Choose another status to see more plans." : "Create a quest to get started."}</p>}
                         </div>
                     </div>
                 ) : filteredQuests ? (
@@ -760,7 +777,7 @@ export default function AdminQuestManagerClient({ initialQuests, categories }: P
 
             {/* ── Edit Category Dialog ────────────────────────────── */}
             <Dialog open={!!editingCategory} onOpenChange={(open) => !open && setEditingCategory(null)}>
-                <DialogContent className="bg-slate-950 border-slate-800 max-w-md">
+                <DialogContent className="max-h-[85dvh] overflow-y-auto bg-slate-950 border-slate-800 max-w-md">
                     <DialogHeader>
                         <DialogTitle className="flex items-center gap-2 text-slate-100">
                             <Folder className="w-4 h-4 text-indigo-400" />

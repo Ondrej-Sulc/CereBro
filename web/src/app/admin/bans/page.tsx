@@ -1,5 +1,5 @@
+import { AdminHeader } from "../components/admin-header"
 import type { Metadata } from "next";
-import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import AdminBansManagerClient from "@/components/admin/admin-bans-manager-client";
 import { getCachedChampions } from "@/lib/data/champions";
@@ -31,6 +31,9 @@ export default async function AdminBansPage() {
   const champions = await getCachedChampions();
 
   return (
-    <AdminBansManagerClient initialBans={bans as unknown as SeasonBanWithChampion[]} champions={champions} />
+    <div className="space-y-5">
+      <AdminHeader id="bans" />
+      <AdminBansManagerClient initialBans={bans as unknown as SeasonBanWithChampion[]} champions={champions} />
+    </div>
   );
 }

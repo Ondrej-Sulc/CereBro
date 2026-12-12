@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const prismaFake = vi.hoisted(() => ({
   $transaction: vi.fn(),
+  adminAuditEvent: { create: vi.fn() },
   supportDonation: {
     findUnique: vi.fn(),
     updateMany: vi.fn(),

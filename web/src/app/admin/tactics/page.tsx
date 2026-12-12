@@ -1,3 +1,4 @@
+import { AdminHeader } from "../components/admin-header"
 import type { Metadata } from "next";
 import { prisma } from "@/lib/prisma";
 import AdminTacticManagerClient from "@/components/admin/admin-tactic-manager-client";
@@ -21,6 +22,9 @@ export default async function AdminTacticsPage() {
   });
 
   return (
-    <AdminTacticManagerClient initialTactics={tactics} />
+    <div className="space-y-5">
+      <AdminHeader id="tactics" />
+      <AdminTacticManagerClient initialTactics={tactics} />
+    </div>
   );
 }

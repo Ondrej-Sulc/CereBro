@@ -19,13 +19,13 @@ export const SortHeader = ({ field, label, className, sortBy, order, params }: S
   const Icon = !isActive ? ArrowUpDown : order === "asc" ? ArrowUp : ArrowDown
 
   return (
-    <TableHead className={cn("p-0", className)}>
+    <TableHead aria-sort={isActive ? (order === "asc" ? "ascending" : "descending") : undefined} className={cn("p-0", className)}>
       <Button 
         variant="ghost" 
         size="sm" 
         asChild 
         className={cn(
-          "h-8 w-full justify-start font-bold hover:bg-transparent px-2",
+          "h-8 w-full justify-start text-xs font-medium hover:bg-transparent px-2",
           isActive && "text-primary"
         )}
       >

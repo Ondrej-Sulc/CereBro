@@ -1,5 +1,6 @@
 'use server'
 
+import { isCleanupCandidate } from "../admin/discord/guilds";
 import { prisma } from "@/lib/prisma";
 import { requireBotAdmin } from "@/lib/auth-helpers";
 import { revalidatePath } from "next/cache";
@@ -199,7 +200,7 @@ export const leaveDiscordGuild = withActionContext('leaveDiscordGuild', async (g
 
 export const cleanupSmallGuilds = withActionContext('cleanupSmallGuilds', async () => {
     const guilds = await getDiscordGuilds();
-    const smallGuilds = guilds.filter(g => g.approximate_member_count !== undefined && g.approximate_member_count <= 1);
+    const smallGuilds = guilds.filter(isCleanupCandidate);
 
     let count = 0;
     for (const guild of smallGuilds) {

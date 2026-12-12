@@ -1,5 +1,6 @@
 "use server"
 
+import { recordChange } from "@/lib/admin-audit"
 import { prisma } from "@/lib/prisma"
 import { ensureAdmin } from "../actions"
 import { revalidatePath } from "next/cache"
@@ -18,6 +19,10 @@ export const joinAllianceAsAdmin = withActionContext('joinAllianceAsAdmin', asyn
     await prisma.$transaction(async (tx) => {
         // Changing alliances also releases the former alliance's defense slots and roles.
         await changePlayerAlliance(tx, user.id, user.allianceId, allianceId, { isActive: true })
+
+        await recordChange(tx, user, "Alliance membership", {
+            before: { id: user.id, allianceId: user.allianceId }, after: { id: user.id, allianceId }
+        })
 
         // 2. Set this profile as the active profile for the BotUser
         if (user.botUserId) {

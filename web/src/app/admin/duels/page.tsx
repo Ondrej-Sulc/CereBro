@@ -1,3 +1,7 @@
+import { AdminHeader } from "../components/admin-header"
+import { StatusLinks } from "../components/status-links"
+import { Refresh } from "../components/refresh"
+import { redirect } from "next/navigation"
 import type { Metadata } from "next";
 import Link from "next/link";
 import { DuelStatus } from "@prisma/client";
@@ -78,6 +82,7 @@ export default async function AdminDuelsPage({ searchParams }: AdminDuelsPagePro
     prisma.duel.count({ where }),
     prisma.duel.groupBy({
       by: ["status"],
+      where: buildDuelWhere({ ...filter, status: "all" }),
       _count: true,
     }),
     prisma.champion.findMany({
@@ -89,6 +94,7 @@ export default async function AdminDuelsPage({ searchParams }: AdminDuelsPagePro
 
   const countByStatus = new Map(statusCounts.map((item) => [item.status, item._count]));
   const pageCount = Math.max(1, Math.ceil(total / DUEL_PAGE_SIZE));
+  if (page > pageCount) redirect(buildFilterHref(filter.status, filter.source, filter.q) + "&page=" + pageCount)
   const tableRows: DuelTableRow[] = duels.map((duel) => ({
     id: duel.id,
     playerName: duel.playerName,
@@ -103,45 +109,23 @@ export default async function AdminDuelsPage({ searchParams }: AdminDuelsPagePro
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Duel Management</h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Import source data, review suggested targets, and clean up outdated duel records in bulk.
-          </p>
-        </div>
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-          {Object.values(DuelStatus).map((status) => (
-            <div key={status} className="rounded-md border bg-muted/30 px-3 py-2">
-              <div className="text-xs text-muted-foreground">{statusLabels[status]}</div>
-              <div className="text-lg font-semibold">{(countByStatus.get(status) ?? 0).toLocaleString()}</div>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      <DuelImportPanel />
+      <AdminHeader id="duels"><Refresh /></AdminHeader>
+      <details className="group rounded-xl border bg-card">
+        <summary className="cursor-pointer px-4 py-3 text-sm font-medium text-cyan-200">Import targets from CSV</summary>
+        <DuelImportPanel />
+      </details>
 
       <div className="space-y-3">
-        <div className="flex flex-wrap gap-2">
-          {duelStatusOptions.map((status) => (
-            <Button
-              key={status}
-              asChild
-              size="sm"
-              variant={filter.status === status ? "secondary" : "outline"}
-            >
-              <Link href={buildFilterHref(status, filter.source, filter.q)}>
-                {status === "all" ? "All" : statusLabels[status as DuelStatus]}
-              </Link>
-            </Button>
-          ))}
-        </div>
-
-        <form className="grid gap-3 md:grid-cols-[180px_minmax(240px,1fr)_auto_auto]" action="/admin/duels">
+        <StatusLinks active={filter.status} options={duelStatusOptions.map(status => ({
+          value: status,
+          label: status === "all" ? "All" : statusLabels[status],
+          count: status === "all" ? statusCounts.reduce((sum, item) => sum + item._count, 0) : countByStatus.get(status) ?? 0,
+          href: buildFilterHref(status, filter.source, filter.q),
+        }))} />
+        <form key={JSON.stringify(filter)} className="grid gap-2 sm:grid-cols-[minmax(0,160px)_minmax(0,1fr)_auto_auto]" action="/admin/duels">
           <input type="hidden" name="status" value={filter.status} />
           <select
-            name="source"
+            name="source" aria-label="Duel source"
             defaultValue={filter.source}
             className="h-10 rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
           >
@@ -154,7 +138,7 @@ export default async function AdminDuelsPage({ searchParams }: AdminDuelsPagePro
           <div className="relative">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input
-              name="q"
+              name="q" type="search" aria-label="Search duel targets"
               defaultValue={filter.q}
               placeholder="Search champion, player, rank, or Discord ID"
               className="pl-9"
@@ -168,13 +152,11 @@ export default async function AdminDuelsPage({ searchParams }: AdminDuelsPagePro
 
         <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
           <Badge variant="outline">{total.toLocaleString()} matching</Badge>
-          <span>Status: {filter.status}</span>
-          <span>Source: {filter.source}</span>
-          {filter.q && <span>Search: &quot;{filter.q}&quot;</span>}
         </div>
       </div>
 
       <DuelTableClient
+        key={JSON.stringify(filter)}
         duels={tableRows}
         champions={champions}
         filter={filter}

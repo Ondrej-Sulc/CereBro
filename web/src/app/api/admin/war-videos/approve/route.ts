@@ -1,12 +1,14 @@
+import { recordBatch, recordChange } from "@/lib/admin-audit";
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import logger from "@/lib/logger";
 import { withRouteContext } from '@/lib/with-request-context';
-import { canManageWarVideos } from '@/lib/admin-war-video-auth';
+import { getModerationActor } from '@/lib/admin-war-video-auth';
 
 export const POST = withRouteContext(async (req: NextRequest) => {
   try {
-    if (!(await canManageWarVideos())) {
+    const actor = await getModerationActor();
+    if (!actor) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 
@@ -28,21 +30,28 @@ export const POST = withRouteContext(async (req: NextRequest) => {
       return NextResponse.json({ message: 'Video already approved' }, { status: 200 });
     }
 
-    const [, approvedVideos] = await prisma.$transaction([
-      prisma.player.update({
-        where: { id: video.submittedById },
-        data: { isTrustedUploader: true },
-      }),
-      prisma.warVideo.updateMany({
-        where: {
-          OR: [
-            { id: videoId },
-            { submittedById: video.submittedById, status: 'UPLOADED' },
-          ],
-        },
+    const approvedVideos = await prisma.$transaction(async tx => {
+      const uploader = await tx.player.findUniqueOrThrow({
+        where: { id: video.submittedById }, select: { id: true, isTrustedUploader: true },
+      });
+      const trusted = await tx.player.update({
+        where: { id: uploader.id }, data: { isTrustedUploader: true },
+        select: { id: true, isTrustedUploader: true },
+      });
+      await recordChange(tx, actor, "Uploader trust", { before: uploader, after: trusted });
+      const rows = await tx.warVideo.findMany({
+        where: { OR: [{ id: videoId }, { submittedById: uploader.id, status: 'UPLOADED' }] },
+        select: { id: true, status: true },
+      });
+      const result = await tx.warVideo.updateMany({
+        where: { id: { in: rows.map(row => row.id) } },
         data: { status: 'PUBLISHED' },
-      }),
-    ]);
+      });
+      await recordBatch(tx, actor, "War video", rows.map(before => ({
+        before, after: { id: before.id, status: 'PUBLISHED' },
+      })));
+      return result;
+    }, { isolationLevel: "RepeatableRead" });
 
     logger.info({
       videoId,

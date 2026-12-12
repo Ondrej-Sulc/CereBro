@@ -1,6 +1,7 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { useRouter } from "next/navigation"
+import { useState } from "react"
 import { updateBotUserPermissions } from "../actions"
 import { Button } from "@/components/ui/button"
 import {
@@ -18,25 +19,30 @@ import { useToast } from "@/hooks/use-toast"
 import { AVAILABLE_PERMISSIONS } from "@/lib/permissions"
 
 interface EditPermissionsDialogProps {
+  canGrantAdmin: boolean;
   botUserId: string;
   initialPermissions: string[];
   userName: string;
   isBotAdmin: boolean;
 }
 
-export function EditPermissionsDialog({ botUserId, initialPermissions, userName, isBotAdmin: initialIsBotAdmin }: EditPermissionsDialogProps) {
+export function EditPermissionsDialog({ canGrantAdmin, botUserId, initialPermissions, userName, isBotAdmin: initialIsBotAdmin }: EditPermissionsDialogProps) {
+  const router = useRouter()
+  const [baseline, setBaseline] = useState({ permissions: initialPermissions, isBotAdmin: initialIsBotAdmin })
+  const stale = baseline.isBotAdmin !== initialIsBotAdmin || JSON.stringify(baseline.permissions) !== JSON.stringify(initialPermissions)
   const [open, setOpen] = useState(false)
   const [permissions, setPermissions] = useState<string[]>(initialPermissions)
   const [isBotAdmin, setIsBotAdmin] = useState(initialIsBotAdmin)
   const [isPending, setIsPending] = useState(false)
   const { toast } = useToast()
 
-  useEffect(() => {
-    if (open) {
-      setPermissions(initialPermissions);
-      setIsBotAdmin(initialIsBotAdmin);
-    }
-  }, [open, initialPermissions, initialIsBotAdmin]);
+  function changeOpen(next: boolean) {
+    if (isPending) return
+    setBaseline({ permissions: initialPermissions, isBotAdmin: initialIsBotAdmin })
+    setPermissions(initialPermissions)
+    setIsBotAdmin(initialIsBotAdmin)
+    setOpen(next)
+  }
 
   const handleToggle = (permId: string, checked: boolean) => {
     if (checked) {
@@ -47,13 +53,18 @@ export function EditPermissionsDialog({ botUserId, initialPermissions, userName,
   }
 
   const handleSave = async () => {
+    if (stale || isPending) return
     setIsPending(true)
     try {
-      const result = await updateBotUserPermissions(botUserId, { permissions, isBotAdmin })
+      const result = await updateBotUserPermissions(botUserId, { permissions, isBotAdmin }, baseline)
       if (result.success) {
         toast({ title: "Permissions updated successfully" })
         setOpen(false)
       } else {
+        if ("stale" in result && result.stale) {
+          setOpen(false)
+          router.refresh()
+        }
         toast({ title: "Error", description: result.error, variant: "destructive" })
       }
     } catch (error: unknown) {
@@ -65,14 +76,14 @@ export function EditPermissionsDialog({ botUserId, initialPermissions, userName,
   }
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog open={open} onOpenChange={changeOpen}>
       <DialogTrigger asChild>
-        <Button variant="ghost" size="sm" className="h-6 px-2 text-[10px] font-medium border">
+        <Button variant="ghost" size="sm" className="h-8 px-2 text-xs font-medium border">
           <Settings className="w-3 h-3 mr-1" />
-          {initialIsBotAdmin ? "Full Admin" : `${permissions.length} Perms`}
+          {initialIsBotAdmin ? "Full Admin" : `${initialPermissions.length} permissions`}
         </Button>
       </DialogTrigger>
-      <DialogContent className="sm:max-w-[425px]">
+      <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Edit Permissions</DialogTitle>
           <DialogDescription>
@@ -80,21 +91,22 @@ export function EditPermissionsDialog({ botUserId, initialPermissions, userName,
           </DialogDescription>
         </DialogHeader>
         <div className="grid gap-4 py-4">
-          <div className="flex flex-row items-start space-x-3 space-y-0 p-3 bg-purple-50 rounded-lg border border-purple-100">
+          <div className="flex flex-row items-start space-x-3 space-y-0 p-3 bg-violet-500/10 rounded-lg border border-violet-400/30">
                 <Checkbox 
                     id="isBotAdmin" 
+                    disabled={!canGrantAdmin || isPending}
                     checked={isBotAdmin} 
                     onCheckedChange={(c) => setIsBotAdmin(c === true)}
                 />
                 <div className="space-y-1 leading-none">
                     <label
                         htmlFor="isBotAdmin"
-                        className="text-sm font-bold text-purple-900 leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70"
+                        className="text-sm font-bold text-violet-200 leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70"
                     >
                         Full Bot Admin
                     </label>
-                    <p className="text-sm text-purple-700/70">
-                        Has complete, unrestricted access to all admin features.
+                    <p className="text-sm text-violet-300">
+                        {canGrantAdmin ? "Grants unrestricted access to all admin tools." : "Only full admins can change this setting."}
                     </p>
                 </div>
           </div>
@@ -114,7 +126,7 @@ export function EditPermissionsDialog({ botUserId, initialPermissions, userName,
                     <Checkbox 
                         id={perm.id} 
                         checked={isBotAdmin || permissions.includes(perm.id)} 
-                        disabled={isBotAdmin}
+                        disabled={isBotAdmin || isPending}
                         onCheckedChange={(c) => handleToggle(perm.id, c === true)}
                     />
                     <div className="space-y-1 leading-none">
@@ -132,8 +144,13 @@ export function EditPermissionsDialog({ botUserId, initialPermissions, userName,
             ))}
           </div>
         </div>
+        {stale && <div role="alert" className="text-sm text-amber-300">
+          Access changed while this dialog was open.
+          <Button variant="link" disabled={isPending} onClick={() => changeOpen(true)}>Load current permissions</Button>
+        </div>}
         <DialogFooter>
-          <Button disabled={isPending} onClick={handleSave}>
+          <Button variant="outline" disabled={isPending} onClick={() => changeOpen(false)}>Cancel</Button>
+          <Button disabled={stale || isPending || (isBotAdmin === initialIsBotAdmin && permissions.length === initialPermissions.length && permissions.every(p => initialPermissions.includes(p)))} onClick={handleSave}>
             {isPending ? "Saving..." : "Save changes"}
           </Button>
         </DialogFooter>

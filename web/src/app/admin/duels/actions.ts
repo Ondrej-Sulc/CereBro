@@ -1,5 +1,6 @@
 "use server";
 
+import { audited, recordBatch } from "@/lib/admin-audit"
 import { DuelSource, DuelStatus, Prisma } from "@prisma/client";
 import { revalidatePath, revalidateTag } from "next/cache";
 import { prisma } from "@/lib/prisma";
@@ -59,30 +60,37 @@ export const countMatchingDuels = withActionContext(
 export const updateDuelStatus = withActionContext(
   "updateDuelStatus",
   async ({ ids, status }: { ids: number[]; status: DuelStatus }) => {
-    await requireBotAdmin("MANAGE_CHAMPIONS");
+    const actor = await requireBotAdmin("MANAGE_CHAMPIONS");
     const targetStatus = ensureDuelStatus(status);
     const uniqueIds = uniquePositiveIds(ids);
     if (uniqueIds.length === 0) {
       return { success: true, updatedCount: 0, message: "No duels selected." };
     }
 
-    const duels = await prisma.duel.findMany({
-      where: { id: { in: uniqueIds } },
-      select: { id: true, status: true },
-    });
+    const result = await prisma.$transaction(async tx => {
+      const duels = await tx.duel.findMany({
+        where: { id: { in: uniqueIds } },
+        select: { id: true, status: true },
+      });
 
-    if (duels.length !== uniqueIds.length) {
-      throw new Error("One or more selected duels no longer exist.");
-    }
+      if (duels.length !== uniqueIds.length) {
+        throw new Error("One or more selected duels no longer exist.");
+      }
 
-    for (const duel of duels) {
-      assertAllowedTransition(duel.status, targetStatus);
-    }
+      for (const duel of duels) {
+        assertAllowedTransition(duel.status, targetStatus);
+      }
 
-    const result = await prisma.duel.updateMany({
-      where: { id: { in: uniqueIds } },
-      data: { status: targetStatus },
-    });
+      const result = await tx.duel.updateMany({
+        where: { id: { in: uniqueIds } },
+        data: { status: targetStatus },
+      });
+
+      await recordBatch(tx, actor, "Duel", duels.map(before => ({
+        before, after: { id: before.id, status: targetStatus },
+      })));
+      return result;
+    }, { isolationLevel: "RepeatableRead" });
 
     revalidateDuels();
     return { success: true, updatedCount: result.count };
@@ -100,15 +108,22 @@ export const bulkUpdateDuels = withActionContext(
     fromStatus: DuelStatus;
     toStatus: DuelStatus;
   }) => {
-    await requireBotAdmin("MANAGE_CHAMPIONS");
+    const actor = await requireBotAdmin("MANAGE_CHAMPIONS");
     const sourceStatus = ensureDuelStatus(fromStatus);
     const targetStatus = ensureDuelStatus(toStatus);
     assertAllowedTransition(sourceStatus, targetStatus);
 
     const where = buildDuelWhere(filter, sourceStatus);
-    const result = await prisma.duel.updateMany({
-      where,
-      data: { status: targetStatus },
+    const result = await prisma.$transaction(async tx => {
+      const updated = await tx.duel.updateManyAndReturn({
+        where,
+        data: { status: targetStatus },
+        select: { id: true },
+      });
+      await recordBatch(tx, actor, "Duel", updated.map(({ id }) => ({
+        before: { id, status: sourceStatus }, after: { id, status: targetStatus },
+      })));
+      return { count: updated.length };
     });
 
     revalidateDuels();
@@ -137,7 +152,7 @@ export const updateDuelDetails = withActionContext(
     source: DuelSource;
     status: DuelStatus;
   }) => {
-    await requireBotAdmin("MANAGE_CHAMPIONS");
+    const actor = await requireBotAdmin("MANAGE_CHAMPIONS");
     if (!Number.isInteger(id) || id <= 0) throw new Error("Invalid duel id.");
     if (!Number.isInteger(championId) || championId <= 0) throw new Error("Invalid champion id.");
 
@@ -150,16 +165,21 @@ export const updateDuelDetails = withActionContext(
     const nextStatus = ensureDuelStatus(status);
 
     try {
-      await prisma.duel.update({
-        where: { id },
-        data: {
-          championId,
-          playerName: nextPlayerName,
-          rank: nextRank,
-          source: nextSource,
-          status: nextStatus,
-        },
-      });
+      await audited(actor, "Duel", async tx => {
+        const before = await tx.duel.findUniqueOrThrow({ where: { id }, select: { id: true, playerName: true, source: true, championId: true, rank: true, status: true } })
+        const after = await tx.duel.update({
+          select: { id: true, playerName: true, source: true, championId: true, rank: true, status: true },
+          where: { id },
+          data: {
+            championId,
+            playerName: nextPlayerName,
+            rank: nextRank,
+            source: nextSource,
+            status: nextStatus,
+          },
+        })
+        return { before, after }
+      })
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
         throw new Error("A duel target with this champion and player name already exists.");
@@ -175,10 +195,16 @@ export const updateDuelDetails = withActionContext(
 export const deleteDuel = withActionContext(
   "deleteDuel",
   async ({ id }: { id: number }) => {
-    await requireBotAdmin("MANAGE_CHAMPIONS");
+    const actor = await requireBotAdmin("MANAGE_CHAMPIONS");
     if (!Number.isInteger(id) || id <= 0) throw new Error("Invalid duel id.");
 
-    await prisma.duel.delete({ where: { id } });
+    await audited(actor, "Duel", async tx => {
+      const before = await tx.duel.delete({
+        select: { id: true, playerName: true, source: true, championId: true, rank: true, status: true },
+        where: { id }
+      })
+      return { before }
+    })
     revalidateDuels();
     return { success: true };
   }

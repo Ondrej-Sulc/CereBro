@@ -28,6 +28,10 @@ describe("admin alliance transfer", () => {
 
   it("releases former-alliance templates and roles before joining another alliance", async () => {
     await expect(joinAllianceAsAdmin("alliance-2")).rejects.toThrow("redirect:/alliance/roster");
+    expect(db.prisma.adminAuditEvent.create).toHaveBeenCalledWith({ data: expect.objectContaining({
+      actorId: "departing", targetId: "departing", targetType: "Alliance membership",
+      before: { allianceId: "alliance-1" }, after: { allianceId: "alliance-2" },
+    }) });
     expect(db.read().members[1]).toMatchObject({ allianceId: "alliance-2", battlegroup: null, isOfficer: false, isPlanner: false });
     expect(db.read().placements.find((row) => row.id === "assigned")).toMatchObject({ playerId: null, defenderId: null, starLevel: null });
     expect(db.read().placements.find((row) => row.id === "foreign")?.defenderId).toBe(104);
@@ -39,6 +43,7 @@ describe("admin alliance transfer", () => {
     const placements = structuredClone(db.read().placements);
     await expect(joinAllianceAsAdmin("alliance-1")).rejects.toThrow("redirect:/alliance/roster");
     expect(db.read().placements).toEqual(placements);
+    expect(db.prisma.adminAuditEvent.create).not.toHaveBeenCalled();
   });
 
   it("rolls back the transfer if cleanup fails", async () => {

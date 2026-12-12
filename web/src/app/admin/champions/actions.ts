@@ -1,7 +1,8 @@
 "use server"
 
+import { audited, recordChange } from "@/lib/admin-audit"
 import { prisma } from "@/lib/prisma"
-import { ChampionAbilityLink, AbilityLinkType, AttackType, ChampionClass, Prisma } from "@prisma/client"
+import { AbilityLinkType, AttackType, ChampionClass, Prisma } from "@prisma/client"
 import { revalidatePath, revalidateTag } from "next/cache"
 import { ensureAdmin } from "../actions"
 
@@ -119,38 +120,42 @@ export const updateChampionDetails = withActionContext('updateChampionDetails', 
         obtainable: string[]
     }
 ) => {
-    await ensureAdmin("MANAGE_CHAMPIONS")
+    const actor = await ensureAdmin("MANAGE_CHAMPIONS")
 
     if (!Object.values(ChampionClass).includes(data.class as ChampionClass)) {
         throw new Error(`Invalid champion class: ${data.class}`)
     }
     const championClassValue = data.class as ChampionClass
 
-    const champion = await prisma.champion.findUnique({ where: { id }, select: { isPlayable: true } })
-    if (!champion) throw new Error("Champion not found")
-    if (data.releaseDate === null && champion.isPlayable) {
+    await audited(actor, "Champion", async tx => {
+      const select = { id: true, name: true, slug: true, shortName: true, class: true, releaseDate: true, obtainable: true, isPlayable: true }
+      const before = await tx.champion.findUnique({ where: { id }, select })
+      if (!before) throw new Error("Champion not found")
+      if (data.releaseDate === null && before.isPlayable) {
         throw new Error("Release date is required for playable champions")
-    }
-    if (data.releaseDate !== null && (!(data.releaseDate instanceof Date) || Number.isNaN(data.releaseDate.getTime()))) {
+      }
+      if (data.releaseDate !== null && (!(data.releaseDate instanceof Date) || Number.isNaN(data.releaseDate.getTime()))) {
         throw new Error("Invalid release date")
-    }
-
-    await prisma.champion.update({
+      }
+      const after = await tx.champion.update({
+        select,
         where: { id },
         data: {
-            name: data.name,
-            slug: generateChampionSlug(data.name),
-            shortName: data.shortName,
-            class: championClassValue,
-            releaseDate: data.releaseDate,
-            obtainable: data.obtainable
+          name: data.name,
+          slug: generateChampionSlug(data.name),
+          shortName: data.shortName,
+          class: championClassValue,
+          releaseDate: data.releaseDate,
+          obtainable: data.obtainable
         }
+      })
+      return { before, after }
     })
     revalidateChampionData()
 });
 
 export const updateChampionFullAbilities = withActionContext('updateChampionFullAbilities', async (id: number, fullAbilities: FullAbilitiesInput | undefined) => {
-    await ensureAdmin("MANAGE_CHAMPIONS")
+    const actor = await ensureAdmin("MANAGE_CHAMPIONS")
 
     if (fullAbilities) {
         const jsonString = JSON.stringify(fullAbilities);
@@ -185,9 +190,14 @@ export const updateChampionFullAbilities = withActionContext('updateChampionFull
         }
     }
 
-    await prisma.champion.update({
-        where: { id },
-        data: { fullAbilities: fullAbilities as Prisma.InputJsonValue }
+    await audited(actor, "Ability text", async tx => {
+      const before = await tx.champion.findUniqueOrThrow({ where: { id }, select: { id: true, name: true, fullAbilities: true } })
+      const after = await tx.champion.update({
+          select: { id: true, name: true, fullAbilities: true },
+          where: { id },
+          data: { fullAbilities: fullAbilities as Prisma.InputJsonValue }
+      })
+      return { before, after }
     })
     revalidateChampionData()
 });
@@ -200,7 +210,7 @@ export const updateChampionAbility = withActionContext('updateChampionAbility', 
     source?: string,
     metadata?: EffectSourceMetadata
 ) => {
-    await ensureAdmin("MANAGE_CHAMPIONS")
+    const actor = await ensureAdmin("MANAGE_CHAMPIONS")
     if (metadata && (!EFFECT_FORMS.includes(metadata.effectForm) || !EFFECT_DIRECTIONS.includes(metadata.effectDirection))) {
         throw new Error("Invalid effect source tags.")
     }
@@ -208,12 +218,16 @@ export const updateChampionAbility = withActionContext('updateChampionAbility', 
     const sourceData = { source: normalized.condition || null, effectForm: normalized.effectForm,
         effectDirection: type === 'IMMUNITY' ? 'UNKNOWN' as const : normalized.effectDirection }
     if (linkId !== undefined) {
-        await prisma.championAbilityLink.update({
-            where: { id: linkId },
-            data: {
-                type,
-                ...sourceData
-            }
+        await audited(actor, "Ability link", async tx => {
+          const before = await tx.championAbilityLink.findUniqueOrThrow({ where: { id: linkId } })
+          const after = await tx.championAbilityLink.update({
+              where: { id: linkId },
+              data: {
+                  type,
+                  ...sourceData
+              }
+          })
+          return { before, after }
         })
     } else {
         // Check if a link already exists with these unique fields to avoid constraint error
@@ -227,13 +241,16 @@ export const updateChampionAbility = withActionContext('updateChampionAbility', 
         })
 
         if (!existing) {
-            await prisma.championAbilityLink.create({
-                data: {
-                    championId,
-                    abilityId,
-                    type,
-                    ...sourceData
-                }
+            await audited(actor, "Ability link", async tx => {
+              const after = await tx.championAbilityLink.create({
+                  data: {
+                      championId,
+                      abilityId,
+                      type,
+                      ...sourceData
+                  }
+              })
+              return { after }
             })
         }
     }
@@ -241,39 +258,35 @@ export const updateChampionAbility = withActionContext('updateChampionAbility', 
 });
 
 export const removeChampionAbility = withActionContext('removeChampionAbility', async (linkId: number) => {
-    await ensureAdmin("MANAGE_CHAMPIONS")
-    await prisma.championAbilityLink.delete({
-        where: { id: linkId }
+    const actor = await ensureAdmin("MANAGE_CHAMPIONS")
+    await audited(actor, "Ability link", async tx => {
+      const before = await tx.championAbilityLink.delete({
+          where: { id: linkId }
+      })
+      return { before }
     })
     revalidateChampionData()
 });
 
 export const addSynergy = withActionContext('addSynergy', async (linkId: number, championId: number) => {
-    await ensureAdmin("MANAGE_CHAMPIONS")
-    
-    // Use upsert to avoid unique constraint error if it already exists
-    await prisma.championAbilitySynergy.upsert({
-        where: {
-            championAbilityLinkId_championId: {
-                championAbilityLinkId: linkId,
-                championId
-            }
-        },
-        create: {
-            championAbilityLinkId: linkId,
-            championId
-        },
-        update: {} // Do nothing if already exists
+    const actor = await ensureAdmin("MANAGE_CHAMPIONS")
+    await prisma.$transaction(async tx => {
+        const [after] = await tx.championAbilitySynergy.createManyAndReturn({
+            data: [{ championAbilityLinkId: linkId, championId }], skipDuplicates: true
+        })
+        if (after) await recordChange(tx, actor, "Synergy", { after })
     })
     revalidateChampionData()
 });
 
 export const removeSynergy = withActionContext('removeSynergy', async (linkId: number, championId: number) => {
-    await ensureAdmin("MANAGE_CHAMPIONS")
-    await prisma.championAbilitySynergy.deleteMany({
-        where: {
-            championAbilityLinkId: linkId,
-            championId
+    const actor = await ensureAdmin("MANAGE_CHAMPIONS")
+    await prisma.$transaction(async tx => {
+        const where = { championAbilityLinkId: linkId, championId }
+        const before = await tx.championAbilitySynergy.findFirst({ where })
+        if (before) {
+            await tx.championAbilitySynergy.delete({ where: { id: before.id } })
+            await recordChange(tx, actor, "Synergy", { before })
         }
     })
     revalidateChampionData()
@@ -284,7 +297,7 @@ export const saveChampionAttacks = withActionContext('saveChampionAttacks', asyn
     attackType: AttackType,
     hits: { properties: string[] }[]
 ) => {
-    await ensureAdmin("MANAGE_CHAMPIONS")
+    const actor = await ensureAdmin("MANAGE_CHAMPIONS")
 
     // Input Validation Limits
     const MAX_HITS = 100;
@@ -314,6 +327,10 @@ export const saveChampionAttacks = withActionContext('saveChampionAttacks', asyn
     }
 
     await prisma.$transaction(async (tx) => {
+        const before = await tx.attack.findUnique({
+            where: { championId_type: { championId, type: attackType } },
+            include: { hits: { orderBy: { id: "asc" } } }
+        })
         // 1. Upsert the Attack record
         const attack = await tx.attack.upsert({
             where: {
@@ -343,8 +360,9 @@ export const saveChampionAttacks = withActionContext('saveChampionAttacks', asyn
                 }))
             });
         }
-    });
-    
+        await recordChange(tx, actor, "Attack", { before: before ?? undefined, after: { ...attack, hits } })
+    }, { isolationLevel: "RepeatableRead" });
+
     revalidateChampionData();
 });
 

@@ -4,11 +4,16 @@ import { nativeModifierIcons } from "@cerebro/core/domain/node-modifiers/native-
 const fake = vi.hoisted(() => ({ auth: vi.fn(), requireBotAdmin: vi.fn(), updateMany: vi.fn(), findMany: vi.fn(), revalidatePath: vi.fn(), revalidateTag: vi.fn(), clearCache: vi.fn() }))
 vi.mock("@/auth", () => ({ auth: fake.auth }))
 vi.mock("@/lib/auth-helpers", () => ({ requireBotAdmin: fake.requireBotAdmin }))
-vi.mock("@/lib/prisma", () => ({ prisma: { nodeModifier: { updateMany: fake.updateMany, findMany: fake.findMany } } }))
+const tx = vi.hoisted(() => ({
+  warNode: { findUniqueOrThrow: vi.fn() },
+  warNodeAllocation: { create: vi.fn(), update: vi.fn(), findUniqueOrThrow: vi.fn() },
+  adminAuditEvent: { create: vi.fn() },
+}))
+vi.mock("@/lib/prisma", () => ({ prisma: { $transaction: (fn: (value: typeof tx) => unknown) => fn(tx), nodeModifier: { updateMany: fake.updateMany, findMany: fake.findMany } } }))
 vi.mock("next/cache", () => ({ revalidatePath: fake.revalidatePath, revalidateTag: fake.revalidateTag }))
 vi.mock("@/lib/cache", () => ({ clearCache: fake.clearCache }))
 vi.mock("@/lib/with-request-context", () => ({ withActionContext: (_: string, fn: unknown) => fn }))
-import { searchModifiers, updateModifierIcon } from "./actions"
+import { addAllocation, updateAllocation, searchModifiers, updateModifierIcon } from "./actions"
 
 const edit = { id: 'existing-cuid', iconKey: nativeModifierIcons[0].key, expected: { name: 'Reviewed name', description: 'Curated description', iconKey: null } }
 describe("curated modifier icon action", () => {
@@ -42,4 +47,15 @@ describe("curated modifier icon action", () => {
     await searchModifiers('Reviewed')
     expect(fake.findMany.mock.calls[0][0].select).toEqual({ id: true, name: true, description: true, iconKey: true })
   })
+})
+
+it("checks map membership by node number before creating or moving allocations", async () => {
+  fake.requireBotAdmin.mockResolvedValue({ id: "operator", ingameName: "Admin" })
+  tx.warNode.findUniqueOrThrow.mockResolvedValue({ nodeNumber: 25 })
+  tx.warNodeAllocation.findUniqueOrThrow.mockResolvedValue({ id: "rule", warNodeId: 2, mapType: "STANDARD" })
+  await expect(addAllocation(2, "mod", 0, 0, 0, "BIG_THING")).rejects.toThrow("outside the selected map")
+  await expect(updateAllocation("rule", { mapType: "BIG_THING" })).rejects.toThrow("outside the selected map")
+  expect(tx.warNodeAllocation.create).not.toHaveBeenCalled()
+  expect(tx.warNodeAllocation.update).not.toHaveBeenCalled()
+  expect(tx.adminAuditEvent.create).not.toHaveBeenCalled()
 })

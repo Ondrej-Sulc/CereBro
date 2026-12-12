@@ -1,5 +1,6 @@
 "use client"
 
+import { useSearchParams } from "next/navigation"
 import Image from "next/image"
 import { useState } from "react"
 import { Ability, ChampionClass } from "@prisma/client"
@@ -19,13 +20,20 @@ interface ChampionListProps {
 
 export function ChampionList({ initialChampions, allAbilities }: ChampionListProps) {
   const [searchTerm, setSearchTerm] = useState("")
+  const [coverage, setCoverage] = useState("all")
   const [selectedClass, setSelectedClass] = useState<ChampionClass | null>(null)
-  const [selectedChampionId, setSelectedChampionId] = useState<number | null>(null)
+  const params = useSearchParams()
+  const [selectedChampionId, setSelectedChampionId] = useState<number | null>(() => Number(params.get("champion")) || null)
 
+  const focus = params.get("focus")
+  const initialTab = Number(params.get("champion")) === selectedChampionId && (focus === "attacks" || focus === "abilities") ? focus : "info"
+  const query = searchTerm.trim().toLowerCase()
   const filteredChampions = initialChampions.filter(c => {
-    const matchesSearch = c.name.toLowerCase().includes(searchTerm.toLowerCase())
-    const matchesClass = selectedClass ? c.class === selectedClass : true
-    return matchesSearch && matchesClass
+    if (selectedClass && c.class !== selectedClass) return false
+    if (coverage === "abilities" && c._count.abilities > 0) return false
+    if (coverage === "attacks" && c.attacks.length > 0) return false
+    return !query || [c.name, c.shortName, String(c.id), ...c.abilities.map(link => link.ability.name)]
+      .some(value => value.toLowerCase().includes(query))
   })
 
   const selectedChampion = initialChampions.find(c => c.id === selectedChampionId) || null
@@ -36,18 +44,26 @@ export function ChampionList({ initialChampions, allAbilities }: ChampionListPro
   return (
     <div className="space-y-6">
       {/* Filters */}
-      <div className="flex flex-col md:flex-row gap-4 justify-between items-start md:items-center">
-          <div className="relative w-full md:w-72">
+      <div className="flex flex-wrap items-center gap-3 rounded-xl border bg-card p-3">
+          <div className="relative min-w-0 grow basis-64">
             <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
             <Input 
-              placeholder="Search champions..." 
+              type="search" aria-label="Search champions" placeholder="Name, short name, ID or ability"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               className="pl-9"
             />
           </div>
 
-          <div className="flex flex-wrap gap-1.5">
+          <select aria-label="Data coverage" className="h-10 rounded-md border bg-background px-3 text-sm"
+            value={coverage} onChange={event => setCoverage(event.target.value)}>
+            <option value="all">All champions</option>
+            <option value="abilities">No ability links</option>
+            <option value="attacks">No attacks</option>
+          </select>
+          <span role="status" className="text-sm text-muted-foreground">{filteredChampions.length} of {initialChampions.length}</span>
+          <Button size="sm" variant="ghost" onClick={() => { setSelectedClass(null); setCoverage("all"); setSearchTerm("") }}>Reset</Button>
+          <div className="flex w-full flex-wrap gap-1.5">
             <Button 
                 variant={selectedClass === null ? "secondary" : "ghost"}
                 size="sm"
@@ -62,6 +78,7 @@ export function ChampionList({ initialChampions, allAbilities }: ChampionListPro
                 return (
                     <Button
                         key={c}
+                        aria-pressed={isSelected}
                         variant="outline"
                         size="sm"
                         onClick={() => setSelectedClass(isSelected ? null : c)}
@@ -88,7 +105,7 @@ export function ChampionList({ initialChampions, allAbilities }: ChampionListPro
       </div>
 
       {/* Grid */}
-      <div className="grid grid-cols-4 sm:grid-cols-6 md:grid-cols-8 lg:grid-cols-10 xl:grid-cols-12 gap-3">
+      <div className="grid gap-2 [grid-template-columns:repeat(auto-fill,minmax(168px,1fr))]">
         {filteredChampions.map((champion) => (
             <AdminChampionCard 
                 key={champion.id} 
@@ -104,12 +121,22 @@ export function ChampionList({ initialChampions, allAbilities }: ChampionListPro
         </div>
       )}
 
-      <ChampionEditor 
-        champion={selectedChampion} 
+      <ChampionEditor
+        initialTab={initialTab}
+        champion={selectedChampion}
         allChampions={simpleChampionList}
         allAbilities={allAbilities}
         open={!!selectedChampion}
-        onOpenChange={(open) => !open && setSelectedChampionId(null)}
+        onOpenChange={open => {
+          if (open) return
+          setSelectedChampionId(null)
+          if (params.has("champion")) {
+            const url = new URL(window.location.href)
+            url.searchParams.delete("champion")
+            url.searchParams.delete("focus")
+            window.history.replaceState(null, "", url)
+          }
+        }}
       />
     </div>
   )

@@ -1,31 +1,41 @@
 "use server";
 
+import { audited } from "@/lib/admin-audit"
+import { validateRange } from "@/components/admin/war-range";
 import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { requireBotAdmin } from "@/lib/auth-helpers";
 import { withActionContext } from "@/lib/with-request-context";
 
 export const addSeasonBan = withActionContext('addSeasonBan', async (season: number, minTier: number | undefined, maxTier: number | undefined, championId: number) => {
-    await requireBotAdmin("MANAGE_WAR_CONFIG");
+    const actor = await requireBotAdmin("MANAGE_WAR_CONFIG");
 
-    await prisma.seasonBan.create({
-        data: {
-            season,
-            minTier,
-            maxTier,
-            championId,
-        },
-    });
+    const error = validateRange(season, minTier, maxTier);
+    if (error) throw new Error(error);
+    await audited(actor, "Season ban", async tx => {
+      const after = await tx.seasonBan.create({
+          data: {
+              season,
+              minTier,
+              maxTier,
+              championId,
+          },
+      })
+      return { after }
+    })
 
     revalidatePath("/admin/bans");
 });
 
 export const deleteSeasonBan = withActionContext('deleteSeasonBan', async (id: string) => {
-    await requireBotAdmin("MANAGE_WAR_CONFIG");
+    const actor = await requireBotAdmin("MANAGE_WAR_CONFIG");
 
-    await prisma.seasonBan.delete({
-        where: { id },
-    });
+    await audited(actor, "Season ban", async tx => {
+      const before = await tx.seasonBan.delete({
+          where: { id },
+      })
+      return { before }
+    })
 
     revalidatePath("/admin/bans");
 });

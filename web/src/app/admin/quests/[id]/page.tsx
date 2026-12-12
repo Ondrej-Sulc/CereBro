@@ -1,4 +1,5 @@
 import { curatedNodeModifierSelect } from "@cerebro/core/domain/node-modifiers/native-icons";
+import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { prisma } from "@/lib/prisma";
 import { getQuestPlanById } from "@/app/actions/quest-catalog";
@@ -41,7 +42,7 @@ export default async function AdminQuestBuilderPage({ params }: { params: Promis
 
     const quest = await getQuestPlan(id);
     if (!quest) {
-        return <p>Quest Plan not found.</p>;
+        notFound();
     }
 
     // Map creators to User data to get their names
@@ -67,13 +68,12 @@ export default async function AdminQuestBuilderPage({ params }: { params: Promis
         creators: creatorsWithUsers
     };
 
-    const categories = await prisma.questCategory.findMany({ orderBy: { order: 'asc' } });
-    const tags = await prisma.tag.findMany({ orderBy: { name: 'asc' } });
-    const champions = await prisma.champion.findMany({
-        orderBy: { name: 'asc' },
-        include: { tags: true },
-    });
-    const nodeModifiers = await prisma.nodeModifier.findMany({ orderBy: { name: 'asc' }, select: curatedNodeModifierSelect });
+    const [categories, tags, champions, nodeModifiers] = await Promise.all([
+        prisma.questCategory.findMany({ orderBy: { order: "asc" } }),
+        prisma.tag.findMany({ orderBy: { name: "asc" } }),
+        prisma.champion.findMany({ orderBy: { name: "asc" }, include: { tags: true } }),
+        prisma.nodeModifier.findMany({ orderBy: { name: "asc" }, select: curatedNodeModifierSelect }),
+    ]);
 
     return (
         <div className="space-y-6">

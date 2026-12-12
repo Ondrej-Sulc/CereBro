@@ -3,6 +3,7 @@ import { ChampionClass, QuestPlanStatus } from "@prisma/client";
 
 const prismaFake = vi.hoisted(() => ({
   $transaction: vi.fn(),
+  adminAuditEvent: { create: vi.fn(), createMany: vi.fn() },
   playerQuestPlan: {
     updateMany: vi.fn(),
     upsert: vi.fn(),
@@ -99,12 +100,15 @@ describe("quest plan admin actions", () => {
         nodes: [{ nodeModifierId: "node_1", isHighlighted: true }],
       }],
     });
-    prismaFake.questPlan.create.mockResolvedValueOnce({ id: "copy_1" });
+    prismaFake.$transaction.mockImplementationOnce((fn: (tx: typeof prismaFake) => Promise<unknown>) => fn(prismaFake));
+    prismaFake.questPlan.create.mockResolvedValueOnce({ id: "copy_1", requiredTags: [{ id: 11 }], creators: [] });
 
     await expect(duplicateQuestPlan("source_1"))
       .resolves.toEqual({ success: true, planId: "copy_1" });
 
+    expect(prismaFake.adminAuditEvent.create.mock.calls[0][0].data.after.requiredTags).toEqual([11]);
     expect(prismaFake.questPlan.create).toHaveBeenCalledWith({
+      include: { requiredTags: { select: { id: true } }, creators: { select: { id: true } } },
       data: expect.objectContaining({
         title: "Everest Quest (Copy)",
         status: QuestPlanStatus.DRAFT,
@@ -124,16 +128,18 @@ describe("quest plan admin actions", () => {
   });
 
   it("clears recommended champions from every encounter in a quest", async () => {
-    prismaFake.questEncounter.findMany.mockResolvedValueOnce([{ id: "enc_1" }, { id: "enc_2" }]);
-    prismaFake.questEncounter.update
-      .mockReturnValueOnce({ op: "clear_enc_1" })
-      .mockReturnValueOnce({ op: "clear_enc_2" });
+    prismaFake.$transaction.mockImplementationOnce((fn: (tx: typeof prismaFake) => Promise<unknown>) => fn(prismaFake));
+    prismaFake.questEncounter.findMany.mockResolvedValueOnce([
+      { id: "enc_1", questPlanId: "quest_1", recommendedChampions: [{ id: 5 }] },
+      { id: "enc_2", questPlanId: "quest_1", recommendedChampions: [{ id: 6 }] },
+    ]);
 
     await expect(clearRecommendedChampionsInQuest("quest_1")).resolves.toEqual({ success: true });
 
-    expect(prismaFake.$transaction).toHaveBeenCalledWith([
-      { op: "clear_enc_1" },
-      { op: "clear_enc_2" },
+    expect(prismaFake.questEncounter.update).toHaveBeenCalledTimes(2);
+    expect(prismaFake.adminAuditEvent.createMany.mock.calls[0][0].data).toMatchObject([
+      { targetId: "enc_1", before: { recommendedChampions: [5] }, after: { recommendedChampions: [] } },
+      { targetId: "enc_2", before: { recommendedChampions: [6] }, after: { recommendedChampions: [] } },
     ]);
     expect(prismaFake.questEncounter.update).toHaveBeenCalledWith({
       where: { id: "enc_1" },

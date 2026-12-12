@@ -1,4 +1,5 @@
 import { curatedNodeModifierSelect } from "@cerebro/core/domain/node-modifiers/native-icons";
+import { AdminHeader } from "../components/admin-header"
 import type { Metadata } from "next";
 import { prisma } from "@/lib/prisma";
 import AdminNodeManagerClient from "@/components/admin/admin-node-manager-client";
@@ -28,6 +29,9 @@ export default async function AdminNodeManagerPage() {
   // For initial load, we might not need all 3600. The client component will handle search via server action.
   
   return (
-    <AdminNodeManagerClient initialNodes={warNodes} />
+    <div className="space-y-5">
+      <AdminHeader id="nodes" />
+      <AdminNodeManagerClient initialNodes={warNodes} />
+    </div>
   );
 }

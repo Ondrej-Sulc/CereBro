@@ -1,13 +1,16 @@
+import { redirect } from "next/navigation"
+import { DirectoryPagination } from "../components/directory-pagination"
+import { AdminHeader } from "../components/admin-header"
+import { SectionLinks } from "../components/section-links"
+import { unlinkedPayments } from "../work-queues"
 import type { Metadata } from "next";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Button } from "@/components/ui/button";
+import { TargetForm } from "./target-form"
 import { Badge } from "@/components/ui/badge";
 import { ensureAdmin } from "../actions";
 import { getMonthlyTargetMinor, getCurrentMonthCoveredMinor } from "@/lib/support-config";
-import { updateMonthlyCostAction } from "./actions";
 import { prisma } from "@/lib/prisma";
-import { DollarSign, TrendingUp, Users, AlertCircle, CreditCard } from "lucide-react";
+import { Euro, TrendingUp, Users, AlertCircle, CreditCard } from "lucide-react";
 import { UnlinkedDonationLinker } from "./unlinked-donation-linker";
 
 export const metadata: Metadata = {
@@ -40,14 +43,17 @@ function getSubscriberName(subscriber: {
   return subscriber.player?.ingameName?.trim() || subscriber.supporterName?.trim() || "Anonymous";
 }
 
-export default async function AdminSupportPage() {
+export default async function AdminSupportPage({ searchParams }: { searchParams: Promise<{ page?: string }> }) {
   await ensureAdmin("MANAGE_SYSTEM");
 
+  const params = await searchParams;
+  const page = Math.max(1, Math.min(1_000_000, parseInt(params.page ?? "1", 10) || 1));
+  const pageSize = 25;
   const now = new Date();
   const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
   const monthLabel = now.toLocaleString("en-US", { month: "long", year: "numeric" });
 
-  const [targetMinor, coveredMinor, monthlyDonations, subscriptionDonations, unlinkedDonations] = await Promise.all([
+  const [targetMinor, coveredMinor, monthlyDonations, subscriptionDonations, unlinkedDonations, unlinkedCount] = await Promise.all([
     getMonthlyTargetMinor(),
     getCurrentMonthCoveredMinor(),
     prisma.supportDonation.findMany({
@@ -85,15 +91,7 @@ export default async function AdminSupportPage() {
       orderBy: { createdAt: "desc" },
     }),
     prisma.supportDonation.findMany({
-      where: {
-        status: "succeeded",
-        playerId: null,
-        botUserId: null,
-        discordId: null,
-        anonymizedAt: null,
-        deletedAt: null,
-        consentRevoked: false,
-      },
+      where: unlinkedPayments,
       select: {
         id: true,
         amountMinor: true,
@@ -105,10 +103,15 @@ export default async function AdminSupportPage() {
         stripeSubscriptionId: true,
         stripeSubscriptionStatus: true,
       },
-      orderBy: { createdAt: "desc" },
-      take: 50,
+      orderBy: [{ createdAt: "desc" }, { id: "asc" }],
+      skip: (page - 1) * pageSize,
+      take: pageSize,
     }),
+    prisma.supportDonation.count({ where: unlinkedPayments }),
   ]);
+
+  const lastPage = Math.max(1, Math.ceil(unlinkedCount / pageSize))
+  if (page > lastPage) redirect(`/admin/support?page=${lastPage}#unlinked`)
 
   const latestBySubscription = new Map<string, (typeof subscriptionDonations)[number]>();
 
@@ -143,22 +146,20 @@ export default async function AdminSupportPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-3xl font-bold tracking-tight">Support</h1>
-        <p className="text-muted-foreground">Manage the monthly cost target and monitor funding progress.</p>
-      </div>
+      <AdminHeader id="support" />
+      <SectionLinks sections={{ target: "Monthly target", unlinked: "Unlinked payments", subscribers: "Subscribers", payments: "This month" }} />
 
       {/* Stats row */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
         <Card>
           <CardHeader className="pb-2">
             <CardDescription className="flex items-center gap-1.5">
-              <DollarSign className="w-3.5 h-3.5" /> Monthly target
+              <Euro className="w-3.5 h-3.5" /> Monthly target
             </CardDescription>
           </CardHeader>
           <CardContent>
             <p className="text-2xl font-bold">
-              {targetEur ? `€${targetEur.toFixed(0)}` : <span className="text-muted-foreground text-base">Not set</span>}
+              {targetEur ? `€${targetEur.toFixed(2)}` : <span className="text-muted-foreground text-base">Not set</span>}
             </p>
           </CardContent>
         </Card>
@@ -203,7 +204,7 @@ export default async function AdminSupportPage() {
       </div>
 
       {/* Target config */}
-      <Card>
+      <Card id="target">
         <CardHeader>
           <CardTitle>Monthly Cost Target</CardTitle>
           <CardDescription>
@@ -211,27 +212,7 @@ export default async function AdminSupportPage() {
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <form action={updateMonthlyCostAction} className="flex items-end gap-3 max-w-sm">
-            <div className="flex-1 space-y-1.5">
-              <label htmlFor="monthly_cost_eur" className="text-sm font-medium">
-                Monthly cost (EUR)
-              </label>
-              <div className="relative">
-                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground text-sm">€</span>
-                <Input
-                  id="monthly_cost_eur"
-                  name="monthly_cost_eur"
-                  type="number"
-                  min="1"
-                  step="0.01"
-                  defaultValue={targetEur ?? ""}
-                  placeholder="e.g. 120"
-                  className="pl-7"
-                />
-              </div>
-            </div>
-            <Button type="submit">Save</Button>
-          </form>
+          <TargetForm target={targetEur} />
 
           {!targetEur && (
             <div className="flex items-center gap-2 mt-4 text-sm text-amber-500">
@@ -243,11 +224,11 @@ export default async function AdminSupportPage() {
       </Card>
 
       {/* Unlinked payments */}
-      <Card>
+      <Card id="unlinked">
         <CardHeader>
           <CardTitle>Unlinked Payments</CardTitle>
           <CardDescription>
-            Succeeded donations without a linked Player, Discord user, or BotUser.
+            {unlinkedCount.toLocaleString()} successful payments with no linked account.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -265,10 +246,11 @@ export default async function AdminSupportPage() {
             }))}
           />
         </CardContent>
+        <DirectoryPagination page={page} pageSize={pageSize} total={unlinkedCount} params={params} anchor="#unlinked" />
       </Card>
 
       {/* Current subscribers */}
-      <Card>
+      <Card id="subscribers">
         <CardHeader>
           <CardTitle>Current Subscribers</CardTitle>
           <CardDescription>
@@ -342,7 +324,7 @@ export default async function AdminSupportPage() {
       </Card>
 
       {/* This month's donations */}
-      <Card>
+      <Card id="payments">
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <CreditCard className="w-4 h-4" />

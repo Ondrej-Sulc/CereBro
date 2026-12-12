@@ -19,6 +19,7 @@ import {
 import { useToast } from "@/hooks/use-toast";
 
 interface WarVideoRowActionsProps {
+  uploader: string;
   videoId: string;
   status: string;
 }
@@ -48,7 +49,7 @@ async function postVideoAction(path: string, videoId: string): Promise<VideoActi
   return body || {};
 }
 
-export function WarVideoRowActions({ videoId, status }: WarVideoRowActionsProps) {
+export function WarVideoRowActions({ videoId, status, uploader }: WarVideoRowActionsProps) {
   const router = useRouter();
   const { toast } = useToast();
   const [isApproving, setIsApproving] = useState(false);
@@ -105,10 +106,25 @@ export function WarVideoRowActions({ videoId, status }: WarVideoRowActionsProps)
       </Button>
       {canReview && (
         <>
-          <Button size="sm" className="h-8 bg-emerald-600 hover:bg-emerald-700" onClick={approve} disabled={isApproving || isRejecting}>
-            <Check className="mr-1.5 h-3.5 w-3.5" />
-            {isApproving ? "Approving" : "Approve"}
-          </Button>
+          <AlertDialog>
+            <AlertDialogTrigger asChild>
+              <Button size="sm" className="h-8 bg-emerald-700 text-white hover:bg-emerald-600" disabled={isApproving || isRejecting}>
+                <Check className="size-3.5" />{isApproving ? "Approving" : "Approve"}
+              </Button>
+            </AlertDialogTrigger>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>Trust {uploader} and publish all pending videos?</AlertDialogTitle>
+                <AlertDialogDescription>
+                  This marks {uploader} as a trusted uploader and publishes every pending video from this player, including videos outside the current filters.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>Cancel</AlertDialogCancel>
+                <AlertDialogAction onClick={approve}>Trust and publish all</AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
           <AlertDialog>
             <AlertDialogTrigger asChild>
               <Button variant="destructive" size="sm" className="h-8" disabled={isApproving || isRejecting}>

@@ -1,3 +1,5 @@
+import { audited } from "./admin-audit"
+import type { Player } from "@prisma/client"
 import { prisma } from "@/lib/prisma";
 
 const MONTHLY_COST_KEY = "monthly_cost_eur";
@@ -11,11 +13,19 @@ export async function getMonthlyTargetMinor(): Promise<number | null> {
   return Number.isFinite(parsed) && parsed > 0 ? Math.round(parsed * 100) : null;
 }
 
-export async function setMonthlyTargetEur(eur: number): Promise<void> {
-  await prisma.systemConfig.upsert({
-    where: { key: MONTHLY_COST_KEY },
-    update: { value: String(eur) },
-    create: { key: MONTHLY_COST_KEY, value: String(eur) },
+export async function setMonthlyTargetEur(eur: number, actor: Pick<Player, "id" | "ingameName">): Promise<void> {
+  await audited(actor, "Funding target", async tx => {
+    const where = { key: MONTHLY_COST_KEY };
+    const previous = await tx.systemConfig.findUnique({ where });
+    const target = await tx.systemConfig.upsert({
+      where,
+      update: { value: String(eur) },
+      create: { ...where, value: String(eur) },
+    });
+    return {
+      before: previous ? { id: previous.key, monthlyCostEur: previous.value } : undefined,
+      after: { id: target.key, monthlyCostEur: target.value },
+    };
   });
 }
 

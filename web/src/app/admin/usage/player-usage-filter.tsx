@@ -16,6 +16,7 @@ export function PlayerUsageFilter({ selectedPlayerName = "" }: PlayerUsageFilter
 
   function setSelectedPlayer(playerId: string) {
     const params = new URLSearchParams(searchParams.toString());
+    params.delete("page");
     if (playerId) {
       params.set("playerId", playerId);
     } else {

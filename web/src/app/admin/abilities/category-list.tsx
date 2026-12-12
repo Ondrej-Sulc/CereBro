@@ -47,7 +47,10 @@ type Category = {
 }
 
 export function CategoryList({ initialCategories }: { initialCategories: Category[] }) {
-    const categories = initialCategories;
+    const [query, setQuery] = useState("")
+    const categories = initialCategories.filter(category =>
+        [category.name, category.description].some(value => value?.toLowerCase().includes(query.trim().toLowerCase()))
+    )
     const [isDialogOpen, setIsDialogOpen] = useState(false)
     const [editingCategory, setEditingCategory] = useState<Category | null>(null)
     const [name, setName] = useState("")
@@ -134,10 +137,9 @@ export function CategoryList({ initialCategories }: { initialCategories: Categor
 
     return (
         <div className="space-y-4">
-            <div className="flex justify-between items-center gap-4">
-                <div className="text-sm text-muted-foreground">
-                    Organize abilities into logical groupings for easier management.
-                </div>
+            <div className="flex flex-wrap justify-between items-center gap-3">
+                <Input type="search" aria-label="Search categories" placeholder="Category name or description"
+                    className="max-w-sm bg-card" value={query} onChange={event => setQuery(event.target.value)} />
                 <Button onClick={() => handleOpenDialog()}>
                     <Plus className="w-4 h-4 mr-2" /> Add Category
                 </Button>
@@ -169,7 +171,7 @@ export function CategoryList({ initialCategories }: { initialCategories: Categor
                                     </span>
                                 </TableCell>
                                 <TableCell className="text-right">
-                                    <div className="flex justify-end gap-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">
+                                    <div className="flex justify-end gap-1">
                                         <Button variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground hover:text-primary" onClick={() => handleOpenDialog(category)} aria-label="Edit category">     
                                             <Edit2 className="w-4 h-4" />
                                         </Button>

@@ -78,7 +78,7 @@ export function CleanupButton({ smallGuildCount }: { smallGuildCount: number }) 
             const result = await cleanupSmallGuilds();
             if (result && result.success) {
                 toast({
-                    title: "Success",
+                    title: result.count === smallGuildCount ? "Cleanup queued" : "Cleanup count changed",
                     description: `Queued leave for ${result.count} small servers.`,
                 });
             }
@@ -96,7 +96,7 @@ export function CleanupButton({ smallGuildCount }: { smallGuildCount: number }) 
     return (
         <AlertDialog>
             <AlertDialogTrigger asChild>
-                <Button variant="outline" className="text-destructive border-destructive hover:bg-destructive/10" disabled={smallGuildCount === 0 || loading}>
+                <Button variant="outline" className="text-rose-300 border-rose-400/40 hover:bg-destructive/10" disabled={smallGuildCount === 0 || loading}>
                     {loading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Trash2 className="mr-2 h-4 w-4" />}
                     Cleanup {smallGuildCount} Small Servers
                 </Button>
@@ -106,7 +106,7 @@ export function CleanupButton({ smallGuildCount }: { smallGuildCount: number }) 
                     <AlertDialogTitle>Cleanup Small Servers</AlertDialogTitle>
                     <AlertDialogDescription>
                         This will make the bot leave <strong>{smallGuildCount}</strong> servers that have 1 or fewer members.
-                        This is useful for clearing out test servers and reclaiming capacity.
+                        This includes all eligible servers, even those hidden by filters. Servers with unknown counts and the GLOBAL server are excluded.
                     </AlertDialogDescription>
                 </AlertDialogHeader>
                 <AlertDialogFooter>
