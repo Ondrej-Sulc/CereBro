@@ -560,21 +560,24 @@ export default function AdminNodeManagerClient({ initialNodes }: AdminNodeManage
                                             <div className="flex justify-center p-4"><Loader2 className="animate-spin" /></div>
                                         ) : searchResults.length > 0 ? (
                                             searchResults.map(mod => (
-                                                <button type="button"
-                                                    key={mod.id} 
-                                                    className="flex items-center justify-between w-full text-left p-2 hover:bg-slate-800 rounded group cursor-pointer"
-                                                    onClick={() => editingAllocation ? handleUpdateAllocation(mod.id) : handleAddAllocation(mod)}
-                                                >
-                                                    <div className="flex-1">
-                                                        <div className="font-semibold text-sm text-sky-300 group-hover:text-sky-200">
-                                                            <NodeModifierIcon iconKey={mod.iconKey} />{" "}
-                                                            {editingAllocation ? `Replace with: ${mod.name}` : mod.name}
-                                                        </div>
-                                                        <div className="text-xs text-slate-500 line-clamp-1">{mod.description}</div>
-                                                    </div>
-                                                    <Button type="button" variant="ghost" size="sm" aria-label={`Choose icon for ${mod.name}`} onClick={event => { event.stopPropagation(); setIconEditingModifier(mod); }}>Icon</Button>
-                                                    {editingAllocation ? <Pencil className="h-4 w-4 text-sky-400" /> : <Plus className="h-4 w-4 text-slate-600 group-hover:text-sky-400" />}
-                                                </button>
+                                                <div key={mod.id} className="flex items-center gap-1">
+                                                    <button
+                                                        type="button"
+                                                        aria-label={editingAllocation ? `Replace modifier with ${mod.name}` : `Add ${mod.name} to node ${selectedNode.nodeNumber}`}
+                                                        className="group flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded p-2 text-left hover:bg-slate-800"
+                                                        onClick={() => editingAllocation ? handleUpdateAllocation(mod.id) : handleAddAllocation(mod)}
+                                                    >
+                                                        <span className="min-w-0 flex-1">
+                                                            <span className="block break-words text-sm font-semibold text-sky-300 group-hover:text-sky-200">
+                                                                <NodeModifierIcon iconKey={mod.iconKey} />{" "}
+                                                                {editingAllocation ? `Replace with: ${mod.name}` : mod.name}
+                                                            </span>
+                                                            <span className="line-clamp-1 text-xs text-slate-500">{mod.description}</span>
+                                                        </span>
+                                                        {editingAllocation ? <Pencil className="size-4 shrink-0 text-sky-400" /> : <Plus className="size-4 shrink-0 text-slate-600 group-hover:text-sky-400" />}
+                                                    </button>
+                                                    <Button type="button" variant="ghost" size="sm" aria-label={`Choose icon for ${mod.name}`} onClick={() => setIconEditingModifier(mod)}>Icon</Button>
+                                                </div>
                                             ))
                                         ) : modifierSearch ? (
                                             <div className="text-center text-muted-foreground p-4">No results found</div>
