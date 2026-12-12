@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useMemo } from "react"
 import { EFFECT_FORMS, EFFECT_DIRECTIONS, EFFECT_FORM_LABELS, EFFECT_DIRECTION_LABELS, readAbilitySource, type EffectSourceMetadata } from "@cerebro/core/domain/ability-source"
-import { ChampionAbilityLink, AbilityLinkType, Ability, AttackType, ChampionClass } from "@prisma/client"
+import { AbilityLinkType, Ability, AttackType, ChampionClass } from "@prisma/client"
 import { updateChampionAbility, removeChampionAbility, updateChampionDetails, addSynergy, removeSynergy, saveChampionAttacks, updateChampionFullAbilities, draftChampionAbilities, redraftChampionAbilities, confirmAbilityDraft, fetchDraftModels, AbilityDraft, ModelOption } from "./actions"
 import { AdminChampionData } from "./champion-card"
 import { Button } from "@/components/ui/button"
@@ -42,11 +42,11 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover"
-import { Check, ChevronsUpDown, Trash2, Plus, CalendarIcon, Save, X, Edit2, Sword, Shield, Zap, Sparkles, Loader2 } from "lucide-react"
+import { Check, ChevronsUpDown, Trash2, Plus, CalendarIcon, Save, X, Edit2, Shield, Zap, Sparkles, Loader2 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { useToast } from "@/hooks/use-toast"
 import { ScrollArea } from "@/components/ui/scroll-area"
-import { getChampionImageUrl, getChampionImageUrlOrPlaceholder } from "@/lib/championHelper"
+import { getChampionImageUrlOrPlaceholder } from "@/lib/championHelper"
 import Image from "next/image"
 import { ChampionImages } from "@/types/champion"
 import { format } from "date-fns"
@@ -70,6 +70,7 @@ type FullAbilitiesView = {
 };
 
 interface ChampionEditorProps {
+  initialTab?: "info" | "attacks" | "abilities"
   champion: AdminChampionData | null
   allChampions: ChampionListItem[]
   allAbilities: Ability[]
@@ -81,7 +82,7 @@ const ATTACK_TYPES_BASIC: AttackType[] = ["L1", "L2", "L3", "L4", "M1", "M2", "H
 const ATTACK_TYPES_SPECIAL: AttackType[] = ["S1", "S2"]
 const COMMON_HIT_PROPERTIES = ["Contact", "Physical", "Energy", "Projectile"]
 
-export function ChampionEditor({ champion, allChampions, allAbilities, open, onOpenChange }: ChampionEditorProps) {
+export function ChampionEditor({ initialTab = "info", champion, allChampions, allAbilities, open, onOpenChange }: ChampionEditorProps) {
   const { toast } = useToast()
   
   // Track current champion ID to reset state only when needed (React 19 pattern)
@@ -122,7 +123,7 @@ export function ChampionEditor({ champion, allChampions, allAbilities, open, onO
   const [showSuggestForm, setShowSuggestForm] = useState(false)
   const [draftModel, setDraftModel] = useState("google/gemini-2.5-pro")
   const [models, setModels] = useState<ModelOption[]>([])
-  const [modelsLoading, setModelsLoading] = useState(false)
+  const [modelRequest, setModelRequest] = useState<"idle" | "loading" | "done">("idle")
   const [modelPickerOpen, setModelPickerOpen] = useState(false)
 
   // Sync props to state when champion ID changes or dialog is opened
@@ -137,7 +138,7 @@ export function ChampionEditor({ champion, allChampions, allAbilities, open, onO
     setObtainable(champion.obtainable.join(", "))
 
     // Reset Editor State
-    setActiveTab("info")
+    setActiveTab(initialTab)
     setNewAbilityId(null)
     setNewType("ABILITY")
     setAbilityComboboxOpen(false)
@@ -162,13 +163,13 @@ export function ChampionEditor({ champion, allChampions, allAbilities, open, onO
 
   // Lazy-load models when abilities tab first becomes active
   useEffect(() => {
-    if (activeTab !== 'abilities' || models.length > 0 || modelsLoading) return
-    setModelsLoading(true)
+    if (!open || activeTab !== "abilities" || modelRequest !== "idle") return
+    setModelRequest("loading")
     fetchDraftModels()
       .then(setModels)
       .catch(() => { /* silently ignore — static fallback still usable */ })
-      .finally(() => setModelsLoading(false))
-  }, [activeTab, models.length, modelsLoading])
+      .finally(() => setModelRequest("done"))
+  }, [open, activeTab, modelRequest])
 
   // Group abilities and sort alphabetically
   const groupedAbilities = useMemo(() => {
@@ -212,7 +213,7 @@ export function ChampionEditor({ champion, allChampions, allAbilities, open, onO
             obtainable: obtainable.split(",").map(s => s.trim()).filter(Boolean)
         })
         toast({ title: "Details updated" })
-    } catch (error) {
+    } catch {
         toast({ title: "Failed to update details", variant: "destructive" })
     } finally {
         setIsSubmitting(false)
@@ -266,7 +267,7 @@ export function ChampionEditor({ champion, allChampions, allAbilities, open, onO
       toast({ title: "Ability added" })
       setNewAbilityId(null)
       setNewSource("")
-    } catch (error) {
+    } catch {
       toast({ title: "Error adding ability", variant: "destructive" })
     } finally {
       setIsSubmitting(false)
@@ -287,7 +288,7 @@ export function ChampionEditor({ champion, allChampions, allAbilities, open, onO
     try {
       await removeChampionAbility(linkId)
       toast({ title: "Ability removed" })
-    } catch (error) {
+    } catch {
       toast({ title: "Error removing ability", variant: "destructive" })
     }
   }
@@ -300,7 +301,7 @@ export function ChampionEditor({ champion, allChampions, allAbilities, open, onO
 
           await updateChampionAbility(linkId, champion.id, link.abilityId, type, source || undefined, metadata)
           toast({ title: "Source updated" })
-      } catch (error) {
+      } catch {
           toast({ title: "Failed to update source", variant: "destructive" })
       }
   }
@@ -309,7 +310,7 @@ export function ChampionEditor({ champion, allChampions, allAbilities, open, onO
       try {
           await addSynergy(linkId, championId)
           toast({ title: "Synergy added" })
-      } catch (error) {
+      } catch {
            toast({ title: "Failed to add synergy", variant: "destructive" })
       }
   }
@@ -318,7 +319,7 @@ export function ChampionEditor({ champion, allChampions, allAbilities, open, onO
       try {
           await removeSynergy(linkId, championId)
           toast({ title: "Synergy removed" })
-      } catch (error) {
+      } catch {
           toast({ title: "Failed to remove synergy", variant: "destructive" })
       }
   }
@@ -373,10 +374,10 @@ export function ChampionEditor({ champion, allChampions, allAbilities, open, onO
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-4xl h-[85vh] flex flex-col p-0 overflow-hidden bg-slate-950 border-slate-800 shadow-2xl sm:rounded-2xl">
+      <DialogContent className="max-w-5xl h-[92dvh] flex flex-col p-0 overflow-hidden bg-slate-950 border-slate-800 shadow-2xl sm:rounded-2xl">
         <div className="flex flex-col h-full relative">
             {/* Header with Class Gradient Background */}
-            <DialogHeader className="px-8 py-6 border-b border-slate-800 shrink-0 relative overflow-hidden bg-slate-900/50">
+            <DialogHeader className="pl-4 pr-9 py-4 border-b border-slate-800 shrink-0 relative overflow-hidden bg-slate-900/50">
                 {/* Dynamic Class Background Effect */}
                 <div className={cn(
                     "absolute inset-0 opacity-10 blur-3xl pointer-events-none transition-colors duration-500",
@@ -394,7 +395,7 @@ export function ChampionEditor({ champion, allChampions, allAbilities, open, onO
                         <div className="absolute inset-0 shadow-[inset_0_0_20px_rgba(0,0,0,0.6)] pointer-events-none" />
                     </div>
                     <div>
-                        <DialogTitle className="text-3xl font-extrabold tracking-tight text-white mb-1 flex items-center gap-2">
+                        <DialogTitle className="text-xl font-semibold tracking-tight text-white mb-1 flex flex-wrap items-center gap-2">
                             {champion.name}
                             <Badge variant="outline" className={cn(
                                 "ml-2 text-[10px] uppercase font-bold tracking-wider px-2 py-0 border-transparent shadow-sm",
@@ -414,8 +415,8 @@ export function ChampionEditor({ champion, allChampions, allAbilities, open, onO
 
             {/* Refined Tabs Segmented Control */}
             <Tabs value={activeTab} onValueChange={setActiveTab} className="flex-1 flex flex-col min-h-0 bg-slate-950">
-                <div className="px-8 py-3 border-b border-slate-800/50 shrink-0 bg-slate-900/30">
-                    <TabsList className="bg-slate-900 border border-slate-800 h-10 p-1 w-full flex gap-1 rounded-lg">
+                <div className="px-3 py-2 border-b border-slate-800/50 shrink-0 bg-slate-900/30">
+                    <TabsList className="bg-slate-900 border border-slate-800 h-auto p-1 w-full grid grid-cols-2 sm:grid-cols-4 gap-1 rounded-lg">
                         <TabsTrigger value="info" className="flex-1 rounded-md text-xs font-semibold data-[state=active]:bg-slate-800 data-[state=active]:text-white data-[state=active]:shadow-sm transition-all">
                             Configuration
                         </TabsTrigger>
@@ -435,7 +436,7 @@ export function ChampionEditor({ champion, allChampions, allAbilities, open, onO
                     <div className="absolute inset-0 bg-slate-950/95 pointer-events-none" />
                     
                     {/* Info Tab Content */}
-                    <TabsContent value="info" className="mt-0 data-[state=active]:flex-1 overflow-y-auto p-8 relative z-10 space-y-8 scrollbar-thin scrollbar-thumb-slate-800">
+                    <TabsContent value="info" className="mt-0 data-[state=active]:flex-1 overflow-y-auto p-3 sm:p-5 relative z-10 space-y-8 scrollbar-thin scrollbar-thumb-slate-800">
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
                             {/* Left Column */}
                             <div className="space-y-6">
@@ -548,7 +549,7 @@ export function ChampionEditor({ champion, allChampions, allAbilities, open, onO
                         </div>
                     </TabsContent>
 
-                    <TabsContent value="abilities" className="mt-0 data-[state=active]:flex flex-col flex-1 p-8 h-full min-h-0 relative z-10 scrollbar-thin scrollbar-thumb-slate-800">
+                    <TabsContent value="abilities" className="mt-0 data-[state=active]:flex flex-col flex-1 p-3 sm:p-5 h-full min-h-0 relative z-10 scrollbar-thin scrollbar-thumb-slate-800">
                         {/* Add New Ability Bar */}
                         <div className="p-4 border rounded-xl bg-slate-900/60 border-slate-800/60 shadow-sm backdrop-blur-md mb-8 shrink-0 relative overflow-hidden group">
                             <div className="absolute inset-0 bg-gradient-to-r from-primary/5 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
@@ -566,7 +567,7 @@ export function ChampionEditor({ champion, allChampions, allAbilities, open, onO
                                                             role="combobox"
                                                             className="h-7 text-[11px] bg-transparent border-slate-700/60 hover:border-slate-600 text-slate-400 hover:text-slate-300 rounded-full px-2.5 gap-1.5 max-w-[180px]"
                                                         >
-                                                            {modelsLoading
+                                                            {modelRequest === "loading"
                                                                 ? <><Loader2 className="w-3 h-3 animate-spin shrink-0" /><span className="truncate">Loading…</span></>
                                                                 : <><span className="truncate">{models.find(m => m.id === draftModel)?.name ?? draftModel}</span><ChevronsUpDown className="w-3 h-3 shrink-0 opacity-50" /></>
                                                             }
@@ -927,7 +928,7 @@ export function ChampionEditor({ champion, allChampions, allAbilities, open, onO
                         </ScrollArea>
                     </TabsContent>
 
-                    <TabsContent value="descriptions" className="mt-0 data-[state=active]:flex flex-col flex-1 p-8 h-full min-h-0 relative z-10 scrollbar-thin scrollbar-thumb-slate-800">
+                    <TabsContent value="descriptions" className="mt-0 data-[state=active]:flex flex-col flex-1 p-3 sm:p-5 h-full min-h-0 relative z-10 scrollbar-thin scrollbar-thumb-slate-800">
                         {isEditingJson ? (
                             <div className="flex flex-col h-full space-y-4">
                                 <div className="flex items-center justify-between bg-slate-900/80 border border-slate-800/60 p-3 rounded-xl backdrop-blur-sm shadow-sm">
@@ -1043,7 +1044,7 @@ export function ChampionEditor({ champion, allChampions, allAbilities, open, onO
                         )}
                     </TabsContent>
 
-                    <TabsContent value="attacks" className="mt-0 data-[state=active]:flex-1 p-8 h-full min-h-0 relative z-10 scrollbar-thin scrollbar-thumb-slate-800">
+                    <TabsContent value="attacks" className="mt-0 data-[state=active]:flex-1 p-3 sm:p-5 h-full min-h-0 relative z-10 scrollbar-thin scrollbar-thumb-slate-800">
                         <ScrollArea className="h-full pr-4 -mr-4">
                             <div className="space-y-12 pb-10 pr-4">
                                 <section>
@@ -1293,7 +1294,7 @@ function AttackEditor({ type, championId, existingAttack }: { type: AttackType, 
         try {
             await saveChampionAttacks(championId, type, flatHits)
             toast({ title: `${type} saved` })
-        } catch (error) {
+        } catch {
             toast({ title: "Failed to save attack", variant: "destructive" })
         } finally {
             setIsSaving(false)

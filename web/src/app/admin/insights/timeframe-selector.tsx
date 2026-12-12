@@ -15,6 +15,7 @@ export function TimeframeSelector({ currentDays }: { currentDays: number }) {
 
   const handleValueChange = (value: string) => {
     const params = new URLSearchParams(searchParams.toString())
+    params.delete("page")
     if (value === "30") {
       params.delete("days")
     } else {
@@ -25,10 +26,11 @@ export function TimeframeSelector({ currentDays }: { currentDays: number }) {
 
   return (
     <Select value={currentDays.toString()} onValueChange={handleValueChange}>
-      <SelectTrigger className="w-[180px]">
+      <SelectTrigger aria-label="Time period" className="w-[180px]">
         <SelectValue placeholder="Select timeframe" />
       </SelectTrigger>
       <SelectContent>
+        {![7, 14, 30, 60, 90, 180, 365].includes(currentDays) && <SelectItem value={String(currentDays)}>Last {currentDays} days</SelectItem>}
         <SelectItem value="7">Last 7 days</SelectItem>
         <SelectItem value="14">Last 14 days</SelectItem>
         <SelectItem value="30">Last 30 days</SelectItem>

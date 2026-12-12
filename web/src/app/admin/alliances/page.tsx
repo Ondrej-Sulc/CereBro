@@ -1,6 +1,9 @@
+import { emptyAlliances } from "../work-queues"
+import { AdminHeader } from "../components/admin-header"
+import { DirectoryPagination } from "../components/directory-pagination"
 import type { Metadata } from "next"
 import { prisma } from "@/lib/prisma"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Card } from "@/components/ui/card"
 import { Shield, Check, X, Settings } from "lucide-react"
 import Link from "next/link"
 import {
@@ -14,15 +17,6 @@ import {
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { TableFilters } from "../components/table-filters"
-import {
-  Pagination,
-  PaginationContent,
-  PaginationEllipsis,
-  PaginationItem,
-  PaginationLink,
-  PaginationNext,
-  PaginationPrevious,
-} from "@/components/ui/pagination"
 
 export const metadata: Metadata = {
   title: "Alliance Directory - CereBro",
@@ -31,10 +25,8 @@ export const metadata: Metadata = {
 }
 import { Prisma } from "@prisma/client"
 import { Suspense } from "react"
-import { buildSearchParams } from "@/lib/utils"
 import { CleanupAlliancesButton } from "./cleanup-button"
 import { JoinAllianceButton } from "./join-button"
-import { computePaginationWindow } from "@/lib/pagination"
 import { SortHeader } from "../components/sort-header"
 import { ensureAdmin } from "../actions"
 
@@ -43,6 +35,7 @@ interface AdminAlliancesPageProps {
     query?: string
     page?: string
     pageSize?: string
+    members?: string
     reminders?: string
     sortBy?: string
     order?: "asc" | "desc"
@@ -64,11 +57,13 @@ export default async function AdminAlliancesPage({ searchParams }: AdminAlliance
 
   const where: Prisma.AllianceWhereInput = {
     AND: [
+      params.members === "empty" ? emptyAlliances : params.members === "occupied" ? { members: { some: {} } } : {},
       query ? {
-        name: {
-          contains: query,
-          mode: 'insensitive'
-        }
+        OR: [
+          { name: { contains: query, mode: "insensitive" } },
+          { tag: { contains: query, mode: "insensitive" } },
+          { id: query }, { guildId: query },
+        ]
       } : {},
       remindersFilter === "active" ? { 
         aqReminderSettings: { 
@@ -101,7 +96,7 @@ export default async function AdminAlliancesPage({ searchParams }: AdminAlliance
   const [alliances, totalCount] = await Promise.all([
     prisma.alliance.findMany({
       where,
-      orderBy,
+      orderBy: [orderBy, { id: "asc" }],
       include: {
         _count: {
           select: { members: true }
@@ -114,9 +109,12 @@ export default async function AdminAlliancesPage({ searchParams }: AdminAlliance
     prisma.alliance.count({ where })
   ])
 
-  const totalPages = Math.ceil(totalCount / pageSize)
 
   const filters = [
+    {
+      name: "members", label: "Membership", pluralLabel: "member counts",
+      options: [{ label: "Empty", value: "empty" }, { label: "Has members", value: "occupied" }]
+    },
     {
       name: "reminders",
       label: "AQ Reminders",
@@ -130,25 +128,16 @@ export default async function AdminAlliancesPage({ searchParams }: AdminAlliance
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-4 md:flex-row md:items-center justify-between">
-        <div className="flex items-center gap-3">
-          <h1 className="text-3xl font-bold tracking-tight">Alliances</h1>
-          <CleanupAlliancesButton />
-        </div>
-        <Badge variant="outline" className="px-3 py-1 text-sm">
-          {totalCount.toLocaleString()} Total Alliances
-        </Badge>
-      </div>
+      <AdminHeader id="alliances">
+        <Badge variant="outline" className="px-3 py-1 text-sm">{totalCount.toLocaleString()} matching</Badge>
+        <CleanupAlliancesButton />
+      </AdminHeader>
 
       <Suspense fallback={<div className="h-10 w-full bg-muted animate-pulse rounded-md" />}>
-        <TableFilters placeholder="Search by name..." filters={filters} />
+        <TableFilters placeholder="Name, tag, alliance or Discord server ID" filters={filters} />
       </Suspense>
 
-      <Card>
-        <CardHeader className="pb-2">
-          <CardTitle>Alliance Directory</CardTitle>
-        </CardHeader>
-        <CardContent>
+      <Card className="overflow-hidden">
           <Table>
             <TableHeader>
               <TableRow>
@@ -166,7 +155,9 @@ export default async function AdminAlliancesPage({ searchParams }: AdminAlliance
                   <TableCell className="font-medium">
                     <div className="flex items-center space-x-2">
                       <Shield className="h-4 w-4 text-muted-foreground" />
-                      <span>{alliance.name}</span>
+                      <Link className="hover:text-primary hover:underline" href={`/admin/alliances/${alliance.id}`}>
+                        {alliance.tag && <span className="mr-1 text-muted-foreground">[{alliance.tag}]</span>}{alliance.name}
+                      </Link>
                     </div>
                   </TableCell>
                   <TableCell className="text-right">{alliance._count.members}</TableCell>
@@ -174,11 +165,11 @@ export default async function AdminAlliancesPage({ searchParams }: AdminAlliance
                     {alliance.aqReminderSettings?.section1ReminderEnabled || 
                      alliance.aqReminderSettings?.section2ReminderEnabled || 
                      alliance.aqReminderSettings?.finalReminderEnabled ? (
-                      <Badge variant="secondary" className="bg-blue-100 text-blue-800 hover:bg-blue-100">
+                      <Badge variant="secondary" className="bg-emerald-500/10 text-emerald-300">
                         <Check className="mr-1 h-3 w-3" /> Active
                       </Badge>
                     ) : (
-                      <Badge variant="secondary" className="bg-slate-100 text-slate-500 hover:bg-slate-100">
+                      <Badge variant="secondary" className="bg-slate-800 text-slate-300">
                         <X className="mr-1 h-3 w-3" /> Disabled
                       </Badge>
                     )}
@@ -214,55 +205,7 @@ export default async function AdminAlliancesPage({ searchParams }: AdminAlliance
             </TableBody>
           </Table>
 
-          {totalPages > 1 && (
-            <div className="mt-4 flex items-center justify-between">
-              <p className="text-sm text-muted-foreground">
-                Showing {((page - 1) * pageSize) + 1} to {Math.min(page * pageSize, totalCount)} of {totalCount} results
-              </p>
-              <Pagination className="w-auto mx-0">
-                <PaginationContent>
-                  <PaginationItem>
-                    <PaginationPrevious 
-                      href={page > 1 ? buildSearchParams(params, { page: (page - 1).toString() }) : "#"} 
-                      className={page <= 1 ? "pointer-events-none opacity-50" : ""}
-                    />
-                  </PaginationItem>
-                  
-                  {(() => {
-                    const { windowStart, windowEnd } = computePaginationWindow(page, totalPages);
-                    
-                    return Array.from({ length: windowEnd - windowStart + 1 }, (_, i) => {
-                      const pageNum = windowStart + i;
-                      return (
-                        <PaginationItem key={pageNum}>
-                          <PaginationLink 
-                            href={buildSearchParams(params, { page: pageNum.toString() })}
-                            isActive={page === pageNum}
-                          >
-                            {pageNum}
-                          </PaginationLink>
-                        </PaginationItem>
-                      );
-                    });
-                  })()}
-
-                  {totalPages > 5 && page < totalPages - 2 && (
-                    <PaginationItem>
-                      <PaginationEllipsis />
-                    </PaginationItem>
-                  )}
-
-                  <PaginationItem>
-                    <PaginationNext 
-                      href={page < totalPages ? buildSearchParams(params, { page: (page + 1).toString() }) : "#"} 
-                      className={page >= totalPages ? "pointer-events-none opacity-50" : ""}
-                    />
-                  </PaginationItem>
-                </PaginationContent>
-              </Pagination>
-            </div>
-          )}
-        </CardContent>
+          <DirectoryPagination page={page} pageSize={pageSize} total={totalCount} params={params} />
       </Card>
     </div>
   )

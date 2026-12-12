@@ -1,10 +1,12 @@
+import { AdminHeader } from "../../components/admin-header"
 import type { Metadata } from "next"
 import { prisma } from "@/lib/prisma"
 import { notFound } from "next/navigation"
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
-import { Shield, Users, Settings, Clock, MapPin, Hash, Check, X, Award } from "lucide-react"
+import { Users, Settings, Clock, MapPin, Hash, Check, X, Award } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { AdminTabs } from "@/app/admin/components/admin-tabs"
+import { TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { MembersTable } from "./members-table"
 import { cache } from "react"
 import { ensureAdmin } from "../../actions"
@@ -56,7 +58,7 @@ export async function generateMetadata({ params }: AdminAllianceDetailPageProps)
 }
 
 export default async function AdminAllianceDetailPage({ params }: AdminAllianceDetailPageProps) {
-  await ensureAdmin("MANAGE_ALLIANCES")
+  const { isBotAdmin } = await ensureAdmin("MANAGE_ALLIANCES")
   const { id } = await params
 
   const alliance = await getAlliance(id)
@@ -81,17 +83,7 @@ export default async function AdminAllianceDetailPage({ params }: AdminAllianceD
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div className="flex items-center space-x-3">
-          <div className="bg-primary/10 p-2 rounded-lg">
-            <Shield className="h-8 w-8 text-primary" />
-          </div>
-          <div>
-            <h1 className="text-3xl font-bold tracking-tight">{alliance.name}</h1>
-            <p className="text-muted-foreground font-mono text-xs">{alliance.id}</p>
-          </div>
-        </div>
-        <div className="flex items-center space-x-2">
+      <AdminHeader id="alliances" title={alliance.name} description={alliance.id}>
           {alliance.guildId && (
              <Badge variant="outline" className="text-xs">
                 Discord Server ID: {alliance.guildId}
@@ -100,13 +92,12 @@ export default async function AdminAllianceDetailPage({ params }: AdminAllianceD
           <Badge variant="outline">
             {alliance._count.members} Members
           </Badge>
-        </div>
-      </div>
+      </AdminHeader>
 
-      <Tabs defaultValue="overview" className="w-full">
+      <AdminTabs tabs={["overview", "members", "settings"]} className="w-full">
         <TabsList className="grid grid-cols-3 w-full max-w-[400px]">
           <TabsTrigger value="overview">Overview</TabsTrigger>
-          <TabsTrigger value="members">Members</TabsTrigger>
+          <TabsTrigger value="members">Members ({alliance._count.members})</TabsTrigger>
           <TabsTrigger value="settings">Settings</TabsTrigger>
         </TabsList>
         
@@ -212,7 +203,7 @@ export default async function AdminAllianceDetailPage({ params }: AdminAllianceD
               </CardDescription>
             </CardHeader>
             <CardContent>
-                <MembersTable allianceId={alliance.id} />
+                {isBotAdmin ? <MembersTable allianceId={alliance.id} /> : <p className="text-sm text-muted-foreground">Member details require full bot admin access.</p>}
             </CardContent>
           </Card>
         </TabsContent>
@@ -273,7 +264,7 @@ export default async function AdminAllianceDetailPage({ params }: AdminAllianceD
                 </CardContent>
             </Card>
         </TabsContent>
-      </Tabs>
+      </AdminTabs>
     </div>
   )
 }

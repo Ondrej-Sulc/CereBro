@@ -1,5 +1,6 @@
 'use server'
 
+import { audited, recordBatch } from "@/lib/admin-audit"
 import { requireBotAdmin } from "@/lib/auth-helpers";
 import { deleteFromGcs, uploadToGcs } from "@/lib/gcs";
 import logger from "@/lib/logger";
@@ -79,28 +80,32 @@ export type QuestPlanCreateInput = {
 export const createQuestPlan = withActionContext('createQuestPlan', async (data: QuestPlanCreateInput) => {
     const actingUser = await requireBotAdmin("MANAGE_QUESTS");
 
-    const plan = await prisma.questPlan.create({
-        data: {
-            title: data.title,
-            status: data.status,
-            videoUrl: data.videoUrl,
-            bannerUrl: data.bannerUrl,
-            bannerFit: data.bannerFit || "cover",
-            bannerPosition: data.bannerPosition || "center",
-            categoryId: data.categoryId,
-            creatorId: actingUser.id,
-            minStarLevel: data.minStarLevel,
-            maxStarLevel: data.maxStarLevel,
-            teamLimit: data.teamLimit,
-            requiredClasses: data.requiredClasses || [],
-            requiredTags: data.requiredTagIds ? {
-                connect: data.requiredTagIds.map(id => ({ id }))
-            } : undefined,
-            creators: data.creatorIds ? {
-                connect: data.creatorIds.map(id => ({ id }))
-            } : undefined
-        }
-    });
+    const { after: plan } = await audited(actingUser, "Quest", async tx => {
+      const after = await tx.questPlan.create({
+          include: { requiredTags: { select: { id: true } }, creators: { select: { id: true } } },
+          data: {
+              title: data.title,
+              status: data.status,
+              videoUrl: data.videoUrl,
+              bannerUrl: data.bannerUrl,
+              bannerFit: data.bannerFit || "cover",
+              bannerPosition: data.bannerPosition || "center",
+              categoryId: data.categoryId,
+              creatorId: actingUser.id,
+              minStarLevel: data.minStarLevel,
+              maxStarLevel: data.maxStarLevel,
+              teamLimit: data.teamLimit,
+              requiredClasses: data.requiredClasses || [],
+              requiredTags: data.requiredTagIds ? {
+                  connect: data.requiredTagIds.map(id => ({ id }))
+              } : undefined,
+              creators: data.creatorIds ? {
+                  connect: data.creatorIds.map(id => ({ id }))
+              } : undefined
+          }
+      })
+      return { after }
+    })
 
     revalidateQuestPlanList();
     return { success: true, planId: plan.id };
@@ -124,30 +129,35 @@ export type QuestPlanUpdateInput = {
 };
 
 export const updateQuestPlan = withActionContext('updateQuestPlan', async (data: QuestPlanUpdateInput) => {
-    await requireBotAdmin("MANAGE_QUESTS");
+    const actor = await requireBotAdmin("MANAGE_QUESTS");
 
-    await prisma.questPlan.update({
-        where: { id: data.id },
-        data: {
-            title: data.title,
-            status: data.status,
-            videoUrl: data.videoUrl,
-            bannerUrl: data.bannerUrl,
-            bannerFit: data.bannerFit,
-            bannerPosition: data.bannerPosition,
-            categoryId: data.categoryId,
-            minStarLevel: data.minStarLevel,
-            maxStarLevel: data.maxStarLevel,
-            teamLimit: data.teamLimit,
-            requiredClasses: data.requiredClasses,
-            requiredTags: data.requiredTagIds !== undefined ? {
-                set: data.requiredTagIds.map(id => ({ id }))
-            } : undefined,
-            creators: data.creatorIds !== undefined ? {
-                set: data.creatorIds.map(id => ({ id }))
-            } : undefined
-        }
-    });
+    await audited(actor, "Quest", async tx => {
+      const before = await tx.questPlan.findUniqueOrThrow({ where: { id: data.id }, include: { requiredTags: { select: { id: true } }, creators: { select: { id: true } } } })
+      const after = await tx.questPlan.update({
+          include: { requiredTags: { select: { id: true } }, creators: { select: { id: true } } },
+          where: { id: data.id },
+          data: {
+              title: data.title,
+              status: data.status,
+              videoUrl: data.videoUrl,
+              bannerUrl: data.bannerUrl,
+              bannerFit: data.bannerFit,
+              bannerPosition: data.bannerPosition,
+              categoryId: data.categoryId,
+              minStarLevel: data.minStarLevel,
+              maxStarLevel: data.maxStarLevel,
+              teamLimit: data.teamLimit,
+              requiredClasses: data.requiredClasses,
+              requiredTags: data.requiredTagIds !== undefined ? {
+                  set: data.requiredTagIds.map(id => ({ id }))
+              } : undefined,
+              creators: data.creatorIds !== undefined ? {
+                  set: data.creatorIds.map(id => ({ id }))
+              } : undefined
+          }
+      })
+      return { before, after }
+    })
 
     revalidateQuestPlanList();
     revalidateQuestPlanDetail(data.id);
@@ -155,18 +165,22 @@ export const updateQuestPlan = withActionContext('updateQuestPlan', async (data:
 });
 
 export const deleteQuestPlan = withActionContext('deleteQuestPlan', async (id: string) => {
-    await requireBotAdmin("MANAGE_QUESTS");
+    const actor = await requireBotAdmin("MANAGE_QUESTS");
 
-    await prisma.questPlan.delete({
-        where: { id }
-    });
+    await audited(actor, "Quest", async tx => {
+      const before = await tx.questPlan.delete({
+          include: { requiredTags: { select: { id: true } }, creators: { select: { id: true } } },
+          where: { id }
+      })
+      return { before }
+    })
 
     revalidateQuestPlanList();
     return { success: true };
 });
 
 export const uploadQuestBanner = withActionContext('uploadQuestBanner', async (questPlanId: string, formData: FormData) => {
-    await requireBotAdmin("MANAGE_QUESTS");
+    const actor = await requireBotAdmin("MANAGE_QUESTS");
 
     const file = formData.get('file');
     if (!file || !(file instanceof File)) {
@@ -190,10 +204,14 @@ export const uploadQuestBanner = withActionContext('uploadQuestBanner', async (q
     const publicUrl = await uploadToGcs(buffer, fileName, file.type);
 
     try {
-        await prisma.questPlan.update({
-            where: { id: questPlanId },
-            data: { bannerUrl: publicUrl }
-        });
+        await audited(actor, "Quest", async tx => {
+          const before = await tx.questPlan.findUniqueOrThrow({ where: { id: questPlanId } })
+          const after = await tx.questPlan.update({
+              where: { id: questPlanId },
+              data: { bannerUrl: publicUrl }
+          })
+          return { before, after }
+        })
     } catch (error) {
         await deleteFromGcs(fileName);
         logger.error({ err: error, questPlanId, fileName }, "Failed to update quest plan banner URL, deleted GCS object");
@@ -223,76 +241,75 @@ export const duplicateQuestPlan = withActionContext('duplicateQuestPlan', async 
 
     if (!sourcePlan) throw new Error("Source plan not found");
 
-    const newPlan = await prisma.questPlan.create({
-        data: {
-            title: `${sourcePlan.title} (Copy)`,
-            status: QuestPlanStatus.DRAFT,
-            videoUrl: sourcePlan.videoUrl,
-            bannerUrl: sourcePlan.bannerUrl,
-            bannerFit: sourcePlan.bannerFit,
-            bannerPosition: sourcePlan.bannerPosition,
-            categoryId: sourcePlan.categoryId,
-            creatorId: actingUser.id,
-            minStarLevel: sourcePlan.minStarLevel,
-            maxStarLevel: sourcePlan.maxStarLevel,
-            teamLimit: sourcePlan.teamLimit,
-            requiredClasses: sourcePlan.requiredClasses,
-            requiredTags: {
-                connect: sourcePlan.requiredTags.map(t => ({ id: t.id }))
-            },
-            encounters: {
-                create: sourcePlan.encounters.map(e => ({
-                    sequence: e.sequence,
-                    videoUrl: e.videoUrl,
-                    tips: e.tips,
-                    defenderId: e.defenderId,
-                    recommendedTags: e.recommendedTags,
-                    requiredClasses: e.requiredClasses,
-                    minStarLevel: e.minStarLevel,
-                    maxStarLevel: e.maxStarLevel,
-                    recommendedChampions: {
-                        connect: e.recommendedChampions.map(c => ({ id: c.id }))
-                    },
-                    requiredTags: {
-                        connect: e.requiredTags.map(t => ({ id: t.id }))
-                    },
-                    nodes: {
-                        create: e.nodes.map(n => ({
-                            nodeModifierId: n.nodeModifierId,
-                            isHighlighted: n.isHighlighted
-                        }))
-                    }
-                }))
-            }
-        }
-    });
+    const { after: newPlan } = await audited(actingUser, "Quest", async tx => {
+      const after = await tx.questPlan.create({
+          data: {
+              title: `${sourcePlan.title} (Copy)`,
+              status: QuestPlanStatus.DRAFT,
+              videoUrl: sourcePlan.videoUrl,
+              bannerUrl: sourcePlan.bannerUrl,
+              bannerFit: sourcePlan.bannerFit,
+              bannerPosition: sourcePlan.bannerPosition,
+              categoryId: sourcePlan.categoryId,
+              creatorId: actingUser.id,
+              minStarLevel: sourcePlan.minStarLevel,
+              maxStarLevel: sourcePlan.maxStarLevel,
+              teamLimit: sourcePlan.teamLimit,
+              requiredClasses: sourcePlan.requiredClasses,
+              requiredTags: {
+                  connect: sourcePlan.requiredTags.map(t => ({ id: t.id }))
+              },
+              encounters: {
+                  create: sourcePlan.encounters.map(e => ({
+                      sequence: e.sequence,
+                      videoUrl: e.videoUrl,
+                      tips: e.tips,
+                      defenderId: e.defenderId,
+                      recommendedTags: e.recommendedTags,
+                      requiredClasses: e.requiredClasses,
+                      minStarLevel: e.minStarLevel,
+                      maxStarLevel: e.maxStarLevel,
+                      recommendedChampions: {
+                          connect: e.recommendedChampions.map(c => ({ id: c.id }))
+                      },
+                      requiredTags: {
+                          connect: e.requiredTags.map(t => ({ id: t.id }))
+                      },
+                      nodes: {
+                          create: e.nodes.map(n => ({
+                              nodeModifierId: n.nodeModifierId,
+                              isHighlighted: n.isHighlighted
+                          }))
+                      }
+                  }))
+              }
+          }
+      })
+      return { after }
+    })
 
     revalidateQuestPlanList();
     return { success: true, planId: newPlan.id };
 });
 
 export const clearRecommendedChampionsInQuest = withActionContext('clearRecommendedChampionsInQuest', async (id: string) => {
-    await requireBotAdmin("MANAGE_QUESTS");
+    const actor = await requireBotAdmin("MANAGE_QUESTS");
 
-    const encounters = await prisma.questEncounter.findMany({
-        where: { questPlanId: id },
-        select: { id: true }
-    });
-
-    if (encounters.length > 0) {
-        await prisma.$transaction(
-            encounters.map(encounter =>
-                prisma.questEncounter.update({
-                    where: { id: encounter.id },
-                    data: {
-                        recommendedChampions: {
-                            set: []
-                        }
-                    }
-                })
-            )
-        );
-    }
+    await prisma.$transaction(async tx => {
+        const encounters = await tx.questEncounter.findMany({
+            where: { questPlanId: id, recommendedChampions: { some: {} } },
+            select: { id: true, questPlanId: true, recommendedChampions: { select: { id: true } } }
+        });
+        for (const encounter of encounters) {
+            await tx.questEncounter.update({
+                where: { id: encounter.id },
+                data: { recommendedChampions: { set: [] } }
+            });
+        }
+        await recordBatch(tx, actor, "Encounter", encounters.map(before => ({
+            before, after: { ...before, recommendedChampions: [] }
+        })));
+    }, { isolationLevel: "RepeatableRead" });
 
     revalidateQuestPlanDetail(id);
     return { success: true };

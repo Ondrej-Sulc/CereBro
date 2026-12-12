@@ -1472,3 +1472,23 @@ enum MembershipRequestType {
   INVITE
   REQUEST
 }
+
+// Snapshot identifiers survive deletion of the actor or target.
+model AdminAuditEvent {
+  id            String   @id @default(cuid())
+  createdAt     DateTime @default(now())
+  actorId       String
+  actorName     String
+  area          String
+  action        String
+  targetType    String
+  targetId      String
+  targetLabel   String
+  affectedCount Int      @default(1)
+  before        Json?
+  after         Json?
+
+  @@index([createdAt, id])
+  @@index([area, createdAt])
+  @@index([actorId, createdAt])
+}

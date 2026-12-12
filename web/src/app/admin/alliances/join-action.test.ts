@@ -9,6 +9,7 @@ const boundary = vi.hoisted(() => ({
   clearCache: vi.fn(),
   revalidatePath: vi.fn(),
 }));
+vi.mock("@/lib/admin-audit", () => ({ recordChange: vi.fn() }));
 vi.mock("@/lib/prisma", () => ({ prisma: db.prisma }));
 vi.mock("@/lib/auth-helpers", () => boundary);
 vi.mock("@/lib/cache", () => boundary);

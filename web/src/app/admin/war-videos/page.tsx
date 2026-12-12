@@ -1,3 +1,7 @@
+import { AdminHeader } from "../components/admin-header"
+import { StatusLinks } from "../components/status-links"
+import { Refresh } from "../components/refresh"
+import { redirect } from "next/navigation"
 import { getVideoFights } from '@cerebro/core/domain/war-recordings';
 import type { Metadata } from "next";
 import Image from "next/image";
@@ -184,7 +188,7 @@ export default async function AdminWarVideosPage({ searchParams }: AdminWarVideo
   const page = Number.isFinite(requestedPage) && requestedPage > 0 ? requestedPage : 1;
   const where = buildWarVideoWhere(status, query);
 
-  const [rawVideos, total] = await Promise.all([
+  const [rawVideos, statusCounts] = await Promise.all([
     prisma.warVideo.findMany({
       where,
       include: {
@@ -207,47 +211,30 @@ export default async function AdminWarVideosPage({ searchParams }: AdminWarVideo
       skip: (page - 1) * PAGE_SIZE,
       take: PAGE_SIZE,
     }),
-    prisma.warVideo.count({ where }),
+    prisma.warVideo.groupBy({ by: ["status"], where: buildWarVideoWhere("all", query), _count: true }),
   ]);
 
   const videos = rawVideos.map(video => ({ ...video, fights: getVideoFights(video) }));
 
-  const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
-  const activeStatusLabel = statusOptions.find((option) => option.value === status)?.label ?? "Pending";
+  const statuses = statusOptions.map(option => ({
+    ...option,
+    count: statusCounts.reduce((sum, item) => sum + (option.value === "all" || option.value === item.status ? item._count : 0), 0),
+    href: buildPageHref({ status: option.value, q: query }, 1),
+  }))
+  const total = statuses.find(option => option.value === status)?.count ?? 0
+  const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE))
+  if (page > pageCount) redirect(buildPageHref(resolvedSearchParams, pageCount))
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div className="flex flex-col gap-2">
-          <h1 className="text-2xl font-semibold tracking-tight">War Video Queue</h1>
-          <p className="text-sm text-muted-foreground">
-            Review pending submissions and manage published or rejected war videos.
-          </p>
-        </div>
-        <div className="rounded-md border bg-muted/30 px-3 py-2 text-sm sm:text-right">
-          <div className="font-semibold">{total.toLocaleString()} matching {total === 1 ? "video" : "videos"}</div>
-          <div className="text-xs text-muted-foreground">
-            {activeStatusLabel}{query ? `, "${query}"` : ""}
-          </div>
-        </div>
-      </div>
-
-      <form className="grid gap-3 md:grid-cols-[180px_minmax(240px,1fr)_auto_auto]" action="/admin/war-videos">
-        <select
-          name="status"
-          defaultValue={status}
-          className="h-10 rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
-        >
-          {statusOptions.map((option) => (
-            <option key={option.value} value={option.value}>
-              {option.label}
-            </option>
-          ))}
-        </select>
+      <AdminHeader id="war-videos"><Refresh /></AdminHeader>
+      <StatusLinks active={status} options={statuses} />
+      <form key={query} className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto_auto]" action="/admin/war-videos">
+        <input type="hidden" name="status" value={status} />
         <div className="relative">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input
-            name="q"
+            name="q" type="search" aria-label="Search war videos"
             defaultValue={query}
             placeholder="Search uploader, player, alliance, champion, URL, or description"
             className="pl-9"
@@ -259,8 +246,8 @@ export default async function AdminWarVideosPage({ searchParams }: AdminWarVideo
         </Button>
       </form>
 
-      <div className="rounded-md border">
-        <Table>
+      <div className="overflow-hidden rounded-xl border">
+        <Table className="max-md:block [&_tbody]:max-md:block [&_thead]:max-md:sr-only [&_tr]:max-md:grid [&_tr]:max-md:grid-cols-2 [&_tr]:max-md:p-2 [&_td:last-child]:max-md:col-span-2">
           <TableHeader>
             <TableRow>
               <TableHead className="w-[132px]">Video</TableHead>
@@ -332,11 +319,11 @@ export default async function AdminWarVideosPage({ searchParams }: AdminWarVideo
                       <span className="text-muted-foreground">-</span>
                     )}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap text-sm text-muted-foreground">
+                  <TableCell className="text-sm text-muted-foreground">
                     {formatDate(video.createdAt)}
                   </TableCell>
-                  <TableCell className="min-w-[320px]">
-                    <WarVideoRowActions videoId={video.id} status={video.status} />
+                  <TableCell className="md:min-w-[212px]">
+                    <WarVideoRowActions videoId={video.id} status={video.status} uploader={video.submittedBy.ingameName} />
                   </TableCell>
                 </TableRow>
               );
@@ -352,14 +339,14 @@ export default async function AdminWarVideosPage({ searchParams }: AdminWarVideo
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <p className="text-sm text-muted-foreground">
-          Showing {videos.length} of {total} videos
+          Page {page} of {pageCount} · {total} matching videos
         </p>
         <div className="flex gap-2">
           <Button asChild variant="outline" size="sm" aria-disabled={page <= 1} className={cn(page <= 1 && "pointer-events-none opacity-50")}>
-            <Link href={buildPageHref(resolvedSearchParams, page - 1)}>Previous</Link>
+            <Link tabIndex={page <= 1 ? -1 : undefined} href={buildPageHref(resolvedSearchParams, Math.max(1, page - 1))}>Previous</Link>
           </Button>
           <Button asChild variant="outline" size="sm" aria-disabled={page >= pageCount} className={cn(page >= pageCount && "pointer-events-none opacity-50")}>
-            <Link href={buildPageHref(resolvedSearchParams, page + 1)}>Next</Link>
+            <Link tabIndex={page >= pageCount ? -1 : undefined} href={buildPageHref(resolvedSearchParams, Math.min(pageCount, page + 1))}>Next</Link>
           </Button>
         </div>
       </div>

@@ -3,7 +3,7 @@ import { startOfDay, subDays, eachDayOfInterval, format } from "date-fns"
 
 export async function getGrowthData(days: number = 30) {
   const validatedDays = (Number.isInteger(days) && days >= 1) ? days : 30;
-  const startDate = startOfDay(subDays(new Date(), validatedDays))
+  const startDate = startOfDay(subDays(new Date(), validatedDays - 1))
 
   const [
       players, 
@@ -44,7 +44,7 @@ export async function getGrowthData(days: number = 30) {
     prisma.$queryRaw<{ date: Date, amount: bigint }[]>`
       SELECT DATE_TRUNC('day', "createdAt") as date, COALESCE(SUM("amountMinor"), 0)::bigint as amount
       FROM "SupportDonation"
-      WHERE "createdAt" >= ${startDate} AND "status" = 'succeeded'
+      WHERE "createdAt" >= ${startDate} AND "status" = 'succeeded' AND LOWER("currency") = 'eur'
       GROUP BY DATE_TRUNC('day', "createdAt")
     `,
     prisma.player.count({ where: { createdAt: { lt: startDate } } }),
@@ -52,7 +52,7 @@ export async function getGrowthData(days: number = 30) {
     prisma.botUser.count({ where: { createdAt: { lt: startDate } } }),
     prisma.roster.count({ where: { createdAt: { lt: startDate } } }),
     prisma.supportDonation.aggregate({
-        where: { createdAt: { lt: startDate }, status: 'succeeded' },
+        where: { createdAt: { lt: startDate }, status: 'succeeded', currency: { equals: 'eur', mode: 'insensitive' } },
         _sum: { amountMinor: true }
     }).then(res => Number(res._sum.amountMinor || 0))
   ])

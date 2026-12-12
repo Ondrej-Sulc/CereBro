@@ -2,7 +2,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DuelSource, DuelStatus, Prisma } from "@prisma/client";
 
 const prismaFake = vi.hoisted(() => ({
+  $transaction: vi.fn(),
+  adminAuditEvent: { createMany: vi.fn(), create: vi.fn() },
   duel: {
+    findUniqueOrThrow: vi.fn(),
+    updateManyAndReturn: vi.fn(),
     count: vi.fn(),
     findMany: vi.fn(),
     updateMany: vi.fn(),
@@ -37,7 +41,8 @@ import {
 describe("admin duel actions", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    authFake.requireBotAdmin.mockResolvedValue({ id: "admin_1" });
+    prismaFake.$transaction.mockImplementation((fn: (tx: typeof prismaFake) => Promise<unknown>) => fn(prismaFake));
+    authFake.requireBotAdmin.mockResolvedValue({ id: "admin_1", ingameName: "Admin" });
     prismaFake.duel.findMany.mockResolvedValue([]);
     prismaFake.duel.updateMany.mockResolvedValue({ count: 0 });
     prismaFake.duel.count.mockResolvedValue(0);
@@ -75,7 +80,7 @@ describe("admin duel actions", () => {
   });
 
   it("updates all duels matching the filter and source status", async () => {
-    prismaFake.duel.updateMany.mockResolvedValueOnce({ count: 143 });
+    prismaFake.duel.updateManyAndReturn.mockResolvedValueOnce(Array.from({ length: 143 }, (_, i) => ({ id: i + 1 })));
 
     await expect(bulkUpdateDuels({
       filter: { status: "OUTDATED", source: "GUIA_MTC", q: "doom" },
@@ -83,7 +88,12 @@ describe("admin duel actions", () => {
       toStatus: DuelStatus.ARCHIVED,
     })).resolves.toEqual({ success: true, updatedCount: 143, message: undefined });
 
-    expect(prismaFake.duel.updateMany).toHaveBeenCalledWith({
+    expect(prismaFake.adminAuditEvent.createMany.mock.calls[0][0].data).toHaveLength(143);
+    expect(prismaFake.adminAuditEvent.createMany.mock.calls[0][0].data[0]).toMatchObject({
+      actorId: "admin_1", targetId: "1", before: { status: "OUTDATED" }, after: { status: "ARCHIVED" },
+    });
+    expect(prismaFake.duel.updateManyAndReturn).toHaveBeenCalledWith({
+      select: { id: true },
       where: expect.objectContaining({
         status: DuelStatus.OUTDATED,
         source: DuelSource.GUIA_MTC,

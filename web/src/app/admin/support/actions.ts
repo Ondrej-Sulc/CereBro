@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import type { Prisma } from "@prisma/client";
+import { recordChange } from "@/lib/admin-audit"
 import { prisma } from "@/lib/prisma";
 import { setMonthlyTargetEur } from "@/lib/support-config";
 import { ensureAdmin } from "../actions";
@@ -14,7 +15,7 @@ export type LinkSupportDonationResult = {
 };
 
 export const updateMonthlyCostAction = withActionContext('updateMonthlyCostAction', async (formData: FormData) => {
-  await ensureAdmin("MANAGE_SYSTEM");
+  const actor = await ensureAdmin("MANAGE_SYSTEM");
 
   const raw = formData.get("monthly_cost_eur");
   const value = Number(raw);
@@ -23,7 +24,7 @@ export const updateMonthlyCostAction = withActionContext('updateMonthlyCostActio
     throw new Error("Invalid value: must be a finite number >0 and <=10000");
   }
 
-  await setMonthlyTargetEur(value);
+  await setMonthlyTargetEur(value, actor);
   revalidatePath("/admin/support");
   revalidatePath("/support");
 });
@@ -148,6 +149,9 @@ export const linkSupportDonationToPlayerAction = withActionContext(
         },
       });
 
+      await recordChange(tx, actor, "Support link", {
+        before: { id: donationId, linked: false }, after: { id: donationId, linked: true }, count: update.count,
+      });
       return update.count;
     });
 

@@ -1,5 +1,10 @@
 "use client"
 
+import Image from "next/image"
+import {
+    AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
+    AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
 import { useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -26,7 +31,7 @@ import { createAbility, updateAbility, deleteAbility } from "./actions"
 import { useToast } from "@/hooks/use-toast"
 import { cn } from "@/lib/utils"
 import { ScrollArea } from "@/components/ui/scroll-area"
-import { useRouter } from "next/navigation"
+import { useRouter, useSearchParams } from "next/navigation"
 
 type Ability = {
     id: number;
@@ -52,7 +57,7 @@ function DiscordEmoji({ emoji, className }: { emoji: string | null, className?: 
         const id = match[3];
         const ext = isAnimated ? 'gif' : 'png';
         return (
-            <img 
+            <Image width={24} height={24} unoptimized
                 src={`https://cdn.discordapp.com/emojis/${id}.${ext}`} 
                 alt={name} 
                 title={`:${name}:`}
@@ -66,16 +71,28 @@ function DiscordEmoji({ emoji, className }: { emoji: string | null, className?: 
 
 export function AbilityList({ initialAbilities, allCategories }: { initialAbilities: Ability[], allCategories: Category[] }) {
     const abilities = initialAbilities;
-    const [isDialogOpen, setIsDialogOpen] = useState(false)
-    const [editingAbility, setEditingAbility] = useState<Ability | null>(null)
-    const [name, setName] = useState("")
-    const [description, setDescription] = useState("")
-    const [emoji, setEmoji] = useState("")
-    const [selectedCategoryIds, setSelectedCategoryIds] = useState<number[]>([])
+    const params = useSearchParams()
+    const initialAbility = abilities.find(ability => ability.id === Number(params.get("ability"))) ?? null
+    const [isDialogOpen, setIsDialogOpen] = useState(!!initialAbility)
+    const [deleting, setDeleting] = useState<Ability | null>(null)
+    const [editingAbility, setEditingAbility] = useState<Ability | null>(initialAbility)
+    const [name, setName] = useState(initialAbility?.name ?? "")
+    const [description, setDescription] = useState(initialAbility?.description ?? "")
+    const [emoji, setEmoji] = useState(initialAbility?.emoji ?? "")
+    const [selectedCategoryIds, setSelectedCategoryIds] = useState<number[]>(initialAbility?.categories.map(c => c.id) ?? [])
     const [isSubmitting, setIsSubmitting] = useState(false)
-    const [searchQuery, setSearchQuery] = useState("")
+    const [searchQuery, setSearchQuery] = useState(params.get("query") ?? "")
     const { toast } = useToast()
     const router = useRouter()
+
+    function changeDialog(open: boolean) {
+        setIsDialogOpen(open)
+        if (!open && params.has("ability")) {
+            const url = new URL(window.location.href)
+            url.searchParams.delete("ability")
+            window.history.replaceState(null, "", url)
+        }
+    }
 
     const handleOpenDialog = (ability?: Ability) => {
         if (ability) {
@@ -112,40 +129,56 @@ export function AbilityList({ initialAbilities, allCategories }: { initialAbilit
                 await createAbility(name, description || null, emoji || null, selectedCategoryIds)
                 toast({ title: "Ability created" })
             }
-            setIsDialogOpen(false)
+            changeDialog(false)
             router.refresh()
-        } catch (error) {
+        } catch {
             toast({ title: "Error saving ability", variant: "destructive" })
         } finally {
             setIsSubmitting(false)
         }
     }
 
-    const handleDelete = async (id: number) => {
-        if (!confirm("Are you sure? This will remove this ability from all champions.")) return
+    const handleDelete = async () => {
+        if (!deleting || isSubmitting) return
+        setIsSubmitting(true)
         try {
-            await deleteAbility(id)
+            await deleteAbility(deleting.id)
             toast({ title: "Ability deleted" })
             router.refresh()
-        } catch (error) {
+        } catch {
             toast({ title: "Error deleting ability", variant: "destructive" })
+        } finally {
+            setIsSubmitting(false)
         }
     }
 
-    const filteredAbilities = abilities.filter(a => a.name.toLowerCase().includes(searchQuery.toLowerCase()))
+    const [scope, setScope] = useState("all")
+    const query = searchQuery.trim().toLowerCase()
+    const filteredAbilities = abilities.filter(ability => {
+        if (scope === "unused" && ability._count.champions) return false
+        if (scope === "uncategorized" && ability.categories.length) return false
+        return [ability.name, ability.description, ...ability.categories.map(c => c.name)]
+            .some(value => value?.toLowerCase().includes(query))
+    })
 
     return (
         <div className="space-y-4">
-            <div className="flex justify-between items-center gap-4">
+            <div className="flex flex-wrap justify-between items-center gap-3">
                 <div className="relative max-w-sm w-full">
                     <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
                     <Input 
-                        placeholder="Search abilities..." 
+                        aria-label="Search abilities" type="search" placeholder="Ability, category or description"
                         value={searchQuery}
                         onChange={e => setSearchQuery(e.target.value)}
                         className="pl-9 bg-card"
                     />
                 </div>
+                <select className="h-10 rounded-md border bg-card px-3 text-sm" aria-label="Ability links" value={scope} onChange={event => setScope(event.target.value)}>
+                    <option value="all">All abilities</option>
+                    <option value="uncategorized">No category</option>
+                    <option value="unused">No linked champions</option>
+                </select>
+                <span className="mr-auto text-sm text-muted-foreground">{filteredAbilities.length} matching</span>
                 <Button onClick={() => handleOpenDialog()}>
                     <Plus className="w-4 h-4 mr-2" /> Add Ability
                 </Button>
@@ -202,11 +235,11 @@ export function AbilityList({ initialAbilities, allCategories }: { initialAbilit
                                     </span>
                                 </TableCell>
                                 <TableCell className="text-right">
-                                    <div className="flex justify-end gap-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">
+                                    <div className="flex justify-end gap-1">
                                         <Button variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground hover:text-primary" onClick={() => handleOpenDialog(ability)} aria-label="Edit ability">
                                             <Edit2 className="w-4 h-4" />
                                         </Button>
-                                        <Button variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground hover:text-destructive hover:bg-destructive/10" onClick={() => handleDelete(ability.id)} aria-label="Delete ability">
+                                        <Button variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground hover:text-destructive hover:bg-destructive/10" disabled={isSubmitting} onClick={() => setDeleting(ability)} aria-label="Delete ability">
                                             <Trash2 className="w-4 h-4" />
                                         </Button>
                                     </div>
@@ -227,8 +260,23 @@ export function AbilityList({ initialAbilities, allCategories }: { initialAbilit
                 </Table>
             </div>
 
-            <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
-                <DialogContent className="max-w-2xl">
+            <AlertDialog open={!!deleting} onOpenChange={open => { if (!open) setDeleting(null) }}>
+                <AlertDialogContent>
+                    <AlertDialogHeader>
+                        <AlertDialogTitle>Delete {deleting?.name}?</AlertDialogTitle>
+                        <AlertDialogDescription>
+                            This permanently deletes the ability and removes {deleting?._count.champions} champion links.
+                        </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                        <AlertDialogCancel>Cancel</AlertDialogCancel>
+                        <AlertDialogAction className="bg-rose-700 text-white hover:bg-rose-600" onClick={handleDelete}>Delete ability</AlertDialogAction>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
+
+            <Dialog open={isDialogOpen} onOpenChange={changeDialog}>
+                <DialogContent className="max-h-[85dvh] max-w-2xl overflow-y-auto">
                     <DialogHeader>
                         <DialogTitle>{editingAbility ? "Edit Ability" : "Add Ability"}</DialogTitle>
                     </DialogHeader>
@@ -307,7 +355,7 @@ export function AbilityList({ initialAbilities, allCategories }: { initialAbilit
                         </div>
                     </div>
                     <DialogFooter>
-                        <Button variant="outline" onClick={() => setIsDialogOpen(false)}>Cancel</Button>
+                        <Button variant="outline" onClick={() => changeDialog(false)}>Cancel</Button>
                         <Button onClick={handleSave} disabled={isSubmitting || !name.trim()}>Save Ability</Button>
                     </DialogFooter>
                 </DialogContent>

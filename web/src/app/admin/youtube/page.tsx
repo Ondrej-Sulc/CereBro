@@ -1,10 +1,10 @@
+import { AdminHeader } from "../components/admin-header"
 import type { Metadata } from "next";
 import { prisma } from "@/lib/prisma";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { CheckCircle2, AlertCircle } from "lucide-react";
-import Link from "next/link";
 import { ensureAdmin } from "../actions";
 
 export const metadata: Metadata = {
@@ -18,26 +18,27 @@ export default async function YouTubeAdminPage({
 }: {
   searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
 }) {
-  await ensureAdmin("MANAGE_SYSTEM");
+  const { isBotAdmin } = await ensureAdmin("MANAGE_SYSTEM");
 
   const currentToken = await prisma.systemConfig.findUnique({
-      where: { key: 'YOUTUBE_REFRESH_TOKEN' }
+      where: { key: "YOUTUBE_REFRESH_TOKEN" }, select: { key: true }
   });
 
   const { success, error } = await searchParams;
 
   return (
-    <div className="container mx-auto p-8 max-w-2xl">
-      <Card className="border-slate-800 bg-slate-900/50">
+    <div className="space-y-6">
+      <AdminHeader id="youtube" />
+      <Card className="max-w-2xl">
         <CardHeader>
-          <CardTitle className="text-white">YouTube Authentication</CardTitle>
+          <CardTitle className="text-white">Channel authorization</CardTitle>
         </CardHeader>
         <CardContent className="space-y-6">
           <div className="flex items-center justify-between p-4 rounded-lg bg-slate-950 border border-slate-800">
             <div className="space-y-1">
               <p className="text-sm font-medium text-slate-200">Status</p>
               <p className="text-xs text-slate-400">
-                {currentToken ? "Token Present" : "No Token Found"}
+                {currentToken ? "Refresh token stored" : "No refresh token stored"}
               </p>
             </div>
             {currentToken ? (
@@ -69,17 +70,17 @@ export default async function YouTubeAdminPage({
             </Alert>
           )}
 
-          <div className="flex flex-col gap-4">
+          {isBotAdmin ? <div className="flex flex-col gap-4">
              <p className="text-sm text-slate-400">
                 Clicking below will redirect you to Google to authorize the CereBro app. 
                 Ensure you are logging in with the account that owns the YouTube channel.
              </p>
-             <Link href="/api/admin/youtube/auth">
-                <Button className="w-full bg-red-600 hover:bg-red-700 text-white">
-                    Connect YouTube Account
-                </Button>
-             </Link>
-          </div>
+             <Button asChild className="w-full">
+               <a href="/api/admin/youtube/auth">
+                 {currentToken ? "Reconnect YouTube account" : "Connect YouTube account"}
+               </a>
+             </Button>
+          </div> : <p className="text-sm text-muted-foreground">Only full bot admins can authorize a YouTube account.</p>}
         </CardContent>
       </Card>
     </div>

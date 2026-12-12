@@ -1,5 +1,6 @@
 "use client";
 
+import { toast } from "@/hooks/use-toast";
 import { useState } from "react";
 import { useFormStatus } from "react-dom";
 import { Link as LinkIcon } from "lucide-react";
@@ -67,7 +68,13 @@ function LinkDonationDialog({ donation }: { donation: UnlinkedSupportDonation })
   }
 
   async function linkDonationFormAction(formData: FormData) {
-    await linkSupportDonationToPlayerAction(formData);
+    try {
+      const result = await linkSupportDonationToPlayerAction(formData);
+      resetSelection(false);
+      toast({ title: "Payment linked", description: `${result.updatedCount} payment records linked to ${selectedPlayerName}.` });
+    } catch {
+      toast({ title: "Couldn’t link this payment", description: "Refresh to check whether another admin already linked it.", variant: "destructive" });
+    }
   }
 
   return (

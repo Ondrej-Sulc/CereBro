@@ -3,112 +3,57 @@
 import { Input } from "@/components/ui/input"
 import { Search, X } from "lucide-react"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
-import { useTransition, useState } from "react"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { useTransition } from "react"
 import { Button } from "@/components/ui/button"
-import { useDebouncedCallback } from "use-debounce"
-
-interface FilterOption {
-  label: string
-  value: string
-}
 
 interface TableFiltersProps {
-  placeholder?: string
-  filters?: {
+  placeholder: string
+  filters: {
     name: string
     label: string
     pluralLabel?: string
-    options: FilterOption[]
+    options: { label: string; value: string }[]
   }[]
 }
 
-export function TableFilters({ placeholder = "Search...", filters = [] }: TableFiltersProps) {
+export function TableFilters({ placeholder, filters }: TableFiltersProps) {
   const router = useRouter()
   const pathname = usePathname()
-  const searchParams = useSearchParams()
-  const [, startTransition] = useTransition()
-  const [query, setQuery] = useState(searchParams.get("query") || "")
+  const params = useSearchParams()
+  const [pending, startTransition] = useTransition()
 
-  const debouncedPush = useDebouncedCallback((queryString: string) => {
-    startTransition(() => {
-      router.push(`${pathname}?${queryString}`)
-    })
-  }, 300)
-
-  function handleSearch(term: string) {
-    setQuery(term)
-    const params = new URLSearchParams(searchParams.toString())
-    params.set("page", "1")
-    if (term) {
-      params.set("query", term)
-    } else {
-      params.delete("query")
+  function apply(data?: FormData) {
+    const next = new URLSearchParams(params.toString())
+    next.delete("page")
+    for (const key of ["query", ...filters.map(filter => filter.name)]) {
+      const value = data?.get(key)?.toString().trim()
+      if (value) next.set(key, value)
+      else next.delete(key)
     }
-    debouncedPush(params.toString())
+    startTransition(() => router.push(next.size ? `${pathname}?${next}` : pathname, { scroll: false }))
   }
-
-  function handleFilterChange(name: string, value: string) {
-    const params = new URLSearchParams(searchParams.toString())
-    params.set("page", "1")
-    if (value && value !== "all") {
-      params.set(name, value)
-    } else {
-      params.delete(name)
-    }
-    debouncedPush(params.toString())
-  }
-
-  function clearFilters() {
-    debouncedPush.cancel()
-    startTransition(() => {
-      router.push(`${pathname}`)
-    })
-  }
-
-  const hasFilters = searchParams.size > 0 && !(searchParams.size === 1 && searchParams.has("page"))
 
   return (
-    <div className="flex flex-col gap-4 md:flex-row md:items-center">
-      <div className="relative flex-1">
-        <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-        <Input
-          type="search"
-          placeholder={placeholder}
-          className="pl-8 md:max-w-[300px]"
-          value={query}
-          onChange={(e) => handleSearch(e.target.value)}
-        />
+    <form key={params.toString()} role="search" className="flex flex-wrap items-center gap-2"
+      onSubmit={event => { event.preventDefault(); apply(new FormData(event.currentTarget)) }}>
+      <div className="relative min-w-0 grow basis-64">
+        <Search className="absolute left-3 top-3 size-4 text-muted-foreground" />
+        <Input type="search" name="query" aria-label={placeholder} placeholder={placeholder}
+          className="bg-card pl-9" defaultValue={params.get("query") ?? ""} />
       </div>
-      <div className="flex flex-wrap items-center gap-2">
-        {filters.map((filter) => (
-          <Select
-            key={filter.name}
-            value={searchParams.get(filter.name) || "all"}
-            onValueChange={(value) => handleFilterChange(filter.name, value)}
-          >
-            <SelectTrigger className="w-[160px]">
-              <SelectValue placeholder={filter.label} />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">
-                All {filter.pluralLabel ?? filter.label}
-              </SelectItem>
-              {filter.options.map((option) => (
-                <SelectItem key={option.value} value={option.value}>
-                  {option.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        ))}
-        {hasFilters && (
-          <Button variant="ghost" onClick={clearFilters} className="h-10 px-2 lg:px-3">
-            Reset
-            <X className="ml-2 h-4 w-4" />
-          </Button>
-        )}
-      </div>
-    </div>
+      {filters.map(filter => (
+        <select key={filter.name} name={filter.name} aria-label={filter.label}
+          className="h-10 min-w-0 flex-1 basis-36 rounded-md border border-input bg-card px-2 text-sm sm:max-w-52"
+          defaultValue={params.get(filter.name) ?? ""}>
+          <option value="">All {filter.pluralLabel ?? filter.label}</option>
+          {filter.options.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+        </select>
+      ))}
+      <Button type="submit" disabled={pending}>{pending ? "Filtering…" : "Apply"}</Button>
+      <Button type="button" variant="ghost" disabled={pending}
+        onClick={event => { event.currentTarget.form?.reset(); apply() }}>
+        <X className="size-4" />Reset
+      </Button>
+    </form>
   )
 }

@@ -1,6 +1,9 @@
 "use client";
 
 import { NodeModifierIcon } from "@/components/nodes/NodeModifierIcon";
+import { AdminHeader } from "@/app/admin/components/admin-header"
+
+
 import { useState, useEffect, useMemo, useRef, type ChangeEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { useToast } from "@/hooks/use-toast";
@@ -12,7 +15,8 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { AdminTabs } from "@/app/admin/components/admin-tabs"
+import { TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { bulkAddEncounterVideos, bulkCreateQuestEncounters, bulkImportNodeModifiersFromJson, createQuestEncounter, deleteQuestEncounter, reorderQuestEncounters, updateQuestEncounter } from "@/app/actions/quest-encounters";
 import type { BulkNodeImportResult } from "@/app/actions/quest-encounters";
 import { clearRecommendedChampionsInQuest, updateFeaturedPlayers, updateQuestPlan, uploadQuestBanner } from "@/app/actions/quest-plan-admin";
@@ -22,7 +26,7 @@ import { parseTimestamps, extractYouTubeVideoId } from "@/lib/parseTimestamps";
 import { autoFormatTipsAction } from "@/app/actions/ai-format-tips";
 import { motion, AnimatePresence } from "framer-motion";
 import {
-    ArrowLeft, ChevronLeft, ChevronRight, ChevronUp, ChevronDown, ExternalLink,
+    ChevronLeft, ChevronRight, ChevronUp, ChevronDown, ExternalLink,
     XCircle, ImageIcon, Loader2, Upload, Eraser, Save, Wand2, Download,
     ClipboardPaste, Plus, Trash2, LayoutList, SlidersHorizontal, FileStack,
     Info, ShieldAlert, Users, Tag as TagIcon, EyeOff, Eye, Archive, Check, Video, Star, Copy
@@ -91,7 +95,7 @@ interface Props {
 
 function AdminQuestTabs({ children }: { children: ReactNode }) {
     return (
-        <Tabs defaultValue="fights" className="w-full space-y-6 overflow-visible">
+        <AdminTabs tabs={["fights", "routes", "presets", "videos", "import", "settings"]} className="w-full space-y-6 overflow-visible">
             <div className="overflow-x-auto">
                 <TabsList className="inline-grid min-w-max grid-cols-6 bg-slate-950/90 border border-slate-800 p-1 h-11">
                     <TabsTrigger
@@ -139,7 +143,7 @@ function AdminQuestTabs({ children }: { children: ReactNode }) {
                 </TabsList>
             </div>
             {children}
-        </Tabs>
+        </AdminTabs>
     );
 }
 
@@ -1276,14 +1280,8 @@ export default function AdminQuestBuilderClient({ initialQuest, categories, tags
 
     return (
         <div className="space-y-6">
-            <div className="flex items-center justify-between mb-4">
-                <div className="flex items-center space-x-4">
-                    <Button variant="ghost" onClick={() => router.push('/admin/quests')}>
-                        <ArrowLeft className="h-4 w-4 mr-2" /> Back to Quests
-                    </Button>
-                    <h1 className="text-3xl font-bold">{initialQuest.title}</h1>
-                </div>
-                <div className="flex items-center gap-2">
+            <AdminHeader id="quests" title={initialQuest.title}
+                description={`${initialQuest.status.toLowerCase()} · ${initialQuest.encounters.length} encounters`}>
                     <Button
                         variant="outline"
                         onClick={handleExportJson}
@@ -1295,13 +1293,12 @@ export default function AdminQuestBuilderClient({ initialQuest, categories, tags
                             : <Download className="h-4 w-4 mr-2" />}
                         Export JSON
                     </Button>
-                    <Link href={`/planning/quests/${initialQuest.id}`}>
-                        <Button variant="outline" className="border-sky-800 text-sky-400 hover:bg-sky-950/50 hover:text-sky-300">
-                            <ExternalLink className="h-4 w-4 mr-2" /> View Plan
-                        </Button>
-                    </Link>
-                </div>
-            </div>
+                    <Button asChild variant="outline">
+                        <Link href={`/planning/quests/${initialQuest.id}`}>
+                            <ExternalLink className="size-4" /> View plan
+                        </Link>
+                    </Button>
+            </AdminHeader>
 
             <AdminQuestTabs>
                 <QuestSettingsPanel>

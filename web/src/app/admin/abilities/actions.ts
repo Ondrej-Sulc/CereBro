@@ -1,5 +1,6 @@
 "use server"
 
+import { audited } from "@/lib/admin-audit"
 import { prisma } from "@/lib/prisma"
 import { revalidatePath } from "next/cache"
 import { ensureAdmin } from "../actions"
@@ -14,26 +15,36 @@ export const getAbilityCategories = withActionContext('getAbilityCategories', as
 });
 
 export const createAbilityCategory = withActionContext('createAbilityCategory', async (name: string, description: string) => {
-    await ensureAdmin("MANAGE_CHAMPIONS")
-    await prisma.abilityCategory.create({
-        data: { name, description }
+    const actor = await ensureAdmin("MANAGE_CHAMPIONS")
+    await audited(actor, "Ability category", async tx => {
+      const after = await tx.abilityCategory.create({
+          data: { name, description }
+      })
+      return { after }
     })
     revalidatePath("/admin/abilities")
 });
 
 export const updateAbilityCategory = withActionContext('updateAbilityCategory', async (id: number, name: string, description: string) => {
-    await ensureAdmin("MANAGE_CHAMPIONS")
-    await prisma.abilityCategory.update({
-        where: { id },
-        data: { name, description }
+    const actor = await ensureAdmin("MANAGE_CHAMPIONS")
+    await audited(actor, "Ability category", async tx => {
+      const before = await tx.abilityCategory.findUniqueOrThrow({ where: { id } })
+      const after = await tx.abilityCategory.update({
+          where: { id },
+          data: { name, description }
+      })
+      return { before, after }
     })
     revalidatePath("/admin/abilities")
 });
 
 export const deleteAbilityCategory = withActionContext('deleteAbilityCategory', async (id: number) => {
-    await ensureAdmin("MANAGE_CHAMPIONS")
-    await prisma.abilityCategory.delete({
-        where: { id }
+    const actor = await ensureAdmin("MANAGE_CHAMPIONS")
+    await audited(actor, "Ability category", async tx => {
+      const before = await tx.abilityCategory.delete({
+          where: { id }
+      })
+      return { before }
     })
     revalidatePath("/admin/abilities")
 });
@@ -52,40 +63,53 @@ export const getAbilities = withActionContext('getAbilities', async () => {
 });
 
 export const createAbility = withActionContext('createAbility', async (name: string, description: string | null, emoji: string | null, categoryIds: number[]) => {
-    await ensureAdmin("MANAGE_CHAMPIONS")
-    await prisma.ability.create({
-        data: {
-            name,
-            description,
-            emoji,
-            categories: {
-                connect: categoryIds.map(id => ({ id }))
-            }
-        }
+    const actor = await ensureAdmin("MANAGE_CHAMPIONS")
+    await audited(actor, "Ability", async tx => {
+      const after = await tx.ability.create({
+          include: { categories: { select: { id: true } } },
+          data: {
+              name,
+              description,
+              emoji,
+              categories: {
+                  connect: categoryIds.map(id => ({ id }))
+              }
+          }
+      })
+      return { after }
     })
     revalidatePath("/admin/abilities")
 });
 
 export const updateAbility = withActionContext('updateAbility', async (id: number, name: string, description: string | null, emoji: string | null, categoryIds: number[]) => {
-    await ensureAdmin("MANAGE_CHAMPIONS")
-    await prisma.ability.update({
-        where: { id },
-        data: {
-            name,
-            description,
-            emoji,
-            categories: {
-                set: categoryIds.map(categoryId => ({ id: categoryId }))
-            }
-        }
+    const actor = await ensureAdmin("MANAGE_CHAMPIONS")
+    await audited(actor, "Ability", async tx => {
+      const before = await tx.ability.findUniqueOrThrow({ where: { id }, include: { categories: { select: { id: true } } } })
+      const after = await tx.ability.update({
+          include: { categories: { select: { id: true } } },
+          where: { id },
+          data: {
+              name,
+              description,
+              emoji,
+              categories: {
+                  set: categoryIds.map(categoryId => ({ id: categoryId }))
+              }
+          }
+      })
+      return { before, after }
     })
     revalidatePath("/admin/abilities")
 });
 
 export const deleteAbility = withActionContext('deleteAbility', async (id: number) => {
-    await ensureAdmin("MANAGE_CHAMPIONS")
-    await prisma.ability.delete({
-        where: { id }
+    const actor = await ensureAdmin("MANAGE_CHAMPIONS")
+    await audited(actor, "Ability", async tx => {
+      const before = await tx.ability.delete({
+          include: { categories: { select: { id: true } } },
+          where: { id }
+      })
+      return { before }
     })
     revalidatePath("/admin/abilities")
 });

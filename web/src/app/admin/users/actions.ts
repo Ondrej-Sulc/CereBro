@@ -1,5 +1,6 @@
 "use server"
 
+import { audited } from "@/lib/admin-audit"
 import { prisma } from "@/lib/prisma"
 import { ensureAdmin } from "../actions"
 import { revalidatePath } from "next/cache"
@@ -25,12 +26,17 @@ export const updateBotUserPermissions = withActionContext('updateBotUserPermissi
   const filteredPermissions = data.permissions.filter(p => validPermissionIds.has(p as Permission)) as Permission[];
 
   try {
-    await prisma.botUser.update({
-      where: { id: botUserId },
-      data: { 
-        permissions: filteredPermissions,
-        ...(user.isBotAdmin ? { isBotAdmin: data.isBotAdmin } : {}) // Only apply isBotAdmin if they have permission
-      }
+    await audited(user, "Permissions", async tx => {
+      const before = await tx.botUser.findUniqueOrThrow({ where: { id: botUserId }, select: { id: true, isBotAdmin: true, permissions: true } })
+      const after = await tx.botUser.update({
+        select: { id: true, isBotAdmin: true, permissions: true },
+        where: { id: botUserId },
+        data: {
+          permissions: filteredPermissions,
+          ...(user.isBotAdmin ? { isBotAdmin: data.isBotAdmin } : {}) // Only apply isBotAdmin if they have permission
+        }
+      })
+      return { before, after }
     })
 
     revalidatePath("/admin/users")

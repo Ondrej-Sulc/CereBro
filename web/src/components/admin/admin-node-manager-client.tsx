@@ -3,7 +3,7 @@
 import { NodeModifierIcon } from "@/components/nodes/NodeModifierIcon";
 import { NodeModifierIconEditor } from "@/components/nodes/NodeModifierIconEditor";
 import { useState, useEffect } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { WarNode, WarNodeAllocation, NodeModifier, WarMapType } from "@prisma/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -13,20 +13,15 @@ import { Badge } from "@/components/ui/badge";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { searchModifiers, addAllocation, removeAllocation, updateAllocation, copyAllocations, massCopyAllocations } from "@/app/admin/nodes/actions";
-import { Loader2, Plus, Trash2, Search, X, Pencil, Copy, ArrowRight, Layers } from "lucide-react";
+import { Loader2, Plus, Search, X, Pencil, Copy, ArrowRight, Layers } from "lucide-react";
 import { useDebounce } from "@/hooks/use-debounce";
 import { useToast } from "@/hooks/use-toast";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
 import { useMemo } from "react";
 
-const MCOC_TIER_PRESETS = [
-    { name: "Elite (Tier 1)", min: 1, max: 1 },
-    { name: "Expert (Tier 2)", min: 2, max: 2 },
-    { name: "Challenger (Tiers 3-5)", min: 3, max: 5 },
-    { name: "Hard (Tiers 6-9)", min: 6, max: 9 },
-    { name: "Intermediate (Tiers 10-12)", min: 10, max: 12 },
-];
+import { MCOC_TIER_PRESETS, tierLabel } from "./war-range";
+import { RemoveRule } from "./remove-rule";
 
 type WarNodeWithAllocations = WarNode & {
     allocations: (WarNodeAllocation & { nodeModifier: NodeModifier })[];
@@ -39,12 +34,14 @@ interface AdminNodeManagerClientProps {
 export default function AdminNodeManagerClient({ initialNodes }: AdminNodeManagerClientProps) {
     const router = useRouter();
     const { toast } = useToast();
-    const [selectedNodeId, setSelectedNodeId] = useState<number | null>(null);
+    const params = useSearchParams();
+    const [selectedNodeId, setSelectedNodeId] = useState<number | null>(() => Number(params.get("node")) || null);
+    const [nodeQuery, setNodeQuery] = useState("");
     const [modifierSearch, setModifierSearch] = useState("");
     const [searchResults, setSearchResults] = useState<NodeModifier[]>([]);
     const [iconEditingModifier, setIconEditingModifier] = useState<NodeModifier | null>(null);
     const [isSearching, setIsSearching] = useState(false);
-    const [mapType, setMapType] = useState<WarMapType>(WarMapType.STANDARD);
+    const [mapType, setMapType] = useState<WarMapType>(params.get("map") === "BIG_THING" ? WarMapType.BIG_THING : WarMapType.STANDARD);
     
     // Derived selected node
     const selectedNode = selectedNodeId ? initialNodes.find(n => n.id === selectedNodeId) : null;
@@ -97,8 +94,12 @@ export default function AdminNodeManagerClient({ initialNodes }: AdminNodeManage
     }, [selectedNode, mapType]);
 
     // Filter nodes based on map type (Standard: 1-50, Big Thing: 1-10)
-    const displayedNodes = initialNodes.filter(n => 
-        mapType === WarMapType.STANDARD ? n.nodeNumber <= 50 : n.nodeNumber <= 10
+    const needle = nodeQuery.trim().toLowerCase();
+    const displayedNodes = initialNodes.filter(node =>
+        node.nodeNumber <= (mapType === WarMapType.STANDARD ? 50 : 10) &&
+        (!needle || String(node.nodeNumber) === needle || node.allocations.some(
+            allocation => allocation.mapType === mapType && allocation.nodeModifier.name.toLowerCase().includes(needle)
+        ))
     );
 
     const debouncedSearch = useDebounce(modifierSearch, 300);
@@ -132,15 +133,6 @@ export default function AdminNodeManagerClient({ initialNodes }: AdminNodeManage
             isMounted = false;
         };
     }, [debouncedSearch]);
-
-    // Reset selected node when map type changes if out of range
-    useEffect(() => {
-        if (selectedNode) {
-            if (mapType === WarMapType.BIG_THING && selectedNode.nodeNumber > 10) {
-                setSelectedNodeId(null);
-            }
-        }
-    }, [mapType, selectedNode]);
 
     const handlePresetChange = (value: string) => {
         setSelectedPreset(value);
@@ -331,11 +323,17 @@ export default function AdminNodeManagerClient({ initialNodes }: AdminNodeManage
     };
 
     return (
-        <div className="container mx-auto py-8 lg:h-[calc(100vh-64px)] flex flex-col gap-4">
+        <div className="flex flex-col gap-4">
             {/* Header / Map Type Selector */}
-            <div className="flex flex-wrap gap-3 items-center justify-between">
-                <div className="w-64">
-                    <Tabs value={mapType} onValueChange={(v) => setMapType(v as WarMapType)} className="w-full">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="w-64 max-w-full">
+                    <Tabs value={mapType} onValueChange={value => {
+                        cancelEditing();
+                        setMapType(value as WarMapType);
+                        setSelectedNodeId(null);
+                        setNodeQuery("");
+                        setModifierSearch("");
+                    }} className="w-full">
                         <TabsList className="grid w-full grid-cols-2 bg-slate-900 border border-slate-800">
                             <TabsTrigger value={WarMapType.STANDARD}>Standard</TabsTrigger>
                             <TabsTrigger value={WarMapType.BIG_THING}>Big Thing</TabsTrigger>
@@ -348,25 +346,34 @@ export default function AdminNodeManagerClient({ initialNodes }: AdminNodeManage
                 </Button>
             </div>
 
-            <div className="flex-1 flex flex-col lg:flex-row gap-6 min-h-0 min-w-0">
+            <div className="grid min-w-0 items-start gap-4 md:grid-cols-[224px_minmax(0,1fr)]">
                 {/* Left Sidebar: Node List */}
-                <Card className="w-full lg:w-64 shrink-0 max-h-52 lg:max-h-none flex flex-col lg:h-full bg-slate-950 border-slate-800">
+                <Card className="min-w-0 md:sticky md:top-[calc(var(--site-header-height)+4rem)]">
                     <CardHeader className="py-4">
-                        <CardTitle className="text-sm uppercase tracking-wider text-slate-500">
-                            {mapType === WarMapType.STANDARD ? "Standard Nodes (1-50)" : "Big Thing Nodes (1-10)"}
-                        </CardTitle>
+                        <CardTitle className="text-sm">Nodes ({displayedNodes.length})</CardTitle>
+                        <Input type="search" value={nodeQuery} onChange={event => setNodeQuery(event.target.value)}
+                            aria-label="Filter nodes by number or modifier" placeholder="Number or modifier" />
                     </CardHeader>
-                    <CardContent className="flex-1 overflow-hidden p-0">
-                        <ScrollArea className="h-full">
-                            <div className="grid grid-cols-3 gap-2 p-4">
+                    <CardContent className="p-0">
+                        <ScrollArea className="h-40 md:h-[max(200px,calc(100dvh-280px))]">
+                            <div className="grid grid-cols-5 gap-1.5 px-3 pb-3 md:grid-cols-3">
+                                {!displayedNodes.length && <span className="col-span-full text-sm text-muted-foreground">No matching nodes.</span>}
                                 {displayedNodes.map(node => (
                                     <Button
                                         key={node.id}
                                         variant={selectedNodeId === node.id ? "default" : "outline"}
-                                        className="h-12 w-full font-mono text-lg"
-                                        onClick={() => setSelectedNodeId(node.id)}
+                                        className="h-12 w-full flex-col gap-0 px-1 font-mono"
+                                        aria-pressed={selectedNodeId === node.id}
+                                        onClick={() => {
+                                            if (selectedNodeId !== node.id) {
+                                                cancelEditing();
+                                                setModifierSearch("");
+                                                setSelectedNodeId(node.id);
+                                            }
+                                        }}
                                     >
                                         {node.nodeNumber}
+                                        <span className="text-[10px] opacity-75">{node.allocations.filter(a => a.mapType === mapType).length} rules</span>
                                     </Button>
                                 ))}
                             </div>
@@ -375,13 +382,13 @@ export default function AdminNodeManagerClient({ initialNodes }: AdminNodeManage
                 </Card>
 
                 {/* Main Content: Allocation Editor */}
-                <Card className="flex-1 min-w-0 flex flex-col bg-slate-950 border-slate-800">
+                <Card className="min-w-0">
                     <CardHeader>
                         <CardTitle>
                             {selectedNode ? `Editing Node ${selectedNode.nodeNumber} (${mapType})` : "Select a Node"}
                         </CardTitle>
                     </CardHeader>
-                    <CardContent className="flex-1 overflow-y-auto">
+                    <CardContent className="min-w-0">
                         {selectedNode ? (
                             <div className="space-y-6">
                                 {/* Current Allocations (Grouped) */}
@@ -438,19 +445,14 @@ export default function AdminNodeManagerClient({ initialNodes }: AdminNodeManage
                                                                     <Button 
                                                                         variant="ghost" 
                                                                         size="icon" 
-                                                                        onClick={() => startEditing(alloc)} 
+                                                                        aria-label={`Edit ${alloc.nodeModifier.name}`} onClick={() => startEditing(alloc)}
                                                                         className="h-8 w-8 text-slate-400 hover:text-sky-400"
                                                                     >
                                                                         <Pencil className="h-4 w-4" />
                                                                     </Button>
-                                                                    <Button 
-                                                                        variant="ghost" 
-                                                                        size="icon" 
-                                                                        onClick={() => handleRemoveAllocation(alloc.id)} 
-                                                                        className="h-8 w-8 text-slate-400 hover:text-red-500 hover:bg-red-950"
-                                                                    >
-                                                                        <Trash2 className="h-4 w-4" />
-                                                                    </Button>
+                                                                    <RemoveRule
+                                                                        label={`${alloc.nodeModifier.name} · Node ${selectedNode.nodeNumber} · ${tierLabel(alloc.minTier, alloc.maxTier)}`}
+                                                                        onRemove={() => handleRemoveAllocation(alloc.id)} />
                                                                 </div>
                                                             </div>
                                                         ))}
@@ -485,7 +487,7 @@ export default function AdminNodeManagerClient({ initialNodes }: AdminNodeManage
                                         </Select>
                                     </div>
 
-                                    <div className="grid grid-cols-3 gap-4 mb-4">
+                                    <div className="grid grid-cols-1 gap-3 mb-4 sm:grid-cols-3">
                                         <div>
                                             <Label>Best Tier</Label>
                                             <Input 
@@ -558,9 +560,9 @@ export default function AdminNodeManagerClient({ initialNodes }: AdminNodeManage
                                             <div className="flex justify-center p-4"><Loader2 className="animate-spin" /></div>
                                         ) : searchResults.length > 0 ? (
                                             searchResults.map(mod => (
-                                                <div 
+                                                <button type="button"
                                                     key={mod.id} 
-                                                    className="flex items-center justify-between p-2 hover:bg-slate-800 rounded group cursor-pointer" 
+                                                    className="flex items-center justify-between w-full text-left p-2 hover:bg-slate-800 rounded group cursor-pointer"
                                                     onClick={() => editingAllocation ? handleUpdateAllocation(mod.id) : handleAddAllocation(mod)}
                                                 >
                                                     <div className="flex-1">
@@ -572,7 +574,7 @@ export default function AdminNodeManagerClient({ initialNodes }: AdminNodeManage
                                                     </div>
                                                     <Button type="button" variant="ghost" size="sm" aria-label={`Choose icon for ${mod.name}`} onClick={event => { event.stopPropagation(); setIconEditingModifier(mod); }}>Icon</Button>
                                                     {editingAllocation ? <Pencil className="h-4 w-4 text-sky-400" /> : <Plus className="h-4 w-4 text-slate-600 group-hover:text-sky-400" />}
-                                                </div>
+                                                </button>
                                             ))
                                         ) : modifierSearch ? (
                                             <div className="text-center text-muted-foreground p-4">No results found</div>
@@ -583,7 +585,7 @@ export default function AdminNodeManagerClient({ initialNodes }: AdminNodeManage
                                 </div>
                             </div>
                         ) : (
-                            <div className="h-full flex items-center justify-center text-muted-foreground">
+                            <div className="flex min-h-48 items-center justify-center text-muted-foreground">
                                 Select a node from the list to manage its modifiers.
                             </div>
                         )}
@@ -612,7 +614,7 @@ export default function AdminNodeManagerClient({ initialNodes }: AdminNodeManage
                     </DialogHeader>
                     
                     <div className="space-y-6 py-4">
-                        <div className="flex items-center justify-between p-3 rounded-lg bg-slate-900 border border-slate-800">
+                        <div className="flex flex-wrap items-center justify-between p-3 rounded-lg bg-slate-900 border border-slate-800">
                             <div>
                                 <div className="text-xs text-slate-500 uppercase tracking-wider">Source</div>
                                 <div className="font-bold text-sky-400">

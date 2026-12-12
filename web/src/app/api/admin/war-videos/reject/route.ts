@@ -1,9 +1,10 @@
+import { audited } from "@/lib/admin-audit";
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import logger from "@/lib/logger";
 import { getYouTubeService } from '@cerebro/core/services/youtubeService';
 import { withRouteContext } from '@/lib/with-request-context';
-import { canManageWarVideos } from '@/lib/admin-war-video-auth';
+import { getModerationActor } from '@/lib/admin-war-video-auth';
 
 function extractYouTubeId(url: string): string | null {
   const match = url.match(
@@ -14,7 +15,8 @@ function extractYouTubeId(url: string): string | null {
 
 export const POST = withRouteContext(async (req: NextRequest) => {
   try {
-    if (!(await canManageWarVideos())) {
+    const actor = await getModerationActor();
+    if (!actor) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 
@@ -45,9 +47,12 @@ export const POST = withRouteContext(async (req: NextRequest) => {
       }
     }
 
-    await prisma.warVideo.update({
-      where: { id: videoId },
-      data: { status: 'REJECTED' },
+    await audited(actor, "War video", async tx => {
+      const where = { id: videoId };
+      const select = { id: true, status: true };
+      const before = await tx.warVideo.findUniqueOrThrow({ where, select });
+      const after = await tx.warVideo.update({ where, select, data: { status: 'REJECTED' } });
+      return { before, after };
     });
 
     logger.info({ videoId }, 'War video rejected');

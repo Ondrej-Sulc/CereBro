@@ -301,9 +301,11 @@ export function DuelTableClient({
   return (
     <div className="space-y-4">
       {selectedIds.size > 0 && (
-        <div className="flex flex-col gap-3 rounded-md border bg-muted/30 p-3 lg:flex-row lg:items-center lg:justify-between">
+        <div className="sticky top-[calc(var(--site-header-height)+3.5rem)] z-20 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-cyan-400/30 bg-slate-900 p-3 shadow-lg lg:top-[calc(var(--site-header-height)+0.5rem)]">
           <div className="text-sm">
             <span className="font-semibold">{selectedIds.size.toLocaleString()}</span> selected
+            {selectedIds.size > selectedVisibleCount && <span className="text-muted-foreground"> · {selectedIds.size - selectedVisibleCount} on other pages</span>}
+            <Button className="ml-1" size="sm" variant="ghost" disabled={isPending} onClick={() => setSelectedIds(new Set())}>Clear selection</Button>
           </div>
           <div className="flex flex-wrap gap-2">
             {targetStatuses.map((targetStatus) => (
@@ -322,12 +324,12 @@ export function DuelTableClient({
         </div>
       )}
 
-      {canApplyToAll && (
+      {canApplyToAll && total > 0 && selectedIds.size === 0 && (
         <div className="flex flex-col gap-3 rounded-md border border-amber-500/30 bg-amber-500/10 p-3 lg:flex-row lg:items-center lg:justify-between">
           <div className="text-sm">
-            <div className="font-medium">Apply to all matching filter</div>
+            <div className="font-medium">All {total.toLocaleString()} matching targets</div>
             <div className="text-xs text-muted-foreground">
-              Server-counted action for large queues: {formatDuelFilterSummary(filter, currentStatus as DuelStatus)}
+              Includes every page in this view. The count is checked again before confirmation.
             </div>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -376,7 +378,7 @@ export function DuelTableClient({
               </TableRow>
             ) : (
               duels.map((duel) => (
-                <TableRow key={duel.id}>
+                <TableRow key={duel.id} data-state={selectedIds.has(duel.id) ? "selected" : undefined}>
                   <TableCell>
                     <Checkbox
                       aria-label={`Select ${duel.playerName}`}

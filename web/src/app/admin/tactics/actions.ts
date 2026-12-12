@@ -1,24 +1,14 @@
 'use server';
 
-import { prisma } from "@/lib/prisma";
+import { audited } from "@/lib/admin-audit"
+import { validateRange } from "@/components/admin/war-range";
 import { revalidatePath } from "next/cache";
 import { requireBotAdmin } from "@/lib/auth-helpers";
 import { withActionContext } from "@/lib/with-request-context";
 
 export const addTactic = withActionContext('addTactic', async (season: number, minTier: number | undefined, maxTier: number | undefined, attackTag: string, defenseTag: string, name: string) => {
-    // Input Validation
-    if (season <= 0 || !Number.isInteger(season)) {
-        throw new Error("Season must be a positive integer.");
-    }
-    if (minTier !== undefined && (minTier < 1 || !Number.isInteger(minTier))) {
-        throw new Error("Min Tier must be a positive integer.");
-    }
-    if (maxTier !== undefined && (maxTier < 1 || !Number.isInteger(maxTier))) {
-        throw new Error("Max Tier must be a positive integer.");
-    }
-    if (minTier !== undefined && maxTier !== undefined && minTier > maxTier) {
-        throw new Error("Min Tier cannot be greater than Max Tier.");
-    }
+    const error = validateRange(season, minTier, maxTier);
+    if (error) throw new Error(error);
     if (!attackTag || !attackTag.trim()) {
         throw new Error("Attack Tag cannot be empty.");
     }
@@ -29,9 +19,9 @@ export const addTactic = withActionContext('addTactic', async (season: number, m
         throw new Error("Name cannot be empty.");
     }
 
-    await requireBotAdmin("MANAGE_WAR_CONFIG");
+    const actor = await requireBotAdmin("MANAGE_WAR_CONFIG");
 
-    await prisma.$transaction(async (tx) => {
+    await audited(actor, "Tactic", async tx => {
         let attackTagId: number | null = null;
         if (attackTag) {
             const tag = await tx.tag.upsert({
@@ -62,7 +52,7 @@ export const addTactic = withActionContext('addTactic', async (season: number, m
             defenseTagId = tag.id;
         }
 
-        await tx.warTactic.create({
+        const after = await tx.warTactic.create({
             data: {
                 season,
                 minTier,
@@ -72,17 +62,21 @@ export const addTactic = withActionContext('addTactic', async (season: number, m
                 name: name || null
             }
         });
+        return { after }
     });
 
     revalidatePath('/admin/tactics');
 });
 
 export const deleteTactic = withActionContext('deleteTactic', async (id: string) => {
-    await requireBotAdmin("MANAGE_WAR_CONFIG");
+    const actor = await requireBotAdmin("MANAGE_WAR_CONFIG");
 
-    await prisma.warTactic.delete({
-        where: { id }
-    });
+    await audited(actor, "Tactic", async tx => {
+      const before = await tx.warTactic.delete({
+          where: { id }
+      })
+      return { before }
+    })
 
     revalidatePath('/admin/tactics');
 });

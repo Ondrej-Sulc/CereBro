@@ -1,3 +1,8 @@
+import { DirectoryPagination } from "../components/directory-pagination"
+import { AdminHeader } from "../components/admin-header"
+import { SectionLinks } from "../components/section-links"
+import { canAccess } from "../navigation"
+import { Refresh } from "../components/refresh"
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -34,7 +39,7 @@ export const metadata: Metadata = {
 };
 
 type UsagePageProps = {
-  searchParams: Promise<{ days?: string; playerId?: string }>;
+  searchParams: Promise<{ days?: string; page?: string; playerId?: string }>;
 };
 
 function parseDays(raw: string | undefined): number {
@@ -81,11 +86,13 @@ function getPlayerUsageRole(event: { actorPlayerId: string | null; targetPlayerI
 }
 
 export default async function UsagePage({ searchParams }: UsagePageProps) {
-  await ensureAdmin("VIEW_INSIGHTS");
+  const access = await ensureAdmin("VIEW_INSIGHTS");
 
-  const { days: rawDays, playerId } = await searchParams;
+  const params = await searchParams;
+  const { days: rawDays, playerId } = params;
+  const page = Math.max(1, Math.min(1_000_000, parseInt(params.page ?? "1", 10) || 1));
   const days = parseDays(rawDays);
-  const startDate = startOfDay(subDays(new Date(), days));
+  const startDate = startOfDay(subDays(new Date(), days - 1));
   const now = new Date();
   const allianceSupportWindowStart = getAllianceSupportUnlockWindowStart(now);
   const lastUpdated = new Date().toISOString();
@@ -178,7 +185,8 @@ export default async function UsagePage({ searchParams }: UsagePageProps) {
         targetPlayer: { select: { id: true, ingameName: true } },
         alliance: { select: { id: true, name: true } },
       },
-      orderBy: { createdAt: "desc" },
+      orderBy: [{ createdAt: "desc" }, { id: "asc" }],
+      skip: (page - 1) * 10,
       take: 10,
     }),
     playerId
@@ -348,22 +356,16 @@ export default async function UsagePage({ searchParams }: UsagePageProps) {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-        <div>
-          <h1 className="text-3xl font-bold tracking-tight">Usage</h1>
-          <p className="text-muted-foreground">
-            Roster screenshot processing volume across web and Discord.
-          </p>
-        </div>
-        <div className="flex items-center gap-3">
+      <AdminHeader id="usage">
           <Suspense fallback={<div className="h-10 w-[180px] rounded-md bg-muted animate-pulse" />}>
             <TimeframeSelector currentDays={days} />
           </Suspense>
           <LastUpdated createdAtIso={lastUpdated} />
-        </div>
-      </div>
+          <Refresh />
+      </AdminHeader>
+      <SectionLinks sections={{ player: "Player search", breakdown: "Breakdown", alliances: "Top alliances", uploaders: "Top uploaders", issues: "Recent issues" }} />
 
-      <Card>
+      <Card id="player">
         <CardHeader className="pb-3">
           <CardTitle>Player Usage Search</CardTitle>
           <CardDescription>Find upload batches submitted by a player or targeting that player&apos;s roster.</CardDescription>
@@ -398,9 +400,7 @@ export default async function UsagePage({ searchParams }: UsagePageProps) {
                   </CardTitle>
                   <CardDescription>
                     {selectedPlayer?.alliance ? (
-                      <Link href={`/admin/alliances/${selectedPlayer.alliance.id}`} className="hover:underline">
-                        {selectedPlayer.alliance.name}
-                      </Link>
+                      canAccess("alliances", access) ? <Link href={`/admin/alliances/${selectedPlayer.alliance.id}`} className="hover:underline">{selectedPlayer.alliance.name}</Link> : <span>{selectedPlayer.alliance.name}</span>
                     ) : selectedPlayer ? (
                       "No alliance"
                     ) : (
@@ -522,7 +522,11 @@ export default async function UsagePage({ searchParams }: UsagePageProps) {
                               </TableCell>
                               <TableCell>
                                 <div className="text-sm">
-                                  {event.actorPlayer?.ingameName ?? "Unknown"} → {event.targetPlayer?.ingameName ?? "Unknown"}
+                                  {event.actorPlayer ? (
+                          <Link className="text-primary hover:underline" href={`/admin/usage?days=${days}&playerId=${encodeURIComponent(event.actorPlayer.id)}#player`}>{event.actorPlayer.ingameName}</Link>
+                        ) : "Unknown"} → {event.targetPlayer ? (
+                          <Link className="text-primary hover:underline" href={`/admin/usage?days=${days}&playerId=${encodeURIComponent(event.targetPlayer.id)}#player`}>{event.targetPlayer.ingameName}</Link>
+                        ) : "Unknown"}
                                 </div>
                                 <div className="text-xs text-muted-foreground">
                                   {event.source} · {event.mode}
@@ -634,7 +638,7 @@ export default async function UsagePage({ searchParams }: UsagePageProps) {
       </div>
 
       <div className="grid gap-4 xl:grid-cols-2">
-        <Card>
+        <Card id="breakdown">
           <CardHeader>
             <CardTitle>Breakdown</CardTitle>
             <CardDescription>Volume by source, mode, and outcome.</CardDescription>
@@ -680,7 +684,7 @@ export default async function UsagePage({ searchParams }: UsagePageProps) {
           </CardContent>
         </Card>
 
-        <Card>
+        <Card id="alliances">
           <CardHeader>
             <CardTitle>Top Alliances</CardTitle>
             <CardDescription>Highest screenshot volume in the selected period.</CardDescription>
@@ -705,9 +709,7 @@ export default async function UsagePage({ searchParams }: UsagePageProps) {
                     <TableRow key={row.allianceId}>
                       <TableCell className="font-medium">
                         {row.allianceId ? (
-                          <Link href={`/admin/alliances/${row.allianceId}`} className="hover:underline">
-                            {allianceNameById.get(row.allianceId) ?? "Unknown alliance"}
-                          </Link>
+                          canAccess("alliances", access) ? <Link href={`/admin/alliances/${row.allianceId}`} className="hover:underline">{allianceNameById.get(row.allianceId) ?? "Unknown alliance"}</Link> : <span>{allianceNameById.get(row.allianceId) ?? "Unknown alliance"}</span>
                         ) : (
                           "No alliance"
                         )}
@@ -740,7 +742,7 @@ export default async function UsagePage({ searchParams }: UsagePageProps) {
       </div>
 
       <div className="grid gap-4 xl:grid-cols-2">
-        <Card>
+        <Card id="uploaders">
           <CardHeader>
             <CardTitle>Top Uploaders</CardTitle>
             <CardDescription>Actors who submitted the most screenshots.</CardDescription>
@@ -763,7 +765,7 @@ export default async function UsagePage({ searchParams }: UsagePageProps) {
                     <TableRow key={row.actorPlayerId}>
                       <TableCell className="font-medium">
                         {row.actorPlayerId ? (
-                          <Link href={`/player/${row.actorPlayerId}`} className="hover:underline">
+                          <Link href={`/admin/usage?days=${days}&playerId=${encodeURIComponent(row.actorPlayerId)}#player`} className="hover:underline">
                             {actor?.ingameName ?? "Unknown player"}
                           </Link>
                         ) : (
@@ -791,10 +793,10 @@ export default async function UsagePage({ searchParams }: UsagePageProps) {
           </CardContent>
         </Card>
 
-        <Card>
+        <Card id="issues">
           <CardHeader>
             <CardTitle>Recent Issues</CardTitle>
-            <CardDescription>Latest failed or partial processing batches.</CardDescription>
+            <CardDescription>Failed or partial batches, newest first. Select a player to inspect their uploads.</CardDescription>
           </CardHeader>
           <CardContent>
             <div className="space-y-3">
@@ -808,7 +810,11 @@ export default async function UsagePage({ searchParams }: UsagePageProps) {
                         <CheckCircle2 className="h-4 w-4 text-amber-500" />
                       )}
                       <span className="font-medium">
-                        {event.actorPlayer?.ingameName ?? "Unknown"} → {event.targetPlayer?.ingameName ?? "Unknown"}
+                        {event.actorPlayer ? (
+                          <Link className="text-primary hover:underline" href={`/admin/usage?days=${days}&playerId=${encodeURIComponent(event.actorPlayer.id)}#player`}>{event.actorPlayer.ingameName}</Link>
+                        ) : "Unknown"} → {event.targetPlayer ? (
+                          <Link className="text-primary hover:underline" href={`/admin/usage?days=${days}&playerId=${encodeURIComponent(event.targetPlayer.id)}#player`}>{event.targetPlayer.ingameName}</Link>
+                        ) : "Unknown"}
                       </span>
                     </div>
                     <Badge variant={event.status === "failed" ? "destructive" : "outline"}>{event.status}</Badge>
@@ -818,19 +824,23 @@ export default async function UsagePage({ searchParams }: UsagePageProps) {
                     {event.alliance ? ` · ${event.alliance.name}` : ""}
                   </div>
                   {event.errorMessages.length > 0 && (
-                    <p className="mt-2 line-clamp-2 text-xs text-muted-foreground">
-                      {event.errorMessages[0]}
-                    </p>
+                    <details className="mt-2 text-xs text-muted-foreground">
+                      <summary className="cursor-pointer text-slate-200">Error details ({event.errorMessages.length})</summary>
+                      {event.errorMessages.map((message, index) => (
+                        <p key={index} className="mt-2 whitespace-pre-wrap [overflow-wrap:anywhere]">{message}</p>
+                      ))}
+                    </details>
                   )}
                 </div>
               ))}
               {recentProblemEvents.length === 0 && (
                 <p className="py-6 text-center text-sm text-muted-foreground">
-                  No failed or partial batches in this period.
+                  No failed or partial batches on this page.
                 </p>
               )}
             </div>
           </CardContent>
+          <DirectoryPagination page={page} pageSize={10} total={failedBatchCount + partialBatchCount} params={params} anchor="#issues" />
         </Card>
       </div>
     </div>

@@ -1,5 +1,6 @@
 'use server'
 
+import { audited, recordBatch } from "@/lib/admin-audit"
 import { requireBotAdmin } from "@/lib/auth-helpers";
 import { prisma } from "@/lib/prisma";
 import { orderQuestEncounterIdsByRoute } from "@/lib/quest-planning-route-progress";
@@ -41,8 +42,15 @@ function normalizeEncounterNodeLinks(data: { nodeModifierIds?: string[]; nodeLin
     return undefined;
 }
 
+const auditRelations = {
+    recommendedChampions: { select: { id: true } },
+    requiredTags: { select: { id: true } },
+    nodes: { select: { nodeModifierId: true, isHighlighted: true } },
+    videos: { select: { videoUrl: true } },
+} as const
+
 export const createQuestEncounter = withActionContext('createQuestEncounter', async (data: QuestEncounterCreateInput) => {
-    await requireBotAdmin("MANAGE_QUESTS");
+    const actor = await requireBotAdmin("MANAGE_QUESTS");
 
     if (data.defenderId) {
         const champ = await prisma.champion.findUnique({ where: { id: data.defenderId } });
@@ -63,36 +71,40 @@ export const createQuestEncounter = withActionContext('createQuestEncounter', as
 
     const nodeLinks = normalizeEncounterNodeLinks(data);
 
-    const encounter = await prisma.questEncounter.create({
-        data: {
-            sequence: data.sequence,
-            difficulty: data.difficulty,
-            videoUrl: data.videoUrl,
-            tips: data.tips,
-            questPlanId: data.questPlanId,
-            routePathId: data.routePathId || null,
-            defenderId: data.defenderId,
-            recommendedTags: data.recommendedTagNames || [],
-            recommendedChampions: data.recommendedChampionIds ? {
-                connect: data.recommendedChampionIds.map(id => ({ id }))
-            } : undefined,
-            requiredTags: data.requiredTagIds ? {
-                connect: data.requiredTagIds.map(id => ({ id }))
-            } : undefined,
-            nodes: nodeLinks ? {
-                create: nodeLinks.map(node => ({
-                    nodeModifierId: node.nodeModifierId,
-                    isHighlighted: node.isHighlighted
-                }))
-            } : undefined,
-            videos: data.videos ? {
-                create: data.videos.map(v => ({
-                    videoUrl: v.videoUrl,
-                    playerId: v.playerId
-                }))
-            } : undefined
-        }
-    });
+    const { after: encounter } = await audited(actor, "Encounter", async tx => {
+      const after = await tx.questEncounter.create({
+          include: auditRelations,
+          data: {
+              sequence: data.sequence,
+              difficulty: data.difficulty,
+              videoUrl: data.videoUrl,
+              tips: data.tips,
+              questPlanId: data.questPlanId,
+              routePathId: data.routePathId || null,
+              defenderId: data.defenderId,
+              recommendedTags: data.recommendedTagNames || [],
+              recommendedChampions: data.recommendedChampionIds ? {
+                  connect: data.recommendedChampionIds.map(id => ({ id }))
+              } : undefined,
+              requiredTags: data.requiredTagIds ? {
+                  connect: data.requiredTagIds.map(id => ({ id }))
+              } : undefined,
+              nodes: nodeLinks ? {
+                  create: nodeLinks.map(node => ({
+                      nodeModifierId: node.nodeModifierId,
+                      isHighlighted: node.isHighlighted
+                  }))
+              } : undefined,
+              videos: data.videos ? {
+                  create: data.videos.map(v => ({
+                      videoUrl: v.videoUrl,
+                      playerId: v.playerId
+                  }))
+              } : undefined
+          }
+      })
+      return { after }
+    })
 
     revalidatePath(`/admin/quests/${data.questPlanId}`);
     revalidatePath(`/planning/quests/${data.questPlanId}`);
@@ -100,7 +112,7 @@ export const createQuestEncounter = withActionContext('createQuestEncounter', as
 });
 
 export const bulkCreateQuestEncounters = withActionContext('bulkCreateQuestEncounters', async (questPlanId: string, defenderIds: (number | null)[], startSequence: number) => {
-    await requireBotAdmin("MANAGE_QUESTS");
+    const actor = await requireBotAdmin("MANAGE_QUESTS");
 
     const nonNullDefenderIds = defenderIds.filter((id): id is number => id !== null);
     if (nonNullDefenderIds.length > 0) {
@@ -115,18 +127,18 @@ export const bulkCreateQuestEncounters = withActionContext('bulkCreateQuestEncou
         }
     }
 
-    const encounters = await prisma.$transaction(
-        defenderIds.map((defenderId, i) =>
-            prisma.questEncounter.create({
-                data: {
-                    questPlanId,
-                    sequence: startSequence + i,
-                    defenderId: defenderId || null,
-                    recommendedTags: [],
-                }
-            })
-        )
-    );
+    const encounters = await prisma.$transaction(async tx => {
+        const created = await tx.questEncounter.createManyAndReturn({
+            data: defenderIds.map((defenderId, i) => ({
+                questPlanId,
+                sequence: startSequence + i,
+                defenderId: defenderId || null,
+                recommendedTags: [],
+            })),
+        })
+        await recordBatch(tx, actor, "Encounter", created.map(after => ({ after })))
+        return created
+    })
 
     revalidatePath(`/admin/quests/${questPlanId}`);
     revalidatePath(`/planning/quests/${questPlanId}`);
@@ -274,7 +286,7 @@ export type QuestEncounterUpdateInput = {
 };
 
 export const updateQuestEncounter = withActionContext('updateQuestEncounter', async (data: QuestEncounterUpdateInput) => {
-    await requireBotAdmin("MANAGE_QUESTS");
+    const actor = await requireBotAdmin("MANAGE_QUESTS");
 
     if (data.defenderId) {
         const champ = await prisma.champion.findUnique({ where: { id: data.defenderId } });
@@ -300,38 +312,43 @@ export const updateQuestEncounter = withActionContext('updateQuestEncounter', as
 
     const nodeLinks = normalizeEncounterNodeLinks(data);
 
-    await prisma.questEncounter.update({
-        where: { id: data.id },
-        data: {
-            sequence: data.sequence,
-            difficulty: data.difficulty,
-            videoUrl: data.videoUrl,
-            tips: data.tips,
-            defenderId: data.defenderId,
-            routePathId: data.routePathId === undefined ? undefined : data.routePathId,
-            recommendedTags: data.recommendedTagNames !== undefined ? data.recommendedTagNames : undefined,
-            recommendedChampions: data.recommendedChampionIds !== undefined ? {
-                set: data.recommendedChampionIds.map(id => ({ id }))
-            } : undefined,
-            requiredTags: data.requiredTagIds !== undefined ? {
-                set: data.requiredTagIds.map(id => ({ id }))
-            } : undefined,
-            nodes: nodeLinks !== undefined ? {
-                deleteMany: {},
-                create: nodeLinks.map(node => ({
-                    nodeModifierId: node.nodeModifierId,
-                    isHighlighted: node.isHighlighted
-                }))
-            } : undefined,
-            videos: data.videos !== undefined ? {
-                deleteMany: {},
-                create: data.videos.map(v => ({
-                    videoUrl: v.videoUrl,
-                    playerId: v.playerId
-                }))
-            } : undefined
-        }
-    });
+    await audited(actor, "Encounter", async tx => {
+      const before = await tx.questEncounter.findUniqueOrThrow({ where: { id: data.id }, include: auditRelations })
+      const after = await tx.questEncounter.update({
+          include: auditRelations,
+          where: { id: data.id },
+          data: {
+              sequence: data.sequence,
+              difficulty: data.difficulty,
+              videoUrl: data.videoUrl,
+              tips: data.tips,
+              defenderId: data.defenderId,
+              routePathId: data.routePathId === undefined ? undefined : data.routePathId,
+              recommendedTags: data.recommendedTagNames !== undefined ? data.recommendedTagNames : undefined,
+              recommendedChampions: data.recommendedChampionIds !== undefined ? {
+                  set: data.recommendedChampionIds.map(id => ({ id }))
+              } : undefined,
+              requiredTags: data.requiredTagIds !== undefined ? {
+                  set: data.requiredTagIds.map(id => ({ id }))
+              } : undefined,
+              nodes: nodeLinks !== undefined ? {
+                  deleteMany: {},
+                  create: nodeLinks.map(node => ({
+                      nodeModifierId: node.nodeModifierId,
+                      isHighlighted: node.isHighlighted
+                  }))
+              } : undefined,
+              videos: data.videos !== undefined ? {
+                  deleteMany: {},
+                  create: data.videos.map(v => ({
+                      videoUrl: v.videoUrl,
+                      playerId: v.playerId
+                  }))
+              } : undefined
+          }
+      })
+      return { before, after }
+    })
 
     revalidatePath(`/admin/quests/${data.questPlanId}`);
     revalidatePath(`/planning/quests/${data.questPlanId}`);
@@ -339,16 +356,20 @@ export const updateQuestEncounter = withActionContext('updateQuestEncounter', as
 });
 
 export const deleteQuestEncounter = withActionContext('deleteQuestEncounter', async (questPlanId: string, encounterId: string) => {
-    await requireBotAdmin("MANAGE_QUESTS");
+    const actor = await requireBotAdmin("MANAGE_QUESTS");
 
     const existingEncounter = await prisma.questEncounter.findUnique({ where: { id: encounterId } });
     if (!existingEncounter || existingEncounter.questPlanId !== questPlanId) {
         throw new Error("Encounter not found or does not belong to this quest plan.");
     }
 
-    await prisma.questEncounter.delete({
-        where: { id: encounterId }
-    });
+    await audited(actor, "Encounter", async tx => {
+      const before = await tx.questEncounter.delete({
+          include: auditRelations,
+          where: { id: encounterId }
+      })
+      return { before }
+    })
 
     revalidatePath(`/admin/quests/${questPlanId}`);
     revalidatePath(`/planning/quests/${questPlanId}`);

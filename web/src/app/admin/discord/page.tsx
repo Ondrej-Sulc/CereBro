@@ -1,3 +1,6 @@
+import { AdminHeader } from "../components/admin-header"
+import { TableFilters } from "../components/table-filters"
+import { isCleanupCandidate } from "./guilds"
 import type { Metadata } from "next";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -22,29 +25,37 @@ export const metadata: Metadata = {
     "Monitor and manage the Discord servers connected to CereBro.",
 };
 
-export default async function AdminDiscordPage() {
+export default async function AdminDiscordPage({ searchParams }: { searchParams: Promise<{query?: string; scope?: string}> }) {
     await ensureAdmin("MANAGE_SYSTEM");
     const guilds = await getDiscordGuilds();
-    const smallGuildsCount = guilds.filter(g => (g.approximate_member_count || 0) <= 1).length;
+    const { query, scope } = await searchParams;
+    const search = String(query ?? "").trim().toLowerCase();
+    const eligible = guilds.filter(isCleanupCandidate);
+    const shown = guilds.filter(guild => {
+      if (scope === "small" && !isCleanupCandidate(guild)) return false;
+      if (scope === "unknown" && guild.approximate_member_count !== undefined) return false;
+      if (scope === "unlinked" && guild.alliances?.length) return false;
+      return [guild.id, guild.name, ...(guild.alliances ?? []).flatMap(a => [a.name, a.id])]
+        .some(value => value.toLowerCase().includes(search));
+    });
 
     return (
         <div className="space-y-6">
-            <div className="flex flex-col gap-4 md:flex-row md:items-center justify-between">
-                <div>
-                    <h1 className="text-3xl font-bold tracking-tight">Discord Servers</h1>
-                    <p className="text-muted-foreground">Monitor and manage Discord servers CereBro is connected to.</p>
-                </div>
-                <div className="flex items-center gap-2">
-                    <Badge variant="outline" className="px-3 py-1 text-sm">
-                        {guilds.length} / 100 Servers
-                    </Badge>
-                    <CleanupButton smallGuildCount={smallGuildsCount} />
-                </div>
-            </div>
-
+            <AdminHeader id="discord">
+              <Badge variant="outline">{shown.length} of {guilds.length} servers</Badge>
+              <CleanupButton smallGuildCount={eligible.length} />
+            </AdminHeader>
+            <TableFilters placeholder="Server, alliance or ID" filters={[{
+              name: "scope", label: "Server group", pluralLabel: "servers", options: [
+                { label: "Eligible for cleanup", value: "small" },
+                { label: "Member count unknown", value: "unknown" },
+                { label: "No linked alliance", value: "unlinked" },
+              ],
+            }]} />
             <Card>
                 <CardHeader>
-                    <CardTitle>Connected Servers</CardTitle>
+                    <CardTitle>Connected servers</CardTitle>
+                    <p className="text-xs text-muted-foreground">Discord counts are approximate and cached for up to 15 minutes.</p>
                 </CardHeader>
                 <CardContent>
                     <Table>
@@ -58,7 +69,7 @@ export default async function AdminDiscordPage() {
                             </TableRow>
                         </TableHeader>
                         <TableBody>
-                            {guilds.map((guild) => {
+                            {shown.map((guild) => {
                                 const guildAlliances = guild.alliances || [];
                                 const isGlobal = guildAlliances.some(a => a.id === 'GLOBAL');
 
@@ -101,9 +112,9 @@ export default async function AdminDiscordPage() {
                                                 <Users className="h-3.5 w-3.5 text-muted-foreground" />
                                                 <span className={cn(
                                                     "text-sm font-medium",
-                                                    (guild.approximate_member_count || 0) <= 1 ? "text-destructive" : ""
+                                                    isCleanupCandidate(guild) ? "text-amber-300" : ""
                                                 )}>
-                                                    {guild.approximate_member_count?.toLocaleString() || "0"}
+                                                    {guild.approximate_member_count?.toLocaleString() ?? "Unknown"}
                                                 </span>
                                             </div>
                                         </TableCell>
@@ -128,6 +139,7 @@ export default async function AdminDiscordPage() {
                                     </TableRow>
                                 );
                             })}
+                            {!shown.length && <TableRow><TableCell colSpan={5} className="text-center text-muted-foreground">No matching servers.</TableCell></TableRow>}
                         </TableBody>
                     </Table>
                 </CardContent>

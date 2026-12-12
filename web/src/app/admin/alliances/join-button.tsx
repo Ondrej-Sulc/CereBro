@@ -46,7 +46,7 @@ export function JoinAllianceButton({ allianceId, allianceName }: JoinAllianceBut
             size="sm" 
             onClick={handleJoin}
             disabled={isLoading}
-            className="text-blue-600 hover:text-blue-700 hover:bg-blue-50 border-blue-200"
+            className="text-sky-300 hover:text-sky-200 hover:bg-sky-500/10 border-sky-400/30"
         >
             {isLoading ? (
                 <Loader2 className="mr-2 h-4 w-4 animate-spin" />

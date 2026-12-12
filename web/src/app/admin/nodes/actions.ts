@@ -1,5 +1,6 @@
 'use server';
 
+import { audited, recordBatch } from "@/lib/admin-audit"
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
@@ -51,18 +52,21 @@ export const addAllocation = withActionContext('addAllocation', async (
     season: number = 0,
     mapType: WarMapType = WarMapType.STANDARD
 ) => {
-    await requireBotAdmin("MANAGE_WAR_CONFIG");
+    const actor = await requireBotAdmin("MANAGE_WAR_CONFIG");
 
-    await prisma.warNodeAllocation.create({
-        data: {
-            warNodeId,
-            nodeModifierId,
-            minTier,
-            maxTier,
-            season,
-            mapType
-        }
-    });
+    await audited(actor, "Node allocation", async tx => {
+      const after = await tx.warNodeAllocation.create({
+          data: {
+              warNodeId,
+              nodeModifierId,
+              minTier,
+              maxTier,
+              season,
+              mapType
+          }
+      })
+      return { after }
+    })
 
     revalidatePath("/admin/nodes");
 });
@@ -77,12 +81,16 @@ export const updateAllocation = withActionContext('updateAllocation', async (
         mapType?: WarMapType;
     }
 ) => {
-    await requireBotAdmin("MANAGE_WAR_CONFIG");
+    const actor = await requireBotAdmin("MANAGE_WAR_CONFIG");
 
-    await prisma.warNodeAllocation.update({
-        where: { id: allocationId },
-        data
-    });
+    await audited(actor, "Node allocation", async tx => {
+      const before = await tx.warNodeAllocation.findUniqueOrThrow({ where: { id: allocationId } })
+      const after = await tx.warNodeAllocation.update({
+          where: { id: allocationId },
+          data
+      })
+      return { before, after }
+    })
 
     revalidatePath("/admin/nodes");
 });
@@ -95,7 +103,7 @@ export const copyAllocations = withActionContext('copyAllocations', async (
     targetMaxTier: number | null,
     mapType: WarMapType
 ) => {
-    await requireBotAdmin("MANAGE_WAR_CONFIG");
+    const actor = await requireBotAdmin("MANAGE_WAR_CONFIG");
 
     const sourceAllocations = await prisma.warNodeAllocation.findMany({
         where: {
@@ -120,10 +128,14 @@ export const copyAllocations = withActionContext('copyAllocations', async (
         mapType
     }));
 
-    const result = await prisma.warNodeAllocation.createMany({
-        data: newAllocations,
-        skipDuplicates: true
-    });
+    const result = await prisma.$transaction(async tx => {
+        const created = await tx.warNodeAllocation.createManyAndReturn({
+            data: newAllocations,
+            skipDuplicates: true
+        })
+        await recordBatch(tx, actor, "Node allocation", created.map(after => ({ after })))
+        return { count: created.length }
+    })
 
     revalidatePath("/admin/nodes");
     return { count: result.count, totalFound: sourceAllocations.length };
@@ -136,7 +148,7 @@ export const massCopyAllocations = withActionContext('massCopyAllocations', asyn
     targetMaxTier: number | null,
     mapType: WarMapType
 ) => {
-    await requireBotAdmin("MANAGE_WAR_CONFIG");
+    const actor = await requireBotAdmin("MANAGE_WAR_CONFIG");
 
     const sourceAllocations = await prisma.warNodeAllocation.findMany({
         where: {
@@ -160,21 +172,28 @@ export const massCopyAllocations = withActionContext('massCopyAllocations', asyn
         mapType
     }));
 
-    const result = await prisma.warNodeAllocation.createMany({
-        data: newAllocations,
-        skipDuplicates: true
-    });
+    const result = await prisma.$transaction(async tx => {
+        const created = await tx.warNodeAllocation.createManyAndReturn({
+            data: newAllocations,
+            skipDuplicates: true
+        })
+        await recordBatch(tx, actor, "Node allocation", created.map(after => ({ after })))
+        return { count: created.length }
+    })
 
     revalidatePath("/admin/nodes");
     return { count: result.count, totalFound: sourceAllocations.length };
 });
 
 export const removeAllocation = withActionContext('removeAllocation', async (allocationId: string) => {
-    await requireBotAdmin("MANAGE_WAR_CONFIG");
+    const actor = await requireBotAdmin("MANAGE_WAR_CONFIG");
 
-    await prisma.warNodeAllocation.delete({
-        where: { id: allocationId }
-    });
+    await audited(actor, "Node allocation", async tx => {
+      const before = await tx.warNodeAllocation.delete({
+          where: { id: allocationId }
+      })
+      return { before }
+    })
 
     revalidatePath("/admin/nodes");
 });
