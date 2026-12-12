@@ -63,7 +63,7 @@ beforeEach(() => {
   mocks.db.warDefenseImportTrial.findUnique.mockResolvedValue(null);
   mocks.db.warDefenseImportTrial.createMany.mockResolvedValue({ count: 1 });
   mocks.db.champion.findMany.mockResolvedValue([54, 55].map(id => ({
-    id, images: { p_128: `https://assets.example/${id}.png` },
+    id, class: "MUTANT", images: { p_128: `https://assets.example/${id}.png` },
   })));
   mocks.db.champion.count.mockResolvedValue(1);
   mocks.db.warNode.findMany.mockResolvedValue([{ id: 137, nodeNumber: 37 }]);
@@ -106,8 +106,8 @@ it("scans multiple screenshots and tracks aggregate review counts before any sav
     ],
   });
   expect(mocks.analyze).toHaveBeenCalledExactlyOnceWith([png, png], [
-    { reference: "54", colors: expect.any(Float32Array) },
-    { reference: "55", colors: expect.any(Float32Array) },
+    { reference: "54", colors: expect.any(Float32Array), championClass: "MUTANT" },
+    { reference: "55", colors: expect.any(Float32Array), championClass: "MUTANT" },
   ], { includeEvidence: true });
   expect(mocks.db.warFight.findMany).toHaveBeenCalledWith(expect.objectContaining({
     where: { warId: "war", battlegroup: 2, node: { nodeNumber: { in: getWarMapNodeNumbers("STANDARD") } } },

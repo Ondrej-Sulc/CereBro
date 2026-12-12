@@ -2,6 +2,7 @@ import { dirname, join } from "node:path";
 import sharp from "sharp";
 import { createWorker, OEM, PSM, type Worker } from "tesseract.js";
 import { getWarMapNodeNumbers } from "../domain/war-map.js";
+import { classFromPixel } from "./screenshotClassColor.js";
 
 type Pixels = { data: Buffer; width: number; height: number };
 type Box = { x: number; y: number; width: number; height: number };
@@ -15,6 +16,7 @@ type Reading = {
   ocr: OcrVote[];
   nodeReliable: boolean;
   candidates: Match[];
+  reviewSuggestion?: Match;
   portrait: Box | null;
   evidence?: string;
   badgeEvidence?: string;
@@ -111,17 +113,19 @@ function classifyBadgeRim(image: Pixels, { x, y, width: w, height: h }: Box) {
     { x: x + w - 2, y: centerY, width: 6, height: centerHeight },
   ];
   const colors = strips.map(strip => {
-    let orange = 0, silver = 0;
+    let orange = 0, silver = 0, blueSilver = 0;
     for (let sy = strip.y; sy < strip.y + strip.height; sy++) {
       for (let sx = strip.x; sx < strip.x + strip.width; sx++) {
         const offset = (sy * image.width + sx) * 3;
         const r = image.data[offset], g = image.data[offset + 1], b = image.data[offset + 2];
         if (r > 128 && g > 59 && r > g * 1.17 && g > b * 1.19 && r - b > 40) orange++;
         if (r > 115 && Math.abs(r - g) < 26 && Math.abs(r - b) < 28) silver++;
+        // The boss outline can be cool silver (e.g. #9396b9) even after resizing.
+        else if (r > 115 && Math.abs(r - g) < 10 && b > r && b - r <= 48) blueSilver++;
       }
     }
     const pixels = strip.width * strip.height;
-    return { orange: orange / pixels, silver: silver / pixels };
+    return { orange: orange / pixels, silver: silver / pixels, bossSilver: (silver + blueSilver) / pixels };
   });
   const [upper, lower, left, right] = colors;
   const orange = upper.orange + lower.orange + left.orange + right.orange;
@@ -132,8 +136,10 @@ function classifyBadgeRim(image: Pixels, { x, y, width: w, height: h }: Box) {
     || (Math.min(upper.silver, lower.silver) >= 0.13 && Math.min(left.silver, right.silver) >= 0.08 && silver >= 0.8)) {
     return "standard";
   }
-  // A faint silver rim only supports a reading of the boss number.
-  if (Math.min(left.silver, right.silver) >= 0.06 && upper.silver + lower.silver >= 0.06 && silver >= 0.24) {
+  // Only accept faint or blue-tinted rims with a confident OCR reading of the boss number.
+  const vertical = upper.bossSilver + lower.bossSilver;
+  if (Math.min(left.bossSilver, right.bossSilver) >= 0.06 && vertical >= 0.06
+    && vertical + left.bossSilver + right.bossSilver >= 0.24) {
     return "faintSilver";
   }
   return null;
@@ -279,7 +285,7 @@ function portraitForBadge(image: Pixels, badge: Box, scale: number): { bounds: B
   return { bounds, variations };
 }
 
-export type WarDefensePortraitReference = { reference: string; colors: Float32Array };
+export type WarDefensePortraitReference = { reference: string; colors: Float32Array; championClass?: string };
 export async function prepareWarDefensePortrait(reference: string, input: string | Buffer): Promise<WarDefensePortraitReference> {
   const image = await loadRgb(input, undefined, true);
   const colors = sampleArt(image, { x: 0, y: 0, width: image.width - 1, height: image.height - 1 });
@@ -305,6 +311,28 @@ function rankPortraits(image: Pixels, variations: Box[], references: WarDefenseP
   }).sort((a, b) => a.error - b.error).slice(0, 3);
 }
 
+// The class glyph sits next to the power rating, just below the portrait.
+// Only break close ties for manual review. Keep the original ranking for confidence and duplicate checks.
+function suggestByClass(image: Pixels, { x, y, width }: Box, candidates: Match[], references: WarDefensePortraitReference[]) {
+  const [first, second] = candidates;
+  if (!second || second.error - first.error >= MIN_PORTRAIT_MATCH_LEAD) return;
+  const left = Math.round(x + width * 0.89), right = Math.round(x + width * 1.1);
+  const top = Math.round(y + width * 1.29), bottom = Math.round(y + width * 1.52);
+  if (right > image.width || bottom > image.height) return;
+  const votes = new Map<string, number>();
+  for (let sy = top; sy < bottom; sy++) {
+    for (let sx = left; sx < right; sx++) {
+      const offset = (sy * image.width + sx) * 3;
+      const name = classFromPixel(image.data[offset], image.data[offset + 1], image.data[offset + 2]);
+      if (name) votes.set(name, (votes.get(name) ?? 0) + 1);
+    }
+  }
+  const [best, runnerUp] = [...votes].sort((a, b) => b[1] - a[1]);
+  if (!best || best[1] < (right - left) * (bottom - top) * 0.2 || best[1] <= (runnerUp?.[1] ?? 0) * 3) return;
+  return candidates.find(candidate => candidate.error - first.error < MIN_PORTRAIT_MATCH_LEAD
+    && references.find(ref => ref.reference === candidate.reference)?.championClass === best[0]);
+}
+
 function mergeReadings(readings: Reading[]) {
   return Array.from(allowedNodes, node => {
     const sources = readings.filter(reading => reading.node === node);
@@ -316,7 +344,7 @@ function mergeReadings(readings: Reading[]) {
       first.error <= MAX_PORTRAIT_MATCH_ERROR && second.error - first.error >= MIN_PORTRAIT_MATCH_LEAD,
     );
     const best = reliable[0] ?? ranked[0];
-    const candidate = best?.candidates[0] ?? null;
+    const candidate = best?.reviewSuggestion ?? best?.candidates[0] ?? null;
     const conflict = reliable.some(reading => reading.candidates[0].reference !== candidate?.reference);
     const status = !sources.length ? "missing" : reliable.length && !conflict ? "matched" : "review";
     const corroborated = reliable.filter(({ candidates }) => candidates[0].reference === candidate?.reference).length >= 2;
@@ -418,11 +446,13 @@ export async function analyzeWarDefenseScreenshots(
         const { node, nodeReliable, ocr } = await readBadge(worker, image, ocrImage, badge, reserveRetry);
         const portrait = node === null ? null : portraitForBadge(image, badge, scale);
         const candidates = portrait ? rankPortraits(image, portrait.variations, references) : [];
+        const reviewSuggestion = portrait ? suggestByClass(image, portrait.bounds, candidates, references) : undefined;
         const [evidence, badgeEvidence] = includeEvidence && node !== null ? await Promise.all([
           portrait ? cropEvidence(image, portrait.bounds) : undefined,
           cropBadgeEvidence(ocrImage, badge),
         ]) : [];
-        readings.push({ screenshot: index + 1, badge, node, nodeReliable, ocr, candidates, portrait: portrait?.bounds ?? null, evidence, badgeEvidence });
+        readings.push({ screenshot: index + 1, badge, node, nodeReliable, ocr, candidates, reviewSuggestion,
+          portrait: portrait?.bounds ?? null, evidence, badgeEvidence });
       }
     }
   } finally {

@@ -16,14 +16,15 @@ function prepareReferences(colors = ["black", "white"]) {
   }));
 }
 
-function screenshotWithBadges(count: number, y = 240) {
+function screenshotWithBadges(count: number, y = 240, classColor?: string) {
   const badges = Array.from({ length: count }, (_, index) => {
     const x = 40 + index * 48;
     return `<rect x="${x}" y="${y}" width="32" height="20" fill="#141414" stroke="#dc8214" stroke-width="2"/>
       <rect x="${x + 14}" y="${y + 7}" width="5" height="5" fill="white"/>`;
   }).join("");
   const image = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="1536" height="512">
-    <rect width="1536" height="512" fill="#555"/>${badges}</svg>`);
+    <rect width="1536" height="512" fill="#555"/>${badges}
+    ${classColor ? `<rect x="90" y="${y - 69}" width="12" height="12" fill="${classColor}"/>` : ""}</svg>`);
   return sharp(image).png().toBuffer();
 }
 
@@ -33,6 +34,21 @@ it("reads tightly framed mobile node numbers, including a faint silver boss badg
   const result = await analyzeWarDefenseScreenshots([fixture], await prepareReferences());
   expect(result.nodes.filter(row => row.status !== "missing").map(row => row.node)).toEqual([1, 11, 28, 46, 49, 50]);
 }, 20_000);
+
+// Three boss badges from separate battlegroups, spaced apart at their original phone scale.
+const blueSilverBadges = join(__dirname, "fixtures/war-defense-screenshots/blue-silver-boss-badges.png");
+
+it("reads each blue-tinted silver boss badge with real OCR", async () => {
+  const { readings } = await analyzeWarDefenseScreenshots([blueSilverBadges], await prepareReferences());
+  expect(readings.map(row => [row.node, row.nodeReliable])).toEqual([[50, true], [50, true], [50, true]]);
+}, 20_000);
+
+it.each([["49", 90], ["50", 30]] as const)("rejects an unsupported boss reading of %s at confidence %i", async (text, confidence) => {
+  const recognize = vi.fn().mockResolvedValue({ data: { text, confidence } });
+  createWorker.mockResolvedValueOnce({ setParameters: vi.fn(), recognize, terminate: vi.fn() });
+  const { readings } = await analyzeWarDefenseScreenshots([blueSilverBadges], await prepareReferences());
+  expect(readings.map(row => row.node)).toEqual([null, null, null]);
+});
 
 async function scanPhoneBadges(width: number, heights: number[], node: string) {
   const recognize = vi.fn().mockResolvedValue({ data: { text: node, confidence: 90 } });
@@ -83,6 +99,20 @@ it.each([
   const result = await analyzeWarDefenseScreenshots([await screenshotWithBadges(1)], await prepareReferences([first, second]));
 
   expect(result.nodes.find(row => row.node === 10)).toMatchObject({ status, candidate: { reference: first } });
+});
+
+it.each([
+  ["#ffda00", "#2d2d2d", "#2d2d2d", "review"],
+  ["#555555", "#2d2d2d", "#313131", "review"],
+  ["#ffda00", "#222222", "#313131", "matched"],
+])("uses a clear class icon (%s) only to suggest a close match (%s)", async (color, second, expected, status) => {
+  const recognize = vi.fn().mockResolvedValue({ data: { text: "50", confidence: 90 } });
+  createWorker.mockResolvedValueOnce({ setParameters: vi.fn(), recognize, terminate: vi.fn() });
+  const [first, runnerUp] = await prepareReferences(["#313131", second]);
+  const { nodes } = await analyzeWarDefenseScreenshots([await screenshotWithBadges(1, 240, color)], [
+    { ...first, championClass: "MYSTIC" }, { ...runnerUp, championClass: "MUTANT" },
+  ]);
+  expect(nodes.find(row => row.node === 50)).toMatchObject({ status, candidate: { reference: expected } });
 });
 
 it("keeps the node badge and its source when the portrait is behind the HUD", async () => {

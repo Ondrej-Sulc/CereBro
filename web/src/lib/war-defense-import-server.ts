@@ -75,7 +75,7 @@ async function loadCatalogPortraits() {
   return getFromCache("war-defense-screenshot-portraits", 600, async () => {
     const champions = await prisma.champion.findMany({
       where: { isPlayable: true },
-      select: { id: true, images: true },
+      select: { id: true, images: true, class: true },
       orderBy: { id: "asc" },
     });
     const references: WarDefensePortraitReference[] = [];
@@ -91,7 +91,8 @@ async function loadCatalogPortraits() {
           const response = await fetch(url, { signal, redirect: "error", cache: "no-store" });
           if (!response.ok || !response.headers.get("content-type")?.startsWith("image/")) return null;
           const bytes = await readBoundedBody(response, 2 * 1024 * 1024);
-          return prepareWarDefensePortrait(String(champion.id), Buffer.from(bytes));
+          const portrait = await prepareWarDefensePortrait(String(champion.id), Buffer.from(bytes));
+          return { ...portrait, championClass: champion.class };
         }, reference => reference !== null);
       }));
       references.push(...batch.flatMap(result => result.status === "fulfilled" && result.value ? [result.value] : []));
