@@ -79,7 +79,8 @@ function findBadges(image: Pixels): Badge[] {
 
     const w = right - left + 1;
     const h = bottom - top + 1;
-    if (w < 20 || w > 52 || h < 12 || h > 32 || w / h < 1.47 || w / h > 1.99) continue;
+    // At full phone zoom the boss marker can be 82 by 48 after resizing.
+    if (w < 20 || w > 90 || h < 12 || h > 52 || w / h < 1.47 || w / h > 2) continue;
     if (tail < w * h * 0.49 || left < 4 || top < 4 || right + 4 >= width || bottom + 4 >= height) continue;
 
     let ink = 0;
@@ -237,8 +238,17 @@ function sampleArt(image: Pixels, box: Box): Float32Array {
   return colors;
 }
 
-function portraitForBadge(image: Pixels, badge: Box): { bounds: Box; variations: Box[] } | null {
-  const scale = badge.width >= 32 ? (badge.width + badge.height * 1.75) / 47.1 : 1;
+function mapScale(badges: Badge[]) {
+  // All nodes in a screenshot share one zoom. Combine the two dimensions
+  // and use the median so a clipped rim doesn't move an individual crop.
+  const scales = badges.map(badge => (badge.width + badge.height * 1.75) / (2 * 24)).sort((a, b) => a - b);
+  const middle = Math.floor(scales.length / 2);
+  const scale = (scales[middle] + scales[scales.length - 1 - middle]) / 2;
+  // At minimum zoom JPEG compression can shrink a 24px badge by a pixel.
+  return Math.max(1, scale);
+}
+
+function portraitForBadge(image: Pixels, badge: Box, scale: number): { bounds: Box; variations: Box[] } | null {
   const centerX = badge.x + badge.width / 2, centerY = badge.y + badge.height / 2;
   const bounds = {
     x: centerX - 9 * scale,
@@ -403,9 +413,10 @@ export async function analyzeWarDefenseScreenshots(
         worker = await createWorker("eng", OEM.LSTM_ONLY, { langPath, cacheMethod: "none" });
         await worker.setParameters({ tessedit_char_whitelist: "0123456789", user_defined_dpi: "70" });
       }
+      const scale = mapScale(badges);
       for (const badge of badges) {
         const { node, nodeReliable, ocr } = await readBadge(worker, image, ocrImage, badge, reserveRetry);
-        const portrait = node === null ? null : portraitForBadge(image, badge);
+        const portrait = node === null ? null : portraitForBadge(image, badge, scale);
         const candidates = portrait ? rankPortraits(image, portrait.variations, references) : [];
         const [evidence, badgeEvidence] = includeEvidence && node !== null ? await Promise.all([
           portrait ? cropEvidence(image, portrait.bounds) : undefined,

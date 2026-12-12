@@ -34,6 +34,44 @@ it("reads tightly framed mobile node numbers, including a faint silver boss badg
   expect(result.nodes.filter(row => row.status !== "missing").map(row => row.node)).toEqual([1, 11, 28, 46, 49, 50]);
 }, 20_000);
 
+async function scanPhoneBadges(width: number, heights: number[], node: string) {
+  const recognize = vi.fn().mockResolvedValue({ data: { text: node, confidence: 90 } });
+  createWorker.mockResolvedValueOnce({ setParameters: vi.fn(), recognize, terminate: vi.fn() });
+  const rim = node === "50" ? "#bbb" : "#dc8214";
+  const badges = heights.map((height, index) => {
+    const x = 200 + index * 100;
+    return `<rect x="${x}" y="${420 - Math.floor(height / 2) - 1}" width="${width + 2}" height="${height + 2}"
+      fill="#111" stroke="${rim}" stroke-width="2"/>
+      <rect x="${x + width / 2 - 2}" y="418" width="5" height="5" fill="white"/>`;
+  });
+  const image = await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="1536" height="710">
+    <rect width="1536" height="710" fill="#555"/>${badges.join("")}
+  </svg>`)).png().toBuffer();
+  return analyzeWarDefenseScreenshots([image], await prepareReferences(), { includeEvidence: true });
+}
+
+// Dimensions and offsets measured on the phone map, normalized to 1536px wide.
+it.each([
+  [26, 15, 96, 45, "1"],
+  [30, 17, 107, 50, "49"],
+  [82, 48, 295, 139, "50"],
+] as const)("aligns the portrait with a %i by %i badge", async (width, height, offset, size, node) => {
+  const { readings } = await scanPhoneBadges(width, [height], node);
+
+  expect(readings).toHaveLength(1);
+  expect(readings[0].node).toBe(Number(node));
+  const portrait = readings[0].portrait!;
+  expect(Math.abs(portrait.width - size)).toBeLessThan(size * 0.04);
+  expect(Math.abs(portrait.y + portrait.height / 2 - (420 - offset))).toBeLessThan(size * 0.07);
+  expect(readings[0].evidence).toBeTruthy();
+});
+
+it("uses the same zoom for a clipped badge and its intact neighbors", async () => {
+  const { readings } = await scanPhoneBadges(26, [15, 13, 15], "4");
+  expect(readings.map(row => row.badge.height)).toEqual([15, 15, 13]);
+  for (const row of readings) expect(row.portrait?.width).toBeCloseTo(44, 0);
+});
+
 it.each([
   ["#313131", "#2a2a2a", "matched"],
   ["#313131", "#2d2d2d", "review"],

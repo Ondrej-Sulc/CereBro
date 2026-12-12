@@ -10,6 +10,7 @@ export type WarDefenseImportRow = {
   currentDefenderId: number | null;
   review: boolean;
   nodeNeedsReview?: boolean;
+  championNeedsReview?: boolean;
   ambiguousFight: boolean;
   evidence?: string;
   badgeEvidence?: string;
@@ -20,6 +21,8 @@ export type WarDefenseImportRow = {
 export type WarDefenseImportPreview = {
   profileId: string;
   rows: WarDefenseImportRow[];
+  /** Undetected nodes that can receive a number correction without replacing a defender. */
+  emptyNodes?: number[];
   missingCount: number;
   unreadCount: number;
   unavailablePortraits: number;

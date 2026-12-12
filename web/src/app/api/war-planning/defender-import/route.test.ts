@@ -102,7 +102,7 @@ it("scans multiple screenshots and tracks aggregate review counts before any sav
     profileId: actor.id,
     rows: [
       { node: 37, suggestedDefenderId: 54, review: false, evidence: portrait, badgeEvidence: badge, screenshot: 2 },
-      { node: 38, suggestedDefenderId: 55, review: true, nodeNeedsReview: true },
+      { node: 38, suggestedDefenderId: 55, review: true, nodeNeedsReview: true, championNeedsReview: false },
     ],
   });
   expect(mocks.analyze).toHaveBeenCalledExactlyOnceWith([png, png], [
@@ -110,7 +110,7 @@ it("scans multiple screenshots and tracks aggregate review counts before any sav
     { reference: "55", colors: expect.any(Float32Array) },
   ], { includeEvidence: true });
   expect(mocks.db.warFight.findMany).toHaveBeenCalledWith(expect.objectContaining({
-    where: { warId: "war", battlegroup: 2, node: { nodeNumber: { in: [37, 38] } } },
+    where: { warId: "war", battlegroup: 2, node: { nodeNumber: { in: getWarMapNodeNumbers("STANDARD") } } },
   }));
   expect(mocks.db.$transaction).not.toHaveBeenCalled();
   expect(mocks.capture).toHaveBeenCalledExactlyOnceWith(ProductEvents.warDefenderImportScanFinished, {
@@ -126,6 +126,22 @@ it("scans multiple screenshots and tracks aggregate review counts before any sav
     status: 200,
     duration_ms: expect.any(Number),
   });
+});
+
+it("reports both review reasons and only offers unoccupied missing nodes for corrections", async () => {
+  mocks.analyze.mockResolvedValueOnce({
+    ...analysis, nodes: analysis.nodes.map(row => row.node === 38 ? { ...row, status: "review" } : row),
+  });
+  mocks.db.warFight.findMany.mockResolvedValue([
+    { defenderId: 54, node: { nodeNumber: 40 } },
+    { defenderId: null, node: { nodeNumber: 41 } },
+    { defenderId: null, node: { nodeNumber: 41 } },
+    { defenderId: null, node: { nodeNumber: 42 } },
+  ]);
+  const { request } = await uploadRequest();
+  const result = await (await POST(request)).json();
+  expect(result.rows[1]).toMatchObject({ nodeNeedsReview: true, championNeedsReview: true });
+  expect(result.emptyNodes).toEqual(getWarMapNodeNumbers("STANDARD").filter(node => ![37, 38, 40, 41].includes(node)));
 });
 
 it("records a busy scan without sending the screenshot or error message to analytics", async () => {

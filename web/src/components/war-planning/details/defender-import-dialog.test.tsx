@@ -118,6 +118,19 @@ it("explains the free war before scanning and refreshes the planner once it star
   expect(refresh).toHaveBeenCalledTimes(1);
 });
 
+it("explains how to show node numbers before uploading and when none are found", async () => {
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(Response.json({ ...preview, rows: [], missingCount: 50 })));
+  await openImport();
+  expect(dialog().textContent).toContain("three connected dots");
+  await chooseScreenshots(1);
+  await act(async () => action("Scan screenshots").click());
+  expect(dialog().textContent).toContain("three connected dots");
+  expect(dialog().textContent).toContain("No node numbers detected");
+  expect(dialog().textContent).not.toContain("50 missing nodes");
+  expect(dialog().textContent).not.toContain("Save 0 defenders");
+  expect(action("Change screenshots")).toBeTruthy();
+});
+
 it("adds multiple clipboard screenshots to one upload batch", async () => {
   const request = vi.fn().mockResolvedValueOnce(Response.json(preview));
   vi.stubGlobal("fetch", request);
@@ -157,9 +170,8 @@ it("lists the four missing nodes separately from the flagged matches and the sav
   await act(async () => action("Scan screenshots").click());
 
   const coverage = dialog().querySelector("details")!;
-  expect(coverage.open).toBe(true);
-  expect(coverage.querySelector("summary")?.textContent).toBe("4 missing nodes");
-  expect(coverage.querySelector("p")?.textContent).toBe("11, 26, 41, 46");
+  expect(coverage.querySelector("summary")?.textContent).toContain("4 missing nodes");
+  expect(coverage.querySelector("summary")?.textContent).toContain("11, 26, 41, 46");
   expect(dialog().textContent).toContain("46 of 50 nodes detected from 7 screenshots");
   expect(dialog().textContent).not.toContain("badges");
   expect(action("Flagged 13")).toBeTruthy();
@@ -167,11 +179,85 @@ it("lists the four missing nodes separately from the flagged matches and the sav
   expect(action("Save 33 defenders")).toBeTruthy();
   expect(nodes()).toHaveLength(13);
   expect(checkbox(2).closest("tr")?.textContent).toContain("Check node number");
-  expect(checkbox(1).closest("tr")?.textContent).toContain("Check defender match");
+  expect(checkbox(1).closest("tr")?.textContent).toContain("Check champion");
 
   await act(async () => action("Detected 46").click());
   expect(nodes()).toEqual(rows.map(row => row.node));
-  expect(coverage.querySelector("p")?.textContent).toBe("11, 26, 41, 46");
+  expect(coverage.querySelector("summary")?.textContent).toContain("11, 26, 41, 46");
+});
+
+it("keeps both warnings until corrected and reserves each available destination once", async () => {
+  const rows = [12, 14].map(node => ({
+    node, suggestedDefenderId: 1, currentDefenderId: node === 12 ? 2 : null,
+    review: true, nodeNeedsReview: true, championNeedsReview: node === 12, ambiguousFight: false,
+  }));
+  const request = vi.fn().mockResolvedValueOnce(Response.json({ ...preview, rows, emptyNodes: [11, 13] }))
+    .mockResolvedValueOnce(Response.json({ changed: 1 }));
+  vi.stubGlobal("fetch", request);
+  await openImport();
+  await chooseScreenshots(1);
+  await act(async () => action("Scan screenshots").click());
+  const row = checkbox(12).closest("tr")!;
+  const nodeInput = (node: number) => dialog().querySelector<HTMLSelectElement>(`[aria-label="Correct node ${node}"]`)!;
+  expect(row.textContent).toContain("Check node number");
+  expect(row.textContent).toContain("Check champion");
+  expect(row.textContent).toContain("Replaces Photon");
+  const change = async (select: HTMLSelectElement, value: string) => act(async () => {
+    select.value = value;
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await change(nodeInput(12), "11");
+  expect(Array.from(nodeInput(14).options, option => option.value)).toEqual(["14", "13"]);
+  expect(row.textContent).not.toContain("Check node number");
+  expect(row.textContent).not.toContain("Replaces Photon");
+  expect(row.textContent).toContain("Check champion");
+  expect(checkbox(11).getAttribute("aria-checked")).toBe("false");
+  await change(row.querySelector<HTMLSelectElement>('[id^="war-defender-"]')!, "3");
+  expect(row.textContent).toContain("Selected");
+  expect(dialog().textContent).toContain("1 of 2 flagged rows checked");
+  await act(async () => action("Save 1 defender").click());
+  expect(JSON.parse(request.mock.calls[1][1].body).selections).toEqual([
+    { node: 11, defenderId: 3, expectedDefenderId: null },
+  ]);
+});
+
+it("allows a misread number to be corrected even if that defender is already on the original node", async () => {
+  const rows = [{ ...preview.rows[1], nodeNeedsReview: true, championNeedsReview: false, currentDefenderId: 2 }];
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(Response.json({ ...preview, rows, emptyNodes: [12] })));
+  await openImport();
+  await chooseScreenshots(1);
+  await act(async () => action("Scan screenshots").click());
+  expect(action("Flagged 1").getAttribute("aria-pressed")).toBe("true");
+  expect(checkbox(2).disabled).toBe(true);
+  const select = dialog().querySelector<HTMLSelectElement>('[aria-label="Correct node 2"]')!;
+  await act(async () => {
+    select.value = "12";
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  expect(checkbox(12).getAttribute("aria-checked")).toBe("true");
+  await act(async () => {
+    select.value = "2";
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  expect(checkbox(2).disabled).toBe(true);
+  expect(action("Save 0 defenders").disabled).toBe(true);
+});
+
+it("keeps an uncertain number unchecked after editing the champion", async () => {
+  const rows = [{ ...preview.rows[1], nodeNeedsReview: true, championNeedsReview: true }];
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(Response.json({ ...preview, rows })));
+  await openImport();
+  await chooseScreenshots(1);
+  await act(async () => action("Scan screenshots").click());
+  const row = checkbox(2).closest("tr")!;
+  const select = row.querySelector("select")!;
+  await act(async () => {
+    select.value = "3";
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  expect(checkbox(2).getAttribute("aria-checked")).toBe("false");
+  expect(row.textContent).toContain("Check node number");
+  expect(row.textContent).not.toContain("Check champion");
 });
 
 it("keeps selections across filters and requires review for replacements before saving", async () => {
