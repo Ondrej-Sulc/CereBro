@@ -213,10 +213,10 @@ export function MobileSheet({
             <div className="flex-1 overflow-hidden relative bg-slate-950">
                {rightPanelState === 'editor' ? (
                  <NodeEditor
-                    key={selectedNodeId}
+                    key={selectedFight?.id ?? `${warId}-${currentBattlegroup}-${selectedNodeId}`}
                     onClose={onClose}
                     warId={warId}
-                    battlegroup={selectedFight?.battlegroup || 1}
+                    battlegroup={selectedFight?.battlegroup ?? currentBattlegroup}
                     nodeId={selectedNodeId}
                     currentFight={selectedFight}
                     onSave={onSave}

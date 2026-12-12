@@ -329,6 +329,46 @@ describe("war planning fight availability", () => {
     expect(current.deathSummaryLoading).toBe(false);
   });
 
+  it("ignores a stale poll that finishes after the note was saved, then accepts new edits", async () => {
+    await render();
+    const original = fight("bg1", 1);
+    await settle(requests[0], [original]);
+    const stale = await poll();
+    await act(async () => current.handleSaveFight({ id: original.id, notes: "Bring a bleed counter" }));
+    await settle(stale, [original, { ...fight("other", 1), nodeId: 5, node: { ...node, id: 5, nodeNumber: 5 } }]);
+    expect(current.currentFights).toHaveLength(2);
+    expect(current.currentFights[0].notes).toBe("Bring a bleed counter");
+    await settle(await poll(), [{ ...original, notes: "Updated by teammate" }]);
+    expect(current.currentFights[0].notes).toBe("Updated by teammate");
+  });
+
+  it("protects the latest note until all overlapping saves for the fight finish", async () => {
+    await render();
+    const original = fight("bg1", 1);
+    await settle(requests[0], [original]);
+    const first = deferred<{ success: boolean }>();
+    const second = deferred<{ success: boolean }>();
+    vi.mocked(props.updateWarFight).mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+    await act(async () => { void current.handleSaveFight({ id: original.id, death: 4 }); });
+    await act(async () => { void current.handleSaveFight({ id: original.id, notes: "Use SP2" }); });
+    await act(async () => first.resolve({ success: true }));
+    await settle(await poll(), [{ ...original, death: 4 }]);
+    expect(current.currentFights[0].notes).toBe("Use SP2");
+    await act(async () => second.resolve({ success: true }));
+  });
+
+  it("does not roll back a newer note when an earlier edit fails", async () => {
+    await render();
+    const original = fight("bg1", 1);
+    await settle(requests[0], [original]);
+    const save = deferred<{ success: boolean }>();
+    vi.mocked(props.updateWarFight).mockReturnValueOnce(save.promise);
+    await act(async () => { void current.handleSaveFight({ id: original.id, death: 4 }); });
+    await act(async () => current.handleSaveFight({ id: original.id, notes: "Use SP2" }));
+    await act(async () => save.resolve({ success: false }));
+    expect(current.currentFights[0]).toMatchObject({ death: original.death, notes: "Use SP2" });
+  });
+
   it("keeps optimistic fight changes while a save is pending during a poll", async () => {
     await render();
     await settle(requests[0], [fight("bg1", 1)]);

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback, useMemo, useRef } from "react";
+import { useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef } from "react";
 import { WarFight, War, WarMapType } from "@prisma/client";
 import { Champion } from "@/types/champion";
 import { Button } from "@/components/ui/button";
@@ -86,11 +86,10 @@ export default function NodeEditor({
     })) || []
   );
   const [playerId, setPlayerId] = useState<string | undefined>(currentFight?.playerId || undefined);
-  const [deaths, setDeaths] = useState<number | "">(currentFight?.death ?? 0);
-  const [notes, setNotes] = useState<string>(currentFight?.notes || "");
+  const [draft, setDraft] = useState<{ death?: number | ""; notes?: string } | null>(null);
+  const pendingSave = useRef<(() => void) | null>(null);
   
   const [isDefenderOpen, setIsDefenderOpen] = useState(false);
-  const isUserEdit = useRef(false);
 
   // Check if attacker is placed on defense in active plan
   const isAttackerOnDefense = useMemo(() => {
@@ -131,12 +130,6 @@ export default function NodeEditor({
     const newPlayerId = currentFight?.playerId || undefined;
     if (newPlayerId !== playerId) setPlayerId(newPlayerId);
 
-    const newDeaths = currentFight?.death || 0;
-    if (newDeaths !== deaths) setDeaths(newDeaths);
-
-    const newNotes = currentFight?.notes || "";
-    if (newNotes !== notes) setNotes(newNotes);
-
     const newPrefights = currentFight?.prefightChampions?.map(c => ({
         championId: c.id,
         playerId: c.player?.id || null
@@ -157,11 +150,6 @@ export default function NodeEditor({
         setIsDefenderOpen(false);
     }
   }
-
-  // Reset user edit flag when fight changes
-  useEffect(() => {
-    isUserEdit.current = false;
-  }, [currentFight]);
 
   // Keyboard Navigation
   useEffect(() => {
@@ -386,26 +374,34 @@ export default function NodeEditor({
     triggerSave({ prefightUpdates: newPrefights });
   }, [triggerSave]);
 
-  useEffect(() => {
-    if (currentFight && isUserEdit.current && deaths !== currentFight.death) {
-        const timer = setTimeout(() => {
-            triggerSave({ death: deaths === "" ? 0 : deaths });
-            isUserEdit.current = false;
-        }, 1000); 
-        return () => clearTimeout(timer);
-    }
-  }, [deaths, currentFight, triggerSave]);
+  // Polls replace fight objects and callbacks. Refresh the pending payload without
+  // overwriting typed text, restarting the timer, or sending untouched fields.
+  useLayoutEffect(() => {
+    pendingSave.current = null;
+    if (!draft || isReadOnly) return;
+    const updates: Partial<WarFight> = {};
+    if (draft.notes !== undefined && draft.notes !== (currentFight?.notes ?? "")) updates.notes = draft.notes;
+    const death = draft.death === "" ? 0 : draft.death;
+    if (death !== undefined && death !== (currentFight?.death ?? 0)) updates.death = death;
+    if (Object.keys(updates).length) pendingSave.current = () => triggerSave(updates);
+  }, [draft, currentFight, triggerSave, isReadOnly]);
 
+  const flushDraft = useCallback(() => {
+    const save = pendingSave.current;
+    pendingSave.current = null;
+    save?.();
+  }, []);
+
+  // The editor is keyed by fight. Flush to that fight before closing or switching.
+  useLayoutEffect(() => flushDraft, [flushDraft]);
   useEffect(() => {
-    const currentNotes = currentFight?.notes || "";
-    if (isUserEdit.current && notes !== currentNotes) {
-        const timer = setTimeout(() => {
-            triggerSave({ notes: notes });
-            isUserEdit.current = false;
-        }, 1000); 
-        return () => clearTimeout(timer);
-    }
-  }, [notes, currentFight, triggerSave]);
+    if (!draft) return;
+    const timer = setTimeout(() => {
+      flushDraft();
+      setDraft(null);
+    }, 1000);
+    return () => clearTimeout(timer);
+  }, [draft, flushDraft]);
 
 
   if (nodeId === null) return null;
@@ -525,11 +521,10 @@ export default function NodeEditor({
             <Input
               id="deaths"
               type="number"
-              value={deaths}
+              value={draft?.death ?? currentFight?.death ?? 0}
               onChange={(e) => {
-                  isUserEdit.current = true;
-                  const val = e.target.value;
-                  setDeaths(val === "" ? "" : parseInt(val, 10));
+                  const death = e.target.value === "" ? "" : parseInt(e.target.value, 10);
+                  setDraft(prev => ({ ...prev, death }));
               }}
               onFocus={(e) => e.target.select()}
               className="col-span-3 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
@@ -543,10 +538,10 @@ export default function NodeEditor({
             <Label htmlFor="notes" className="text-right">Notes</Label>
             <Textarea
               id="notes"
-              value={notes}
+              value={draft?.notes ?? currentFight?.notes ?? ""}
               onChange={(e) => {
-                  isUserEdit.current = true;
-                  setNotes(e.target.value);
+                  const notes = e.target.value;
+                  setDraft(prev => ({ ...prev, notes }));
               }}
               className="col-span-3"
               readOnly={isReadOnly}

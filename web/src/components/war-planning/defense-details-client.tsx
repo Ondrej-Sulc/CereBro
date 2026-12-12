@@ -659,8 +659,8 @@ export default function DefenseDetailsClient(props: DefenseDetailsClientProps) {
   return (
     <PlayerColorProvider players={props.players} paletteStyle={props.paletteStyle}>
       <div className={cn(
-          "flex w-full overflow-hidden bg-transparent transition-all duration-300",
-          isFullscreen ? "fixed inset-0 z-[100] h-screen bg-slate-950" : "h-[calc(100dvh-65px)]", // Keep solid bg in fullscreen
+          "war-planner flex w-full overflow-hidden bg-transparent",
+          isFullscreen ? "fixed inset-0 z-[100] h-dvh bg-slate-950" : "h-[calc(100dvh-var(--site-header-height))]",
           isDesktop ? "flex-row" : "flex-col"
       )}>
         <MissingDiscordConfigDialog

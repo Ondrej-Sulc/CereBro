@@ -290,36 +290,13 @@ export default function WarDetailsClient(props: WarDetailsClientProps) {
     return () => window.removeEventListener('resize', checkDesktop);
   }, []);
 
-  // Effect to hide footer on mobile for this page
-  useEffect(() => {
-    if (!isDesktop) {
-      document.body.classList.add('hide-footer-on-mobile');
-    } else {
-      document.body.classList.remove('hide-footer-on-mobile');
-    }
-    return () => {
-      document.body.classList.remove('hide-footer-on-mobile');
-    };
-  }, [isDesktop]);
-
-  useEffect(() => {
-    if (isFullscreen) {
-      document.body.classList.add('overflow-hidden');
-    } else {
-      document.body.classList.remove('overflow-hidden');
-    }
-    return () => {
-      document.body.classList.remove('overflow-hidden');
-    };
-  }, [isFullscreen]);
-
   const selectedPlayer = props.players.find(p => p.id === selectedPlayerId) || null;
 
   return (
     <PlayerColorProvider players={props.players} paletteStyle={props.paletteStyle}>
       <div className={cn(
-          "flex w-full overflow-hidden bg-slate-950 transition-all duration-300",
-          isFullscreen ? "fixed inset-0 z-[100] h-screen" : "h-[calc(100dvh-65px)]",
+          "war-planner flex w-full overflow-hidden bg-slate-950",
+          isFullscreen ? "fixed inset-0 z-[100] h-dvh" : "h-[calc(100dvh-var(--site-header-height))]",
           isDesktop ? "flex-row" : "flex-col"
       )}>
         {/* Briefing Modal */}
