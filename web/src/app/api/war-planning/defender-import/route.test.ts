@@ -128,6 +128,24 @@ it("scans multiple screenshots and tracks aggregate review counts before any sav
   });
 });
 
+it("uses the current class when the catalog refreshes with cached portraits", async () => {
+  const first = await uploadRequest();
+  expect((await POST(first.request)).status).toBe(200);
+  clearCache("war-defense-screenshot-portraits");
+  mocks.db.champion.findMany.mockResolvedValueOnce([
+    { id: 54, class: "MYSTIC", images: { p_128: "https://assets.example/54.png" } },
+    { id: 55, class: "MUTANT", images: { p_128: "https://assets.example/55.png" } },
+  ]);
+
+  const second = await uploadRequest();
+  expect((await POST(second.request)).status).toBe(200);
+  expect(fetch).toHaveBeenCalledTimes(2);
+  expect(mocks.preparePortrait).toHaveBeenCalledTimes(2);
+  const [[, initial], [, refreshed]] = mocks.analyze.mock.calls;
+  expect(initial[0]).toMatchObject({ reference: "54", championClass: "MUTANT" });
+  expect(refreshed[0]).toMatchObject({ reference: "54", championClass: "MYSTIC" });
+});
+
 it("reports both review reasons and only offers unoccupied missing nodes for corrections", async () => {
   mocks.analyze.mockResolvedValueOnce({
     ...analysis, nodes: analysis.nodes.map(row => row.node === 38 ? { ...row, status: "review" } : row),
