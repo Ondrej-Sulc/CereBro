@@ -119,17 +119,29 @@ export async function previewWarDefenseImport(
     const { references, missing } = await loadCatalogPortraits();
     const analysis = await analyzeWarDefenseScreenshots(images, references, { includeEvidence: true });
     const detected = analysis.nodes.filter(row => row.status !== "missing");
-    const fights = await getTargetFights(prisma, target, detected.map(row => row.node));
+    const fights = await getTargetFights(prisma, target, [...allowedNodes]);
+    const fightsByNode = new Map<number, typeof fights>();
+    for (const fight of fights) {
+      const number = fight.node.nodeNumber;
+      const group = fightsByNode.get(number) ?? [];
+      group.push(fight);
+      fightsByNode.set(number, group);
+    }
     return {
       profileId: actor.id,
+      emptyNodes: analysis.nodes.flatMap(({ node, status }) => {
+        const group = fightsByNode.get(node);
+        return status === "missing" && (!group || (group.length === 1 && group[0].defenderId === null)) ? [node] : [];
+      }),
       rows: detected.map(row => {
-        const atNode = fights.filter(fight => fight.node.nodeNumber === row.node);
+        const atNode = fightsByNode.get(row.node) ?? [];
         return {
           node: row.node,
           suggestedDefenderId: row.candidate ? Number(row.candidate.reference) : null,
           currentDefenderId: atNode[0]?.defenderId ?? null,
           review: row.status === "review" || row.nodeNeedsReview || missing > 0,
           nodeNeedsReview: row.nodeNeedsReview,
+          championNeedsReview: row.status === "review" || missing > 0,
           ambiguousFight: atNode.length > 1,
           evidence: row.evidence,
           badgeEvidence: row.badgeEvidence,
