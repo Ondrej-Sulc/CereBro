@@ -28,13 +28,13 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function render(id = "fight", notes = "Original") {
-  const fight = { id, notes, death: 0, defenderId: 1, battlegroup: 1 } as FightWithNode;
-  act(() => root.render(<NodeEditor key={id} warId="war" nodeId={id === "fight" ? 4 : 5}
+function render(id: string | null = "fight", notes = "Original", death = 0) {
+  const fight = id ? { id, notes, death, defenderId: 1, battlegroup: 1 } as FightWithNode : null;
+  act(() => root.render(<NodeEditor warId="war" nodeId={id === "other" ? 5 : 4}
     battlegroup={1} currentFight={fight} onSave={payload => save(payload)} onClose={vi.fn()}
     historyFilters={{ onlyCurrentTier: false, onlyAlliance: false, minSeason: undefined }}
     onHistoryFiltersChange={vi.fn()} historyCache={{ current: new Map() }}
-    players={[]} champions={[]} currentFights={[fight]} extraChampions={[]} seasonBans={[]} warBans={[]} />));
+    players={[]} champions={[]} currentFights={fight ? [fight] : []} extraChampions={[]} seasonBans={[]} warBans={[]} />));
 }
 
 function edit(id: string, value: string) {
@@ -73,6 +73,41 @@ it("does not send an extra save when a note is reverted before leaving the node"
   edit("notes", "Original");
   render("other", "Other note");
   expect(save).not.toHaveBeenCalled();
+});
+
+it("uses the loaded fight ID for a draft started on the same node", () => {
+  render(null);
+  const field = edit("notes", "Use SP2");
+  act(() => vi.advanceTimersByTime(600));
+  render();
+  expect(save).not.toHaveBeenCalled();
+  expect(document.getElementById("notes")).toBe(field);
+  expect(field.value).toBe("Use SP2");
+  act(() => vi.advanceTimersByTime(400));
+  expect(save).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: "fight", notes: "Use SP2" }));
+});
+
+it("accepts teammate changes after both fields are reverted", () => {
+  render();
+  const notes = edit("notes", "Draft");
+  const deaths = edit("deaths", "2");
+  edit("notes", "Original");
+  edit("deaths", "0");
+  render("fight", "Teammate", 3);
+  expect(notes.value).toBe("Teammate");
+  expect(deaths.value).toBe("3");
+  act(() => vi.advanceTimersByTime(1000));
+  expect(save).not.toHaveBeenCalled();
+});
+
+it("drops a note reverted to its edit-start value after a poll, keeping the death edit", () => {
+  render();
+  edit("notes", "Draft");
+  edit("deaths", "2");
+  render("fight", "Teammate");
+  expect(edit("notes", "Original").value).toBe("Teammate");
+  render("other");
+  expect(save).toHaveBeenCalledExactlyOnceWith({ id: "fight", warId: "war", battlegroup: 1, nodeId: 4, death: 2 });
 });
 
 it("flushes pending notes and deaths to the original fight when switching nodes", () => {

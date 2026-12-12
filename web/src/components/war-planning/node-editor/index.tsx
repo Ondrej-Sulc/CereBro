@@ -54,7 +54,17 @@ interface NodeEditorProps {
   error?: string | null;
 }
 
-export default function NodeEditor({
+type FightDraft = {
+  notes?: { initial: string; value: string };
+  death?: { initial: number; value: number | "" };
+};
+
+export default function NodeEditor(props: NodeEditorProps) {
+  // Resolving a fight ID for this node must not flush an ID-less create.
+  return <FightEditor key={`${props.warId}-${props.battlegroup}-${props.nodeId}`} {...props} />;
+}
+
+function FightEditor({
   onClose,
   warId,
   battlegroup,
@@ -86,7 +96,7 @@ export default function NodeEditor({
     })) || []
   );
   const [playerId, setPlayerId] = useState<string | undefined>(currentFight?.playerId || undefined);
-  const [draft, setDraft] = useState<{ death?: number | ""; notes?: string } | null>(null);
+  const [draft, setDraft] = useState<FightDraft | null>(null);
   const pendingSave = useRef<(() => void) | null>(null);
   
   const [isDefenderOpen, setIsDefenderOpen] = useState(false);
@@ -380,9 +390,11 @@ export default function NodeEditor({
     pendingSave.current = null;
     if (!draft || isReadOnly) return;
     const updates: Partial<WarFight> = {};
-    if (draft.notes !== undefined && draft.notes !== (currentFight?.notes ?? "")) updates.notes = draft.notes;
-    const death = draft.death === "" ? 0 : draft.death;
-    if (death !== undefined && death !== (currentFight?.death ?? 0)) updates.death = death;
+    if (draft.notes && draft.notes.value !== (currentFight?.notes ?? "")) updates.notes = draft.notes.value;
+    if (draft.death) {
+      const death = draft.death.value === "" ? 0 : draft.death.value;
+      if (death !== draft.death.initial && death !== (currentFight?.death ?? 0)) updates.death = death;
+    }
     if (Object.keys(updates).length) pendingSave.current = () => triggerSave(updates);
   }, [draft, currentFight, triggerSave, isReadOnly]);
 
@@ -392,7 +404,7 @@ export default function NodeEditor({
     save?.();
   }, []);
 
-  // The editor is keyed by fight. Flush to that fight before closing or switching.
+  // Flush to the original node before closing or switching.
   useLayoutEffect(() => flushDraft, [flushDraft]);
   useEffect(() => {
     if (!draft) return;
@@ -521,10 +533,14 @@ export default function NodeEditor({
             <Input
               id="deaths"
               type="number"
-              value={draft?.death ?? currentFight?.death ?? 0}
+              value={draft?.death?.value ?? currentFight?.death ?? 0}
               onChange={(e) => {
-                  const death = e.target.value === "" ? "" : parseInt(e.target.value, 10);
-                  setDraft(prev => ({ ...prev, death }));
+                  const value = e.target.value === "" ? "" : parseInt(e.target.value, 10);
+                  setDraft(prev => {
+                    const initial = prev?.death?.initial ?? currentFight?.death ?? 0;
+                    if (value === initial) return prev?.notes ? { notes: prev.notes } : null;
+                    return { ...prev, death: { initial, value } };
+                  });
               }}
               onFocus={(e) => e.target.select()}
               className="col-span-3 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
@@ -538,10 +554,14 @@ export default function NodeEditor({
             <Label htmlFor="notes" className="text-right">Notes</Label>
             <Textarea
               id="notes"
-              value={draft?.notes ?? currentFight?.notes ?? ""}
+              value={draft?.notes?.value ?? currentFight?.notes ?? ""}
               onChange={(e) => {
-                  const notes = e.target.value;
-                  setDraft(prev => ({ ...prev, notes }));
+                  const value = e.target.value;
+                  setDraft(prev => {
+                    const initial = prev?.notes?.initial ?? currentFight?.notes ?? "";
+                    if (value === initial) return prev?.death ? { death: prev.death } : null;
+                    return { ...prev, notes: { initial, value } };
+                  });
               }}
               className="col-span-3"
               readOnly={isReadOnly}

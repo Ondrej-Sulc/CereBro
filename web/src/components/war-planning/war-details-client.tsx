@@ -72,6 +72,7 @@ export default function WarDetailsClient(props: WarDetailsClientProps) {
     isCloseDialogOpen,
     setIsCloseDialogOpen,
     loadingFights,
+    fightsReady,
     activeTactic,
     historyFilters,
     setHistoryFilters,
@@ -100,6 +101,9 @@ export default function WarDetailsClient(props: WarDetailsClientProps) {
     deathSummaryError,
     refreshFights,
   } = useWarPlanning(props);
+
+  // A missing fight can only be treated as a new placement after this BG loads.
+  const panelReadOnly = isReadOnly || (rightPanelState === "editor" && !selectedFight && !fightsReady);
 
   const deathSummaries = useMemo(() => summarizeWarDeaths([{ ...props.war, fights: currentFights }]), [props.war, currentFights]);
 
@@ -459,7 +463,7 @@ export default function WarDetailsClient(props: WarDetailsClientProps) {
             onAddExtra={handleAddExtraWithToast}
             currentFights={currentFights}
             extraChampions={extraChampions}
-            isReadOnly={isReadOnly}
+            isReadOnly={panelReadOnly}
             activeDefensePlan={props.activeDefensePlan}
             error={validationError || fightsError}
           />
@@ -493,7 +497,7 @@ export default function WarDetailsClient(props: WarDetailsClientProps) {
             extraChampions={extraChampions}
             onAddExtra={handleAddExtraWithToast}
             onRemoveExtra={handleRemoveExtra}
-            isReadOnly={isReadOnly}
+            isReadOnly={panelReadOnly}
             activeDefensePlan={props.activeDefensePlan}
             error={validationError || fightsError}
           />

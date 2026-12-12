@@ -97,10 +97,9 @@ export function DesktopSidebar({
         )}
         {rightPanelState === 'editor' && (
            <NodeEditor
-              key={selectedFight?.id ?? `${warId}-${currentBattlegroup}-${selectedNodeId}`}
               onClose={onClose}
               warId={warId}
-              battlegroup={selectedFight?.battlegroup ?? currentBattlegroup}
+              battlegroup={currentBattlegroup}
               nodeId={selectedNodeId}
               currentFight={selectedFight}
               onSave={onSave}
