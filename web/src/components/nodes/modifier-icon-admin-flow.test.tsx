@@ -40,6 +40,36 @@ describe("admin icon selection independent of war placement", () => {
     expect(fake.removeAllocation).not.toHaveBeenCalled()
   })
 
+  it("does not open a node outside the linked map", async () => {
+    window.history.replaceState(null, "", "/admin/nodes?node=2&map=BIG_THING")
+    await act(async () => root.render(<AdminNodeManagerClient initialNodes={[
+      { id: 2, nodeNumber: 25, description: null, allocations: [] },
+    ]} />))
+    expect(host.textContent).toContain("Select a Node")
+    expect(host.querySelector('input[placeholder="Search modifiers..."]')).toBeNull()
+  })
+
+  it("drops visible results and late search responses when switching nodes", async () => {
+    window.history.replaceState(null, "", "/admin/nodes?node=1")
+    const modifier = { id: "old", name: "Old result", description: "", iconKey: null }
+    let resolveSearch!: (items: typeof modifier[]) => void
+    fake.searchModifiers.mockResolvedValueOnce([modifier])
+      .mockImplementationOnce(() => new Promise(resolve => { resolveSearch = resolve }))
+    await act(async () => root.render(<AdminNodeManagerClient initialNodes={[
+      { id: 1, nodeNumber: 1, description: null, allocations: [] },
+      { id: 2, nodeNumber: 2, description: null, allocations: [] },
+    ]} />))
+    const switchNodes = () => act(async () => host.querySelector<HTMLButtonElement>('button[aria-pressed="false"]')!.click())
+    await searchForModifier()
+    expect(host.textContent).toContain("Old result")
+    await switchNodes()
+    expect(host.textContent).not.toContain("Old result")
+    await searchForModifier()
+    await switchNodes()
+    await act(async () => resolveSearch([modifier]))
+    expect(host.textContent).not.toContain("Old result")
+  })
+
   async function searchForModifier() {
     const search = host.querySelector('input[placeholder="Search modifiers..."]') as HTMLInputElement
     await act(async () => {

@@ -255,7 +255,7 @@ export default function AdminQuestManagerClient({ initialQuests, categories }: P
         if (!query && !status) return null;
         return initialQuests.filter(q =>
             (!status || q.status === status) &&
-            [q.title, q.category?.name, ...(q.creators ?? []).map(creator => creator.name)]
+            [q.title, q.category?.name, ...(q.creators?.length ? q.creators.map(creator => creator.name) : [q.creator?.ingameName || "Cerebro Admin"])]
                 .some(value => value?.toLowerCase().includes(query))
         );
     }, [initialQuests, searchQuery, status]);

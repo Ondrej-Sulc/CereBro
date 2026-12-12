@@ -101,12 +101,14 @@ describe("quest plan admin actions", () => {
       }],
     });
     prismaFake.$transaction.mockImplementationOnce((fn: (tx: typeof prismaFake) => Promise<unknown>) => fn(prismaFake));
-    prismaFake.questPlan.create.mockResolvedValueOnce({ id: "copy_1" });
+    prismaFake.questPlan.create.mockResolvedValueOnce({ id: "copy_1", requiredTags: [{ id: 11 }], creators: [] });
 
     await expect(duplicateQuestPlan("source_1"))
       .resolves.toEqual({ success: true, planId: "copy_1" });
 
+    expect(prismaFake.adminAuditEvent.create.mock.calls[0][0].data.after.requiredTags).toEqual([11]);
     expect(prismaFake.questPlan.create).toHaveBeenCalledWith({
+      include: { requiredTags: { select: { id: true } }, creators: { select: { id: true } } },
       data: expect.objectContaining({
         title: "Everest Quest (Copy)",
         status: QuestPlanStatus.DRAFT,

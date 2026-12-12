@@ -27,13 +27,15 @@ export function SeasonRules<T extends SeasonRule>({ noun, rules, describe, rende
   const [min, setMin] = useState("")
   const [max, setMax] = useState("")
   const params = useSearchParams()
-  const [filter, setFilter] = useState(params.get("season") ?? "")
+  const [requestedSeason, setFilter] = useState(params.get("season") ?? "")
   const [query, setQuery] = useState("")
   const minTier = min ? Number(min) : undefined
   const maxTier = max ? Number(max) : undefined
-  const error = validateRange(Number(season), minTier, maxTier)
+  const parsedSeason = Number(season)
+  const error = validateRange(parsedSeason, minTier, maxTier)
   const preset = MCOC_TIER_PRESETS.find(item => String(item.min) === min && String(item.max) === max)
   const seasons = [...new Set(rules.map(rule => rule.season))].sort((a, b) => b - a)
+  const filter = seasons.includes(Number(requestedSeason)) ? String(Number(requestedSeason)) : ""
   const shown = rules.filter(rule => (!filter || filter === String(rule.season)) &&
     describe(rule).toLowerCase().includes(query.trim().toLowerCase()))
 
@@ -41,10 +43,10 @@ export function SeasonRules<T extends SeasonRule>({ noun, rules, describe, rende
     if (pending || error || !ready) return
     startTransition(async () => {
       try {
-        await add(Number(season), minTier, maxTier)
-        setFilter(season)
+        await add(parsedSeason, minTier, maxTier)
+        setFilter(String(parsedSeason))
         setQuery("")
-        toast({ title: `Season ${season} ${noun} added` })
+        toast({ title: `Season ${parsedSeason} ${noun} added` })
       } catch {
         toast({ title: `Couldn’t add ${noun}`, description: "Check for an existing rule with the same season and tiers.", variant: "destructive" })
       }
@@ -55,7 +57,9 @@ export function SeasonRules<T extends SeasonRule>({ noun, rules, describe, rende
     startTransition(async () => {
       try {
         await remove(rule.id)
-        if (filter && rules.filter(item => item.season === rule.season).length === 1) setFilter("")
+        if (rules.filter(item => item.season === rule.season).length === 1) {
+          setFilter(current => Number(current) === rule.season ? "" : current)
+        }
         toast({ title: `Season ${rule.season} ${noun} removed` })
       } catch {
         toast({ title: `Couldn’t remove ${noun}`, variant: "destructive" })

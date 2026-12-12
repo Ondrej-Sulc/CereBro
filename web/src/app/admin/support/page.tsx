@@ -1,3 +1,4 @@
+import { redirect } from "next/navigation"
 import { DirectoryPagination } from "../components/directory-pagination"
 import { AdminHeader } from "../components/admin-header"
 import { SectionLinks } from "../components/section-links"
@@ -108,6 +109,9 @@ export default async function AdminSupportPage({ searchParams }: { searchParams:
     }),
     prisma.supportDonation.count({ where: unlinkedPayments }),
   ]);
+
+  const lastPage = Math.max(1, Math.ceil(unlinkedCount / pageSize))
+  if (page > lastPage) redirect(`/admin/support?page=${lastPage}#unlinked`)
 
   const latestBySubscription = new Map<string, (typeof subscriptionDonations)[number]>();
 

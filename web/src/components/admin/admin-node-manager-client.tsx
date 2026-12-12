@@ -14,7 +14,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { searchModifiers, addAllocation, removeAllocation, updateAllocation, copyAllocations, massCopyAllocations } from "@/app/admin/nodes/actions";
 import { Loader2, Plus, Search, X, Pencil, Copy, ArrowRight, Layers } from "lucide-react";
-import { useDebounce } from "@/hooks/use-debounce";
+import { getWarMapNodeNumbers } from "@cerebro/core/domain/war-map";
 import { useToast } from "@/hooks/use-toast";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
@@ -44,7 +44,11 @@ export default function AdminNodeManagerClient({ initialNodes }: AdminNodeManage
     const [mapType, setMapType] = useState<WarMapType>(params.get("map") === "BIG_THING" ? WarMapType.BIG_THING : WarMapType.STANDARD);
     
     // Derived selected node
-    const selectedNode = selectedNodeId ? initialNodes.find(n => n.id === selectedNodeId) : null;
+    const mapNodes = useMemo(() => {
+        const numbers = new Set(getWarMapNodeNumbers(mapType));
+        return initialNodes.filter(node => numbers.has(node.nodeNumber));
+    }, [initialNodes, mapType]);
+    const selectedNode = mapNodes.find(node => node.id === selectedNodeId);
 
     // Allocation form state
     const [minTier, setMinTier] = useState<string>("");
@@ -93,46 +97,35 @@ export default function AdminNodeManagerClient({ initialNodes }: AdminNodeManage
         })).sort((a, b) => (a.minTier ?? 0) - (b.minTier ?? 0));
     }, [selectedNode, mapType]);
 
-    // Filter nodes based on map type (Standard: 1-50, Big Thing: 1-10)
     const needle = nodeQuery.trim().toLowerCase();
-    const displayedNodes = initialNodes.filter(node =>
-        node.nodeNumber <= (mapType === WarMapType.STANDARD ? 50 : 10) &&
+    const displayedNodes = mapNodes.filter(node =>
         (!needle || String(node.nodeNumber) === needle || node.allocations.some(
             allocation => allocation.mapType === mapType && allocation.nodeModifier.name.toLowerCase().includes(needle)
         ))
     );
 
-    const debouncedSearch = useDebounce(modifierSearch, 300);
-
     useEffect(() => {
-        let isMounted = true;
+        const query = modifierSearch.trim();
+        if (!query || !selectedNodeId) return;
+        let active = true;
+        const timer = setTimeout(async () => {
+            try {
+                const results = await searchModifiers(query);
+                if (active) setSearchResults(results);
+            } catch (error) {
+                if (active) console.error("Failed to search modifiers:", error);
+            } finally {
+                if (active) setIsSearching(false);
+            }
+        }, 300);
+        return () => { active = false; clearTimeout(timer); };
+    }, [modifierSearch, selectedNodeId, mapType]);
 
-        if (debouncedSearch) {
-            setIsSearching(true);
-            const fetchModifiers = async () => {
-                try {
-                    const results = await searchModifiers(debouncedSearch);
-                    if (isMounted) {
-                        setSearchResults(results);
-                    }
-                } catch (error) {
-                    console.error("Failed to search modifiers:", error);
-                } finally {
-                    if (isMounted) {
-                        setIsSearching(false);
-                    }
-                }
-            };
-            fetchModifiers();
-        } else {
-            setSearchResults([]);
-            setIsSearching(false);
-        }
-
-        return () => {
-            isMounted = false;
-        };
-    }, [debouncedSearch]);
+    function changeSearch(value: string) {
+        setModifierSearch(value);
+        setSearchResults([]);
+        setIsSearching(Boolean(value.trim()));
+    }
 
     const handlePresetChange = (value: string) => {
         setSelectedPreset(value);
@@ -180,7 +173,7 @@ export default function AdminNodeManagerClient({ initialNodes }: AdminNodeManage
                 title: "Modifier Added",
                 description: `Successfully added ${modifier.name} to Node ${selectedNode.nodeNumber} (${mapType}).`,
             });
-            setModifierSearch("");
+            changeSearch("");
         } catch (error: unknown) {
             const err = error as Error;
             console.error({ err }, "Failed to add allocation");
@@ -332,7 +325,7 @@ export default function AdminNodeManagerClient({ initialNodes }: AdminNodeManage
                         setMapType(value as WarMapType);
                         setSelectedNodeId(null);
                         setNodeQuery("");
-                        setModifierSearch("");
+                        changeSearch("");
                     }} className="w-full">
                         <TabsList className="grid w-full grid-cols-2 bg-slate-900 border border-slate-800">
                             <TabsTrigger value={WarMapType.STANDARD}>Standard</TabsTrigger>
@@ -367,7 +360,7 @@ export default function AdminNodeManagerClient({ initialNodes }: AdminNodeManage
                                         onClick={() => {
                                             if (selectedNodeId !== node.id) {
                                                 cancelEditing();
-                                                setModifierSearch("");
+                                                changeSearch("");
                                                 setSelectedNodeId(node.id);
                                             }
                                         }}
@@ -535,7 +528,7 @@ export default function AdminNodeManagerClient({ initialNodes }: AdminNodeManage
                                             <Input
                                                 placeholder={editingAllocation ? "Search to change modifier..." : "Search modifiers..."}
                                                 value={modifierSearch}
-                                                onChange={(e) => setModifierSearch(e.target.value)}
+                                                onChange={(e) => changeSearch(e.target.value)}
                                                 className="pl-9 bg-slate-900 border-slate-800"
                                             />
                                             {modifierSearch && (
@@ -543,7 +536,7 @@ export default function AdminNodeManagerClient({ initialNodes }: AdminNodeManage
                                                     variant="ghost" 
                                                     size="icon" 
                                                     className="absolute right-2 top-2 h-6 w-6"
-                                                    onClick={() => setModifierSearch("")}
+                                                    onClick={() => changeSearch("")}
                                                 >
                                                     <X className="h-3 w-3" />
                                                 </Button>

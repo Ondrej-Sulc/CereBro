@@ -7,10 +7,11 @@ export const MCOC_TIER_PRESETS = [
 ]
 
 export function validateRange(season: number, min?: number, max?: number) {
-  if (!Number.isInteger(season) || season < 1) return "Enter a positive whole season number."
-  if ([min, max].some(tier => tier !== undefined && (!Number.isInteger(tier) || tier < 1))) {
-    return "Tiers must be positive whole numbers."
-  }
+  const valid = (value: number) => Number.isInteger(value) && value >= 1 && value <= 2_147_483_647
+  const hint = " must be a whole number between 1 and 2,147,483,647."
+  if (!valid(season)) return "Season" + hint
+  if (min !== undefined && !valid(min)) return "Minimum tier" + hint
+  if (max !== undefined && !valid(max)) return "Maximum tier" + hint
   if (min !== undefined && max !== undefined && min > max) return "Minimum tier cannot exceed maximum tier."
 }
 

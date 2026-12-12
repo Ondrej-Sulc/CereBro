@@ -1,5 +1,6 @@
 "use client"
 
+import { useRouter } from "next/navigation"
 import { useState } from "react"
 import { updateBotUserPermissions } from "../actions"
 import { Button } from "@/components/ui/button"
@@ -26,6 +27,9 @@ interface EditPermissionsDialogProps {
 }
 
 export function EditPermissionsDialog({ canGrantAdmin, botUserId, initialPermissions, userName, isBotAdmin: initialIsBotAdmin }: EditPermissionsDialogProps) {
+  const router = useRouter()
+  const [baseline, setBaseline] = useState({ permissions: initialPermissions, isBotAdmin: initialIsBotAdmin })
+  const stale = baseline.isBotAdmin !== initialIsBotAdmin || JSON.stringify(baseline.permissions) !== JSON.stringify(initialPermissions)
   const [open, setOpen] = useState(false)
   const [permissions, setPermissions] = useState<string[]>(initialPermissions)
   const [isBotAdmin, setIsBotAdmin] = useState(initialIsBotAdmin)
@@ -34,6 +38,7 @@ export function EditPermissionsDialog({ canGrantAdmin, botUserId, initialPermiss
 
   function changeOpen(next: boolean) {
     if (isPending) return
+    setBaseline({ permissions: initialPermissions, isBotAdmin: initialIsBotAdmin })
     setPermissions(initialPermissions)
     setIsBotAdmin(initialIsBotAdmin)
     setOpen(next)
@@ -48,13 +53,18 @@ export function EditPermissionsDialog({ canGrantAdmin, botUserId, initialPermiss
   }
 
   const handleSave = async () => {
+    if (stale || isPending) return
     setIsPending(true)
     try {
-      const result = await updateBotUserPermissions(botUserId, { permissions, isBotAdmin })
+      const result = await updateBotUserPermissions(botUserId, { permissions, isBotAdmin }, baseline)
       if (result.success) {
         toast({ title: "Permissions updated successfully" })
         setOpen(false)
       } else {
+        if ("stale" in result && result.stale) {
+          setOpen(false)
+          router.refresh()
+        }
         toast({ title: "Error", description: result.error, variant: "destructive" })
       }
     } catch (error: unknown) {
@@ -134,9 +144,13 @@ export function EditPermissionsDialog({ canGrantAdmin, botUserId, initialPermiss
             ))}
           </div>
         </div>
+        {stale && <div role="alert" className="text-sm text-amber-300">
+          Access changed while this dialog was open.
+          <Button variant="link" disabled={isPending} onClick={() => changeOpen(true)}>Load current permissions</Button>
+        </div>}
         <DialogFooter>
           <Button variant="outline" disabled={isPending} onClick={() => changeOpen(false)}>Cancel</Button>
-          <Button disabled={isPending || (isBotAdmin === initialIsBotAdmin && permissions.length === initialPermissions.length && permissions.every(p => initialPermissions.includes(p)))} onClick={handleSave}>
+          <Button disabled={stale || isPending || (isBotAdmin === initialIsBotAdmin && permissions.length === initialPermissions.length && permissions.every(p => initialPermissions.includes(p)))} onClick={handleSave}>
             {isPending ? "Saving..." : "Save changes"}
           </Button>
         </DialogFooter>

@@ -123,7 +123,7 @@ export function ChampionEditor({ initialTab = "info", champion, allChampions, al
   const [showSuggestForm, setShowSuggestForm] = useState(false)
   const [draftModel, setDraftModel] = useState("google/gemini-2.5-pro")
   const [models, setModels] = useState<ModelOption[]>([])
-  const [modelRequest, setModelRequest] = useState<"idle" | "loading" | "done">("idle")
+  const [modelRequest, setModelRequest] = useState<"idle" | "loading" | "done" | "failed">("idle")
   const [modelPickerOpen, setModelPickerOpen] = useState(false)
 
   // Sync props to state when champion ID changes or dialog is opened
@@ -166,9 +166,11 @@ export function ChampionEditor({ initialTab = "info", champion, allChampions, al
     if (!open || activeTab !== "abilities" || modelRequest !== "idle") return
     setModelRequest("loading")
     fetchDraftModels()
-      .then(setModels)
-      .catch(() => { /* silently ignore — static fallback still usable */ })
-      .finally(() => setModelRequest("done"))
+      .then(options => {
+        setModels(options)
+        setModelRequest("done")
+      })
+      .catch(() => setModelRequest("failed"))
   }, [open, activeTab, modelRequest])
 
   // Group abilities and sort alphabetically
@@ -559,6 +561,11 @@ export function ChampionEditor({ initialTab = "info", champion, allChampions, al
                                         <Label className="text-xs font-bold uppercase tracking-widest text-slate-400">Add New Ability / Immunity</Label>
                                         {draftStep === 'idle' && (
                                             <div className="flex items-center gap-2">
+                                                {modelRequest === "failed" && (
+                                                    <Button type="button" size="sm" variant="outline" onClick={() => setModelRequest("idle")}>
+                                                        Retry model lookup
+                                                    </Button>
+                                                )}
                                                 <Popover open={modelPickerOpen} onOpenChange={setModelPickerOpen}>
                                                     <PopoverTrigger asChild>
                                                         <Button

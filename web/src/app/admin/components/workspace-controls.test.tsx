@@ -108,7 +108,9 @@ it("opens a linked tab and preserves other parameters when changing tabs", async
 })
 
 it("filters existing rules independently from the new rule form and confirms removal", async () => {
-  const remove = vi.fn()
+  let finish!: () => void
+  const remove = vi.fn(() => new Promise<void>(resolve => { finish = resolve }))
+  window.history.replaceState(null, "", "/admin/tactics?season=999")
   const rules = [
     { id: "old", season: 10, minTier: null, maxTier: null, name: "Old rule" },
     { id: "current", season: 11, minTier: 2, maxTier: 5, name: "Current rule" },
@@ -118,6 +120,8 @@ it("filters existing rules independently from the new rule form and confirms rem
       ready add={vi.fn()} remove={remove}><span>Details</span></SeasonRules>
   ))
   const select = document.querySelector("select")!
+  expect(select.value).toBe("")
+  expect(document.body.textContent).toContain("Old rule")
   await act(async () => {
     select.value = "11"
     select.dispatchEvent(new Event("change", { bubbles: true }))
@@ -130,4 +134,11 @@ it("filters existing rules independently from the new rule form and confirms rem
   const confirm = Array.from(document.querySelectorAll('[role="alertdialog"] button')).find(button => button.textContent === "Remove")
   await act(async () => (confirm as HTMLButtonElement).click())
   expect(remove).toHaveBeenCalledWith("current")
+  await act(async () => {
+    select.value = "10"
+    select.dispatchEvent(new Event("change", { bubbles: true }))
+  })
+  await act(async () => finish())
+  expect(select.value).toBe("10")
+  expect(document.body.textContent).not.toContain("Current rule")
 })

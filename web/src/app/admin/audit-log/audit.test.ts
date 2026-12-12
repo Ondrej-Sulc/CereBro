@@ -38,6 +38,20 @@ describe("admin audit history", () => {
     expect(JSON.stringify(data)).not.toContain("private")
   })
 
+  it("audits attribution changes without storing video URLs or counting reordering", async () => {
+    db.adminAuditEvent.create.mockClear()
+    const videos = [{ videoUrl: "private-a", playerId: "p1" }, { videoUrl: "private-b", playerId: "p2" }]
+    const before = { id: "fight", videos }
+    await recordChange(tx, actor, "Encounter", { before, after: { id: "fight", videos: [...videos].reverse() } })
+    expect(db.adminAuditEvent.create).not.toHaveBeenCalled()
+    await recordChange(tx, actor, "Encounter", {
+      before, after: { id: "fight", videos: [{ ...videos[0], playerId: "p3" }, videos[1]] },
+    })
+    const event = db.adminAuditEvent.create.mock.lastCall?.[0].data
+    expect(event.after.videos).toContainEqual({ playerId: "p3", revision: expect.any(String) })
+    expect(JSON.stringify(event)).not.toContain("private-")
+  })
+
   it("ignores no-op edits and reports deletion with the prior values", async () => {
     db.adminAuditEvent.create.mockClear()
     const before = { id: 42, name: "Slow", categories: [{ id: 1 }, { id: 2 }] }

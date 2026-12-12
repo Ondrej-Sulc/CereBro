@@ -12,7 +12,6 @@ import { Check, ChevronsUpDown } from "lucide-react";
 import { addTactic, deleteTactic } from "@/app/admin/tactics/actions";
 import { searchWarTags } from "@/app/admin/tactics/tag-actions";
 import { cn } from "@/lib/utils";
-import { useDebounce } from "@/hooks/use-debounce";
 
 type WarTacticWithTags = WarTactic & {
     attackTag: Tag | null;
@@ -43,7 +42,7 @@ export default function AdminTacticManagerClient({ initialTactics }: AdminTactic
                 </>
             )}
             add={async (season, min, max) => {
-                await addTactic(season, min, max, attackTag.trim(), defenseTag.trim(), name.trim());
+                await addTactic(season, min, max, attackTag, defenseTag, name.trim());
                 setAttackTag("");
                 setDefenseTag("");
                 setName("");
@@ -66,20 +65,26 @@ export default function AdminTacticManagerClient({ initialTactics }: AdminTactic
 function TagSelector({ value, onChange, placeholder }: { value: string, onChange: (val: string) => void, placeholder: string }) {
     const [open, setOpen] = useState(false);
     const [query, setQuery] = useState("");
-    const [tags, setTags] = useState<Tag[]>([]);
-    const debouncedQuery = useDebounce(query, 300);
+    const [lookup, setLookup] = useState<{ query: string; tags: Tag[] | null } | null>(null);
+    const term = query.trim();
+    const result = lookup?.query === term ? lookup : null;
 
     useEffect(() => {
         if (!open) return;
         let active = true;
-        searchWarTags(debouncedQuery).then(results => {
-            if (active) setTags(results);
-        }).catch(() => { if (active) setTags([]); });
-        return () => { active = false; };
-    }, [debouncedQuery, open]);
+        const timer = setTimeout(async () => {
+            try {
+                const tags = await searchWarTags(term);
+                if (active) setLookup({ query: term, tags });
+            } catch {
+                if (active) setLookup({ query: term, tags: null });
+            }
+        }, 300);
+        return () => { active = false; clearTimeout(timer); };
+    }, [term, open]);
 
     return (
-        <Popover open={open} onOpenChange={setOpen}>
+        <Popover open={open} onOpenChange={next => { setOpen(next); setLookup(null); }}>
             <PopoverTrigger asChild>
                 <Button
                     variant="outline"
@@ -93,23 +98,25 @@ function TagSelector({ value, onChange, placeholder }: { value: string, onChange
             </PopoverTrigger>
             <PopoverContent className="w-[300px] p-0 bg-slate-950 border-slate-800">
                 <Command shouldFilter={false}>
-                    <CommandInput placeholder="Search tags..." value={query} onValueChange={setQuery} />
+                    <CommandInput placeholder="Search tags..." value={query} onValueChange={value => { if (value.trim() !== term) setLookup(null); setQuery(value); }} />
                     <CommandList>
                         <CommandEmpty>
-                            {query && (
+                            {!result ? "Looking up tags…" : result.tags === null ? (
+                                <span role="alert">Lookup failed. Reopen the list to retry.</span>
+                            ) : !term ? "No tags found." : result.tags.length === 0 && (
                                 <button type="button"
                                     className="p-2 text-sm text-sky-400 cursor-pointer hover:bg-slate-900 px-4 py-2"
                                     onClick={() => {
-                                        onChange(query);
+                                        onChange(term);
                                         setOpen(false);
                                     }}
                                 >
-                                    Use &quot;{query}&quot;
+                                    Use &quot;{term}&quot;
                                 </button>
                             )}
                         </CommandEmpty>
                         <CommandGroup>
-                            {tags.map((tag) => (
+                            {result?.tags?.map((tag) => (
                                 <CommandItem
                                     key={tag.id}
                                     value={tag.name}

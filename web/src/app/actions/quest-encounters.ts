@@ -46,7 +46,7 @@ const auditRelations = {
     recommendedChampions: { select: { id: true } },
     requiredTags: { select: { id: true } },
     nodes: { select: { nodeModifierId: true, isHighlighted: true } },
-    videos: { select: { videoUrl: true } },
+    videos: { select: { videoUrl: true, playerId: true } },
 } as const
 
 export const createQuestEncounter = withActionContext('createQuestEncounter', async (data: QuestEncounterCreateInput) => {

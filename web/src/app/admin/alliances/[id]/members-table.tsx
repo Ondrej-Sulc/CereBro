@@ -44,7 +44,7 @@ interface MembersTableProps {
 
 export function MembersTable({ allianceId }: MembersTableProps) {
   const [members, setMembers] = useState<Member[]>([]);
-  const [failed, setFailed] = useState(false);
+  const [failedPage, setFailedPage] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(0);
@@ -54,7 +54,7 @@ export function MembersTable({ allianceId }: MembersTableProps) {
 
   const fetchMembers = useCallback(async (pageNum: number) => {
     const currentRequestId = ++requestIdRef.current;
-    setFailed(false);
+    setFailedPage(null);
     setLoading(true);
     try {
       const { data } = await axios.get(`/api/admin/alliances/${allianceId}/members`, {
@@ -68,7 +68,7 @@ export function MembersTable({ allianceId }: MembersTableProps) {
       }
     } catch {
       if (currentRequestId === requestIdRef.current) {
-        setFailed(true);
+        setFailedPage(pageNum);
       }
     } finally {
       if (currentRequestId === requestIdRef.current) {
@@ -93,8 +93,8 @@ export function MembersTable({ allianceId }: MembersTableProps) {
 
   return (
     <div className="space-y-4">
-      {failed && <p role="alert" className="text-sm text-rose-300">
-        Couldn’t load members. <button className="underline" onClick={() => fetchMembers(page)}>Try again</button>
+      {failedPage !== null && <p role="alert" className="text-sm text-rose-300">
+        Couldn’t load members. <button className="underline" onClick={() => fetchMembers(failedPage)}>Try again</button>
       </p>}
       <div className="rounded-md border">
         <Table>
@@ -163,7 +163,7 @@ export function MembersTable({ allianceId }: MembersTableProps) {
                 </TableCell>
               </TableRow>
             ))}
-            {!members.length && !failed && <TableRow><TableCell colSpan={7}>No members in this alliance.</TableCell></TableRow>}
+            {!members.length && failedPage === null && <TableRow><TableCell colSpan={7}>No members in this alliance.</TableCell></TableRow>}
           </TableBody>
         </Table>
       </div>

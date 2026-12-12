@@ -41,7 +41,11 @@ function snapshot(type: Target, row?: RecordData) {
   if (type === "Ability text") fields.revision = revision(row.fullAbilities)
   if (type === "Encounter") {
     fields.videoRevision = revision(row.videoUrl)
-    if (Array.isArray(row.videos)) fields.videos = row.videos.map(item => revision(item.videoUrl)).sort()
+    if (Array.isArray(row.videos)) {
+      fields.videos = row.videos
+        .map(item => ({ revision: revision(item.videoUrl), playerId: item.playerId }))
+        .sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)))
+    }
     if (Array.isArray(row.nodes)) fields.nodes = row.nodes.map(item => item.nodeModifierId + (item.isHighlighted ? " ★" : "")).sort()
   }
   if (type === "Quest") {

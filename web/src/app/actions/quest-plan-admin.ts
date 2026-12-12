@@ -243,6 +243,7 @@ export const duplicateQuestPlan = withActionContext('duplicateQuestPlan', async 
 
     const { after: newPlan } = await audited(actingUser, "Quest", async tx => {
       const after = await tx.questPlan.create({
+          include: { requiredTags: { select: { id: true } }, creators: { select: { id: true } } },
           data: {
               title: `${sourcePlan.title} (Copy)`,
               status: QuestPlanStatus.DRAFT,

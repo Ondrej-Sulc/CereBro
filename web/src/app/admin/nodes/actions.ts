@@ -4,7 +4,8 @@ import { audited, recordBatch } from "@/lib/admin-audit"
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
-import { WarMapType } from "@prisma/client";
+import { getWarMapNodeNumbers } from "@cerebro/core/domain/war-map";
+import { WarMapType, type Prisma } from "@prisma/client";
 import { requireBotAdmin } from "@/lib/auth-helpers";
 import { withActionContext } from "@/lib/with-request-context";
 import { curatedNodeModifierSelect, validateModifierIconEdit } from "@cerebro/core/domain/node-modifiers/native-icons";
@@ -44,6 +45,11 @@ export const updateModifierIcon = withActionContext('updateModifierIcon', async 
     return { id: edit.id, name: edit.expected.name, description: edit.expected.description, iconKey: edit.iconKey };
 });
 
+async function checkNodeMap(tx: Prisma.TransactionClient, id: number, map: WarMapType) {
+    const node = await tx.warNode.findUniqueOrThrow({ where: { id }, select: { nodeNumber: true } });
+    if (!getWarMapNodeNumbers(map).includes(node.nodeNumber)) throw new Error("Node is outside the selected map.");
+}
+
 export const addAllocation = withActionContext('addAllocation', async (
     warNodeId: number,
     nodeModifierId: string,
@@ -55,6 +61,7 @@ export const addAllocation = withActionContext('addAllocation', async (
     const actor = await requireBotAdmin("MANAGE_WAR_CONFIG");
 
     await audited(actor, "Node allocation", async tx => {
+      await checkNodeMap(tx, warNodeId, mapType);
       const after = await tx.warNodeAllocation.create({
           data: {
               warNodeId,
@@ -85,9 +92,11 @@ export const updateAllocation = withActionContext('updateAllocation', async (
 
     await audited(actor, "Node allocation", async tx => {
       const before = await tx.warNodeAllocation.findUniqueOrThrow({ where: { id: allocationId } })
+      await checkNodeMap(tx, before.warNodeId, data.mapType ?? before.mapType);
+      const { nodeModifierId, minTier, maxTier, season, mapType } = data;
       const after = await tx.warNodeAllocation.update({
           where: { id: allocationId },
-          data
+          data: { nodeModifierId, minTier, maxTier, season, mapType }
       })
       return { before, after }
     })
@@ -108,6 +117,7 @@ export const copyAllocations = withActionContext('copyAllocations', async (
     const sourceAllocations = await prisma.warNodeAllocation.findMany({
         where: {
             warNodeId,
+            warNode: { nodeNumber: { in: getWarMapNodeNumbers(mapType) } },
             minTier: sourceMinTier ?? 0,
             maxTier: sourceMaxTier ?? 0,
             mapType
@@ -152,6 +162,7 @@ export const massCopyAllocations = withActionContext('massCopyAllocations', asyn
 
     const sourceAllocations = await prisma.warNodeAllocation.findMany({
         where: {
+            warNode: { nodeNumber: { in: getWarMapNodeNumbers(mapType) } },
             minTier: sourceMinTier ?? 0,
             maxTier: sourceMaxTier ?? 0,
             mapType
