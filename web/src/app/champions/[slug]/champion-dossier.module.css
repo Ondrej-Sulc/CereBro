@@ -309,7 +309,9 @@ button.kitEffectHeader:focus-visible { outline: 2px solid #94a3b8; outline-offse
 .sectionHeader { margin-bottom: 24px; }
 .sectionHeader h2 { color: #fff; font-size: 32px; font-weight: 650; line-height: 1.2; letter-spacing: -.035em; }
 .sectionHeader > p { max-width: 68ch; margin-top: 8px; color: #a4b1c3; font-size: 15px; line-height: 24px; }
-.readerTools, .synergyTools { display: grid; align-items: center; gap: 12px 20px; margin-bottom: 24px; padding: 16px; border: 1px solid rgb(255 255 255 / .08); border-radius: 12px; background: #0d131c; scroll-margin-top: calc(var(--champion-header-height, 4rem) + var(--champion-tabs-height) + 1.5rem); }
+.readerHeader { display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; gap: 24px; margin-bottom: 24px; }
+.readerHeader > .sectionHeader { margin-bottom: 0; }
+.readerTools, .synergyTools { display: grid; align-items: center; gap: 12px 20px; padding: 16px; border: 1px solid rgb(255 255 255 / .08); border-radius: 12px; background: #0d131c; scroll-margin-top: calc(var(--champion-header-height, 4rem) + var(--champion-tabs-height) + 1.5rem); }
 .readerTools { grid-template-columns: minmax(0, 1fr) auto; }
 .readerResultCount, .synergyResultCount { color: #a4b1c3; font-size: 12px; line-height: 20px; font-variant-numeric: tabular-nums; }
 .readerScopedFeedback { display: flex; min-width: 0; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; }
@@ -326,7 +328,7 @@ button.kitEffectHeader:focus-visible { outline: 2px solid #94a3b8; outline-offse
 .readerChapterNav button:focus-visible { outline: 2px solid #cbd5e1; outline-offset: 2px; }
 .readerPanel { overflow: hidden; padding: 24px; border: 1px solid rgb(255 255 255 / .09); border-radius: 12px; background: #0d131c; box-shadow: inset 0 2px color-mix(in srgb, var(--champion-accent) 30%, transparent); }
 .readerPanelTitle { margin-bottom: 20px; color: #fff; font-size: 24px; font-weight: 650; line-height: 1.25; letter-spacing: -.025em; }
-.synergyTools { grid-template-columns: minmax(240px, 1fr) auto; }
+.synergyTools { grid-template-columns: minmax(240px, 1fr) auto; margin-bottom: 24px; }
 .synergyDirection { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding: 3px; border: 1px solid rgb(255 255 255 / .07); border-radius: 10px; background: #080d14; }
 .synergyDirection button { display: flex; min-width: 0; min-height: 44px; align-items: center; justify-content: center; gap: 8px; padding: 8px 12px; border: 1px solid transparent; border-radius: 7px; color: #9ba9bd; font-size: 13px; font-weight: 550; line-height: 18px; }
 .synergyDirection button:hover { color: #f1f5f9; background: rgb(255 255 255 / .03); }
@@ -334,6 +336,10 @@ button.kitEffectHeader:focus-visible { outline: 2px solid #94a3b8; outline-offse
 .synergyDirection button:focus-visible { outline: 2px solid #cbd5e1; outline-offset: 2px; }
 .synergyDirectionCount { display: grid; min-width: 20px; height: 20px; padding-inline: 4px; place-items: center; border-radius: 5px; background: rgb(255 255 255 / .06); color: #b5c1d2; font-size: 11px; font-variant-numeric: tabular-nums; }
 .synergyResultCount { grid-column: 1 / -1; }
+@media (min-width: 1024px) {
+  .readerHeader { grid-template-columns: minmax(0, 1fr) min(55%, 40rem); }
+  .readerTools { padding: 0; border: 0; background: none; }
+}
 @media (max-width: 1023px) {
   .readerTools { grid-template-columns: minmax(0, 1fr) minmax(160px, 240px); }
   .readerSectionSelect { display: block; width: 100%; }
