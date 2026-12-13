@@ -1,15 +1,12 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect } from 'react';
 import { captureDeploymentMismatchReload } from '@/lib/observability/client';
 
 const POLLING_INTERVAL = 2 * 60 * 1000; // 2 minutes
 
 export function VersionChecker({ initialVersion }: { initialVersion: string }) {
-  const lastVisibleTimeRef = useRef<number | null>(null);
-
   useEffect(() => {
-    lastVisibleTimeRef.current = Date.now();
     // 1. Listen for Server Action failures or Chunk Load errors (common Next.js deployment issues)
     const isStaleError = (msg: string, name?: string) => {
         return msg.includes("Failed to find Server Action") || 
@@ -24,21 +21,20 @@ export function VersionChecker({ initialVersion }: { initialVersion: string }) {
     };
 
     const safeReload = (source: string, properties: Record<string, unknown> = {}) => {
+        try {
+            const lastReload = sessionStorage.getItem('last-deployment-reload');
+            const now = Date.now();
+            if (lastReload && now - Number(lastReload) <= 10000) return;
+            sessionStorage.setItem('last-deployment-reload', now.toString());
+        } catch {
+            // Still recover when the browser blocks storage.
+        }
         captureDeploymentMismatchReload({
             source,
             client_version: initialVersion,
             ...properties,
         });
-        try {
-            const lastReload = sessionStorage.getItem('last-deployment-reload');
-            const now = Date.now();
-            if (!lastReload || (now - parseInt(lastReload)) > 10000) {
-                sessionStorage.setItem('last-deployment-reload', now.toString());
-                window.location.reload();
-            }
-        } catch {
-            window.location.reload();
-        }
+        window.location.reload();
     };
 
     const handleGlobalError = (event: ErrorEvent) => {
@@ -67,34 +63,26 @@ export function VersionChecker({ initialVersion }: { initialVersion: string }) {
     // 2. Intercept fetch to check version proactively
     const originalFetch = window.fetch;
     window.fetch = async (...args) => {
-      try {
-        const response = await originalFetch(...args);
-        const serverVersion = response.headers.get('x-app-version');
-        
-        // Only check if we have a server version and it's not the default 'dev'
-        if (serverVersion && initialVersion !== 'dev' && serverVersion !== initialVersion) {
-            safeReload("version_checker_response_header", {
-              server_version: serverVersion,
-            });
-        }
-        return response;
-      } catch (error) {
-        // Just rethrow, handleGlobalError/handleUnhandledRejection will catch it if it's a critical mismatch
-        throw error;
+      const response = await originalFetch(...args);
+      const serverVersion = response.headers.get('x-app-version');
+      if (!document.hidden && serverVersion && initialVersion !== 'dev' && serverVersion !== initialVersion) {
+        safeReload("version_checker_response_header", { server_version: serverVersion });
       }
+      return response;
     };
 
     // 3. Helper to check version manually (polling)
     const checkVersion = async () => {
       try {
-        const res = await fetch('/api/version', { 
+        // Check the poll once, even when both the header and body carry the new version.
+        const res = await originalFetch('/api/version', {
             cache: 'no-store',
-            headers: { 'Pragma': 'no-cache' } 
+            headers: { 'Pragma': 'no-cache' }
         });
-        if (!res.ok) return;
+        if (!res.ok || document.hidden) return;
         const data = await res.json();
-        
-        if (data.version && data.version !== initialVersion) {
+
+        if (!document.hidden && data.version && data.version !== initialVersion) {
             safeReload("version_checker_poll", {
               server_version: data.version,
             });
@@ -104,17 +92,15 @@ export function VersionChecker({ initialVersion }: { initialVersion: string }) {
       }
     };
 
-    // Poll
-    const intervalId = setInterval(() => checkVersion(), POLLING_INTERVAL);
-
-    // Check on focus
+    // Let idle tabs pick up a deployment when they return. Reloading all of them
+    // during the first polling interval competes with active requests.
+    let intervalId: ReturnType<typeof setInterval> | undefined;
+    if (!document.hidden) intervalId = setInterval(checkVersion, POLLING_INTERVAL);
     const onVisibilityChange = () => {
-      if (document.visibilityState === 'visible') {
-        checkVersion();
-        lastVisibleTimeRef.current = Date.now();
-      } else {
-        lastVisibleTimeRef.current = Date.now();
-      }
+      clearInterval(intervalId);
+      if (document.hidden) return;
+      void checkVersion();
+      intervalId = setInterval(checkVersion, POLLING_INTERVAL);
     };
     document.addEventListener('visibilitychange', onVisibilityChange);
 

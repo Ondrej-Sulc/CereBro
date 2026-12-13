@@ -94,6 +94,25 @@ responses, client disconnects and upstream dial timeouts over the same window,
 including the 15 seconds after the switch. Confirm the artwork service did
 not redeploy. A local handoff test cannot verify the Railway routing change.
 
+## Background tabs and deployment latency
+
+The version checker runs every two minutes while a tab is visible. It checks
+again when a tab becomes visible and restarts the interval. A version header
+or poll result arriving while hidden must not trigger a page load. Actual
+stale chunk and Server Action errors keep their separate recovery path.
+
+On the first deployment of a client change, existing tabs still run the old
+checker. Assess the effect on the **following** deployment, after clients have
+picked up the new code. Beta can verify behavior, but it has too few open tabs
+to measure the production effect.
+
+Compare the first 120 seconds of traffic with an equal window before cutover.
+Count browser requests to `/api/version`, page loads on `/champions` and
+`/planning`, and war-planning GETs taking at least three seconds. Compare
+latency with `/api/ready`, which performs no session or database lookup after
+warm-up. Keep monitor traffic out of browser counts. A successful handoff can
+still have high latency when many open tabs refresh their pages together.
+
 ## Rollback
 
 If the private service fails, check its versioned root and volume attachment
