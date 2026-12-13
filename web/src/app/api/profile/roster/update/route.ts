@@ -3,8 +3,8 @@ import { prisma } from "@/lib/prisma";
 import logger from "@/lib/logger";
 import { NextRequest, NextResponse } from "next/server";
 import { processRosterScreenshot, processBGViewScreenshot } from "@cerebro/core/commands/roster/ocr/process";
-import { RosterUpdateResult } from "@cerebro/core/commands/roster/ocr/types";
-import { recordRosterUploadEvent } from "@cerebro/core/services/rosterUploadTrackingService";
+import { inspectRosterScreenshot } from "@/lib/roster-image-quality-server";
+import { isSameRequestOrigin, readBoundedBody } from "@/lib/bounded-request";
 import { getRosterScreenshotQuota } from "@cerebro/core/services/rosterScreenshotQuotaService";
 import { getUserPlayerWithAlliance } from "@/lib/auth-helpers";
 import { withRouteContext } from "@/lib/with-request-context";
@@ -19,11 +19,14 @@ import { resolveRosterAscensionUpdate } from "@cerebro/core/domain/roster-ascens
 export const maxDuration = 60; // Allow 60 seconds for processing
 
 export const POST = withRouteContext(async (req: NextRequest) => {
+  let reservationId: string | null = null;
+  let retryOnFailure = false;
   try {
     const session = await auth();
     if (!session?.user?.id) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+    if (!isSameRequestOrigin(req)) return NextResponse.json({ error: "Invalid request origin." }, { status: 403 });
 
     const account = await prisma.account.findFirst({
       where: { userId: session.user.id, provider: "discord" },
@@ -39,7 +42,18 @@ export const POST = withRouteContext(async (req: NextRequest) => {
       return NextResponse.json({ error: "Player profile not found" }, { status: 404 });
     }
 
-    const formData = await req.formData();
+    const contentType = req.headers.get("content-type") ?? "";
+    if (!contentType.startsWith("multipart/form-data;")) {
+      return NextResponse.json({ error: "Choose screenshot files." }, { status: 415 });
+    }
+    let formData: FormData;
+    try {
+      const body = await readBoundedBody(req, 64 * 1024 * 1024);
+      formData = await new Response(body, { headers: { "content-type": contentType } }).formData();
+    } catch (error) {
+      if (error instanceof RangeError) return NextResponse.json({ error: "Upload fewer screenshots at once (64 MB maximum)." }, { status: 413 });
+      return NextResponse.json({ error: "Could not read the upload. Select your screenshots again." }, { status: 400 });
+    }
     const mode = formData.get("mode") as string || "grid-view"; // Default to old 'grid-view'
     const stars = parseInt(formData.get("stars") as string);
     const rank = parseInt(formData.get("rank") as string);
@@ -48,11 +62,14 @@ export const POST = withRouteContext(async (req: NextRequest) => {
     const ascension = resolveRosterAscensionUpdate({ ...(ascendedInput !== null ? { isAscended: ascendedInput === "true" } : {}), ...(levelInput !== null && levelInput !== "" ? { ascensionLevel: Number(levelInput) } : {}) });
     if (!ascension.ok) return NextResponse.json({ error: ascension.message }, { status: 400 });
     const { isAscended, ascensionLevel } = ascension.value;
-    const files = formData.getAll("images") as File[];
+    const files = formData.getAll("images");
     const targetPlayerIdRaw = formData.get("targetPlayerId") as string | null;
 
-    if (!files || files.length === 0) {
+    if (files.length === 0 || !files.every((file): file is File => file instanceof File)) {
       return NextResponse.json({ error: "No images provided" }, { status: 400 });
+    }
+    if (mode !== "grid-view" && mode !== "stats-view") {
+      return NextResponse.json({ error: "Choose Battlegrounds or Champions view." }, { status: 400 });
     }
 
     if (mode === 'grid-view' && (isNaN(stars) || isNaN(rank))) {
@@ -89,16 +106,38 @@ export const POST = withRouteContext(async (req: NextRequest) => {
       effectiveAllianceId = targetPlayer.allianceId;
     }
 
-    const quota = await getRosterScreenshotQuota(
-      {
-        playerId: player.id,
-        botUserId: player.botUserId,
-        discordId: account.providerAccountId,
-        allianceId: player.allianceId,
-      },
-      files.length,
-      { prisma }
-    );
+    // Validate the entire selection before spending quota or sending any file to OCR.
+    for (const [index, file] of files.entries()) {
+      const issue = file.size > 16 * 1024 * 1024
+        ? "Use a screenshot under 16 MB."
+        : await inspectRosterScreenshot(Buffer.from(await file.arrayBuffer()));
+      if (issue) return NextResponse.json({
+        reason: "screenshot_preflight",
+        error: `Image ${index + 1}: ${issue} No screenshots were counted.`,
+      }, { status: 422 });
+    }
+
+    const actor = {
+      playerId: player.id, botUserId: player.botUserId,
+      discordId: account.providerAccountId, allianceId: player.allianceId,
+    };
+    // Use the same transaction lock as relic scans. Reserve first so simultaneous
+    // tabs cannot both spend the final screenshot or the monthly retry.
+    const { quota, eventId } = await prisma.$transaction(async tx => {
+      const identity = actor.botUserId || actor.discordId;
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(718264, hashtext(${identity}))`;
+      const quota = await getRosterScreenshotQuota(actor, files.length, { prisma: tx, webRoster: true });
+      if (!quota.allowed) return { quota, eventId: null };
+      const event = await tx.rosterUploadEvent.create({
+        data: {
+          source: "web", mode, status: "processing", fileCount: files.length,
+          actorPlayerId: player.id, actorBotUserId: player.botUserId, discordUserId: actor.discordId,
+          allianceId: effectiveAllianceId, targetPlayerId: effectivePlayerId,
+        },
+        select: { id: true },
+      });
+      return { quota, eventId: event.id };
+    });
 
     const uploadMode = mode === "stats-view" ? "stats-view" : "grid-view";
     const trackUpload = (
@@ -118,7 +157,7 @@ export const POST = withRouteContext(async (req: NextRequest) => {
       }
     };
 
-    if (!quota.allowed) {
+    if (!eventId) {
       trackUpload(ProductEvents.rosterScreenshotQuotaRejected, { remaining: quota.remaining });
       return NextResponse.json(
         {
@@ -131,6 +170,8 @@ export const POST = withRouteContext(async (req: NextRequest) => {
       );
     }
 
+    reservationId = eventId;
+    retryOnFailure = !quota.unlimitedReason;
     logger.info({
         playerId: effectivePlayerId,
         mode,
@@ -139,22 +180,26 @@ export const POST = withRouteContext(async (req: NextRequest) => {
         isAscended,
         ascensionLevel,
         fileCount: files.length,
-        fileNames: files.map(f => f.name)
     }, "Starting roster update via screenshot upload");
 
     const startTime = Date.now();
     let totalCount = 0;
     let successfulFiles = 0;
     const errors: string[] = [];
+    const failureReasons: ("no_champions" | "processing_error")[] = [];
+    const noChampions = mode === "stats-view"
+      ? "No champions recognized. Open Battlegrounds → Deck, clear the deck and capture the full grid with stats visible. For My Champions, switch to Champions View."
+      : "No champions recognized. Use an uncropped My Champions screenshot with names visible. For a battle deck, switch to Battlegrounds View.";
 
     const allAdded = [];
 
-    for (const file of files) {
+    for (const [index, file] of files.entries()) {
+      const image = `Image ${index + 1}`;
       try {
         const fileStartTime = Date.now();
         const buffer = Buffer.from(await file.arrayBuffer());
         
-        logger.info({ playerId: effectivePlayerId, fileName: file.name, fileSize: buffer.length }, "Processing roster screenshot");
+        logger.info({ playerId: effectivePlayerId, index, fileSize: buffer.length }, "Processing roster screenshot");
 
         // Call the core processing logic
         let result;
@@ -177,32 +222,25 @@ export const POST = withRouteContext(async (req: NextRequest) => {
              );
         }
 
-        if ('champions' in result) {
-            const updateResult = result as RosterUpdateResult;
-            const added = updateResult.champions.flat();
-            totalCount += added.length;
-            allAdded.push(...added);
-            successfulFiles++;
-            if (updateResult.errors?.length) {
-                errors.push(...updateResult.errors.map((error) => `File ${file.name}: ${error}`));
-            }
-            logger.info({
-                playerId: effectivePlayerId,
-                fileName: file.name,
-                addedCount: added.length,
-                duration: Date.now() - fileStartTime
-            }, "Successfully processed roster screenshot");
+        const added = "champions" in result ? result.champions.flat() : [];
+        if (!added.length) {
+          failureReasons.push("no_champions");
+          errors.push(`${image}: ${noChampions}`);
+          continue;
         }
+        totalCount += added.length;
+        retryOnFailure = false;
+        allAdded.push(...added);
+        successfulFiles++;
+        if ("errors" in result && result.errors?.length) {
+          errors.push(...result.errors.map(error => `${image}: ${error}`));
+        }
+        logger.info({ playerId: effectivePlayerId, index, addedCount: added.length, duration: Date.now() - fileStartTime }, "Successfully processed roster screenshot");
       } catch (err: unknown) {
-        const message = err instanceof Error ? err.message : String(err);
-        const stack = err instanceof Error ? err.stack : undefined;
-        logger.error({
-            error: message,
-            stack,
-            playerId: effectivePlayerId,
-            fileName: file.name
-        }, "Error processing roster screenshot file");
-        errors.push(`File ${file.name}: ${message || "Unknown error"}`);
+        const noText = err instanceof Error && err.message === "Could not detect any text in the image.";
+        failureReasons.push(noText ? "no_champions" : "processing_error");
+        if (!noText) logger.error({ error: err, playerId: effectivePlayerId, index }, "Error processing roster screenshot");
+        errors.push(`${image}: ${noText ? noChampions : "Processing was interrupted. Check your roster before retrying this screenshot."}`);
       }
     }
 
@@ -214,30 +252,30 @@ export const POST = withRouteContext(async (req: NextRequest) => {
         duration
     }, "Completed roster update request");
 
-    await recordRosterUploadEvent({
-        source: "web",
-        mode: uploadMode,
-        actorPlayerId: player.id,
-        targetPlayerId: effectivePlayerId,
-        actorBotUserId: player.botUserId,
-        allianceId: effectiveAllianceId,
-        discordUserId: account.providerAccountId,
-        fileCount: files.length,
+    const retryEligible = totalCount === 0 && !quota.unlimitedReason;
+    await prisma.rosterUploadEvent.update({
+      where: { id: eventId },
+      data: {
+        status: !totalCount ? "failed" : errors.length ? "partial" : "success",
         visionRequestCount: files.length,
         processedChampionCount: totalCount,
         successCount: successfulFiles,
         errorCount: errors.length,
         durationMs: duration,
-        errorMessages: errors,
+        errorMessages: errors.slice(0, 20).map(error => error.slice(0, 1000)),
         metadata: {
+            failureReasons,
+            retryEligible,
             targetChanged: effectivePlayerId !== player.id,
             stars: Number.isNaN(stars) ? null : stars,
             rank: Number.isNaN(rank) ? null : rank,
             isAscended,
             ascensionLevel,
         },
+      },
     });
 
+    reservationId = null;
     trackUpload(ProductEvents.rosterUploadCompleted, {
       processed_files: successfulFiles,
       champion_count: totalCount,
@@ -252,9 +290,22 @@ export const POST = withRouteContext(async (req: NextRequest) => {
     }
     if (player.allianceId) clearCache(`alliance-members-${player.allianceId}`);
 
-    return NextResponse.json({ count: totalCount, added: allAdded, errors });
+    const updatedQuota = retryEligible
+      ? rosterQuotaSummary(await getRosterScreenshotQuota(actor, 0, { prisma, webRoster: true }))
+      : undefined;
+    return NextResponse.json({ count: totalCount, added: allAdded, errors, quota: updatedQuota });
 
   } catch (err: unknown) {
+    if (reservationId) {
+      // An interrupted final write can have committed. Never downgrade a completed event.
+      await prisma.rosterUploadEvent.updateMany({
+        where: { id: reservationId, status: "processing" },
+        data: {
+          status: "failed", errorCount: 1,
+          metadata: { retryEligible: retryOnFailure, failureReasons: ["processing_error"] },
+        },
+      }).catch(error => logger.error({ error }, "Could not close roster upload reservation"));
+    }
     logger.error({ error: err }, "API Error");
     return NextResponse.json({ error: "Internal Server Error" }, { status: 500 });
   }

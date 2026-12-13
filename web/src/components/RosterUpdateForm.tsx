@@ -28,6 +28,9 @@ import { UpdatedChampionItem, RosterWithChampion } from "@/components/UpdatedCha
 import { RosterScreenshotLimit, trackRosterUpload, type CheckoutMode } from "./roster-screenshot-limit";
 import { reportClientError } from "@/lib/observability/client";
 import { getRosterUpdateErrorState } from "@/lib/roster-update-errors";
+import {
+    ROSTER_IMAGE_FORMAT, ROSTER_IMAGE_UNREADABLE, rosterImageContrastIssue, rosterImageSizeIssue,
+} from "@/lib/roster-image-quality";
 import { normalizeRosterAscensionState } from "@cerebro/core/domain/roster-ascension-state";
 import { RosterAscensionControl } from "@/components/roster-ascension-control";
 
@@ -38,6 +41,7 @@ interface UpdateResult {
     success: number;
     added: RosterWithChampion[];
     errors: string[];
+    emptyImport?: boolean;
 }
 
 export interface RosterScreenshotQuotaSummary {
@@ -83,6 +87,24 @@ interface RosterUpdateFormProps {
     quota?: RosterScreenshotQuotaSummary | null;
 }
 
+function inspectPreview(img: HTMLImageElement) {
+    const size = rosterImageSizeIssue(img.naturalWidth, img.naturalHeight);
+    if (size) return size;
+    // Sample the already decoded thumbnail before displaying paid choices.
+    // Browsers that disable canvas reads still have the server validation.
+    try {
+        const canvas = document.createElement("canvas");
+        canvas.width = 64;
+        canvas.height = 36;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return null;
+        ctx.drawImage(img, 0, 0, 64, 36);
+        return rosterImageContrastIssue(ctx.getImageData(0, 0, 64, 36).data, 4);
+    } catch {
+        return null;
+    }
+}
+
 export function RosterUpdateForm({ targetPlayerId, compact = false, quota: initialQuota = null }: RosterUpdateFormProps = {}) {
     const router = useRouter();
     const [loading, setLoading] = useState(false);
@@ -105,6 +127,14 @@ export function RosterUpdateForm({ targetPlayerId, compact = false, quota: initi
     const [files, setFiles] = useState<File[]>([]);
     const overLimit = quota && !quota.unlimitedReason && files.length > quota.remaining;
     const [previews, setPreviews] = useState<string[]>([]);
+    const [imageIssues, setImageIssues] = useState<Record<string, string>>({});
+    const issues = previews.flatMap((src, index) => {
+        const file = files[index];
+        const issue = !file.size ? ROSTER_IMAGE_UNREADABLE
+            : file.type && !["image/png", "image/jpeg", "image/webp"].includes(file.type) ? ROSTER_IMAGE_FORMAT
+            : imageIssues[src];
+        return issue ? [`Image ${index + 1}: ${issue}`] : [];
+    });
 
     const [uploadProgress, setUploadProgress] = useState(0);
     const [statusMessage, setStatusMessage] = useState("");
@@ -124,6 +154,7 @@ export function RosterUpdateForm({ targetPlayerId, compact = false, quota: initi
     }, []);
 
     const addFiles = useCallback((newFiles: File[]) => {
+        setResult(null);
         setFiles(prev => [...prev, ...newFiles]);
         const newPreviews = newFiles.map(file => {
             const url = URL.createObjectURL(file);
@@ -160,13 +191,23 @@ export function RosterUpdateForm({ targetPlayerId, compact = false, quota: initi
     }, [handlePaste]);
 
     const removeFile = (index: number) => {
+        setResult(null);
         setFiles(prev => prev.filter((_, i) => i !== index));
         URL.revokeObjectURL(previews[index]);
         setPreviews(prev => prev.filter((_, i) => i !== index));
     };
 
+    const clearFiles = () => {
+        previews.forEach(url => URL.revokeObjectURL(url));
+        previewUrlsRef.current = [];
+        setFiles([]);
+        setPreviews([]);
+        setImageIssues({});
+    };
+
     const reduceBatch = () => {
         if (!quota) return;
+        setResult(null);
         previews.slice(quota.remaining).forEach(url => URL.revokeObjectURL(url));
         setPreviews(previews.slice(0, quota.remaining));
         setFiles(files.slice(0, quota.remaining));
@@ -184,7 +225,6 @@ export function RosterUpdateForm({ targetPlayerId, compact = false, quota: initi
             const img = document.createElement("img");
             const reader = new FileReader();
             reader.onload = (e) => {
-                img.src = e.target?.result as string;
                 img.onload = () => {
                     const canvas = document.createElement("canvas");
                     let width = img.width;
@@ -217,16 +257,17 @@ export function RosterUpdateForm({ targetPlayerId, compact = false, quota: initi
                         else reject(new Error("Compression failed"));
                     }, "image/jpeg", 0.85); // 0.85 quality JPEG
                 };
-                img.onerror = (err) => reject(err);
+                img.onerror = () => reject(new Error(ROSTER_IMAGE_UNREADABLE));
+                img.src = e.target?.result as string;
             };
-            reader.onerror = (err) => reject(err);
+            reader.onerror = () => reject(new Error(ROSTER_IMAGE_UNREADABLE));
             reader.readAsDataURL(file);
         });
     };
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
-        if (files.length === 0 || overLimit || loading) return;
+        if (files.length === 0 || overLimit || issues.length || loading) return;
 
         setLoading(true);
         setResult(null);
@@ -250,6 +291,7 @@ export function RosterUpdateForm({ targetPlayerId, compact = false, quota: initi
             count: number;
             added?: RosterApiItem[];
             errors?: string[];
+            quota?: RosterScreenshotQuotaSummary;
         }
 
         try {
@@ -283,8 +325,10 @@ export function RosterUpdateForm({ targetPlayerId, compact = false, quota: initi
                         championClass: item.champion.class as ChampionClass
                     }
                 })),
-                errors: data.errors || [],
+                errors: data.errors?.length ? data.errors : data.count ? [] : ["Check the selected view and try a clear, uncropped screenshot."],
+                emptyImport: data.count === 0,
             });
+            if (data.quota) updateQuota(data.quota);
 
             // Clear files on success
             if (data.count > 0) {
@@ -292,8 +336,7 @@ export function RosterUpdateForm({ targetPlayerId, compact = false, quota: initi
                     trackRosterUpload("rosterScreenshotUploadResumed", files.length, latest.quota.remaining, !!targetPlayerId, latest.checkout);
                 }
                 setLatest(null);
-                setFiles([]);
-                setPreviews([]);
+                clearFiles();
                 router.refresh();
             }
 
@@ -457,14 +500,14 @@ export function RosterUpdateForm({ targetPlayerId, compact = false, quota: initi
                                         <p className="mb-2 text-sm text-slate-400">
                                             <span className="font-semibold text-sky-400">Click to upload</span> or paste (Ctrl+V)
                                         </p>
-                                        <p className="text-xs text-slate-500">Supported formats: PNG, JPG</p>
+                                        <p className="text-xs text-slate-500">Supported formats: PNG, JPG, WebP</p>
                                     </div>
                                     <Input
                                         id="dropzone-file"
                                         type="file"
                                         className="hidden"
                                         multiple
-                                        accept="image/*"
+                                        accept="image/png,image/jpeg,image/webp"
                                         onChange={handleFileChange}
                                     />
                                 </label>
@@ -479,7 +522,13 @@ export function RosterUpdateForm({ targetPlayerId, compact = false, quota: initi
                                             exit={{ opacity: 0, scale: 0.5 }}
                                             className="relative aspect-video rounded-lg overflow-hidden border border-slate-700 group"
                                         >
-                                            <Image src={src} alt={`Preview ${index}`} fill className="object-cover" />
+                                            <Image src={src} alt={`Preview ${index + 1}`} fill className="object-cover"
+                                                onLoad={event => {
+                                                    const issue = inspectPreview(event.currentTarget);
+                                                    if (issue) setImageIssues(old => ({ ...old, [src]: issue }));
+                                                }}
+                                                onError={() => setImageIssues(old => ({ ...old, [src]: ROSTER_IMAGE_UNREADABLE }))}
+                                            />
                                             <button
                                                 type="button"
                                                 aria-label={`Remove screenshot ${index + 1}`}
@@ -506,7 +555,32 @@ export function RosterUpdateForm({ targetPlayerId, compact = false, quota: initi
                             )}
                         </div>
 
-                        {overLimit && (
+                        {(issues.length > 0 || result?.emptyImport) && (
+                            <Alert className="border-amber-800/60 bg-amber-950/20 text-amber-100">
+                                <AlertTitle>{issues.length ? "Check your screenshots" : "No champions imported"}</AlertTitle>
+                                <AlertDescription className="space-y-2 pt-1">
+                                    <ul className="list-disc space-y-1 pl-4">
+                                        {(issues.length ? issues : result?.errors ?? []).map((issue, i) => <li key={i}>{issue}</li>)}
+                                    </ul>
+                                    {issues.length ? (
+                                        <p>Remove the affected images before uploading. No allowance has been used for this selection.</p>
+                                    ) : quota && !quota.unlimitedReason && (
+                                        <p>One screenshot is credited back after the first empty import each month. You have {quota.remaining} free {quota.remaining === 1 ? "screenshot" : "screenshots"} left.</p>
+                                    )}
+                                    <div className="flex flex-wrap gap-2">
+                                        {result?.emptyImport && !issues.length && overLimit && quota.remaining > 0 && (
+                                            <Button type="button" variant="outline" onClick={reduceBatch}>
+                                                {quota.remaining === 1 ? "Keep first image only" : `Keep first ${quota.remaining} images only`}
+                                            </Button>
+                                        )}
+                                        <Button type="button" variant="outline" onClick={() => { clearFiles(); setResult(null); }}>
+                                            Clear selection
+                                        </Button>
+                                    </div>
+                                </AlertDescription>
+                            </Alert>
+                        )}
+                        {overLimit && !issues.length && !result?.emptyImport && (
                             <RosterScreenshotLimit
                                 quota={quota}
                                 requested={files.length}
@@ -515,7 +589,7 @@ export function RosterUpdateForm({ targetPlayerId, compact = false, quota: initi
                                 onRefresh={updateQuota}
                             />
                         )}
-                        {quota?.unlimitedReason && latest?.checkout && files.length > 0 && (
+                        {quota?.unlimitedReason && latest?.checkout && files.length > 0 && !issues.length && !result?.emptyImport && (
                             <p role="status" className="text-sm text-emerald-300">
                                 Uploads unlocked. Your screenshots are ready to process.
                             </p>
@@ -525,7 +599,7 @@ export function RosterUpdateForm({ targetPlayerId, compact = false, quota: initi
                             <Button type="button" variant="ghost" onClick={() => router.push('/profile')}>
                                 Cancel
                             </Button>
-                            <Button type="submit" className="bg-gradient-to-r from-sky-500 to-indigo-600 hover:from-sky-400 hover:to-indigo-500 text-white shadow-lg shadow-sky-500/20 border-0 min-w-[160px]" disabled={loading || files.length === 0 || !!overLimit}>
+                            <Button type="submit" className="bg-gradient-to-r from-sky-500 to-indigo-600 hover:from-sky-400 hover:to-indigo-500 text-white shadow-lg shadow-sky-500/20 border-0 min-w-[160px]" disabled={loading || files.length === 0 || !!overLimit || !!issues.length}>
                                 {loading ? (
                                     <div className="flex items-center">
                                         <Loader2 className="mr-2 h-4 w-4 animate-spin" />
@@ -602,7 +676,7 @@ export function RosterUpdateForm({ targetPlayerId, compact = false, quota: initi
                     </motion.div>
                 )}
 
-                {result && (
+                {result && !result.emptyImport && (
                     <motion.div
                         initial={{ opacity: 0, y: 50 }}
                         animate={{ opacity: 1, y: 0 }}

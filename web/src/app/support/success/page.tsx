@@ -5,7 +5,7 @@ import PageBackground from "@/components/PageBackground";
 import { DISCORD_INVITE } from "@/lib/links";
 import { prisma } from "@/lib/prisma";
 import logger from "@/lib/logger";
-import { ROSTER_CHECKOUT_SOURCE } from "@/lib/roster-checkout";
+import { ALLIANCE_CHECKOUT_SOURCE, ROSTER_CHECKOUT_SOURCE } from "@/lib/support-checkout";
 
 function formatEur(minor: number): string {
   return new Intl.NumberFormat("en-US", {
@@ -68,6 +68,8 @@ export default async function SupportSuccessPage({
 }) {
   const { session_id, source } = await searchParams;
   const roster = source === ROSTER_CHECKOUT_SOURCE;
+  const alliance = source === ALLIANCE_CHECKOUT_SOURCE;
+  const destination = alliance ? "/alliance" : roster ? "/profile/update" : "/support";
   const { status, isSubscription, amountMinor } = await fetchDonationInfo(session_id);
   const isSuccess = status === "succeeded";
 
@@ -86,17 +88,19 @@ export default async function SupportSuccessPage({
                 take a moment to arrive — your contribution will show up shortly.
               </p>
               <p className="text-slate-500 text-sm max-w-xl mx-auto mb-8">
-                {roster
+                {alliance
+                  ? "Return to the alliance funding page or war planner and check progress before trying another payment."
+                  : roster
                   ? "Return to the original upload tab to keep your selected screenshots. Check your allowance again in a moment before retrying payment."
                   : "Check the support page to see if the funding bar has updated."}
               </p>
               <div className="flex flex-wrap items-center justify-center gap-3">
                 <Link
-                  href={roster ? "/profile/update" : "/support"}
+                  href={destination}
                   className="inline-flex items-center gap-2 justify-center rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-semibold px-6 py-3 transition-colors"
                 >
                   <BarChart2 className="w-4 h-4" />
-                  {roster ? "Open roster uploader" : "View Funding Bar"}
+                  {alliance ? "View alliance" : roster ? "Open roster uploader" : "View Funding Bar"}
                 </Link>
                 <Link
                   href="/"
@@ -174,7 +178,9 @@ export default async function SupportSuccessPage({
               </p>
 
               <p className="text-emerald-400/80 text-sm mb-6">
-                {roster
+                {alliance
+                  ? "Return to your war planner or alliance page to check the shared goal. Your support follows your linked game profile."
+                  : roster
                   ? "Return to the original upload tab to continue with your selected screenshots. If you closed it, open the uploader and select your files again."
                   : "Your contribution is already reflected in the funding bar."}
               </p>
@@ -182,11 +188,11 @@ export default async function SupportSuccessPage({
               {/* Primary CTA */}
               <div className="flex flex-wrap items-center justify-center gap-3 mb-6">
                 <Link
-                  href={roster ? "/profile/update" : "/support"}
+                  href={destination}
                   className="inline-flex items-center gap-2 justify-center rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold px-7 py-3 transition-colors"
                 >
                   <BarChart2 className="w-4 h-4" />
-                  {roster ? "Open roster uploader" : "See the Funding Bar"}
+                  {alliance ? "View alliance" : roster ? "Open roster uploader" : "See the Funding Bar"}
                 </Link>
                 {isSubscription && (
                   <Link

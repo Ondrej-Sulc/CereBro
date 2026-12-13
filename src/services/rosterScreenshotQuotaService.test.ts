@@ -9,6 +9,11 @@ import {
 type UploadEvent = {
   fileCount: number;
   createdAt: Date;
+  mode?: string;
+  source?: string;
+  status?: string;
+  retryEligible?: boolean;
+  processedChampionCount?: number;
   actorPlayerId?: string | null;
   actorBotUserId?: string | null;
   discordUserId?: string | null;
@@ -60,6 +65,17 @@ function createPrismaFake({
 }) {
   return {
     rosterUploadEvent: {
+      findFirst: async ({ where }: { where: {
+        createdAt: { gte: Date; lt: Date }; OR: Array<Record<string, unknown>>;
+        source: string; mode: { in: string[] }; status: string; processedChampionCount: number;
+        fileCount: { gt: number }; metadata: { path: string[]; equals: boolean };
+      } }) => uploadEvents.find(event =>
+        inRange(event.createdAt, where.createdAt) && matchesOr(event, where.OR) &&
+        event.source === where.source && where.mode.in.includes(event.mode ?? "") &&
+        event.status === where.status && event.processedChampionCount === where.processedChampionCount &&
+        event.fileCount > where.fileCount.gt && where.metadata.path[0] === "retryEligible" &&
+        event.retryEligible === where.metadata.equals
+      ) ?? null,
       aggregate: async ({ where }: { where: { createdAt: { gte?: Date; lt?: Date }; OR?: Array<Record<string, unknown>> } }) => ({
         _sum: {
           fileCount: uploadEvents
@@ -127,6 +143,34 @@ const previousMonth = new Date(2026, 3, 25, 12);
 const actor = { playerId: "player-1", botUserId: "bot-1", discordId: "discord-1", allianceId: "alliance-1" };
 
 describe("roster screenshot quota", () => {
+  const failure = {
+    actorPlayerId: actor.playerId, discordUserId: actor.discordId, fileCount: 5, createdAt: currentMonth,
+    source: "web", mode: "stats-view", status: "failed", processedChampionCount: 0, retryEligible: true,
+  };
+  it("credits only one free retry per uploader, even when changing profile or failing again", async () => {
+    const switched = { ...actor, playerId: "other-profile" };
+    const prisma = createPrismaFake({ uploadEvents: [failure] });
+    const first = await getRosterScreenshotQuota(switched, 1, { now, prisma, webRoster: true });
+    expect(first).toMatchObject({ allowed: true, remaining: 1, used: 4 });
+    expect(await getRosterScreenshotQuota(switched, 1, { now, prisma })).toMatchObject({ allowed: false, remaining: 0, used: 5 });
+    const second = await getRosterScreenshotQuota(switched, 1, {
+      now, webRoster: true, prisma: createPrismaFake({ uploadEvents: [failure, { ...failure, mode: "grid-view", fileCount: 1 }] }),
+    });
+    expect(second).toMatchObject({ allowed: false, remaining: 0, used: 5 });
+  });
+
+  it("does not grant credits from old, unrelated, partial or outstanding events", async () => {
+    for (const change of [
+      { createdAt: previousMonth }, { actorPlayerId: "other", discordUserId: "other" },
+      { mode: "relics" }, { status: "processing" }, { status: "partial" }, { processedChampionCount: 2 },
+      { source: "discord" }, { retryEligible: undefined }, { retryEligible: false },
+    ]) {
+      const current = await getRosterScreenshotQuota(actor, 1, {
+        now, webRoster: true, prisma: createPrismaFake({ uploadEvents: [{ ...failure, fileCount: 1, ...change }, { ...failure, retryEligible: false }] }),
+      });
+      expect(current.used, JSON.stringify(change)).toBe("createdAt" in change || "actorPlayerId" in change ? 5 : 6);
+    }
+  });
   it("allows a free actor under the monthly limit", async () => {
     const quota = await getRosterScreenshotQuota(actor, 2, {
       now,

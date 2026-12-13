@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import Stripe from "stripe";
 import { auth } from "@/auth";
@@ -5,11 +6,13 @@ import { getUserPlayerWithAlliance } from "@/lib/auth-helpers";
 import { isSameRequestOrigin } from "@/lib/bounded-request";
 import logger from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
-import { ROSTER_CHECKOUT_SOURCE, trackRosterCheckout } from "@/lib/roster-checkout";
-import { rosterCheckoutPreviewOnly, rosterLifetimeCheckoutMinor } from "@/lib/roster-quota-summary";
+import { ALLIANCE_CHECKOUT_SOURCE, ROSTER_CHECKOUT_SOURCE, trackSupportCheckout } from "@/lib/support-checkout";
+import { checkoutPreviewOnly } from "@/lib/support-pricing";
+import { getAllianceScreenshotUnlockStatus } from "@/lib/support-status";
+import { rosterLifetimeCheckoutMinor } from "@/lib/roster-quota-summary";
 import { canUploadRosterFor } from "@/lib/roster-upload-access";
 import { withRouteContext } from "@/lib/with-request-context";
-import { getRosterScreenshotQuota } from "@cerebro/core/services/rosterScreenshotQuotaService";
+import { ACTIVE_SUPPORT_SUBSCRIPTION_STATUSES, getRosterScreenshotQuota } from "@cerebro/core/services/rosterScreenshotQuotaService";
 
 const DEFAULT_CURRENCY = "eur";
 const DEFAULT_MIN_AMOUNT = 5;
@@ -97,16 +100,21 @@ export const POST = withRouteContext(async (request: NextRequest): Promise<NextR
 
   const body = parsedBody as {
     mode?: unknown; amount?: unknown; tierAmount?: unknown; source?: unknown; requested?: unknown; targetPlayerId?: unknown;
+    allianceId?: unknown;
   };
   const roster = body.source === ROSTER_CHECKOUT_SOURCE;
-  if (body.source !== undefined && !roster) {
+  const alliance = body.source === ALLIANCE_CHECKOUT_SOURCE;
+  const source = roster ? ROSTER_CHECKOUT_SOURCE : alliance ? ALLIANCE_CHECKOUT_SOURCE : null;
+  if ((body.source !== undefined && !source) || (body.allianceId !== undefined && !alliance)) {
     return NextResponse.json({ error: "Unknown checkout source." }, { status: 400 });
   }
-  if (roster && !isSameRequestOrigin(request)) {
+  if (source && !isSameRequestOrigin(request)) {
     return NextResponse.json({ error: "Invalid request origin." }, { status: 403 });
   }
-  if (roster && rosterCheckoutPreviewOnly()) {
-    return NextResponse.json({ error: "Live screenshot checkout is disabled on beta." }, { status: 403 });
+  if (source && checkoutPreviewOnly()) {
+    return NextResponse.json({
+      error: alliance ? "Live alliance checkout is disabled on beta." : "Live screenshot checkout is disabled on beta.",
+    }, { status: 403 });
   }
   const mode = body.mode === "payment" ? "payment" : "subscription";
 
@@ -123,17 +131,61 @@ export const POST = withRouteContext(async (request: NextRequest): Promise<NextR
   }
 
   const session = await auth();
-  const rosterUserId = roster ? session?.user?.id : null;
+  const checkoutUserId = source ? session?.user?.id : null;
   let playerId: string | null = null;
   let botUserId: string | null = null;
   const discordId: string | null = session?.user?.discordId || null;
   let supporterName: string | null = session?.user?.name || null;
   const supporterEmail: string | null = session?.user?.email || null;
 
-  if (roster) {
-    if (!rosterUserId || !discordId) {
-      return NextResponse.json({ error: "Sign in to unlock your uploads." }, { status: 401 });
+  if (source && (!checkoutUserId || !discordId)) {
+    return NextResponse.json({ error: alliance ? "Sign in to support your alliance." : "Sign in to unlock your uploads." }, { status: 401 });
+  }
+  if (alliance && discordId) {
+    if (typeof body.allianceId !== "string" || !body.allianceId ||
+        (body.mode !== "payment" && body.mode !== "subscription") ||
+        (body.mode === "subscription" ? body.tierAmount !== 25 : typeof body.amount !== "number")) {
+      return NextResponse.json({ error: "Invalid alliance checkout request." }, { status: 400 });
     }
+    try {
+      const player = await getUserPlayerWithAlliance();
+      if (!player || player.discordId !== discordId || player.allianceId !== body.allianceId) {
+        return NextResponse.json({ error: "Switch to a profile in this alliance before contributing." }, { status: 403 });
+      }
+      const support = await getAllianceScreenshotUnlockStatus(player.allianceId);
+      if (support.unlocked) {
+        return NextResponse.json({ error: "Your alliance has already reached its goal. Refresh to check access." }, { status: 409 });
+      }
+      const quote = mode === "payment" ? support.oneTimeMinor : support.monthlyMinor;
+      if (!quote || (mode === "payment" ? body.amount : body.tierAmount) !== quote / 100) {
+        return NextResponse.json({ error: "The funding goal or payment options changed. Refresh before contributing." }, { status: 409 });
+      }
+      const existing = await prisma.supportDonation.findFirst({
+        where: {
+          OR: [{ discordId }, { playerId: player.id }, ...(player.botUserId ? [{ botUserId: player.botUserId }] : [])],
+          AND: [{ OR: [
+            { status: "pending" },
+            ...(mode === "subscription" ? [{
+              stripeSubscriptionId: { not: null },
+              stripeSubscriptionStatus: { in: [...ACTIVE_SUPPORT_SUBSCRIPTION_STATUSES] },
+            }] : []),
+          ] }],
+        },
+        select: { status: true },
+      });
+      if (existing) {
+        return NextResponse.json({ error: existing.status === "pending"
+          ? "A payment is still processing. Check your alliance progress again later."
+          : "You already have a monthly plan. Manage it in your profile or make a one-time contribution." }, { status: 409 });
+      }
+      playerId = player.id;
+      botUserId = player.botUserId;
+      supporterName = player.ingameName || supporterName;
+    } catch {
+      logger.error("Could not verify alliance funding for support checkout");
+      return NextResponse.json({ error: "Unable to verify alliance funding. Try again later." }, { status: 503 });
+    }
+  } else if (roster && discordId) {
     if (
       typeof body.requested !== "number" || !Number.isSafeInteger(body.requested) || body.requested < 1 ||
       (body.mode !== "payment" && body.mode !== "subscription") ||
@@ -166,7 +218,7 @@ export const POST = withRouteContext(async (request: NextRequest): Promise<NextR
       const quota = await getRosterScreenshotQuota(
         { playerId, botUserId, discordId, allianceId: player.allianceId },
         body.requested,
-        { prisma },
+        { prisma, webRoster: true },
       );
       // Recheck all unlocks, including current monthly plans, before creating a new session.
       if (quota.allowed) {
@@ -213,22 +265,31 @@ export const POST = withRouteContext(async (request: NextRequest): Promise<NextR
   }
 
   const sharedMetadata = {
-    source: roster ? ROSTER_CHECKOUT_SOURCE : "cerebro_support_page",
+    source: source ?? "cerebro_support_page",
     playerId: playerId ?? "",
     botUserId: botUserId ?? "",
     discordId: discordId ?? "",
     supporterName: supporterName ?? "",
   };
 
-  const successUrl = `${baseUrl}/support/success?session_id={CHECKOUT_SESSION_ID}${roster ? `&source=${ROSTER_CHECKOUT_SOURCE}` : ""}`;
-  const cancelUrl = `${baseUrl}/support/cancel${roster ? `?source=${ROSTER_CHECKOUT_SOURCE}` : ""}`;
-  const metadata = rosterUserId ? { ...sharedMetadata, userId: rosterUserId } : sharedMetadata;
+  const successUrl = `${baseUrl}/support/success?session_id={CHECKOUT_SESSION_ID}${source ? `&source=${source}` : ""}`;
+  const cancelUrl = `${baseUrl}/support/cancel${source ? `?source=${source}` : ""}`;
+  const metadata = checkoutUserId ? { ...sharedMetadata, userId: checkoutUserId } : sharedMetadata;
+
+  function createSession(params: Stripe.Checkout.SessionCreateParams) {
+    if (!alliance) return stripe.checkout.sessions.create(params);
+    // Both surfaces can be open at once. Reuse an identical recent request from
+    // the same member, without putting any personal data in the key.
+    const bucket = Math.floor(Date.now() / 300_000);
+    const idempotencyKey = createHash("sha256").update(JSON.stringify([body.allianceId, params, bucket])).digest("hex");
+    return stripe.checkout.sessions.create(params, { idempotencyKey });
+  }
 
   function checkoutResponse(url: string | null) {
     if (!url) {
       return NextResponse.json({ error: "Failed to create checkout session." }, { status: 500 });
     }
-    if (rosterUserId) trackRosterCheckout("started", mode, rosterUserId);
+    if (checkoutUserId && source) trackSupportCheckout(source, "started", mode, checkoutUserId);
     return NextResponse.json({ url });
   }
 
@@ -244,7 +305,7 @@ export const POST = withRouteContext(async (request: NextRequest): Promise<NextR
 
       const amountMinor = toMinorUnits(tierAmount, currency);
 
-      const checkoutSession = await stripe.checkout.sessions.create({
+      const checkoutSession = await createSession({
         mode: "subscription",
         success_url: successUrl,
         cancel_url: cancelUrl,
@@ -256,8 +317,10 @@ export const POST = withRouteContext(async (request: NextRequest): Promise<NextR
               unit_amount: amountMinor,
               recurring: { interval: "month" },
               product_data: {
-                name: "CereBro Monthly Supporter",
-                description: "Monthly support for hosting and active development.",
+                name: alliance ? "CereBro Alliance Supporter" : "CereBro Monthly Supporter",
+                description: alliance
+                  ? "Monthly support counts toward your linked game profile’s current alliance goal. Renews until cancelled."
+                  : "Monthly support for hosting and active development.",
               },
             },
           },
@@ -293,7 +356,7 @@ export const POST = withRouteContext(async (request: NextRequest): Promise<NextR
 
     const amountMinor = toMinorUnits(amount, currency);
 
-    const checkoutSession = await stripe.checkout.sessions.create({
+    const checkoutSession = await createSession({
       mode: "payment",
       submit_type: "donate",
       success_url: successUrl,
@@ -305,8 +368,10 @@ export const POST = withRouteContext(async (request: NextRequest): Promise<NextR
             currency,
             unit_amount: amountMinor,
             product_data: {
-              name: "Support CereBro",
-              description: "Community donation for hosting and active development.",
+              name: alliance ? "CereBro Alliance Support" : "Support CereBro",
+              description: alliance
+                ? "One-time support counts toward your linked game profile’s current alliance goal for 30 days."
+                : "Community donation for hosting and active development.",
             },
           },
         },

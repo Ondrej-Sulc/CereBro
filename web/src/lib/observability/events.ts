@@ -6,6 +6,8 @@ export const ObservabilityEvents = {
 
 export const ProductEvents = {
   allianceJoinRequested: "alliance_join_requested",
+  allianceSupportLinkCopied: "alliance_support_link_copied",
+  allianceCheckoutClicked: "alliance_checkout_clicked",
   questCounterSaved: "quest_counter_saved",
   questPlanViewed: "quest_plan_viewed",
   rosterScreenshotLimitViewed: "roster_screenshot_limit_viewed",

@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import Stripe from "stripe";
 import logger from "@/lib/logger";
 import { upsertSupportDonation } from "@/lib/support-donations";
-import { ROSTER_CHECKOUT_SOURCE, trackRosterCheckout } from "@/lib/roster-checkout";
+import { ALLIANCE_CHECKOUT_SOURCE, ROSTER_CHECKOUT_SOURCE, trackSupportCheckout } from "@/lib/support-checkout";
 import { prisma } from "@/lib/prisma";
 import {
   getInvoiceSubscriptionId,
@@ -150,11 +150,11 @@ export const POST = withRouteContext(async (request: NextRequest): Promise<NextR
       donation.firstSupporterPaymentEvent &&
       donation.retentionState === "ACTIVE" &&
       donationStatus === "succeeded" &&
-      session.metadata?.source === ROSTER_CHECKOUT_SOURCE &&
+      (session.metadata?.source === ROSTER_CHECKOUT_SOURCE || session.metadata?.source === ALLIANCE_CHECKOUT_SOURCE) &&
       session.metadata.userId &&
       (session.mode === "payment" || session.mode === "subscription")
     ) {
-      trackRosterCheckout("confirmed", session.mode, session.metadata.userId);
+      trackSupportCheckout(session.metadata.source, "confirmed", session.mode, session.metadata.userId);
     }
 
     return NextResponse.json({ received: true });

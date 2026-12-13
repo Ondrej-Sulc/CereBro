@@ -1,4 +1,5 @@
 import { NextRequest } from "next/server";
+import sharp from "sharp";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { rosterLifetimeCheckoutMinor } from "@/lib/roster-quota-summary";
 import { GET } from "./route";
@@ -6,13 +7,18 @@ import { POST } from "../update/route";
 
 const mocks = vi.hoisted(() => ({
   actor: vi.fn(), target: vi.fn(), quota: vi.fn(), capture: vi.fn(),
-  scan: vi.fn(), record: vi.fn(),
+  scan: vi.fn(), reserve: vi.fn(), record: vi.fn(), lock: vi.fn(), close: vi.fn(),
 }));
 vi.mock("@/auth", () => ({ auth: async () => ({ user: { id: "session-user" } }) }));
 vi.mock("@/lib/auth-helpers", () => ({ getUserPlayerWithAlliance: mocks.actor }));
 vi.mock("@/lib/prisma", () => ({ prisma: {
   account: { findFirst: async () => ({ providerAccountId: "discord" }) },
   player: { findUnique: mocks.target },
+  $transaction: (fn: (tx: object) => unknown) => fn({
+    $executeRaw: mocks.lock,
+    rosterUploadEvent: { create: mocks.reserve },
+  }),
+  rosterUploadEvent: { update: mocks.record, updateMany: mocks.close },
 } }));
 vi.mock("@/lib/with-request-context", () => ({ withRouteContext: (handler: unknown) => handler }));
 vi.mock("@/lib/observability/server", () => ({ captureServerEvent: mocks.capture }));
@@ -23,7 +29,6 @@ vi.mock("@cerebro/core/services/rosterScreenshotQuotaService", async original =>
   ...await original<object>(), getRosterScreenshotQuota: mocks.quota,
 }));
 vi.mock("@cerebro/core/commands/roster/ocr/process", () => ({ processBGViewScreenshot: mocks.scan, processRosterScreenshot: mocks.scan }));
-vi.mock("@cerebro/core/services/rosterUploadTrackingService", () => ({ recordRosterUploadEvent: mocks.record }));
 
 const actor = { id: "uploader", botUserId: "bot", discordId: "discord", allianceId: "alliance", isOfficer: true };
 const blocked = {
@@ -31,9 +36,14 @@ const blocked = {
   personalLifetimeMinor: 750, allianceCurrentMonthMinor: 1900, supportUrl: "/support", resetAt: "2027-01-01T00:00:00Z",
 };
 const read = () => GET(new NextRequest("https://example.test/api/profile/roster/quota?playerId=someone-else"));
-function upload() {
+const screenshot = sharp({ create: { width: 800, height: 480, channels: 3, background: "black" } })
+  .composite([{ input: { create: { width: 400, height: 240, channels: 3, background: "white" } } }]).png().toBuffer();
+
+async function upload(inputs?: Uint8Array[]) {
   const form = new FormData();
-  form.set("images", new File(["sample"], "private.png", { type: "image/png" }));
+  for (const input of inputs ?? [await screenshot]) {
+    form.append("images", new File([new Uint8Array(input)], "private.png", { type: "image/png" }));
+  }
   form.set("mode", "stats-view");
   form.set("targetPlayerId", "teammate");
   return POST(new NextRequest("https://example.test/api/profile/roster/update", { method: "POST", body: form }));
@@ -44,6 +54,8 @@ beforeEach(() => {
   mocks.actor.mockResolvedValue(actor);
   mocks.target.mockResolvedValue({ id: "teammate", allianceId: "alliance" });
   mocks.quota.mockResolvedValue(blocked);
+  mocks.reserve.mockResolvedValue({ id: "event" });
+  mocks.close.mockResolvedValue({ count: 1 });
   vi.stubEnv("STRIPE_SUPPORT_CURRENCY", "eur");
   vi.stubEnv("STRIPE_SUPPORT_MIN_AMOUNT", "5");
   vi.stubEnv("STRIPE_SUPPORT_MAX_AMOUNT", "1000");
@@ -72,7 +84,7 @@ describe("roster upload allowance", () => {
     const body = await response.json();
     expect(body).toMatchObject({ personalLifetimeMinor: 1000, lifetimeCheckoutMinor: null });
     expect(body).not.toHaveProperty("allianceCurrentMonthMinor");
-    expect(mocks.quota).toHaveBeenCalledWith(expect.objectContaining({ playerId: "uploader" }), 0, expect.anything());
+    expect(mocks.quota).toHaveBeenCalledWith(expect.objectContaining({ playerId: "uploader" }), 0, expect.objectContaining({ webRoster: true }));
     expect(mocks.target).not.toHaveBeenCalled();
   });
 
@@ -91,6 +103,75 @@ describe("roster upload allowance", () => {
     }, { distinctId: "session-user" });
     expect(mocks.scan).not.toHaveBeenCalled();
     expect(mocks.record).not.toHaveBeenCalled();
+    expect(mocks.reserve).not.toHaveBeenCalled();
+  });
+
+  it("rejects a bad selection before quota, OCR or writes, despite a PNG filename", async () => {
+    const blank = sharp({ create: { width: 800, height: 480, channels: 3, background: "black" } });
+    for (const [image, hint] of [
+      [new Uint8Array([0]), "could not be read"],
+      [await blank.clone().png().toBuffer(), "little contrast"],
+      [await blank.clone().resize(200, 80).jpeg().toBuffer(), "too small"],
+      [await blank.clone().gif().toBuffer(), "PNG, JPG or WebP"],
+    ] as const) {
+      const response = await upload([await screenshot, image]);
+      expect(response.status).toBe(422);
+      expect(await response.json()).toMatchObject({ reason: "screenshot_preflight", error: expect.stringContaining(hint) });
+    }
+    expect(mocks.quota).not.toHaveBeenCalled();
+    expect(mocks.reserve).not.toHaveBeenCalled();
+    expect(mocks.scan).not.toHaveBeenCalled();
+  });
+
+  it("limits the request before multipart decoding", async () => {
+    const response = await POST(new NextRequest("https://example.test/api/profile/roster/update", {
+      method: "POST", body: new FormData(), headers: { "content-length": String(65 * 1024 * 1024) },
+    }));
+    expect(response.status).toBe(413);
+    expect(mocks.reserve).not.toHaveBeenCalled();
+  });
+
+  it("closes only pending reservations after an interrupted final write, without crediting a successful import", async () => {
+    mocks.quota.mockResolvedValue({ ...blocked, allowed: true });
+    mocks.scan.mockResolvedValue({ champions: [[{ id: 1 }]] });
+    mocks.record.mockRejectedValueOnce(new Error("lost connection"));
+    expect((await upload()).status).toBe(500);
+    expect(mocks.close).toHaveBeenCalledWith({
+      where: { id: "event", status: "processing" },
+      data: expect.objectContaining({ metadata: expect.objectContaining({ retryEligible: false }) }),
+    });
+  });
+
+  it("reserves against the uploader, records empty outcomes and returns current free allowance", async () => {
+    mocks.quota.mockResolvedValue({ ...blocked, allowed: true, used: 4, remaining: 1 });
+    mocks.scan.mockResolvedValue({ champions: [[]] });
+    const response = await upload();
+    expect(mocks.lock).toHaveBeenCalledWith(expect.anything(), "bot");
+    expect(mocks.reserve).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({
+      actorPlayerId: "uploader", targetPlayerId: "teammate", fileCount: 1, status: "processing",
+    }) }));
+    expect(mocks.reserve.mock.invocationCallOrder[0]).toBeLessThan(mocks.scan.mock.invocationCallOrder[0]);
+    expect(await response.json()).toMatchObject({
+      count: 0, errors: [expect.stringContaining("Battlegrounds")], quota: { remaining: 1 },
+    });
+    expect(mocks.record).toHaveBeenCalledWith({ where: { id: "event" }, data: expect.objectContaining({
+      status: "failed", successCount: 0, errorCount: 1,
+      metadata: expect.objectContaining({ retryEligible: true, failureReasons: ["no_champions"] }),
+    }) });
+    expect(mocks.quota).toHaveBeenLastCalledWith(expect.objectContaining({ playerId: "uploader" }), 0, expect.objectContaining({ webRoster: true }));
+  });
+
+  it("does not grant a retry on partial success or leak backend errors", async () => {
+    mocks.quota.mockResolvedValue({ ...blocked, allowed: true });
+    mocks.scan.mockResolvedValueOnce({ champions: [[{ id: 1 }]] }).mockRejectedValueOnce(new Error("private info"));
+    const response = await upload([await screenshot, await screenshot]);
+    const payload = await response.json();
+    expect(payload).toMatchObject({ count: 1, errors: [expect.stringContaining("Image 2")] });
+    expect(JSON.stringify(payload)).not.toContain("private");
+    expect(mocks.record).toHaveBeenCalledWith({ where: { id: "event" }, data: expect.objectContaining({
+      status: "partial", successCount: 1, errorCount: 1,
+      metadata: expect.objectContaining({ retryEligible: false, failureReasons: ["processing_error"] }),
+    }) });
   });
 
   it("records processing outcomes without making uploads depend on telemetry", async () => {

@@ -37,7 +37,7 @@ describe("admin workspace", () => {
   it("includes each tool once and keeps real zeroes separate from failed counts", async () => {
     const all = routes(full)
     expect(new Set(all).size).toBe(Object.keys(tools).length)
-    expect(all.length).toBe(19)
+    expect(all.length).toBe(20)
     db.alliance.count.mockRejectedValueOnce(new Error("unavailable"))
     const queues = await getWorkQueues(full)
     expect(queues).toHaveLength(8)
@@ -48,6 +48,11 @@ describe("admin workspace", () => {
       status: "succeeded", anonymizedAt: null, deletedAt: null, consentRevoked: false,
       playerId: null, discordId: null, botUserId: null,
     } })
+  })
+
+  it("limits the business report to the same administrators as payment management", () => {
+    expect(routes({ isBotAdmin: false, permissions: ["VIEW_INSIGHTS"] })).not.toContain("/admin/business")
+    expect(routes({ isBotAdmin: false, permissions: ["MANAGE_SYSTEM"] })).toContain("/admin/business")
   })
 
   it("never exposes extra tools to accounts with unknown permissions", async () => {
