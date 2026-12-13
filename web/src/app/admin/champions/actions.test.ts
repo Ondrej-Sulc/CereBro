@@ -1,4 +1,5 @@
 import { beforeEach, expect, it, vi } from "vitest"
+import { clearCache, getFromCache } from "@/lib/cache"
 
 const mocks = vi.hoisted(() => ({ ensureAdmin: vi.fn(), findUnique: vi.fn(), update: vi.fn(), log: vi.fn(), revalidatePath: vi.fn() }))
 vi.mock("@/lib/prisma", () => ({ prisma: { $transaction: (fn: (tx: unknown) => unknown) => fn({ adminAuditEvent: { create: mocks.log }, champion: { findUnique: mocks.findUnique, update: mocks.update } }) } }))
@@ -14,10 +15,20 @@ import { updateChampionDetails } from "./actions"
 const details = { name: "Collector", shortName: "Collector", class: "COSMIC", obtainable: [] }
 
 beforeEach(() => {
+  clearCache("all-champions-", true)
   vi.resetAllMocks()
   mocks.ensureAdmin.mockResolvedValue({ id: "operator", ingameName: "Admin" })
   mocks.update.mockImplementation(({ data }) => ({ id: 1, ...data }))
   mocks.findUnique.mockResolvedValue({ id: 1, name: "Original", isPlayable: false })
+})
+
+it("refreshes the fight lookup and catalog after a champion edit", async () => {
+  const keys = ["all-champions-fights-v1", "all-champions-full-v9"]
+  for (const key of keys) await getFromCache(key, 3600, async () => "Original")
+  await updateChampionDetails(1, { ...details, releaseDate: null })
+  for (const key of keys) {
+    expect(await getFromCache(key, 3600, async () => "Collector")).toBe("Collector")
+  }
 })
 
 it("preserves an unknown NPC release date when editing champion details", async () => {

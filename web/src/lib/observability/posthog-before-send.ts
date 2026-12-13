@@ -24,6 +24,7 @@ export function beforeSendPostHog(event: CaptureResult | null): CaptureResult | 
       app_version: getAppVersion(),
       component: event.properties.component ?? 'web-client',
       env: process.env.NODE_ENV,
+      deployment_tier: process.env.NEXT_PUBLIC_DEPLOYMENT_TIER ?? process.env.NODE_ENV,
     },
   };
 }

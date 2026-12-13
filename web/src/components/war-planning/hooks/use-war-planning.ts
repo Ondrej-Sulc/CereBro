@@ -153,6 +153,9 @@ export function useWarPlanning({
     let active = true;
     let requestSequence = 0;
     let latestSuccessfulRequest = 0;
+    // Keep only the last accepted server snapshot for this war and battlegroup.
+    // currentFights can contain optimistic edits that the server hasn't accepted.
+    let snapshot: { etag: string; fights: FightWithNode[] } | null = null;
     setLoadingFights(true);
     setLoadedFightsContext(null);
     setFightsLoadError(null);
@@ -161,36 +164,50 @@ export function useWarPlanning({
     async function fetchData(initial: boolean) {
       const request = ++requestSequence;
       const revisionAtStart = saveRevision.current;
+      const baseline = snapshot;
       const canApply = () => active && request >= latestSuccessfulRequest;
       try {
         const [fightsRes, extrasData, progressData] = await Promise.all([
-            fetch(`/api/war-planning/fights?warId=${warId}&battlegroup=${currentBattlegroup}`),
+            fetch(`/api/war-planning/fights?warId=${warId}&battlegroup=${currentBattlegroup}`, {
+              cache: 'no-store',
+              headers: baseline ? { 'If-None-Match': baseline.etag } : undefined,
+            }),
             getExtraChampions(warId, currentBattlegroup),
             getWarProgress(warId)
         ]);
 
         if (!canApply()) return;
-        if (!fightsRes.ok) {
+        const unchanged = fightsRes.status === 304 && baseline;
+        if (!fightsRes.ok && !unchanged) {
           if (initial) throw new Error(`HTTP error! status: ${fightsRes.status}`);
         } else {
-          const rawFights: FightWithNode[] = await fightsRes.json();
-          if (!canApply()) return;
-
-          const newFights = rawFights.filter(f => f.node).map(f => ({
-            ...f,
-            node: nodesMap.get(f.node.nodeNumber) || { ...f.node, allocations: [] },
-          }));
+          let newFights: FightWithNode[];
+          if (unchanged) {
+            // A concurrent request might have replaced snapshot in the meantime.
+            newFights = unchanged.fights;
+            snapshot = unchanged;
+          } else {
+            const rawFights: FightWithNode[] = await fightsRes.json();
+            if (!canApply()) return;
+            newFights = rawFights.filter(f => f.node).map(f => ({
+              ...f,
+              node: nodesMap.get(f.node.nodeNumber) || { ...f.node, allocations: [] },
+            }));
+            const etag = fightsRes.headers.get('etag');
+            snapshot = etag ? { etag, fights: newFights } : null;
+          }
           latestSuccessfulRequest = request;
 
           // A poll can read the old note before a save and deliver it after that save finishes.
-          const mergedFights = newFights.map(fight => {
+          // Reuse the same array on unchanged polls when there are no edits to reconcile.
+          const mergedFights = fightSaves.current.size === 0 ? newFights : newFights.map(fight => {
             const save = fightSaves.current.get(fight.id);
             if (!save) return fight;
             if (save.edits.length || save.lastFinished > revisionAtStart) return visibleFight(save);
             fightSaves.current.delete(fight.id);
             return fight;
           });
-          setCurrentFights(prev => JSON.stringify(prev) !== JSON.stringify(mergedFights) ? mergedFights : prev);
+          setCurrentFights(mergedFights);
           setLoadedFightsContext(previous => previous?.warId === warId && previous.battlegroup === currentBattlegroup ? previous : { warId, battlegroup: currentBattlegroup });
           // Poll recovery only clears load failures; save/status errors remain.
           setFightsLoadError(null);
@@ -219,9 +236,18 @@ export function useWarPlanning({
     }
 
     void fetchData(true);
-    const pollInterval = setInterval(() => { void fetchData(false); }, 5000);
+    const poll = () => { if (!document.hidden) void fetchData(false); };
+    let pollInterval = setInterval(poll, 5000);
+    const onVisibilityChange = () => {
+      if (document.hidden) return;
+      clearInterval(pollInterval);
+      poll();
+      pollInterval = setInterval(poll, 5000);
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
     return () => {
       active = false;
+      document.removeEventListener('visibilitychange', onVisibilityChange);
       clearInterval(pollInterval);
     };
   }, [warId, currentBattlegroup, nodesMap, fightsRefresh]);

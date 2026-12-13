@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Wrench } from "lucide-react";
 import { getUserPlayerWithAlliance } from "@/lib/auth-helpers";
 import { getRosterScreenshotQuota } from "@cerebro/core/services/rosterScreenshotQuotaService";
+import { rosterQuotaSummary } from "@/lib/roster-quota-summary";
 
 export const metadata: Metadata = {
   title: "Update Roster - CereBro",
@@ -88,14 +89,7 @@ export default async function RosterUpdatePage() {
                     currentUser={{ id: currentUser.id, ingameName: currentUser.ingameName }}
                     allProfiles={allProfiles}
                     allianceMembers={allianceMembers}
-                    quota={{
-                        limit: quota.limit,
-                        used: quota.used,
-                        remaining: quota.remaining,
-                        resetAt: quota.resetAt,
-                        supportUrl: quota.supportUrl,
-                        unlimitedReason: quota.unlimitedReason,
-                    }}
+                    quota={rosterQuotaSummary(quota)}
                 />
             </div>
         </div>

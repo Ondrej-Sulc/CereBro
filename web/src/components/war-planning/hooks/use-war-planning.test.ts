@@ -36,6 +36,7 @@ const response = (fights: FightWithNode[]) => new Response(JSON.stringify(fights
 type PendingRequest = {
   battlegroup: number;
   warId: string;
+  validator: string | null;
   result: ReturnType<typeof deferred<Response>>;
 };
 
@@ -60,6 +61,12 @@ async function switchBg(battlegroup: number) {
 async function settle(request: PendingRequest, fights: FightWithNode[] = []) {
   await act(async () => { request.result.resolve(response(fights)); });
 }
+async function snapshot(request: PendingRequest, tag: string, fights?: FightWithNode[]) {
+  const headers = { ETag: tag };
+  await act(async () => {
+    request.result.resolve(fights ? new Response(JSON.stringify(fights), { headers }) : new Response(null, { status: 304, headers }));
+  });
+}
 async function fail(request: PendingRequest, message = "Load failed") {
   await act(async () => { request.result.reject(new Error(message)); });
 }
@@ -73,13 +80,15 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.stubGlobal("window", new EventTarget());
+  vi.stubGlobal("document", Object.assign(new EventTarget(), { hidden: false }));
   requests = [];
   vi.mocked(getExtraChampions).mockImplementation(async (_warId, bg) => extras(bg));
   vi.mocked(getWarProgress).mockResolvedValue(progress(1));
-  vi.stubGlobal("fetch", vi.fn((url: string) => {
+  vi.stubGlobal("fetch", vi.fn((url: string, options?: RequestInit) => {
     if (url.startsWith("/api/war-planning/nodes?")) return Promise.resolve(new Response(JSON.stringify([node])));
     const query = new URL(url, "http://localhost").searchParams;
-    const request = { battlegroup: Number(query.get("battlegroup")), warId: query.get("warId")!, result: deferred<Response>() };
+    const validator = new Headers(options?.headers).get("If-None-Match");
+    const request = { battlegroup: Number(query.get("battlegroup")), warId: query.get("warId")!, validator, result: deferred<Response>() };
     requests.push(request);
     return request.result.promise;
   }));
@@ -100,6 +109,80 @@ afterEach(async () => {
 });
 
 describe("war planning fight availability", () => {
+  it("preserves a note saved after an unchanged poll started, then accepts the next fresh snapshot", async () => {
+    await render();
+    const original = fight("bg1", 1);
+    await snapshot(requests[0], '"first"', [original]);
+    const stale = await poll();
+    await act(async () => current.handleSaveFight({ id: original.id, notes: "Use SP2" }));
+    await snapshot(stale, '"first"');
+    expect(current.currentFights[0].notes).toBe("Use SP2");
+    await snapshot(await poll(), '"updated"', [{ ...original, notes: "Changed by teammate" }]);
+    expect(current.currentFights[0].notes).toBe("Changed by teammate");
+  });
+
+  it("pauses all three recurring requests while hidden and refreshes immediately on return", async () => {
+    await render();
+    await snapshot(requests[0], '"first"', []);
+    await act(async () => {
+      Object.assign(document, { hidden: true });
+      document.dispatchEvent(new Event("visibilitychange"));
+      vi.advanceTimersByTime(60_000);
+    });
+    expect(requests).toHaveLength(1);
+    expect(getExtraChampions).toHaveBeenCalledOnce();
+    expect(getWarProgress).toHaveBeenCalledOnce();
+    await act(async () => {
+      Object.assign(document, { hidden: false });
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    expect(requests).toHaveLength(2);
+    expect(requests[1].validator).toBe('"first"');
+    await snapshot(requests[1], '"second"', [fight("new", 1)]);
+    expect(current.currentFights[0].id).toBe("new");
+    await poll();
+    expect(requests).toHaveLength(3);
+    expect(requests[2].validator).toBe('"second"');
+  });
+
+  it("keeps a 304 tied to the requested snapshot and still updates extras and progress", async () => {
+    await render();
+    expect(requests[0].validator).toBeNull();
+    await snapshot(requests[0], '"first"', [fight("original", 1)]);
+    const older = await poll();
+    vi.mocked(getExtraChampions).mockResolvedValueOnce([]);
+    vi.mocked(getWarProgress).mockResolvedValueOnce(progress(7));
+    const newer = await poll();
+    expect(newer.validator).toBe('"first"');
+    await snapshot(older, '"second"', [fight("temporary", 1)]);
+    await snapshot(newer, '"first"');
+    expect(current.currentFights[0].id).toBe("original");
+    expect(current.warProgress).toEqual(progress(7));
+    expect(current.extraChampions).toEqual([]);
+    expect((await poll()).validator).toBe('"first"');
+    await switchBg(2);
+    expect(requests.at(-1)!.validator).toBeNull();
+    await snapshot(requests.at(-1)!, '"bg2"', []);
+    await act(async () => current.refreshFights());
+    expect(requests.at(-1)!.validator).toBeNull();
+  });
+
+  it("reconciles an unchanged server snapshot after the optimistic save finishes", async () => {
+    await render();
+    await snapshot(requests[0], '"first"', [fight("bg1", 1)]);
+    const save = deferred<{ success: boolean }>();
+    vi.mocked(props.updateWarFight).mockReturnValueOnce(save.promise);
+    let saving!: Promise<void>;
+    await act(async () => { saving = current.handleSaveFight({ id: "bg1", death: 8 }); });
+    await snapshot(await poll(), '"first"');
+    expect(current.currentFights[0].death).toBe(8);
+    await act(async () => { save.resolve({ success: true }); await saving; });
+    // The server can normalize or undo an edit, so unchanged doesn't imply the local UI is current.
+    await snapshot(await poll(), '"first"');
+    expect(current.currentFights[0].death).toBe(3);
+    expect(reportClientError).not.toHaveBeenCalled();
+  });
+
   it("refreshes the selected battlegroup after importing defenders and ignores an older poll", async () => {
     await render();
     await settle(requests[0]);

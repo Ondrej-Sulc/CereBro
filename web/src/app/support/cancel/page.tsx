@@ -1,13 +1,19 @@
 import Link from "next/link";
 import { RotateCcw } from "lucide-react";
 import PageBackground from "@/components/PageBackground";
+import { ROSTER_CHECKOUT_SOURCE } from "@/lib/roster-checkout";
 
 export const metadata = {
   title: "Cancel Support - CereBro",
   description: "No charge was made. Return anytime to try supporting CereBro again.",
 };
 
-export default function SupportCancelPage() {
+export default async function SupportCancelPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ source?: string | string[] }>;
+}) {
+  const roster = (await searchParams).source === ROSTER_CHECKOUT_SOURCE;
   return (
     <div className="min-h-screen relative page-container pt-20 pb-20">
       <PageBackground />
@@ -19,16 +25,17 @@ export default function SupportCancelPage() {
               Donation cancelled
             </h1>
             <p className="text-slate-300 text-lg max-w-xl mx-auto mb-8">
-              No charge was made. You can return to support anytime and try
-              again with a custom amount.
+              {roster
+                ? "No charge was made. Return to the original upload tab to keep your selected screenshots. You can upload fewer files within your remaining allowance."
+                : "No charge was made. You can return to support anytime and try again with a custom amount."}
             </p>
 
             <div className="flex flex-wrap items-center justify-center gap-3">
               <Link
-                href="/support"
+                href={roster ? "/profile/update" : "/support"}
                 className="inline-flex items-center justify-center rounded-xl bg-sky-500 hover:bg-sky-600 text-white font-medium px-6 py-3 transition-colors"
               >
-                Try Again
+                {roster ? "Open roster uploader" : "Try Again"}
               </Link>
               <Link
                 href="/about"

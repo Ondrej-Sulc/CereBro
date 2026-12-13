@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import Stripe from "stripe";
 import logger from "@/lib/logger";
 import { upsertSupportDonation } from "@/lib/support-donations";
+import { ROSTER_CHECKOUT_SOURCE, trackRosterCheckout } from "@/lib/roster-checkout";
 import { prisma } from "@/lib/prisma";
 import {
   getInvoiceSubscriptionId,
@@ -129,7 +130,7 @@ export const POST = withRouteContext(async (request: NextRequest): Promise<NextR
   const playerId = metadataPlayerId || session.client_reference_id || null;
 
   try {
-    await upsertSupportDonation({
+    const donation = await upsertSupportDonation({
       amountMinor,
       currency,
       status: donationStatus,
@@ -144,6 +145,17 @@ export const POST = withRouteContext(async (request: NextRequest): Promise<NextR
       discordId,
       botUserId,
     });
+
+    if (
+      donation.firstSupporterPaymentEvent &&
+      donation.retentionState === "ACTIVE" &&
+      donationStatus === "succeeded" &&
+      session.metadata?.source === ROSTER_CHECKOUT_SOURCE &&
+      session.metadata.userId &&
+      (session.mode === "payment" || session.mode === "subscription")
+    ) {
+      trackRosterCheckout("confirmed", session.mode, session.metadata.userId);
+    }
 
     return NextResponse.json({ received: true });
   } catch (error) {

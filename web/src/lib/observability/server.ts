@@ -64,6 +64,7 @@ function getBaseProperties(): ObservabilityProperties {
     app_version: getAppVersion(),
     component: "web-server",
     env: process.env.NODE_ENV,
+    deployment_tier: process.env.NEXT_PUBLIC_DEPLOYMENT_TIER ?? process.env.NODE_ENV,
     correlation_id: ctx?.correlationId,
     path: ctx?.path,
     action: ctx?.action,

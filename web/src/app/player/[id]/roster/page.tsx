@@ -14,6 +14,7 @@ import { loadRosterPrestigeInsightSnapshot } from "@/lib/roster-recommendation-s
 import { normalizeGlobalPrestigeListOptions } from "@/lib/global-prestige-list";
 import { cache } from "react";
 import { getRosterScreenshotQuota } from "@cerebro/core/services/rosterScreenshotQuotaService";
+import { rosterQuotaSummary } from "@/lib/roster-quota-summary";
 import { canPlanAllianceWar } from "@/lib/alliance-permissions";
 import { withChampionAscensionEligibility, withChampionAscensionLimits } from "@/lib/champion-ascension-payload";
 import { normalizeRosterAscensionState } from "@cerebro/core/domain/roster-ascension-state";
@@ -208,14 +209,7 @@ export default async function PlayerRosterPage({ params, searchParams }: PlayerR
                     <UploadSection
                         targetPlayerId={targetPlayerId}
                         playerName={targetPlayer.ingameName}
-                        quota={quota ? {
-                            limit: quota.limit,
-                            used: quota.used,
-                            remaining: quota.remaining,
-                            resetAt: quota.resetAt,
-                            supportUrl: quota.supportUrl,
-                            unlimitedReason: quota.unlimitedReason,
-                        } : null}
+                        quota={quota ? rosterQuotaSummary(quota) : null}
                     />
                 )}
             />

@@ -151,99 +151,28 @@ function rankSupporterTotals(donations: SupporterDonationForTotal[], limit: numb
 }
 
 export async function upsertSupportDonation(input: UpsertDonationInput) {
-  const donation = await prisma.$transaction(async (tx) => {
-    const existingBefore = await tx.supportDonation.findUnique({
-      where: { stripeCheckoutSessionId: input.stripeCheckoutSessionId },
-      select: { status: true },
+  const { donation, firstSupporterPaymentEvent } = await prisma.$transaction(async (tx) => {
+    // Stripe can retry a checkout concurrently and deliver an earlier unpaid event
+    // after settlement. Only advance payment status, never reapply customer details,
+    // manual account links or a subscription status from an old checkout.
+    const inserted = await tx.supportDonation.createMany({
+      data: [{ ...input, retentionState: getRetentionState(false) }],
+      skipDuplicates: true,
     });
-
-    const commonUpdateData = {
-      amountMinor: input.amountMinor,
-      currency: input.currency,
-      status: input.status,
-      stripePaymentIntentId: input.stripePaymentIntentId,
-      stripeCustomerId: input.stripeCustomerId,
-      stripeSubscriptionId: input.stripeSubscriptionId,
-      stripeSubscriptionStatus: input.stripeSubscriptionStatus ?? null,
-      playerId: input.playerId,
-      botUserId: input.botUserId,
-      discordId: input.discordId,
-    };
-
-    // Only update with PII when the row is still in an ACTIVE (non-anonymized) state.
-    const activeUpdate = await tx.supportDonation.updateMany({
-      where: {
-        stripeCheckoutSessionId: input.stripeCheckoutSessionId,
-        anonymizedAt: null,
-        deletedAt: null,
-        consentRevoked: false,
-      },
-      data: {
-        ...commonUpdateData,
-        supporterName: input.supporterName,
-        supporterEmail: input.supporterEmail,
-        retentionState: getRetentionState(false),
-      },
-    });
-
-    if (activeUpdate.count === 0) {
-      // If row exists in suppressed state, keep PII nulled.
-      const suppressedUpdate = await tx.supportDonation.updateMany({
-        where: { stripeCheckoutSessionId: input.stripeCheckoutSessionId },
+    let newlySettled = inserted.count === 1 && input.status === "succeeded";
+    if (inserted.count === 0 && (input.status === "succeeded" || input.status === "failed")) {
+      const updated = await tx.supportDonation.updateMany({
+        where: {
+          stripeCheckoutSessionId: input.stripeCheckoutSessionId,
+          status: input.status === "succeeded" ? { in: ["pending", "failed"] } : "pending",
+        },
         data: {
-          ...commonUpdateData,
-          supporterName: null,
-          supporterEmail: null,
-          retentionState: getRetentionState(true),
+          status: input.status,
+          stripePaymentIntentId: input.stripePaymentIntentId ?? undefined,
+          stripeCustomerId: input.stripeCustomerId ?? undefined,
         },
       });
-
-      if (suppressedUpdate.count === 0) {
-        // No existing row -> create ACTIVE record with current PII.
-        try {
-          await tx.supportDonation.create({
-            data: {
-              ...commonUpdateData,
-              stripeCheckoutSessionId: input.stripeCheckoutSessionId,
-              supporterName: input.supporterName,
-              supporterEmail: input.supporterEmail,
-              retentionState: getRetentionState(false),
-            },
-          });
-        } catch (error) {
-          // Handle unique-race safely by re-applying updates with suppression-aware logic.
-          if (!(error instanceof Prisma.PrismaClientKnownRequestError) || error.code !== "P2002") {
-            throw error;
-          }
-
-          const existing = await tx.supportDonation.findUnique({
-            where: { stripeCheckoutSessionId: input.stripeCheckoutSessionId },
-            select: {
-              id: true,
-              anonymizedAt: true,
-              deletedAt: true,
-              consentRevoked: true,
-            },
-          });
-
-          if (!existing) {
-            throw error;
-          }
-
-          const shouldSuppressPii =
-            !!existing.anonymizedAt || !!existing.deletedAt || !!existing.consentRevoked;
-
-          await tx.supportDonation.update({
-            where: { id: existing.id },
-            data: {
-              ...commonUpdateData,
-              supporterName: shouldSuppressPii ? null : input.supporterName,
-              supporterEmail: shouldSuppressPii ? null : input.supporterEmail,
-              retentionState: getRetentionState(shouldSuppressPii),
-            },
-          });
-        }
-      }
+      newlySettled = updated.count === 1 && input.status === "succeeded";
     }
 
     const persisted = await tx.supportDonation.findUnique({
@@ -254,32 +183,24 @@ export async function upsertSupportDonation(input: UpsertDonationInput) {
       throw new Error("Support donation upsert failed: record not found after transaction.");
     }
 
-    const targetDiscordId = persisted.discordId || input.discordId;
+    const targetDiscordId = persisted.discordId;
 
-    if (
-      persisted.status === "succeeded" &&
-      existingBefore?.status !== "succeeded" &&
-      targetDiscordId
-    ) {
-      try {
-        // Enqueue the bot job idempotently using the deterministic referenceId
-        await tx.botJob.create({
-          data: {
-            type: "ASSIGN_SUPPORTER_ROLE",
-            referenceId: persisted.id,
-            payload: { discordId: targetDiscordId, donationId: persisted.id },
-          },
-        });
-      } catch (error) {
-        if (!(error instanceof Prisma.PrismaClientKnownRequestError) || error.code !== "P2002") {
-          throw error;
-        }
-        // Unique constraint failed, meaning the job was already enqueued
-        // Treated as no-op to ensure idempotency.
-      }
+    let firstSupporterPaymentEvent = false;
+    if (newlySettled && targetDiscordId) {
+      // The unique role job also identifies the first successful delivery for this donation.
+      // ON CONFLICT DO NOTHING keeps concurrent webhook retries from aborting the transaction.
+      const { count } = await tx.botJob.createMany({
+        data: [{
+          type: "ASSIGN_SUPPORTER_ROLE",
+          referenceId: persisted.id,
+          payload: { discordId: targetDiscordId, donationId: persisted.id },
+        }],
+        skipDuplicates: true,
+      });
+      firstSupporterPaymentEvent = count === 1;
     }
 
-    return persisted;
+    return { donation: persisted, firstSupporterPaymentEvent };
   });
 
   logger.info(
@@ -292,7 +213,7 @@ export async function upsertSupportDonation(input: UpsertDonationInput) {
     "Persisted support donation webhook event",
   );
 
-  return donation;
+  return { ...donation, firstSupporterPaymentEvent };
 }
 
 export async function anonymizeSupportDonationById(
