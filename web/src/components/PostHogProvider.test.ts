@@ -44,6 +44,11 @@ describe('PostHog capture boundary', () => {
     expect(beforeSend(event)?.properties.app_version).toBe('test-release');
     expect(beforeSend(event)?.properties.component).toBe('web-client');
   });
+  it('separates beta activity even when the SDK has persisted a production tier', () => {
+    vi.stubEnv('NEXT_PUBLIC_DEPLOYMENT_TIER', 'beta');
+    const event = { uuid: 'test', event: 'roster_screenshot_limit_viewed', properties: { deployment_tier: 'production' } };
+    expect(beforeSend(event)?.properties.deployment_tier).toBe('beta');
+  });
   it('does not filter ordinary events or malformed exceptions', () => {
     const event = { uuid: 'test', event: 'war_fight_updated', properties: {} };
     expect(beforeSend(event)?.event).toBe('war_fight_updated');

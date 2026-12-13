@@ -47,6 +47,15 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllEnvs());
 
 describe("roster screenshot checkout", () => {
+  it("only lets beta create test-mode roster sessions, even with a production build", async () => {
+    vi.stubEnv("RAILWAY_ENVIRONMENT_NAME", "beta");
+    vi.stubEnv("STRIPE_SECRET_KEY", "sk_live_fixture");
+    expect((await submit(payment)).status).toBe(403);
+    expect((await submit(subscription)).status).toBe(403);
+    expect(mocks.create).not.toHaveBeenCalled();
+    vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_fixture");
+    expect((await submit(payment)).status).toBe(200);
+  });
   it("uses the active uploader and fixed return destinations, even for an officer acting on another profile", async () => {
     mocks.db.player.findUnique.mockResolvedValue({ id: "target", allianceId: "alliance" });
     const response = await submit({ ...payment, targetPlayerId: "target", returnTo: "https://other.invalid" });
@@ -91,7 +100,8 @@ describe("roster screenshot checkout", () => {
 
   it("checks the current batch, alliance support, lifetime unlock and existing personal support", async () => {
     expect((await submit({ ...payment, requested: 1 })).status).toBe(409);
-    mocks.db.supportDonation.findMany.mockResolvedValueOnce([{ amountMinor: 2500, createdAt: new Date() }]);
+    // The rolling window excludes its end. A same-millisecond fixture falls outside it.
+    mocks.db.supportDonation.findMany.mockResolvedValueOnce([{ amountMinor: 2500, createdAt: new Date(Date.now() - 60_000) }]);
     expect((await submit(payment)).status).toBe(409);
     mocks.db.supportDonation.aggregate.mockResolvedValueOnce({ _sum: { amountMinor: 1000 } });
     expect((await submit(payment)).status).toBe(409);

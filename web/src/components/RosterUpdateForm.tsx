@@ -49,6 +49,7 @@ export interface RosterScreenshotQuotaSummary {
     personalLifetimeMinor?: number;
     lifetimeThresholdMinor?: number;
     lifetimeCheckoutMinor?: number | null;
+    checkoutPreviewOnly?: boolean;
     unlimitedReason?: "personal_supporter" | "personal_lifetime_supporter" | "alliance_unlocked";
 }
 
@@ -339,11 +340,15 @@ export function RosterUpdateForm({ targetPlayerId, compact = false, quota: initi
                         </p>
                         <p>
                             Resets{quota.resetAt ? ` on ${new Date(quota.resetAt).toLocaleDateString()}` : ""}.
-                            {" "}
-                            <Link href={quota.supportUrl} target="_blank" rel="noopener noreferrer" className="font-semibold underline underline-offset-4">
-                                Support CereBro
-                            </Link>
-                            {" "}A contribution unlocks uploads this month. €10 in lifetime support unlocks them permanently. Alliance members can also share the €25 support goal.
+                            {quota.checkoutPreviewOnly ? " Live screenshot checkout is disabled on beta." : (
+                                <>
+                                    {" "}
+                                    <Link href={quota.supportUrl} target="_blank" rel="noopener noreferrer" className="font-semibold underline underline-offset-4">
+                                        Support CereBro
+                                    </Link>
+                                    {" "}A contribution unlocks uploads this month. €10 in lifetime support unlocks them permanently. Alliance members can also share the €25 support goal.
+                                </>
+                            )}
                         </p>
                     </div>
                 )}

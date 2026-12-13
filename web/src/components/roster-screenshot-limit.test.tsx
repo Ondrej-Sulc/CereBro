@@ -161,6 +161,18 @@ it("honors the server quota rejection when another tab has consumed the remainin
     expect(button("Upload & Process").disabled).toBe(true);
 });
 
+it("keeps live checkout and donation links out of the beta uploader while allowing free uploads", async () => {
+    await act(async () => root.render(<RosterUpdateForm quota={{ ...quota, checkoutPreviewOnly: true }} />));
+    await choose(2);
+    expect(container.textContent).toContain("Beta preview only");
+    expect(container.textContent).not.toContain("Subscribe");
+    expect(container.querySelector('a[href="/support"]')).toBeNull();
+    await act(async () => button("Keep first image only").click());
+    expect(button("Upload & Process").disabled).toBe(false);
+    expect(container.querySelector('a[href="/support"]')).toBeNull();
+    expect(request).not.toHaveBeenCalled();
+});
+
 it("offers the existing support page and reset without inline checkout when no price is available", async () => {
     await act(async () => root.render(<RosterUpdateForm quota={{ ...quota, remaining: 0, used: 5, lifetimeCheckoutMinor: null }} />));
     await choose(1);

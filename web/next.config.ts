@@ -5,6 +5,7 @@ import { execSync } from 'child_process';
 import { createHash } from 'crypto';
 import { withPostHogConfig } from '@posthog/nextjs-config';
 import { getSourceMapConfig } from './src/lib/observability/source-map-config';
+import { isBetaEnvironment } from './src/lib/deployment-tier';
 
 function deriveServerActionsKey(secret: string): string {
   return createHash('sha256')
@@ -44,6 +45,7 @@ const nextConfig: NextConfig = {
   generateBuildId: async () => buildId,
   env: {
     APP_VERSION: buildId,
+    NEXT_PUBLIC_DEPLOYMENT_TIER: isBetaEnvironment() ? 'beta' : process.env.NODE_ENV,
   },
   experimental: {
     serverActions: {

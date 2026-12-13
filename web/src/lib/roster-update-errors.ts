@@ -10,6 +10,7 @@ export interface QuotaLimitError {
   personalLifetimeMinor?: number;
   lifetimeThresholdMinor?: number;
   lifetimeCheckoutMinor?: number | null;
+  checkoutPreviewOnly?: boolean;
 }
 
 export interface RosterUpdateErrorState {
@@ -44,6 +45,7 @@ export function getRosterUpdateErrorState(
         personalLifetimeMinor: typeof data.personalLifetimeMinor === "number" ? data.personalLifetimeMinor : undefined,
         lifetimeThresholdMinor: typeof data.lifetimeThresholdMinor === "number" ? data.lifetimeThresholdMinor : undefined,
         lifetimeCheckoutMinor: typeof data.lifetimeCheckoutMinor === "number" ? data.lifetimeCheckoutMinor : null,
+        checkoutPreviewOnly: data.checkoutPreviewOnly === true,
       };
       shouldReportException = false;
     }

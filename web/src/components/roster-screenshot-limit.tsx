@@ -152,7 +152,9 @@ export function RosterScreenshotLimit({ quota, requested, targetPlayerId, onRedu
                         getValueLabel={() => `${formatAmount(personalLifetimeMinor)} of ${formatAmount(lifetimeThresholdMinor)}`}
                         indicatorClassName="bg-sky-400"
                     />
-                    {checkout ? (
+                    {quota.checkoutPreviewOnly ? (
+                        <p>Beta preview only. Live screenshot checkout is disabled. You can still use your free allowance.</p>
+                    ) : checkout ? (
                         <>
                             <p role="status">
                                 {checkout.blocked
@@ -190,9 +192,11 @@ export function RosterScreenshotLimit({ quota, requested, targetPlayerId, onRedu
             )}
 
             <div className="flex flex-wrap items-center justify-between gap-x-3">
-                <a className="text-sky-200 underline underline-offset-4" href={quota.supportUrl} target="_blank" rel="noopener noreferrer">
-                    Other support options
-                </a>
+                {!quota.checkoutPreviewOnly && (
+                    <a className="text-sky-200 underline underline-offset-4" href={quota.supportUrl} target="_blank" rel="noopener noreferrer">
+                        Other support options
+                    </a>
+                )}
                 <Button type="button" variant="ghost" onClick={refresh} disabled={!!opening || checking}>
                     <RefreshCw aria-hidden="true" className={checking ? "animate-spin" : ""} />
                     {checking ? "Checking…" : "Check access"}

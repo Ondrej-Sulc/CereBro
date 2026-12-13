@@ -8,7 +8,7 @@ The original tab holds the files. Keep it open. Returning to the tab or pressing
 
 ## Measuring conversion
 
-In PostHog, filter to production and `source = roster_screenshots`. Count distinct people by web user identity. Use an ordered funnel with a seven-day conversion window, then repeat at 30 days once cohorts have had time to mature.
+In PostHog, filter to `deployment_tier = production` and `source = roster_screenshots`. Both beta and production use a production Next.js build, so filtering on `env` alone mixes them. Count distinct people by web user identity. Use an ordered funnel with a seven-day conversion window, then repeat at 30 days once cohorts have had time to mature.
 
 | Event | Meaning |
 | --- | --- |
@@ -36,7 +36,8 @@ Divide total endpoint bytes by the combined count of 200 and 304 responses. Chec
 
 ## Release checks
 
-- Use test-mode Stripe on a non-production environment. Try cancel, retry, a delayed webhook and a repeated webhook. Confirm exactly one role job per successful payment and no automatic upload.
+- The beta roster uploader shows a preview and blocks live checkout when Stripe test credentials are absent. This safeguard only covers the roster flow. Do not use the general support page for test payments.
+- Use test-mode Stripe on a non-production environment. Try cancel, retry, a delayed webhook and a repeated webhook. Confirm exactly one role job per successful payment and no automatic upload. The signed webhook integration tests use a disposable loopback PostgreSQL database and synthetic Stripe events.
 - Try a free reduction, an existing lifetime unlock, an alliance unlock and an officer uploading to another roster. Check that the allowance belongs to the uploader.
 - Open the same war in two authorized sessions. Confirm that edits and changed video visibility reach the other session, a foregrounded tab refreshes immediately and switching battlegroups never reuses another group's fights.
 - No migration or new environment variables are needed. Reverting the web changes restores the previous flow without changing historical payment records.

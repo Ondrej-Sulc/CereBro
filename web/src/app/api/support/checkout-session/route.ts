@@ -6,7 +6,7 @@ import { isSameRequestOrigin } from "@/lib/bounded-request";
 import logger from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
 import { ROSTER_CHECKOUT_SOURCE, trackRosterCheckout } from "@/lib/roster-checkout";
-import { rosterLifetimeCheckoutMinor } from "@/lib/roster-quota-summary";
+import { rosterCheckoutPreviewOnly, rosterLifetimeCheckoutMinor } from "@/lib/roster-quota-summary";
 import { canUploadRosterFor } from "@/lib/roster-upload-access";
 import { withRouteContext } from "@/lib/with-request-context";
 import { getRosterScreenshotQuota } from "@cerebro/core/services/rosterScreenshotQuotaService";
@@ -104,6 +104,9 @@ export const POST = withRouteContext(async (request: NextRequest): Promise<NextR
   }
   if (roster && !isSameRequestOrigin(request)) {
     return NextResponse.json({ error: "Invalid request origin." }, { status: 403 });
+  }
+  if (roster && rosterCheckoutPreviewOnly()) {
+    return NextResponse.json({ error: "Live screenshot checkout is disabled on beta." }, { status: 403 });
   }
   const mode = body.mode === "payment" ? "payment" : "subscription";
 
