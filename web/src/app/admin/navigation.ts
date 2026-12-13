@@ -1,5 +1,5 @@
 import {
-  Activity, Ban, ClipboardCheck, History, Bug, Crosshair, Hash, Heart, LayoutDashboard, LineChart,
+  Activity, Ban, ClipboardCheck, History, Bug, Crosshair, Hash, Heart, LayoutDashboard, LineChart, ChartNoAxesCombined,
   Map, Server, Shield, Swords, Tags, Target, Users, Video, Youtube,
   type LucideIcon,
 } from "lucide-react"
@@ -19,6 +19,7 @@ export const tools = {
   "data-health": { title: "Data Health", icon: ClipboardCheck, description: "Find missing data and conflicting rules, then open the affected records." },
   "audit-log": { title: "Audit Log", icon: History, description: "Review recorded admin changes and compare field values." },
   insights: { title: "Insights", icon: LineChart, permission: "VIEW_INSIGHTS", description: "Track growth, roster size and player prestige." },
+  business: { title: "Business", icon: ChartNoAxesCombined, permission: "MANAGE_SYSTEM", description: "Compare support revenue, import results and operating costs." },
   usage: { title: "Upload usage", icon: Activity, permission: "VIEW_INSIGHTS", description: "Inspect roster processing across the web and Discord." },
   users: { title: "Users", icon: Users, permission: "MANAGE_USERS", description: "Find player profiles and manage admin permissions." },
   alliances: { title: "Alliances", icon: Shield, permission: "MANAGE_ALLIANCES", description: "Inspect members, features and AQ reminders." },
@@ -38,7 +39,7 @@ export const tools = {
 
 export type ToolId = keyof typeof tools
 const groups: { label: string; ids: ToolId[]; color: string }[] = [
-  { label: "Overview", ids: ["dashboard", "data-health", "audit-log", "insights", "usage"], color: "text-cyan-300" },
+  { label: "Overview", ids: ["dashboard", "data-health", "audit-log", "insights", "business", "usage"], color: "text-cyan-300" },
   { label: "Community", ids: ["users", "alliances", "discord"], color: "text-violet-300" },
   { label: "Game data", ids: ["champions", "abilities", "duels", "quests"], color: "text-sky-300" },
   { label: "Alliance war", ids: ["war-videos", "bans", "nodes", "tactics"], color: "text-amber-300" },
