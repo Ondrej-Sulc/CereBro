@@ -45,6 +45,21 @@ describe('roster checkout conversion', () => {
   };
   const persisted = { retentionState: 'ACTIVE', firstSupporterPaymentEvent: true };
 
+  it('attributes the first settled alliance subscription without disclosing membership or payment identifiers', async () => {
+    const checkout = {
+      ...session, mode: 'subscription', amount_total: 2500, subscription: 'sub_alliance',
+      metadata: { ...session.metadata, source: 'alliance_support', playerId: 'player' },
+    };
+    mocks.event.mockReturnValue({ type: 'checkout.session.completed', data: { object: checkout } });
+    mocks.persist.mockResolvedValueOnce(persisted).mockResolvedValueOnce({ ...persisted, firstSupporterPaymentEvent: false });
+    expect((await POST(request())).status).toBe(200);
+    expect((await POST(request())).status).toBe(200);
+    expect(mocks.persist).toHaveBeenCalledWith(expect.objectContaining({ playerId: 'player', stripeSubscriptionId: 'sub_alliance' }));
+    expect(mocks.capture).toHaveBeenCalledExactlyOnceWith(
+      'support_webhook_completed', { source: 'alliance_support', mode: 'subscription' }, { distinctId: 'web-user' },
+    );
+  });
+
   it('only captures the first recorded success with no payment or Discord identifiers', async () => {
     mocks.event.mockReturnValue({ type: 'checkout.session.completed', data: { object: session } });
     mocks.persist.mockResolvedValueOnce(persisted).mockResolvedValueOnce({ ...persisted, firstSupporterPaymentEvent: false });

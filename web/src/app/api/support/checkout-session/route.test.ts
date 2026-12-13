@@ -7,7 +7,7 @@ const mocks = vi.hoisted(() => ({
   db: {
     player: { findFirst: vi.fn(), findUnique: vi.fn() },
     supportDonation: { aggregate: vi.fn(), findFirst: vi.fn(), findMany: vi.fn() },
-    rosterUploadEvent: { aggregate: vi.fn() },
+    rosterUploadEvent: { aggregate: vi.fn(), findFirst: vi.fn() },
   },
 }));
 vi.mock("stripe", () => ({ default: class { checkout = { sessions: { create: mocks.create } }; } }));
@@ -45,6 +45,76 @@ beforeEach(() => {
   mocks.create.mockResolvedValue({ url: "https://checkout.example/" });
 });
 afterEach(() => vi.unstubAllEnvs());
+
+describe("alliance checkout", () => {
+  const source = "alliance_support";
+  const payment = { source, allianceId: "alliance", mode: "payment", amount: 25 };
+  const subscription = { source, allianceId: "alliance", mode: "subscription", tierAmount: 25 };
+  const support = (amountMinor: number) => mocks.db.supportDonation.findMany.mockResolvedValue([
+    { amountMinor, stripeSubscriptionId: null, createdAt: new Date(Date.now() - 60_000) },
+  ]);
+  it.each([[0, 25], [1525, 9.75], [2350, 5]])("charges the verified shortfall after %i cents, subject to the minimum", async (funded, amount) => {
+    support(funded);
+    mocks.actor.mockResolvedValue({ id: "actor", discordId: "discord", allianceId: "alliance", isOfficer: false });
+    expect((await submit({ ...payment, amount, returnTo: "https://other.invalid" })).status).toBe(200);
+    const [params, options] = mocks.create.mock.calls[0];
+    expect(params).toMatchObject({
+      client_reference_id: "actor", mode: "payment",
+      metadata: { source, playerId: "actor", userId: "web-user" },
+      success_url: base + "/support/success?session_id={CHECKOUT_SESSION_ID}&source=alliance_support",
+      cancel_url: base + "/support/cancel?source=alliance_support",
+    });
+    expect(params.line_items[0].price_data.unit_amount).toBe(amount * 100);
+    expect(options.idempotencyKey).toMatch(/^[a-f0-9]{64}$/);
+    expect(mocks.capture).toHaveBeenCalledExactlyOnceWith(
+      "support_checkout_started", { source, mode: "payment" }, { distinctId: "web-user" },
+    );
+  });
+  it("rejects stale amounts, met goals and misconfigured prices", async () => {
+    support(1200);
+    expect((await submit(payment)).status).toBe(409);
+    support(2500);
+    expect((await submit(subscription)).status).toBe(409);
+    expect((await submit(payment)).status).toBe(409);
+    support(0);
+    vi.stubEnv("STRIPE_SUPPORT_CURRENCY", "usd");
+    expect((await submit(subscription)).status).toBe(409);
+    expect(mocks.create).not.toHaveBeenCalled();
+  });
+  it("requires the signed-in member's active profile and a valid request", async () => {
+    expect((await submit(payment, "https://elsewhere.invalid")).status).toBe(403);
+    expect((await submit({ ...payment, allianceId: "other" })).status).toBe(403);
+    expect((await submit({ ...payment, allianceId: null })).status).toBe(400);
+    expect((await submit({ ...payment, source: undefined })).status).toBe(400);
+    expect((await submit({ ...subscription, tierAmount: 5 })).status).toBe(400);
+    mocks.auth.mockResolvedValueOnce(null);
+    expect((await submit(subscription)).status).toBe(401);
+    mocks.actor.mockResolvedValueOnce({ discordId: "another", allianceId: "alliance" });
+    expect((await submit(payment)).status).toBe(403);
+    expect(mocks.create).not.toHaveBeenCalled();
+  });
+  it("fails closed on database errors, recent pending support and existing plans", async () => {
+    mocks.db.supportDonation.findMany.mockRejectedValueOnce(new Error("offline"));
+    expect((await submit(payment)).status).toBe(503);
+    mocks.db.supportDonation.findFirst.mockResolvedValueOnce({ status: "pending" }).mockResolvedValueOnce({ status: "succeeded" });
+    expect((await submit(payment)).status).toBe(409);
+    expect((await submit(subscription)).status).toBe(409);
+    expect(mocks.create).not.toHaveBeenCalled();
+  });
+  it("permits only test keys on beta and uses the existing monthly plan with profile metadata", async () => {
+    vi.stubEnv("APP_ENV", "beta");
+    vi.stubEnv("STRIPE_SECRET_KEY", "sk_live_fixture");
+    expect((await submit(subscription)).status).toBe(403);
+    expect((await submit(payment)).status).toBe(403);
+    expect(mocks.create).not.toHaveBeenCalled();
+    vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_fixture");
+    expect((await submit(subscription)).status).toBe(200);
+    const [params] = mocks.create.mock.calls[0];
+    expect(params.line_items[0].price_data).toMatchObject({ unit_amount: 2500, recurring: { interval: "month" } });
+    expect(params.subscription_data.metadata).toMatchObject({ source, playerId: "actor", discordId: "discord" });
+    expect(params.subscription_data.metadata).not.toHaveProperty("userId");
+  });
+});
 
 describe("roster screenshot checkout", () => {
   it("only lets beta create test-mode roster sessions, even with a production build", async () => {

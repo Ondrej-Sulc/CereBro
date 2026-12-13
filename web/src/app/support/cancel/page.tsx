@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { RotateCcw } from "lucide-react";
 import PageBackground from "@/components/PageBackground";
-import { ROSTER_CHECKOUT_SOURCE } from "@/lib/roster-checkout";
+import { ALLIANCE_CHECKOUT_SOURCE, ROSTER_CHECKOUT_SOURCE } from "@/lib/support-checkout";
 
 export const metadata = {
   title: "Cancel Support - CereBro",
@@ -13,7 +13,9 @@ export default async function SupportCancelPage({
 }: {
   searchParams: Promise<{ source?: string | string[] }>;
 }) {
-  const roster = (await searchParams).source === ROSTER_CHECKOUT_SOURCE;
+  const { source } = await searchParams;
+  const roster = source === ROSTER_CHECKOUT_SOURCE;
+  const alliance = source === ALLIANCE_CHECKOUT_SOURCE;
   return (
     <div className="min-h-screen relative page-container pt-20 pb-20">
       <PageBackground />
@@ -25,17 +27,19 @@ export default async function SupportCancelPage({
               Donation cancelled
             </h1>
             <p className="text-slate-300 text-lg max-w-xl mx-auto mb-8">
-              {roster
+              {alliance
+                ? "No charge was made. Return to the war planner or alliance funding page to check the current goal."
+                : roster
                 ? "No charge was made. Return to the original upload tab to keep your selected screenshots. You can upload fewer files within your remaining allowance."
                 : "No charge was made. You can return to support anytime and try again with a custom amount."}
             </p>
 
             <div className="flex flex-wrap items-center justify-center gap-3">
               <Link
-                href={roster ? "/profile/update" : "/support"}
+                href={alliance ? "/alliance" : roster ? "/profile/update" : "/support"}
                 className="inline-flex items-center justify-center rounded-xl bg-sky-500 hover:bg-sky-600 text-white font-medium px-6 py-3 transition-colors"
               >
-                {roster ? "Open roster uploader" : "Try Again"}
+                {alliance ? "View alliance" : roster ? "Open roster uploader" : "Try Again"}
               </Link>
               <Link
                 href="/about"

@@ -5,6 +5,7 @@ import {
   getAllianceSupportUnlockWindowStart,
 } from "@cerebro/core/services/rosterScreenshotQuotaService";
 import { prisma } from "@/lib/prisma";
+import { checkoutPreviewOnly, supportTopUpMinor } from "@/lib/support-pricing";
 import { Prisma } from "@prisma/client";
 
 const visibleSucceededDonationWhere = {
@@ -113,10 +114,21 @@ export async function listSupporterPlayerIds(players: SupportStatusPlayerIdentit
   return supporterPlayerIds;
 }
 
+export type AllianceScreenshotUnlockStatus = {
+  currentMonthMinor: number;
+  thresholdMinor: number;
+  windowDays: number;
+  unlocked: boolean;
+  projectedLockAt?: string | null;
+  oneTimeMinor?: number | null;
+  monthlyMinor?: number | null;
+  checkoutPreviewOnly?: boolean;
+};
+
 export async function getAllianceScreenshotUnlockStatus(
   allianceId: string,
   { now = new Date(), db = prisma }: { now?: Date; db?: Pick<Prisma.TransactionClient, "supportDonation"> } = {},
-) {
+): Promise<AllianceScreenshotUnlockStatus> {
   const supportWindowStart = getAllianceSupportUnlockWindowStart(now);
 
   const donations = await db.supportDonation.findMany({
@@ -134,40 +146,60 @@ export async function getAllianceScreenshotUnlockStatus(
     select: {
       amountMinor: true,
       stripeSubscriptionId: true,
+      stripeSubscriptionStatus: true,
       createdAt: true,
     },
   });
 
-  let supportWindowMinor = 0;
-  const latestSubscriptions = new Map<string, { amountMinor: number; createdAt: Date }>();
+  const expiring: typeof donations = [];
+  const latestSubscriptions = new Map<string, typeof donations[number]>();
 
   for (const donation of donations) {
     if (!donation.stripeSubscriptionId) {
       if (donation.createdAt >= supportWindowStart && donation.createdAt < now) {
-        supportWindowMinor += donation.amountMinor;
+        expiring.push(donation);
       }
       continue;
     }
 
     const existing = latestSubscriptions.get(donation.stripeSubscriptionId);
     if (!existing || donation.createdAt > existing.createdAt) {
-      latestSubscriptions.set(donation.stripeSubscriptionId, {
-        amountMinor: donation.amountMinor,
-        createdAt: donation.createdAt,
-      });
+      latestSubscriptions.set(donation.stripeSubscriptionId, donation);
     }
   }
 
+  // Only the latest paid amount per plan counts. Active plans have no known end.
+  let recurringMinor = 0;
   for (const donation of latestSubscriptions.values()) {
-    supportWindowMinor += donation.amountMinor;
+    if (ACTIVE_SUPPORT_SUBSCRIPTION_STATUSES.some(status => status === donation.stripeSubscriptionStatus)) {
+      recurringMinor += donation.amountMinor;
+    } else {
+      expiring.push(donation);
+    }
+  }
+  const supportWindowMinor = expiring.reduce((total, donation) => total + donation.amountMinor, recurringMinor);
+  const unlocked = supportWindowMinor >= ALLIANCE_UNLOCK_THRESHOLD_MINOR;
+  let projectedLockAt = null;
+  if (unlocked && recurringMinor < ALLIANCE_UNLOCK_THRESHOLD_MINOR) {
+    // Older contributions can expire without locking the alliance if there is a surplus.
+    let remaining = supportWindowMinor;
+    for (const donation of expiring.sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())) {
+      remaining -= donation.amountMinor;
+      if (remaining < ALLIANCE_UNLOCK_THRESHOLD_MINOR) {
+        projectedLockAt = new Date(donation.createdAt.getTime() + ALLIANCE_SUPPORT_UNLOCK_WINDOW_DAYS * 86_400_000).toISOString();
+        break;
+      }
+    }
   }
 
   return {
     currentMonthMinor: supportWindowMinor,
     thresholdMinor: ALLIANCE_UNLOCK_THRESHOLD_MINOR,
     windowDays: ALLIANCE_SUPPORT_UNLOCK_WINDOW_DAYS,
-    unlocked: supportWindowMinor >= ALLIANCE_UNLOCK_THRESHOLD_MINOR,
+    unlocked,
+    projectedLockAt,
+    checkoutPreviewOnly: checkoutPreviewOnly(),
+    oneTimeMinor: supportTopUpMinor(supportWindowMinor, ALLIANCE_UNLOCK_THRESHOLD_MINOR),
+    monthlyMinor: unlocked ? null : supportTopUpMinor(0, ALLIANCE_UNLOCK_THRESHOLD_MINOR),
   };
 }
-
-export type AllianceScreenshotUnlockStatus = Awaited<ReturnType<typeof getAllianceScreenshotUnlockStatus>>;

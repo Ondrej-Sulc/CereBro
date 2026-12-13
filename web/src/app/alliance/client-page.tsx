@@ -55,6 +55,7 @@ import { DiscordConfigForm } from "@/components/alliance/discord-config-form";
 import type { UserPlayerWithAlliance } from "@/lib/auth-helpers";
 import { getActionErrorMessage } from "@/lib/action-errors";
 import { AllianceMemberSearch } from "./member-search";
+import { allianceSupportPath } from "@/lib/alliance-support-path";
 import { AllianceMemberList, AllianceMemberListSort, type MemberListSort } from "./member-list";
 import { AllianceDialogContent, allianceDialogTabClass, allianceDialogTabsClass } from "./alliance-dialog";
 import { RecruitDialog } from "./recruit-dialog";
@@ -1161,6 +1162,9 @@ export function AllianceManagementClient({ members: sourceMembers, currentUser, 
                                     ? formatEuroMinor(screenshotUnlock.currentMonthMinor) + " in eligible support"
                                     : formatEuroMinor(screenshotUnlock.currentMonthMinor) + " of " + formatEuroMinor(screenshotUnlock.thresholdMinor) + " funded. " + formatEuroMinor(screenshotUnlockRemainingMinor) + " more for unlimited uploads."}
                             </p>
+                            <Link href={allianceSupportPath(alliance.id)} className="inline-flex items-center gap-1 font-medium text-indigo-300 underline-offset-4 hover:underline">
+                                View and share alliance funding <ArrowUpRight aria-hidden="true" className="size-3.5" />
+                            </Link>
                         </div>
                     </details>
                 </div>

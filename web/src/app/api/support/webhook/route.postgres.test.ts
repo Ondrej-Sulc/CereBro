@@ -3,6 +3,7 @@ import { NextRequest } from "next/server";
 import Stripe from "stripe";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { prisma } from "@/lib/prisma";
+import { getAllianceScreenshotUnlockStatus } from "@/lib/support-status";
 import { GET as readQuota } from "../../profile/roster/quota/route";
 import { POST as webhook } from "./route";
 
@@ -126,5 +127,35 @@ describe.skipIf(!process.env.SUPPORT_TEST_DATABASE_URL)("signed roster payments 
     expect(donation.status).toBe("succeeded");
     expect(await prisma.botJob.count({ where: { type: "ASSIGN_SUPPORTER_ROLE", referenceId: donation.id } })).toBe(1);
     expect(capture).toHaveBeenCalledOnce();
+  });
+
+  it("counts a signed alliance sponsorship once, follows the linked profile and respects cancellation", async () => {
+    const subscription = `sub_${id}`;
+    const checkout = {
+      ...session, payment_status: "paid", mode: "subscription", amount_total: 2500, subscription,
+      metadata: { ...session.metadata, source: "alliance_support" },
+    };
+    const group = await prisma.alliance.create({ data: { name: `Synthetic ${id}` } });
+    const status = () => getAllianceScreenshotUnlockStatus(group.id, { db: prisma });
+    try {
+      await prisma.player.update({ where: { id }, data: { allianceId: group.id } });
+      expect((await status()).unlocked).toBe(false);
+      expect((await deliver("checkout.session.completed", checkout)).status).toBe(200);
+      expect((await deliver("checkout.session.completed", checkout)).status).toBe(200);
+      expect(await status()).toMatchObject({ unlocked: true, currentMonthMinor: 2500, projectedLockAt: null });
+      expect(capture).toHaveBeenCalledExactlyOnceWith(
+        "support_webhook_completed", { source: "alliance_support", mode: "subscription" }, { distinctId: session.metadata.userId },
+      );
+      await prisma.player.update({ where: { id }, data: { allianceId: null } });
+      expect((await status()).unlocked).toBe(false);
+      await prisma.player.update({ where: { id }, data: { allianceId: group.id } });
+      await prisma.supportDonation.update({ where, data: { createdAt: new Date("2020-01-01T00:00:00Z") } });
+      expect((await status()).unlocked).toBe(true);
+      expect((await deliver("customer.subscription.deleted", { id: subscription, status: "canceled" })).status).toBe(200);
+      expect((await status()).unlocked).toBe(false);
+    } finally {
+      await prisma.player.update({ where: { id }, data: { allianceId: null } });
+      await prisma.alliance.delete({ where: { id: group.id } });
+    }
   });
 });
