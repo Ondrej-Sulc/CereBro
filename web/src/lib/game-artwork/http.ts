@@ -16,7 +16,7 @@ export async function artworkFile(request: Request, id: string, variant: "previe
     release = () => { if (!released) { released = true; streams--; } };
     const file = await artworkLibrary().file(id, variant);
     const headers = new Headers({ "Content-Type": file.mime, "Content-Length": String(file.size), "ETag": file.etag,
-      "Cache-Control": "public, max-age=3600, must-revalidate", "X-Content-Type-Options": "nosniff",
+      "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff",
       "Content-Disposition": `${new URL(request.url).searchParams.get("download") === "1" ? "attachment" : "inline"}; filename="${file.filename}"` });
     if (request.headers.get("if-none-match")?.split(/,\s*/).some(value => value.replace(/^W\//, "") === file.etag || value === "*")) {
       await file.handle.close(); release(); headers.delete("Content-Length"); return new Response(null, { status: 304, headers });

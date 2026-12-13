@@ -7,9 +7,10 @@ deployment sidecar prerequisite. The native FTS search described below remains
 the fallback when this optional projection is missing or mismatched. File serving,
 including the independently reviewed PNG-under-`.bin` handling, is preserved.
 
-Public/local page: `/assets`. Navigation integration is intentionally left for
-the coordinating change. No login is needed. The existing application shell
-continues to render its usual account controls.
+The unreleased `/assets` page and all website artwork API requests require a
+linked Discord account with the global `BotUser.isBotAdmin` flag. The page
+redirects other visitors home. The API returns 403 before reading any artwork.
+Do not expose the separate artwork service on a public domain.
 
 ## Storage and runtime
 
@@ -86,8 +87,8 @@ the underlying file close before returning capacity. Originals are capped at 64 
 agree with the catalog. Missing, invalid or escaped files return clean 404 JSON.
 MIME, nosniff and ID-based safe download filenames are set. Original ETags use
 the encoded byte SHA-256; preview ETags use pixel hash plus file size/mtime.
-Conditional GET/HEAD supports strong/weak validators and `*`; cache is public
-for one hour with revalidation, without claiming immutable failure responses.
+Conditional GET/HEAD supports strong/weak validators and `*` after authorization.
+The website sets `Cache-Control: private, no-store` on all artwork responses.
 Range requests are not implemented; these bounded images return full 200 bodies.
 
 ## Interaction

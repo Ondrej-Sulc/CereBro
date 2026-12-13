@@ -5,6 +5,7 @@ import path from "node:path";
 import { LocalArtworkLibrary } from "./storage";
 import { assetId, parseFilters } from "./contract";
 const binding = vi.hoisted(() => ({ library: null as unknown }));
+vi.mock("@/lib/auth-helpers", () => ({ isUserBotAdmin: async () => true }));
 vi.mock("./storage", async original => ({ ...await original<typeof import("./storage")>(), artworkLibrary: () => { if (!binding.library) throw new Error("storage offline"); return binding.library; } }));
 import { artworkFile, artworkFailure } from "./http";
 import { createArtworkServer } from "./server";
@@ -45,6 +46,7 @@ it("keeps the existing artwork API working with the volume on a private server",
     const response = await image(new Request(url), { params });
     expect(response.headers.get("content-disposition")).toContain("attachment");
     expect(response.headers.get("content-type")).toBe("image/png");
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
     expect(Buffer.from(await response.arrayBuffer())).toEqual(png);
     const head = await image(new Request(url, { method: "HEAD" }), { params });
     expect(head.body).toBeNull();

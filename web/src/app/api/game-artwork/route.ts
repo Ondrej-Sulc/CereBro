@@ -1,6 +1,6 @@
-import { serveArtwork } from "@/lib/game-artwork/api";
+import { serveAdminArtwork } from "@/lib/game-artwork/admin";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export function GET(request: Request) {
-  return serveArtwork(request);
+  return serveAdminArtwork(request);
 }

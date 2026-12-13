@@ -14,7 +14,7 @@ and artwork. Ordinary website releases after the move do not move the volume.
 1. Record the environment, current service settings, volume ID, region, mount
    path and exact `GAME_ARTWORK_LIBRARY_ROOT`. The latter points into a versioned
    snapshot beneath `/game-artwork/versions/`. Take a volume backup. Record a
-   representative search result, library total, discovery status, original
+   representative search result as a global bot admin, library total, discovery status, original
    SHA-256 and preview for comparison.
 2. Deploy the new web code with the existing local mount and no
    `GAME_ARTWORK_ORIGIN`. Check `GET /api/ready` returns 200. This is the
@@ -41,10 +41,11 @@ and artwork. Ordinary website releases after the move do not move the volume.
    including the 60-second roster upload route. Leave the start command unset
    so the Docker command delivers SIGTERM directly to Next.js. Keep the
    Discord bot's deployment settings unchanged.
-6. Verify `/assets`, search, detail, a preview, original download, HEAD and
+6. As a global bot admin, verify `/assets`, search, detail, a preview, original download, HEAD and
    conditional GET against the recorded baseline. Verify the website still
    serves `/api/ready` when the artwork service is unavailable. Only the artwork
-   routes should return 503 in that case.
+   routes should return 503 in that case. Signed-out and non-admin requests
+   must still redirect home for the page and return 403 for every API route.
 
 ## Verify the next website-only rollout
 
