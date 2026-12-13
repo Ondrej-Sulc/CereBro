@@ -26,8 +26,9 @@ describe("support donations", () => {
     };
     const tx = {
       supportDonation: {
-        findUnique: vi.fn().mockResolvedValueOnce({ status }).mockResolvedValueOnce({ ...data, id: "donation" }),
-        updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+        createMany: vi.fn().mockResolvedValue({ count: 0 }),
+        findUnique: vi.fn().mockResolvedValue({ ...data, id: "donation" }),
+        updateMany: vi.fn().mockResolvedValue({ count: status === "pending" ? 1 : 0 }),
       },
       botJob: { createMany: vi.fn().mockResolvedValue({ count }) },
     };
