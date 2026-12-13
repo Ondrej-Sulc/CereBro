@@ -84,7 +84,7 @@ it("uses the quoted amount, preserves files across checkout and submits only aft
     await act(async () => button("Pay €5 once").click());
     expect(tab.opener).toBeNull();
     expect(tab.location.replace).toHaveBeenCalledWith(checkout);
-    expect(JSON.parse(request.mock.calls[0][1].body)).toEqual({ mode: "payment", amount: 5, source: "roster_screenshots", requested: 2 });
+    expect(JSON.parse(request.mock.calls[0][1].body)).toEqual({ mode: "payment", amount: 5, source: "roster_screenshots", requested: 2, targetPlayerId: "other-player" });
     expect(captureClientEvent).toHaveBeenLastCalledWith(ProductEvents.rosterScreenshotCheckoutClicked, {
         source: "roster_screenshots", requested: 2, remaining: 1, mode: "payment", on_behalf: true,
     });
@@ -124,7 +124,7 @@ it("retains a safe Stripe link if the subscription tab is blocked and supports a
     await choose(2);
     await act(async () => button("Subscribe for €5/month").click());
     expect(JSON.parse(request.mock.calls[0][1].body)).toEqual({ mode: "subscription", tierAmount: 5, source: "roster_screenshots", requested: 2 });
-    expect(container.querySelector(`a[href="${checkout}"]`)?.rel).toBe("noopener noreferrer");
+    expect(container.querySelector<HTMLAnchorElement>(`a[href="${checkout}"]`)?.rel).toBe("noopener noreferrer");
     await act(async () => window.dispatchEvent(new Event("focus")));
     expect(container.textContent).toContain("Access hasn’t updated yet");
     expect(button("Upload & Process").disabled).toBe(true);

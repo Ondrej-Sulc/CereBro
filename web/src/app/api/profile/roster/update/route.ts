@@ -11,6 +11,7 @@ import { withRouteContext } from "@/lib/with-request-context";
 import { ProductEvents } from "@/lib/observability/events";
 import { captureServerEvent } from "@/lib/observability/server";
 import { rosterQuotaSummary } from "@/lib/roster-quota-summary";
+import { canUploadRosterFor } from "@/lib/roster-upload-access";
 import { revalidatePath } from "next/cache";
 import { clearCache } from "@/lib/cache";
 import { resolveRosterAscensionUpdate } from "@cerebro/core/domain/roster-ascension-state";
@@ -69,11 +70,7 @@ export const POST = withRouteContext(async (req: NextRequest) => {
       if (!targetPlayer) {
         return NextResponse.json({ error: "Target player not found" }, { status: 404 });
       }
-      const isOfficerSameAlliance =
-        player.isOfficer &&
-        player.allianceId !== null &&
-        player.allianceId === targetPlayer.allianceId;
-      if (!player.isBotAdmin && !isOfficerSameAlliance) {
+      if (!canUploadRosterFor(player, targetPlayer)) {
         return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
       }
       logger.info(

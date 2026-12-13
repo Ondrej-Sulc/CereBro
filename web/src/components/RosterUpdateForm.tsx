@@ -505,7 +505,7 @@ export function RosterUpdateForm({ targetPlayerId, compact = false, quota: initi
                             <RosterScreenshotLimit
                                 quota={quota}
                                 requested={files.length}
-                                onBehalf={!!targetPlayerId}
+                                targetPlayerId={targetPlayerId}
                                 onReduce={reduceBatch}
                                 onRefresh={updateQuota}
                             />

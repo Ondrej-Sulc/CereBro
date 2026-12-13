@@ -5,7 +5,7 @@ import { POST } from "./route";
 const mocks = vi.hoisted(() => ({
   auth: vi.fn(), actor: vi.fn(), create: vi.fn(), capture: vi.fn(),
   db: {
-    player: { findFirst: vi.fn() },
+    player: { findFirst: vi.fn(), findUnique: vi.fn() },
     supportDonation: { aggregate: vi.fn(), findFirst: vi.fn(), findMany: vi.fn() },
     rosterUploadEvent: { aggregate: vi.fn() },
   },
@@ -37,7 +37,7 @@ beforeEach(() => {
   vi.stubEnv("STRIPE_SUPPORT_MAX_AMOUNT", "1000");
   mocks.auth.mockResolvedValue({ user: { id: "web-user", discordId: "discord" } });
   mocks.actor.mockResolvedValue({
-    id: "actor", discordId: "discord", botUserId: "bot-user", allianceId: "alliance", ingameName: "Actor",
+    id: "actor", discordId: "discord", botUserId: "bot-user", allianceId: "alliance", ingameName: "Actor", isOfficer: true,
   });
   mocks.db.rosterUploadEvent.aggregate.mockResolvedValue({ _sum: { fileCount: 4 } });
   mocks.db.supportDonation.aggregate.mockResolvedValue({ _sum: { amountMinor: 0 } });
@@ -48,6 +48,7 @@ afterEach(() => vi.unstubAllEnvs());
 
 describe("roster screenshot checkout", () => {
   it("uses the active uploader and fixed return destinations, even for an officer acting on another profile", async () => {
+    mocks.db.player.findUnique.mockResolvedValue({ id: "target", allianceId: "alliance" });
     const response = await submit({ ...payment, targetPlayerId: "target", returnTo: "https://other.invalid" });
     expect(await response.json()).toEqual({ url: "https://checkout.example/" });
     expect(mocks.create).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
@@ -69,6 +70,13 @@ describe("roster screenshot checkout", () => {
     expect(mocks.create).not.toHaveBeenCalled();
     expect((await submit({ ...payment, amount })).status).toBe(200);
     expect(mocks.create.mock.calls[0][0].line_items[0].price_data.unit_amount).toBe(amount * 100);
+  });
+
+  it("does not offer payment for a roster the uploader cannot edit", async () => {
+    mocks.db.player.findUnique.mockResolvedValueOnce({ id: "target", allianceId: "different" });
+    expect((await submit({ ...payment, targetPlayerId: "target" })).status).toBe(403);
+    expect((await submit({ ...subscription, targetPlayerId: "missing" })).status).toBe(403);
+    expect(mocks.create).not.toHaveBeenCalled();
   });
 
   it("limits the contextual subscription to the advertised monthly amount", async () => {

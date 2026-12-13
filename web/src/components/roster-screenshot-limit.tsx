@@ -28,12 +28,13 @@ export function trackRosterUpload(
 interface Props {
     quota: RosterScreenshotQuotaSummary;
     requested: number;
-    onBehalf: boolean;
+    targetPlayerId?: string;
     onReduce: () => void;
     onRefresh: (quota: RosterScreenshotQuotaSummary, mode?: CheckoutMode) => void;
 }
 
-export function RosterScreenshotLimit({ quota, requested, onBehalf, onReduce, onRefresh }: Props) {
+export function RosterScreenshotLimit({ quota, requested, targetPlayerId, onReduce, onRefresh }: Props) {
+    const onBehalf = !!targetPlayerId;
     const { remaining, personalLifetimeMinor, lifetimeThresholdMinor, lifetimeCheckoutMinor } = quota;
     const [opening, setOpening] = useState<CheckoutMode | null>(null);
     const [checkout, setCheckout] = useState<{ mode: CheckoutMode; url: string; blocked: boolean } | null>(null);
@@ -96,7 +97,7 @@ export function RosterScreenshotLimit({ quota, requested, onBehalf, onReduce, on
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
-                    source: "roster_screenshots", mode, requested,
+                    source: "roster_screenshots", mode, requested, targetPlayerId,
                     ...(mode === "payment" ? { amount: lifetimeCheckoutMinor / 100 } : { tierAmount: 5 }),
                 }),
             });

@@ -7,6 +7,7 @@ import logger from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
 import { ROSTER_CHECKOUT_SOURCE, trackRosterCheckout } from "@/lib/roster-checkout";
 import { rosterLifetimeCheckoutMinor } from "@/lib/roster-quota-summary";
+import { canUploadRosterFor } from "@/lib/roster-upload-access";
 import { withRouteContext } from "@/lib/with-request-context";
 import { getRosterScreenshotQuota } from "@cerebro/core/services/rosterScreenshotQuotaService";
 
@@ -95,7 +96,7 @@ export const POST = withRouteContext(async (request: NextRequest): Promise<NextR
   }
 
   const body = parsedBody as {
-    mode?: unknown; amount?: unknown; tierAmount?: unknown; source?: unknown; requested?: unknown;
+    mode?: unknown; amount?: unknown; tierAmount?: unknown; source?: unknown; requested?: unknown; targetPlayerId?: unknown;
   };
   const roster = body.source === ROSTER_CHECKOUT_SOURCE;
   if (body.source !== undefined && !roster) {
@@ -141,6 +142,20 @@ export const POST = withRouteContext(async (request: NextRequest): Promise<NextR
       const player = await getUserPlayerWithAlliance();
       if (!player || player.discordId !== discordId) {
         return NextResponse.json({ error: "Select your active game profile before checkout." }, { status: 403 });
+      }
+      if (body.targetPlayerId !== undefined && body.targetPlayerId !== player.id) {
+        if (typeof body.targetPlayerId !== "string" || !body.targetPlayerId) {
+          return NextResponse.json({ error: "Invalid roster target." }, { status: 400 });
+        }
+        const target = await prisma.player.findUnique({
+          where: { id: body.targetPlayerId },
+          select: { id: true, allianceId: true },
+        });
+        if (!target || !canUploadRosterFor(player, target)) {
+          return NextResponse.json({
+            error: "You cannot update this roster. If it is your own profile, switch to it before uploading.",
+          }, { status: 403 });
+        }
       }
       playerId = player.id;
       botUserId = player.botUserId;
