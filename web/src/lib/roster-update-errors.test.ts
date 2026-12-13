@@ -14,6 +14,14 @@ function axiosResponse(status: number, data: unknown): AxiosResponse {
 }
 
 describe("getRosterUpdateErrorState", () => {
+  it("shows image validation guidance without reporting an application exception", () => {
+    const error = new axios.AxiosError("Invalid image", undefined, undefined, undefined,
+      axiosResponse(422, { reason: "screenshot_preflight", error: "Image 2 is too small." }));
+    expect(getRosterUpdateErrorState(error, 2)).toEqual({
+      errorMessage: "Image 2 is too small.", quotaLimitError: null, shouldReportException: false,
+    });
+  });
+
   it("treats quota-limit 403 responses as handled product state", () => {
     const error = new axios.AxiosError(
       "Request failed",

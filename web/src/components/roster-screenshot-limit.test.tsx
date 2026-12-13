@@ -44,12 +44,44 @@ afterEach(async () => {
 });
 
 const button = (text: string) => Array.from(container.querySelectorAll("button")).find(el => el.textContent === text)!;
-const choose = async (count: number) => {
+const choose = async (count: number, type = "image/png") => {
     const input = container.querySelector<HTMLInputElement>("input[type=file]")!;
-    const files = Array.from({ length: count }, (_, i) => new File(["image"], `private-${i}.png`, { type: "image/png" }));
+    const files = Array.from({ length: count }, (_, i) => new File(["image"], `private-${i}.png`, { type }));
     Object.defineProperty(input, "files", { configurable: true, value: files });
     await act(async () => input.dispatchEvent(new Event("change", { bubbles: true })));
 };
+
+it("blocks unsupported images before checkout and lets the user replace them", async () => {
+    await act(async () => root.render(<RosterUpdateForm quota={quota} />));
+    await choose(2, "image/gif");
+    expect(container.textContent).toContain("Image 2: Use an original PNG, JPG or WebP");
+    expect(button("Upload & Process").disabled).toBe(true);
+    expect(button("Pay €5 once")).toBeUndefined();
+    expect(captureClientEvent).not.toHaveBeenCalled();
+    await act(async () => button("Clear selection").click());
+    await choose(1);
+    expect(button("Upload & Process").disabled).toBe(false);
+    expect(container.textContent).not.toContain("Check your screenshots");
+    expect(axios.post).not.toHaveBeenCalled();
+});
+
+it("shows guidance and the server retry balance even for a formerly silent zero result", async () => {
+    mockImageProcessing();
+    vi.mocked(axios.post).mockResolvedValueOnce({ data: { count: 0, errors: [], quota } });
+    await act(async () => root.render(<RosterUpdateForm quota={{ ...quota, remaining: 2 }} />));
+    await choose(2);
+    await act(async () => button("Upload & Process").click());
+    expect(container.textContent).toContain("No champions imported");
+    expect(container.textContent).toContain("try a clear, uncropped screenshot");
+    expect(container.textContent).toContain("1 free screenshot left");
+    expect(button("Pay €5 once")).toBeUndefined();
+    expect(button("Subscribe for €5/month")).toBeUndefined();
+    expect(button("Upload & Process").disabled).toBe(true);
+    await act(async () => button("Keep first image only").click());
+    expect(container.textContent).not.toContain("No champions imported");
+    expect(button("Upload & Process").disabled).toBe(false);
+    expect(axios.post).toHaveBeenCalledOnce();
+});
 
 it("checks the allowance before compression, counts one view per blocked selection and offers a free reduction", async () => {
     await act(async () => root.render(<RosterUpdateForm quota={quota} targetPlayerId="other-player" compact />));

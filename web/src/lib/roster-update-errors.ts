@@ -32,6 +32,9 @@ export function getRosterUpdateErrorState(
       | (Partial<QuotaLimitError> & { error?: string; reason?: string })
       | undefined;
     errorMessage = data?.error || err.message;
+    if (err.response?.status === 422 && data?.reason === "screenshot_preflight") {
+      shouldReportException = false;
+    }
 
     if (err.response?.status === 403 && data?.reason === "free_limit_exceeded") {
       quotaLimitError = {

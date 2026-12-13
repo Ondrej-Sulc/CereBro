@@ -171,7 +171,7 @@ export default async function PlayerRosterPage({ params, searchParams }: PlayerR
                 allianceId: currentUser.allianceId,
             },
             0,
-            { prisma }
+            { prisma, webRoster: true }
         )
         : null;
 

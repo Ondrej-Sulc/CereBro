@@ -115,7 +115,7 @@ export async function getAllianceSupportWindowMinor(
 export async function getRosterScreenshotQuota(
   actor: RosterScreenshotQuotaActor,
   requested: number,
-  options: { now?: Date; prisma?: PrismaClient | Prisma.TransactionClient } = {}
+  options: { now?: Date; prisma?: PrismaClient | Prisma.TransactionClient; webRoster?: boolean } = {}
 ): Promise<RosterScreenshotQuotaResult> {
   const prisma = options.prisma ?? (await import("./prismaService.js")).prisma;
   const now = options.now ?? new Date();
@@ -124,7 +124,7 @@ export async function getRosterScreenshotQuota(
   const actorFilter = actorWhere(actor);
   const supportActorFilter = supportActorWhere(actor);
 
-  const [usage, personalSupportDonation, lifetimePersonalDonations, allianceCurrentMonthMinor] = await Promise.all([
+  const [usage, retry, personalSupportDonation, lifetimePersonalDonations, allianceCurrentMonthMinor] = await Promise.all([
     actorFilter
       ? prisma.rosterUploadEvent.aggregate({
           where: {
@@ -134,6 +134,25 @@ export async function getRosterScreenshotQuota(
           _sum: { fileCount: true },
         })
       : Promise.resolve({ _sum: { fileCount: 0 } }),
+    // At most one screenshot is credited per uploader per calendar month.
+    // Keep gross usage intact for reporting and never grant credits for old
+    // events, in-flight reservations, relic scans or a partial import.
+    // Relic and Discord scans must still satisfy the original gross limit.
+    actorFilter && options.webRoster
+      ? prisma.rosterUploadEvent.findFirst({
+          where: {
+            ...actorFilter,
+            createdAt: { gte: start, lt: end },
+            source: "web",
+            mode: { in: ["stats-view", "grid-view"] },
+            status: "failed",
+            processedChampionCount: 0,
+            fileCount: { gt: 0 },
+            metadata: { path: ["retryEligible"], equals: true },
+          },
+          select: { id: true },
+        })
+      : Promise.resolve(null),
     supportActorFilter
       ? prisma.supportDonation.findFirst({
           where: {
@@ -166,7 +185,7 @@ export async function getRosterScreenshotQuota(
       : Promise.resolve(0),
   ]);
 
-  const used = usage._sum.fileCount ?? 0;
+  const used = Math.max(0, (usage._sum.fileCount ?? 0) - (retry ? 1 : 0));
   const personalLifetimeMinor = lifetimePersonalDonations._sum.amountMinor ?? 0;
   const unlimitedReason = personalSupportDonation
     ? "personal_supporter"

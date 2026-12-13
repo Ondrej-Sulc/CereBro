@@ -16,7 +16,7 @@ export const GET = withRouteContext(async () => {
     botUserId: actor.botUserId,
     discordId: actor.discordId,
     allianceId: actor.allianceId,
-  }, 0, { prisma });
+  }, 0, { prisma, webRoster: true });
 
   return NextResponse.json(rosterQuotaSummary(quota), { headers });
 });

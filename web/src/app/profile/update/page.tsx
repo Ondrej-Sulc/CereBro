@@ -55,7 +55,7 @@ export default async function RosterUpdatePage() {
             allianceId: currentUser.allianceId,
         },
         0,
-        { prisma }
+        { prisma, webRoster: true }
     );
     
     return (
