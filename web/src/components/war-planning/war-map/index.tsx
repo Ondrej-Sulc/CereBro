@@ -389,7 +389,7 @@ const WarMap = memo(function WarMap({
     <div
       className={cn(
         "relative border rounded-md overflow-hidden bg-slate-950 transition-all duration-300",
-        !onToggleFullscreen && isFull ? "fixed inset-0 z-50 w-screen h-screen rounded-none" : "w-full h-full"
+        !onToggleFullscreen && isFull ? "fixed inset-0 z-50 w-screen h-dvh rounded-none" : "w-full h-full"
       )}
       ref={containerRef}
     >
@@ -449,7 +449,7 @@ const WarMap = memo(function WarMap({
         onTouchMove={handleMultiTouchMove}
         onTouchEnd={handleMultiTouchEnd}
         ref={stageRef}
-        style={{ cursor: 'grab' }}
+        style={{ cursor: 'grab', touchAction: 'none' }}
         onDragStart={() => {
           if (stageRef.current) stageRef.current.container().style.cursor = 'grabbing';
         }}

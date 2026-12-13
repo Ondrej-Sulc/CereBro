@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import { useRouter } from "next/navigation";
-import { War, WarFight, WarStatus, WarResult, WarTactic, ChampionClass, WarMapType, WarNode, WarNodeAllocation, NodeModifier, Tag } from "@prisma/client";
-import { Champion, ChampionImages } from "@/types/champion";
+import { War, WarFight, WarStatus, WarResult, WarTactic, WarMapType, WarNode, WarNodeAllocation, NodeModifier, Tag } from "@prisma/client";
+import { Champion } from "@/types/champion";
 import { HistoricalFightStat } from "@/app/planning/history-actions";
 import { getActiveTactic, addExtraChampion, removeExtraChampion, getExtraChampions, addWarBan, removeWarBan, getWarProgress, type WarProgress, type ExtraChampion, type WarMutationResult } from "@/app/planning/actions";
 
@@ -23,13 +23,14 @@ export type WarTacticWithTags = WarTactic & {
     defenseTag?: Tag | null;
 };
 
-interface OptimisticPrefight {
-  id: number;
-  name: string;
-  images: ChampionImages;
-  class: ChampionClass;
-  fightPrefightId: string;
-  player: { id: string; ingameName: string; avatar: string | null } | null;
+interface FightSaves {
+  baseline: FightWithNode;
+  edits: { patch: Partial<FightWithNode>; pending: boolean }[];
+  lastFinished: number;
+}
+
+function visibleFight(save: FightSaves) {
+  return save.edits.reduce((fight, edit) => ({ ...fight, ...edit.patch }), save.baseline);
 }
 
 interface WarNodeWithAllocations extends WarNode {
@@ -84,19 +85,16 @@ export function useWarPlanning({
   // Bind death-summary availability to the response, including a successfully loaded empty BG.
   const [loadedFightsContext, setLoadedFightsContext] = useState<{ warId: string; battlegroup: number } | null>(null);
   const [nodesMap, setNodesMap] = useState<Map<number, WarNodeWithAllocations>>(new Map());
-  const currentFightsRef = useRef(currentFights);
-  const pendingSaveNodeIds = useRef<Set<number>>(new Set());
-
-  // Sync ref
-  useEffect(() => {
-    currentFightsRef.current = currentFights;
-  }, [currentFights]);
+  // Fight IDs are unique across wars and battlegroups. Multiple saves may overlap.
+  const fightSaves = useRef(new Map<string, FightSaves>());
+  const saveRevision = useRef(0);
   
   // Derived Selection
+  const currentBattlegroup = parseInt(activeTab.replace("bg", ""));
   const selectedFight = useMemo(() => {
     if (!selectedNodeId) return null;
-    return currentFights.find(f => f.node.nodeNumber === selectedNodeId) || null;
-  }, [currentFights, selectedNodeId]);
+    return currentFights.find(f => f.warId === warId && f.battlegroup === currentBattlegroup && f.node.nodeNumber === selectedNodeId) || null;
+  }, [currentFights, selectedNodeId, warId, currentBattlegroup]);
 
   const [extraChampions, setExtraChampions] = useState<ExtraChampion[]>([]);
   const [warBans, setWarBans] = useState<WarBanWithChampion[]>(initialWarBans);
@@ -116,9 +114,9 @@ export function useWarPlanning({
   const [historyFilters, setHistoryFilters] = useHistoryFilters("attack", latestHistorySeason);
   const historyCache = useRef(new Map<string, HistoricalFightStat[]>());
 
-  const currentBattlegroup = parseInt(activeTab.replace("bg", ""));
   const deathSummaryError = fightsLoadError?.warId === warId && fightsLoadError.battlegroup === currentBattlegroup ? fightsLoadError.message : null;
-  const deathSummaryLoading = !deathSummaryError && (loadingFights || loadedFightsContext?.warId !== warId || loadedFightsContext?.battlegroup !== currentBattlegroup);
+  const fightsReady = !loadingFights && loadedFightsContext?.warId === warId && loadedFightsContext.battlegroup === currentBattlegroup;
+  const deathSummaryLoading = !deathSummaryError && !fightsReady;
 
   // Fetch Active Tactic
   useEffect(() => {
@@ -162,6 +160,7 @@ export function useWarPlanning({
 
     async function fetchData(initial: boolean) {
       const request = ++requestSequence;
+      const revisionAtStart = saveRevision.current;
       const canApply = () => active && request >= latestSuccessfulRequest;
       try {
         const [fightsRes, extrasData, progressData] = await Promise.all([
@@ -183,16 +182,15 @@ export function useWarPlanning({
           }));
           latestSuccessfulRequest = request;
 
-          setCurrentFights(prev => {
-            const mergedFights = newFights.map(newFight => {
-              // Fight IDs are unique across wars and battlegroups.
-              if (pendingSaveNodeIds.current.has(newFight.node.nodeNumber)) {
-                return prev.find(f => f.id === newFight.id) ?? newFight;
-              }
-              return newFight;
-            });
-            return JSON.stringify(prev) !== JSON.stringify(mergedFights) ? mergedFights : prev;
+          // A poll can read the old note before a save and deliver it after that save finishes.
+          const mergedFights = newFights.map(fight => {
+            const save = fightSaves.current.get(fight.id);
+            if (!save) return fight;
+            if (save.edits.length || save.lastFinished > revisionAtStart) return visibleFight(save);
+            fightSaves.current.delete(fight.id);
+            return fight;
           });
+          setCurrentFights(prev => JSON.stringify(prev) !== JSON.stringify(mergedFights) ? mergedFights : prev);
           setLoadedFightsContext(previous => previous?.warId === warId && previous.battlegroup === currentBattlegroup ? previous : { warId, battlegroup: currentBattlegroup });
           // Poll recovery only clears load failures; save/status errors remain.
           setFightsLoadError(null);
@@ -488,19 +486,22 @@ export function useWarPlanning({
     setValidationError(null);
     setFightsError(null);
 
-    // Capture previous state for rollback
-    const previousFights = currentFights;
-    // const previousSelectedFight = selectedFight; // No longer needed as derived
-
-    // Validation Check (existing logic)
-    const fightToUpdate = currentFights.find((f: FightWithNode) =>
-      f.id === updatedFight.id ||
-      (f.warId === updatedFight.warId && f.battlegroup === updatedFight.battlegroup && f.nodeId === updatedFight.nodeId)
+    // The editor identifies nodes by map number. The create action requires
+    // the database ID and must never run for a still-loading battlegroup.
+    const fightToUpdate = currentFights.find(f => updatedFight.id
+      ? f.id === updatedFight.id
+      : f.warId === updatedFight.warId && f.battlegroup === updatedFight.battlegroup && f.node.nodeNumber === updatedFight.nodeId
     );
+    if (!updatedFight.id) {
+      const node = updatedFight.nodeId && nodesMap.get(updatedFight.nodeId);
+      if (!node || !fightsReady || updatedFight.warId !== warId || updatedFight.battlegroup !== currentBattlegroup) {
+        setFightsError("Wait for this battlegroup to load before saving.");
+        return;
+      }
+      updatedFight = { ...updatedFight, nodeId: node.id, id: fightToUpdate?.id };
+    }
 
     if (fightToUpdate) {
-      pendingSaveNodeIds.current.add(fightToUpdate.node.nodeNumber);
-      
       const targetPlayerId = updatedFight.playerId !== undefined ? updatedFight.playerId : fightToUpdate.player?.id;
       const targetAttackerId = updatedFight.attackerId !== undefined ? updatedFight.attackerId : fightToUpdate.attacker?.id;
 
@@ -508,64 +509,53 @@ export function useWarPlanning({
         const validation = validatePlayerAssignment(targetPlayerId, targetAttackerId, fightToUpdate.node.nodeNumber);
         if (!validation.isValid) {
           setValidationError(validation.error || "Invalid assignment");
-          pendingSaveNodeIds.current.delete(fightToUpdate.node.nodeNumber);
           return;
         }
       }
     }
 
-    // Optimistic Update
-    setCurrentFights((prev: FightWithNode[]) => prev.map((f: FightWithNode) => {
-      if (f.id === updatedFight.id || (f.warId === updatedFight.warId && f.battlegroup === updatedFight.battlegroup && f.nodeId === updatedFight.nodeId)) {
-        const newAttacker = updatedFight.attackerId ? champions.find(c => c.id === updatedFight.attackerId) : (updatedFight.attackerId === null ? null : f.attacker);
-        const newDefender = updatedFight.defenderId ? champions.find(c => c.id === updatedFight.defenderId) : (updatedFight.defenderId === null ? null : f.defender);
-        const newPlayer = updatedFight.playerId ? players.find(p => p.id === updatedFight.playerId) : (updatedFight.playerId === null ? null : f.player);
-
-        let newPrefights = f.prefightChampions;
-
-        if (updatedFight.prefightUpdates) {
-          newPrefights = updatedFight.prefightUpdates.map((update: { championId: number; playerId?: string | null }) => {
-            const champ = champions.find(c => c.id === update.championId);
-            const player = update.playerId ? players.find(p => p.id === update.playerId) : null;
-
-            if (!champ) return null;
-
-            return {
-              id: champ.id,
-              name: champ.name,
-              images: champ.images,
-              class: champ.class,
-              fightPrefightId: 'temp-' + champ.id,
-              player: player ? { id: player.id, ingameName: player.ingameName, avatar: player.avatar } : null
-            };
-          }).filter((x: OptimisticPrefight | null): x is OptimisticPrefight => Boolean(x));
-        }
-
-        const updatedNode = {
-          ...f,
-          ...updatedFight,
-          attacker: newAttacker ? { 
-            id: newAttacker.id, 
-            name: newAttacker.name, 
-            images: newAttacker.images, 
-            class: newAttacker.class, 
-            tags: (newAttacker as Champion & { tags?: { name: string }[] }).tags || [] 
-          } : null,
-          defender: newDefender ? { 
-            id: newDefender.id, 
-            name: newDefender.name, 
-            images: newDefender.images, 
-            class: newDefender.class, 
-            tags: (newDefender as Champion & { tags?: { name: string }[] }).tags || [] 
-          } : null,
-          player: newPlayer ? { id: newPlayer.id, ingameName: newPlayer.ingameName, avatar: newPlayer.avatar } : null,
-          prefightChampions: newPrefights
-        } as FightWithNode;
-
-        return updatedNode;
+    // Each patch contains only the edited fields. Never capture an earlier
+    // optimistic value as the rollback baseline for a later request.
+    const save: FightSaves | undefined = fightToUpdate && (fightSaves.current.get(fightToUpdate.id) ?? {
+      baseline: fightToUpdate, edits: [], lastFinished: 0,
+    });
+    const patch: Partial<FightWithNode> = {};
+    const edit = { patch, pending: true };
+    if (save) {
+      const championFor = (id: number | null) => {
+        const champ = champions.find(c => c.id === id);
+        return champ ? { id: champ.id, name: champ.name, images: champ.images, class: champ.class, tags: champ.tags ?? [] } : null;
+      };
+      const playerFor = (id?: string | null) => {
+        const player = players.find(p => p.id === id);
+        return player ? { id: player.id, ingameName: player.ingameName, avatar: player.avatar } : null;
+      };
+      const { notes, death, attackerId, defenderId, playerId, prefightUpdates } = updatedFight;
+      if (notes !== undefined) patch.notes = notes;
+      if (death !== undefined) patch.death = death;
+      if (attackerId !== undefined) {
+        patch.attackerId = attackerId;
+        patch.attacker = championFor(attackerId);
       }
-      return f;
-    }));
+      if (defenderId !== undefined) {
+        patch.defenderId = defenderId;
+        patch.defender = championFor(defenderId);
+      }
+      if (playerId !== undefined) {
+        patch.playerId = playerId;
+        patch.player = playerFor(playerId);
+      }
+      if (prefightUpdates) {
+        patch.prefightChampions = prefightUpdates.flatMap(update => {
+          const champ = championFor(update.championId);
+          return champ ? [{ ...champ, fightPrefightId: 'temp-' + champ.id, player: playerFor(update.playerId) }] : [];
+        });
+      }
+      save.edits.push(edit);
+      fightSaves.current.set(save.baseline.id, save);
+      const visible = visibleFight(save);
+      setCurrentFights(prev => prev.map(f => f.id === visible.id ? visible : f));
+    }
 
     // Auto-convert Extra Assignment to Normal Assignment
     if (updatedFight.attackerId && fightToUpdate) {
@@ -589,13 +579,11 @@ export function useWarPlanning({
         });
     }
 
+    let succeeded = false;
     try {
       const result = await updateWarFight(updatedFight);
-      if (result && result.success === false) {
-          setFightsError(result.error || "Failed to save changes.");
-          // Rollback
-          setCurrentFights(previousFights);
-      }
+      succeeded = result?.success !== false;
+      if (!succeeded) setFightsError(result?.error || "Failed to save changes.");
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err);
       reportClientError("war_planning_save_fight", err, {
@@ -603,13 +591,21 @@ export function useWarPlanning({
         fight_id: updatedFight.id,
         node_id: updatedFight.nodeId,
       });
-      // Rollback
-      setCurrentFights(previousFights);
       setFightsError(message || "Failed to save changes. Please try again.");
     } finally {
-        if (fightToUpdate) {
-            pendingSaveNodeIds.current.delete(fightToUpdate.node.nodeNumber);
+      if (save) {
+        edit.pending = false;
+        if (!succeeded) save.edits = save.edits.filter(entry => entry !== edit);
+        // Commit only the settled prefix so out-of-order responses respect edit order.
+        while (save.edits.length && !save.edits[0].pending) {
+          save.baseline = { ...save.baseline, ...save.edits.shift()!.patch };
         }
+        save.lastFinished = ++saveRevision.current;
+        if (!succeeded) {
+          const visible = visibleFight(save);
+          setCurrentFights(prev => prev.map(f => f.id === visible.id ? visible : f));
+        }
+      }
     }
   }, [
     updateWarFight, 
@@ -617,9 +613,11 @@ export function useWarPlanning({
     players, 
     validatePlayerAssignment, 
     currentFights,
-    extraChampions, // Added
-    currentBattlegroup, // Added
-    handleRemoveExtra, // Added
+    extraChampions,
+    currentBattlegroup,
+    handleRemoveExtra,
+    nodesMap,
+    fightsReady,
     warId,
   ]);
 
@@ -644,6 +642,7 @@ export function useWarPlanning({
     loadingFights,
     fightsError: fightsError || deathSummaryError,
     loadedFightsContext,
+    fightsReady,
     deathSummaryLoading,
     deathSummaryError,
     activeTactic,

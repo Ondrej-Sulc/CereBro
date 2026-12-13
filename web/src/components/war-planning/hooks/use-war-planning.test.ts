@@ -22,7 +22,7 @@ function deferred<T>() {
   return { promise, resolve, reject };
 }
 
-const node = { id: 4, nodeNumber: 4, allocations: [] } as unknown as FightWithNode["node"];
+const node = { id: 104, nodeNumber: 4, allocations: [] } as unknown as FightWithNode["node"];
 function fight(id: string, battlegroup: number): FightWithNode {
   return { id, warId: "war-1", battlegroup, nodeId: node.id, node, death: 3, player: null, attacker: null, defender: null } as FightWithNode;
 }
@@ -327,6 +327,98 @@ describe("war planning fight availability", () => {
     expect(current.fightsError).toBe("Status failed");
     expect(current.deathSummaryError).toBeNull();
     expect(current.deathSummaryLoading).toBe(false);
+  });
+
+  it("ignores a stale poll that finishes after the note was saved, then accepts new edits", async () => {
+    await render();
+    const original = fight("bg1", 1);
+    await settle(requests[0], [original]);
+    const stale = await poll();
+    await act(async () => current.handleSaveFight({ id: original.id, notes: "Bring a bleed counter" }));
+    await settle(stale, [original, { ...fight("other", 1), nodeId: 5, node: { ...node, id: 5, nodeNumber: 5 } }]);
+    expect(current.currentFights).toHaveLength(2);
+    expect(current.currentFights[0].notes).toBe("Bring a bleed counter");
+    await settle(await poll(), [{ ...original, notes: "Updated by teammate" }]);
+    expect(current.currentFights[0].notes).toBe("Updated by teammate");
+  });
+
+  it("protects the latest note until all overlapping saves for the fight finish", async () => {
+    await render();
+    const original = fight("bg1", 1);
+    await settle(requests[0], [original]);
+    const first = deferred<{ success: boolean }>();
+    const second = deferred<{ success: boolean }>();
+    vi.mocked(props.updateWarFight).mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+    await act(async () => { void current.handleSaveFight({ id: original.id, death: 4 }); });
+    await act(async () => { void current.handleSaveFight({ id: original.id, notes: "Use SP2" }); });
+    await act(async () => first.resolve({ success: true }));
+    await settle(await poll(), [{ ...original, death: 4 }]);
+    expect(current.currentFights[0].notes).toBe("Use SP2");
+    await act(async () => second.resolve({ success: true }));
+  });
+
+  it("does not roll back a newer note when an earlier edit fails", async () => {
+    await render();
+    const original = fight("bg1", 1);
+    await settle(requests[0], [original]);
+    const save = deferred<{ success: boolean }>();
+    vi.mocked(props.updateWarFight).mockReturnValueOnce(save.promise);
+    await act(async () => { void current.handleSaveFight({ id: original.id, death: 4 }); });
+    await act(async () => current.handleSaveFight({ id: original.id, notes: "Use SP2" }));
+    await act(async () => save.resolve({ success: false }));
+    expect(current.currentFights[0]).toMatchObject({ death: original.death, notes: "Use SP2" });
+  });
+
+  it("only creates on a confirmed empty node and uses the database node ID", async () => {
+    await render();
+    const edit = { warId: "war-1", battlegroup: 1, nodeId: 4, notes: "Use SP2" };
+    await act(async () => current.handleSaveFight(edit));
+    expect(props.updateWarFight).not.toHaveBeenCalled();
+    await settle(requests[0]);
+    await act(async () => current.handleSaveFight(edit));
+    expect(props.updateWarFight).toHaveBeenCalledExactlyOnceWith({ ...edit, nodeId: 104 });
+  });
+
+  it("resolves an ID-less edit to the loaded fight instead of creating a duplicate", async () => {
+    await render();
+    await settle(requests[0], [fight("existing", 1)]);
+    const edit = { warId: "war-1", battlegroup: 1, nodeId: 4, notes: "Use SP2" };
+    await act(async () => current.handleSaveFight(edit));
+    expect(props.updateWarFight).toHaveBeenCalledExactlyOnceWith({ ...edit, id: "existing", nodeId: 104 });
+    expect(current.currentFights[0].notes).toBe("Use SP2");
+  });
+
+  it("does not select the previous battlegroup's fight while loading the same node", async () => {
+    props.initialNodeNumber = 4;
+    await render();
+    await settle(requests[0], [fight("first", 1)]);
+    expect(current.selectedFight?.id).toBe("first");
+    await switchBg(2);
+    expect(current.selectedFight).toBeNull();
+    await settle(requests.at(-1)!, [fight("second", 2)]);
+    expect(current.selectedFight?.id).toBe("second");
+  });
+
+  it.each([
+    { firstOk: false, secondOk: false, reverse: false, expected: "Original" },
+    { firstOk: false, secondOk: false, reverse: true, expected: "Original" },
+    { firstOk: true, secondOk: false, reverse: false, expected: "A" },
+    { firstOk: false, secondOk: true, reverse: true, expected: "B" },
+  ])("replays overlapping note saves in edit order %o", async ({ firstOk, secondOk, reverse, expected }) => {
+    await render();
+    const original = { ...fight("bg1", 1), notes: "Original" };
+    await settle(requests[0], [original]);
+    const first = deferred<{ success: boolean }>();
+    const second = deferred<{ success: boolean }>();
+    vi.mocked(props.updateWarFight).mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+    await act(async () => { void current.handleSaveFight({ id: original.id, notes: "A" }); });
+    await act(async () => { void current.handleSaveFight({ id: original.id, notes: "B" }); });
+    const finishA = () => first.resolve({ success: firstOk });
+    const finishB = () => second.resolve({ success: secondOk });
+    await act(async () => (reverse ? finishB() : finishA()));
+    expect(current.currentFights[0].notes).toBe(reverse && !secondOk ? "A" : "B");
+    await act(async () => (reverse ? finishA() : finishB()));
+    expect(current.currentFights[0].notes).toBe(expected);
   });
 
   it("keeps optimistic fight changes while a save is pending during a poll", async () => {

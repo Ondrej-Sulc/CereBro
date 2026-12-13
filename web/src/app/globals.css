@@ -257,9 +257,15 @@ input[type="number"],
   appearance: textfield;
 }
 
-/* Custom rule to hide footer on mobile for specific pages */
-body.hide-footer-on-mobile footer {
-  display: none;
+/* Keep gestures inside the map and its independently scrolling panels. Mobile
+   browser controls can make 100vh taller than the visible planner. */
+html:has(.war-planner) {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+.min-h-screen:has(.war-planner) {
+  min-height: 100dvh;
 }
 
 /* Custom Scrollbar for WebKit (Chrome, Edge, Safari) */
