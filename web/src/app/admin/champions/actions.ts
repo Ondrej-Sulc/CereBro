@@ -4,6 +4,7 @@ import { audited, recordChange } from "@/lib/admin-audit"
 import { prisma } from "@/lib/prisma"
 import { AbilityLinkType, AttackType, ChampionClass, Prisma } from "@prisma/client"
 import { revalidatePath, revalidateTag } from "next/cache"
+import { clearCache } from "@/lib/cache"
 import { ensureAdmin } from "../actions"
 
 import { AdminChampionData } from "./champion-card"
@@ -28,6 +29,7 @@ export type ModelOption = { id: string; name: string }
 const DRAFT_MODEL_PROVIDERS = ['google/', 'anthropic/', 'openai/', 'meta-llama/', 'x-ai/', 'mistralai/']
 
 function revalidateChampionData() {
+    clearCache('all-champions-', true)
     revalidatePath('/admin/champions')
     revalidatePath('/champions/[slug]', 'page')
     revalidateTag('champion-details', 'default')
