@@ -13,7 +13,13 @@ continues to render its usual account controls.
 
 ## Storage and runtime
 
-Set **server-only** `GAME_ARTWORK_LIBRARY_ROOT` to an absolute, trusted directory
+For a stateless website set **server-only** `GAME_ARTWORK_ORIGIN` to the private
+artwork service origin. Its HTTP listener only serves the read-only artwork
+routes and a readiness probe. See the [Railway migration guide](../../../../docs/website-rollout.md).
+The web routes keep their existing local behavior when this variable is unset.
+
+On the artwork service, or for local access without a separate service,
+set **server-only** `GAME_ARTWORK_LIBRARY_ROOT` to an absolute, trusted directory
 containing the completed extractor's schema-v1 `catalog.sqlite`, `originals/`
 and `previews/`. This is an explicit local filesystem adapter, not a folder
 discovery service. Keep this directory outside Git, Next assets and `web/public`.
@@ -25,12 +31,8 @@ The adapter requires **Node >=22.13 with `node:sqlite` available**, tested on
 Node **24.4.0**. `node:sqlite` is experimental in that runtime. It is resolved
 lazily with `process.getBuiltinModule`, using structural TypeScript types because
 the web project currently has Node 20 declarations. Routes use Next's **Node**
-runtime, not Edge. The existing `web.Dockerfile` uses Node 20: its runtime must
-be upgraded before configuring this adapter there. No package/runtime/CI files
-were changed by this feature. An unconfigured or unsupported server returns a
-friendly 503 state. A deployment needs separately provisioned storage (and an
-appropriate storage/provider adapter for a non-filesystem host); this change
-does **not** make the dataset available in production.
+runtime. Both Dockerfiles use Node 24. If artwork storage is unavailable, the
+artwork API returns a 503 without making the website fail its readiness check.
 
 The dataset is an immutable, trusted server snapshot while the finder runs.
 Provision it read-only to the app and restart workers after replacing it.
