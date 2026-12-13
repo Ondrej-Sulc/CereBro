@@ -64,6 +64,35 @@ it("keeps the existing artwork API working with the volume on a private server",
   }
 });
 
+it("waits for sleeping private storage without retrying client errors or cancelled requests", async () => {
+  const spy = vi.spyOn(globalThis, "fetch")
+    .mockRejectedValueOnce(new TypeError("fetch failed"))
+    .mockResolvedValueOnce(new Response(null, { status: 503 }))
+    .mockResolvedValueOnce(Response.json({ total: 1 }))
+    .mockResolvedValueOnce(new Response(null, { status: 404 }));
+  const url = "https://example.test/api/game-artwork";
+  try {
+    vi.stubEnv("GAME_ARTWORK_ORIGIN", "http://artwork.railway.internal:8080");
+    const result = await search(new Request(url));
+    expect(result.status).toBe(200);
+    expect(await result.json()).toEqual({ total: 1 });
+    expect(spy).toHaveBeenCalledTimes(3);
+    expect(spy.mock.calls[2][1]?.signal).toBe(spy.mock.calls[0][1]?.signal);
+    expect((await search(new Request(url))).status).toBe(404);
+    expect(spy).toHaveBeenCalledTimes(4);
+    const abort = new AbortController();
+    spy.mockImplementationOnce(async () => {
+      abort.abort();
+      throw new TypeError("fetch failed");
+    });
+    expect((await search(new Request(url, { signal: abort.signal }))).status).toBe(503);
+    expect(spy).toHaveBeenCalledTimes(5);
+  } finally {
+    spy.mockRestore();
+    vi.unstubAllEnvs();
+  }
+});
+
 it("isolates artwork failures and does not send arbitrary requests upstream", async () => {
   const spy = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("private diagnostic"));
   const request = new Request("https://example.test/api/game-artwork");

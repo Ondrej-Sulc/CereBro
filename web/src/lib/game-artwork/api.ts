@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from "node:timers/promises";
 import { ArtworkError, assetId, parseFilters } from "./contract";
 import { artworkFailure, artworkFile } from "./http";
 import { artworkLibrary } from "./storage";
@@ -29,6 +30,24 @@ function privateOrigin(value: string) {
   return url.origin;
 }
 
+// The first private request can wake a sleeping container before it listens.
+// Retry only reads that haven't started streaming, within one shared deadline.
+async function fetchArtwork(url: URL, init: RequestInit & { signal: AbortSignal }) {
+  if (url.hostname.endsWith(".railway.internal")) {
+    for (const delay of [250, 750, 1500, 2500]) {
+      try {
+        const response = await fetch(url, init);
+        if (![502, 503, 504].includes(response.status)) return response;
+        await response.body?.cancel();
+      } catch (error) {
+        if (!(error instanceof TypeError) || init.signal.aborted) throw error;
+      }
+      await sleep(delay, undefined, { signal: init.signal });
+    }
+  }
+  return fetch(url, init);
+}
+
 export async function serveArtwork(request: Request, id?: string, variant?: string) {
   try {
     if (id !== undefined) assetId(id);
@@ -55,7 +74,7 @@ export async function serveArtwork(request: Request, id?: string, variant?: stri
     const headers = new Headers({ "accept-encoding": "identity" });
     const validator = request.headers.get("if-none-match");
     if (variant && validator) headers.set("if-none-match", validator);
-    const response = await fetch(upstream, {
+    const response = await fetchArtwork(upstream, {
       method: request.method === "HEAD" ? "HEAD" : "GET",
       cache: "no-store", redirect: "error", headers,
       signal: AbortSignal.any([request.signal, AbortSignal.timeout(variant ? 90_000 : 10_000)]),
