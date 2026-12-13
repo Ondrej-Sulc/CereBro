@@ -1,16 +1,12 @@
 import sharp from 'sharp';
 import fs from 'fs/promises';
+import os from 'os';
 import path from 'path';
 import crypto from 'crypto';
 import { downloadImage } from '../commands/roster/ocr/imageUtils';
 import logger from './loggerService';
 
-const CACHE_DIR = path.join(process.cwd(), 'temp', 'styled-images');
-
-// Ensure the cache directory exists on startup.
-fs.mkdir(CACHE_DIR, { recursive: true }).catch(err => {
-    logger.error({ err }, 'Failed to create image style cache directory');
-});
+const CACHE_DIR = path.join(os.tmpdir(), 'cerebro', 'styled-images');
 
 async function styleImage(imageBuffer: Buffer): Promise<Buffer> {
     const metadata = await sharp(imageBuffer).metadata();
@@ -86,8 +82,7 @@ async function styleImage(imageBuffer: Buffer): Promise<Buffer> {
 export async function getStyledImagePath(imageUrl: string): Promise<string | null> {
     // The style is now static, so we only need to hash the URL.
     const hash = crypto.createHash('md5').update(imageUrl).digest('hex');
-    const fileExtension = path.extname(new URL(imageUrl).pathname) || '.png';
-    const cachedImagePath = path.join(CACHE_DIR, `${hash}${fileExtension}`);
+    const cachedImagePath = path.join(CACHE_DIR, `${hash}.png`);
 
     try {
         await fs.access(cachedImagePath);
@@ -95,6 +90,7 @@ export async function getStyledImagePath(imageUrl: string): Promise<string | nul
     } catch {
         // Cache miss
         try {
+            await fs.mkdir(CACHE_DIR, { recursive: true });
             const imageBuffer = await downloadImage(imageUrl);
             const styledBuffer = await styleImage(imageBuffer);
             await fs.writeFile(cachedImagePath, styledBuffer);
