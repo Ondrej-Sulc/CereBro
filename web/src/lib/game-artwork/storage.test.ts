@@ -5,14 +5,85 @@ import path from "node:path";
 import { LocalArtworkLibrary } from "./storage";
 import { assetId, parseFilters } from "./contract";
 const binding = vi.hoisted(() => ({ library: null as unknown }));
+vi.mock("@/lib/auth-helpers", () => ({ isUserBotAdmin: async () => true }));
 vi.mock("./storage", async original => ({ ...await original<typeof import("./storage")>(), artworkLibrary: () => { if (!binding.library) throw new Error("storage offline"); return binding.library; } }));
 import { artworkFile, artworkFailure } from "./http";
+import { createArtworkServer } from "./server";
+import { GET as search } from "@/app/api/game-artwork/route";
+import { GET as detail } from "@/app/api/game-artwork/[id]/route";
+import { GET as image } from "@/app/api/game-artwork/[id]/[variant]/route";
 interface FixtureDb { exec(sql: string): void; close(): void; prepare(sql: string): { run(...values: (string | number)[]): unknown } }
 const { DatabaseSync } = (process as typeof process & { getBuiltinModule(name: string): unknown }).getBuiltinModule("node:sqlite") as { DatabaseSync: new (path: string) => FixtureDb };
 const id = "a".repeat(64), other = "c".repeat(64), hash = "b".repeat(64);
 let root: string, outside: string, db: FixtureDb, library: LocalArtworkLibrary;
 const original = `originals/bb/${hash}.png`, preview = `previews/bb/${hash}.png`;
 const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==", "base64");
+
+it("keeps the existing artwork API working with the volume on a private server", async () => {
+  const server = createArtworkServer();
+  const received: string[] = [];
+  server.on("request", req => {
+    if (req.headers.cookie || req.headers.authorization) received.push("credentials");
+  });
+  await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
+  const address = server.address();
+  if (!address || typeof address === "string") throw new Error("Missing test listener");
+  const origin = `http://127.0.0.1:${address.port}`;
+  const base = "https://example.test/api/game-artwork";
+  const params = Promise.resolve({ id, variant: "original" });
+  try {
+    vi.stubEnv("GAME_ARTWORK_ORIGIN", origin);
+    expect((await fetch(origin + "/ready")).status).toBe(200);
+    expect((await fetch(origin + "/catalog.sqlite")).status).toBe(404);
+    expect((await fetch(origin + "/api/game-artwork", { method: "POST" })).status).toBe(405);
+    const result = await search(new Request(base + "?q=star", {
+      headers: { cookie: "session=private", authorization: "Bearer private" },
+    }));
+    expect(await result.json()).toMatchObject({ total: 1, items: [{ id }] });
+    expect((await search(new Request(base + "?path=/secret"))).status).toBe(400);
+    expect(await (await detail(new Request(base + "/" + id), { params })).json()).toMatchObject({ id, name: "star" });
+    const url = base + "/" + id + "/original?download=1";
+    const response = await image(new Request(url), { params });
+    expect(response.headers.get("content-disposition")).toContain("attachment");
+    expect(response.headers.get("content-type")).toBe("image/png");
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
+    expect(Buffer.from(await response.arrayBuffer())).toEqual(png);
+    const head = await image(new Request(url, { method: "HEAD" }), { params });
+    expect(head.body).toBeNull();
+    expect(head.headers.get("content-length")).toBe(String(png.length));
+    const conditional = await image(new Request(url, { headers: { "if-none-match": head.headers.get("etag")! } }), { params });
+    expect(conditional.status).toBe(304);
+    expect(received).toEqual([]);
+    expect((await image(new Request(url), { params: Promise.resolve({ id, variant: "other" }) })).status).toBe(404);
+    binding.library = null;
+    expect((await fetch(origin + "/ready")).status).toBe(503);
+    expect((await search(new Request(base))).status).toBe(503);
+  } finally {
+    await new Promise<void>(resolve => server.close(() => resolve()));
+    vi.unstubAllEnvs();
+  }
+});
+
+it("isolates artwork failures and does not send arbitrary requests upstream", async () => {
+  const spy = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("private diagnostic"));
+  const request = new Request("https://example.test/api/game-artwork");
+  try {
+    vi.stubEnv("GAME_ARTWORK_ORIGIN", "https://unrelated.example");
+    expect((await search(request)).status).toBe(503);
+    vi.stubEnv("GAME_ARTWORK_ORIGIN", "http://artwork.railway.internal:8080");
+    expect((await detail(request, { params: Promise.resolve({ id: "../etc" }) })).status).toBe(404);
+    expect(spy).not.toHaveBeenCalled();
+    const failed = await search(request);
+    expect(failed.status).toBe(503);
+    expect(await failed.text()).not.toContain("private diagnostic");
+    expect(spy).toHaveBeenCalledOnce();
+    vi.stubEnv("GAME_ARTWORK_ORIGIN", "");
+    expect((await search(request)).status).toBe(200);
+  } finally {
+    spy.mockRestore();
+    vi.unstubAllEnvs();
+  }
+});
 beforeEach(() => {
   root = mkdtempSync(path.join(tmpdir(), "artwork-test-")); outside = mkdtempSync(path.join(tmpdir(), "artwork-outside-"));
   for (const file of [original, preview]) { mkdirSync(path.dirname(path.join(root, file)), { recursive: true }); writeFileSync(path.join(root, file), png); }

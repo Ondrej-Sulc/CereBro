@@ -202,7 +202,7 @@ jobs:
         run: pnpm exec vitest run src/domain/node-modifiers web/src/app/nodes web/src/components/nodes web/src/lib/public-node-modifiers.test.ts web/src/lib/expanded-node-modifiers.icons.test.ts web/src/lib/expanded-node-detail-storage.test.ts web/src/app/admin/nodes/actions.icons.test.ts --maxWorkers=1
 
       - name: Verify artwork library storage and search
-        run: pnpm exec vitest run web/src/lib/game-artwork/storage.test.ts web/src/lib/game-artwork/discovery.test.ts web/src/components/game-artwork/artwork-browser.test.tsx --maxWorkers=1
+        run: pnpm exec vitest run web/src/app/assets/access.test.ts web/src/lib/game-artwork/storage.test.ts web/src/lib/game-artwork/discovery.test.ts web/src/components/game-artwork/artwork-browser.test.tsx --maxWorkers=1
 
       - name: Verify resumable duel evidence tooling
         run: pnpm exec vitest run src/domain/duel-target-verification.test.ts src/domain/duel-target-job.test.ts src/domain/duel-search-observation.test.ts src/domain/duel-pilot-report.test.ts --maxWorkers=1
