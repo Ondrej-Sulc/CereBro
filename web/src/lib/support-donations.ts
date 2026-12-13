@@ -151,7 +151,7 @@ function rankSupporterTotals(donations: SupporterDonationForTotal[], limit: numb
 }
 
 export async function upsertSupportDonation(input: UpsertDonationInput) {
-  const donation = await prisma.$transaction(async (tx) => {
+  const { donation, firstSupporterPaymentEvent } = await prisma.$transaction(async (tx) => {
     const existingBefore = await tx.supportDonation.findUnique({
       where: { stripeCheckoutSessionId: input.stripeCheckoutSessionId },
       select: { status: true },
@@ -256,30 +256,26 @@ export async function upsertSupportDonation(input: UpsertDonationInput) {
 
     const targetDiscordId = persisted.discordId || input.discordId;
 
+    let firstSupporterPaymentEvent = false;
     if (
       persisted.status === "succeeded" &&
       existingBefore?.status !== "succeeded" &&
       targetDiscordId
     ) {
-      try {
-        // Enqueue the bot job idempotently using the deterministic referenceId
-        await tx.botJob.create({
-          data: {
-            type: "ASSIGN_SUPPORTER_ROLE",
-            referenceId: persisted.id,
-            payload: { discordId: targetDiscordId, donationId: persisted.id },
-          },
-        });
-      } catch (error) {
-        if (!(error instanceof Prisma.PrismaClientKnownRequestError) || error.code !== "P2002") {
-          throw error;
-        }
-        // Unique constraint failed, meaning the job was already enqueued
-        // Treated as no-op to ensure idempotency.
-      }
+      // The unique role job also identifies the first successful delivery for this donation.
+      // ON CONFLICT DO NOTHING keeps concurrent webhook retries from aborting the transaction.
+      const { count } = await tx.botJob.createMany({
+        data: [{
+          type: "ASSIGN_SUPPORTER_ROLE",
+          referenceId: persisted.id,
+          payload: { discordId: targetDiscordId, donationId: persisted.id },
+        }],
+        skipDuplicates: true,
+      });
+      firstSupporterPaymentEvent = count === 1;
     }
 
-    return persisted;
+    return { donation: persisted, firstSupporterPaymentEvent };
   });
 
   logger.info(
@@ -292,7 +288,7 @@ export async function upsertSupportDonation(input: UpsertDonationInput) {
     "Persisted support donation webhook event",
   );
 
-  return donation;
+  return { ...donation, firstSupporterPaymentEvent };
 }
 
 export async function anonymizeSupportDonationById(

@@ -7,6 +7,9 @@ export interface QuotaLimitError {
   requested: number;
   resetAt: string;
   supportUrl: string;
+  personalLifetimeMinor?: number;
+  lifetimeThresholdMinor?: number;
+  lifetimeCheckoutMinor?: number | null;
 }
 
 export interface RosterUpdateErrorState {
@@ -38,6 +41,9 @@ export function getRosterUpdateErrorState(
           typeof data.requested === "number" ? data.requested : requestedFiles,
         resetAt: typeof data.resetAt === "string" ? data.resetAt : "",
         supportUrl: typeof data.supportUrl === "string" ? data.supportUrl : "/support",
+        personalLifetimeMinor: typeof data.personalLifetimeMinor === "number" ? data.personalLifetimeMinor : undefined,
+        lifetimeThresholdMinor: typeof data.lifetimeThresholdMinor === "number" ? data.lifetimeThresholdMinor : undefined,
+        lifetimeCheckoutMinor: typeof data.lifetimeCheckoutMinor === "number" ? data.lifetimeCheckoutMinor : null,
       };
       shouldReportException = false;
     }

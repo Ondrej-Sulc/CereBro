@@ -8,6 +8,9 @@ import { recordRosterUploadEvent } from "@cerebro/core/services/rosterUploadTrac
 import { getRosterScreenshotQuota } from "@cerebro/core/services/rosterScreenshotQuotaService";
 import { getUserPlayerWithAlliance } from "@/lib/auth-helpers";
 import { withRouteContext } from "@/lib/with-request-context";
+import { ProductEvents } from "@/lib/observability/events";
+import { captureServerEvent } from "@/lib/observability/server";
+import { rosterQuotaSummary } from "@/lib/roster-quota-summary";
 import { revalidatePath } from "next/cache";
 import { clearCache } from "@/lib/cache";
 import { resolveRosterAscensionUpdate } from "@cerebro/core/domain/roster-ascension-state";
@@ -100,16 +103,31 @@ export const POST = withRouteContext(async (req: NextRequest) => {
       { prisma }
     );
 
+    const uploadMode = mode === "stats-view" ? "stats-view" : "grid-view";
+    const trackUpload = (
+      event: typeof ProductEvents.rosterScreenshotQuotaRejected | typeof ProductEvents.rosterUploadCompleted,
+      properties: Record<string, number>,
+    ) => {
+      try {
+        captureServerEvent(event, {
+          source: "roster_screenshots",
+          upload_mode: uploadMode,
+          requested: files.length,
+          on_behalf: effectivePlayerId !== player.id,
+          ...properties,
+        }, { distinctId: session.user.id });
+      } catch {
+        logger.warn({ event }, "Could not capture roster upload metrics");
+      }
+    };
+
     if (!quota.allowed) {
+      trackUpload(ProductEvents.rosterScreenshotQuotaRejected, { remaining: quota.remaining });
       return NextResponse.json(
         {
           error: `You have used ${quota.used}/${quota.limit} screenshots this month. This batch has ${quota.requested} screenshots.`,
-          limit: quota.limit,
-          used: quota.used,
-          remaining: quota.remaining,
+          ...rosterQuotaSummary(quota),
           requested: quota.requested,
-          resetAt: quota.resetAt,
-          supportUrl: quota.supportUrl,
           reason: quota.reason,
         },
         { status: 403 }
@@ -201,7 +219,7 @@ export const POST = withRouteContext(async (req: NextRequest) => {
 
     await recordRosterUploadEvent({
         source: "web",
-        mode: mode === "stats-view" ? "stats-view" : "grid-view",
+        mode: uploadMode,
         actorPlayerId: player.id,
         targetPlayerId: effectivePlayerId,
         actorBotUserId: player.botUserId,
@@ -221,6 +239,12 @@ export const POST = withRouteContext(async (req: NextRequest) => {
             isAscended,
             ascensionLevel,
         },
+    });
+
+    trackUpload(ProductEvents.rosterUploadCompleted, {
+      processed_files: successfulFiles,
+      champion_count: totalCount,
+      error_count: errors.length,
     });
 
     // Invalidate caches

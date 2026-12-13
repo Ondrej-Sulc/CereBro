@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback, forwardRef, HTMLAttributes, memo, useRef } from "react";
+import { useState, useEffect, useCallback, forwardRef, HTMLAttributes, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -13,11 +13,10 @@ import {
     SelectValue,
 } from "@/components/ui/select";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Loader2, Upload, X, Check, ImagePlus, Sparkles, Star, Cpu } from "lucide-react";
+import { Loader2, Upload, X, Check, ImagePlus, Cpu } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { motion, AnimatePresence } from "framer-motion";
 import Image from "next/image";
-import { getChampionImageUrl } from "@/lib/championHelper";
 import { ChampionImages } from "@/types/champion";
 import { ChampionClass } from "@prisma/client";
 import { Progress } from "@/components/ui/progress";
@@ -25,9 +24,10 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { VirtuosoGrid } from "react-virtuoso";
 import axios from "axios";
 import Link from "next/link";
-import { UpdatedChampionItem, ChampionData, RosterWithChampion } from "@/components/UpdatedChampionItem";
+import { UpdatedChampionItem, RosterWithChampion } from "@/components/UpdatedChampionItem";
+import { RosterScreenshotLimit, trackRosterUpload, type CheckoutMode } from "./roster-screenshot-limit";
 import { reportClientError } from "@/lib/observability/client";
-import { getRosterUpdateErrorState, type QuotaLimitError } from "@/lib/roster-update-errors";
+import { getRosterUpdateErrorState } from "@/lib/roster-update-errors";
 import { normalizeRosterAscensionState } from "@cerebro/core/domain/roster-ascension-state";
 import { RosterAscensionControl } from "@/components/roster-ascension-control";
 
@@ -46,6 +46,9 @@ export interface RosterScreenshotQuotaSummary {
     remaining: number;
     resetAt: string;
     supportUrl: string;
+    personalLifetimeMinor?: number;
+    lifetimeThresholdMinor?: number;
+    lifetimeCheckoutMinor?: number | null;
     unlimitedReason?: "personal_supporter" | "personal_lifetime_supporter" | "alliance_unlocked";
 }
 
@@ -79,11 +82,19 @@ interface RosterUpdateFormProps {
     quota?: RosterScreenshotQuotaSummary | null;
 }
 
-export function RosterUpdateForm({ targetPlayerId, compact = false, quota = null }: RosterUpdateFormProps = {}) {
+export function RosterUpdateForm({ targetPlayerId, compact = false, quota: initialQuota = null }: RosterUpdateFormProps = {}) {
     const router = useRouter();
     const [loading, setLoading] = useState(false);
     const [result, setResult] = useState<UpdateResult | null>(null);
-    const [quotaLimitError, setQuotaLimitError] = useState<QuotaLimitError | null>(null);
+    const [latest, setLatest] = useState<{
+        initialQuota: RosterScreenshotQuotaSummary | null;
+        quota: RosterScreenshotQuotaSummary;
+        checkout?: CheckoutMode;
+    } | null>(null);
+    const quota = latest?.initialQuota === initialQuota ? latest.quota : initialQuota;
+    const updateQuota = useCallback((quota: RosterScreenshotQuotaSummary, checkout?: CheckoutMode) => {
+        setLatest({ initialQuota, quota, checkout: quota.unlimitedReason ? checkout : undefined });
+    }, [initialQuota]);
 
     const [mode, setMode] = useState<"stats-view" | "grid-view">("stats-view");
     const [stars, setStars] = useState("6");
@@ -91,6 +102,7 @@ export function RosterUpdateForm({ targetPlayerId, compact = false, quota = null
     const [isAscended, setIsAscended] = useState(false);
     const [ascensionLevel, setAscensionLevel] = useState("0");
     const [files, setFiles] = useState<File[]>([]);
+    const overLimit = quota && !quota.unlimitedReason && files.length > quota.remaining;
     const [previews, setPreviews] = useState<string[]>([]);
 
     const [uploadProgress, setUploadProgress] = useState(0);
@@ -152,9 +164,17 @@ export function RosterUpdateForm({ targetPlayerId, compact = false, quota = null
         setPreviews(prev => prev.filter((_, i) => i !== index));
     };
 
+    const reduceBatch = () => {
+        if (!quota) return;
+        previews.slice(quota.remaining).forEach(url => URL.revokeObjectURL(url));
+        setPreviews(previews.slice(0, quota.remaining));
+        setFiles(files.slice(0, quota.remaining));
+    };
+
     const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         if (e.target.files && e.target.files.length > 0) {
             addFiles(Array.from(e.target.files));
+            e.target.value = "";
         }
     };
 
@@ -205,11 +225,10 @@ export function RosterUpdateForm({ targetPlayerId, compact = false, quota = null
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
-        if (files.length === 0) return;
+        if (files.length === 0 || overLimit || loading) return;
 
         setLoading(true);
         setResult(null);
-        setQuotaLimitError(null);
         setUploadProgress(0);
         setStatusMessage("Preparing images...");
 
@@ -268,6 +287,10 @@ export function RosterUpdateForm({ targetPlayerId, compact = false, quota = null
 
             // Clear files on success
             if (data.count > 0) {
+                if (latest?.initialQuota === initialQuota && latest.checkout) {
+                    trackRosterUpload("rosterScreenshotUploadResumed", files.length, latest.quota.remaining, !!targetPlayerId, latest.checkout);
+                }
+                setLatest(null);
                 setFiles([]);
                 setPreviews([]);
                 router.refresh();
@@ -275,7 +298,10 @@ export function RosterUpdateForm({ targetPlayerId, compact = false, quota = null
 
         } catch (err: unknown) {
             const errorState = getRosterUpdateErrorState(err, files.length);
-            setQuotaLimitError(errorState.quotaLimitError);
+            if (errorState.quotaLimitError) {
+                updateQuota(errorState.quotaLimitError);
+                return;
+            }
             if (errorState.shouldReportException) {
                 reportClientError("roster_update_form_submit", err, {
                     mode,
@@ -292,7 +318,7 @@ export function RosterUpdateForm({ targetPlayerId, compact = false, quota = null
         }
     };
 
-    const quotaStatus = quota ? (
+    const quotaStatus = quota && !overLimit ? (
         <Alert className="border-sky-900/50 bg-sky-950/20 text-sky-100">
             <AlertTitle>
                 {quota.unlimitedReason ? "Screenshot Uploads Unlocked" : "Monthly Screenshot Limit"}
@@ -314,10 +340,10 @@ export function RosterUpdateForm({ targetPlayerId, compact = false, quota = null
                         <p>
                             Resets{quota.resetAt ? ` on ${new Date(quota.resetAt).toLocaleDateString()}` : ""}.
                             {" "}
-                            <Link href={quota.supportUrl} className="font-semibold underline underline-offset-4">
+                            <Link href={quota.supportUrl} target="_blank" rel="noopener noreferrer" className="font-semibold underline underline-offset-4">
                                 Support CereBro
                             </Link>
-                            {" "}Donate any amount this month, or €10 total lifetime, to unlock your uploads; €25 total from your alliance in the last 30 days unlocks uploads for everyone in it.
+                            {" "}A contribution unlocks uploads this month. €10 in lifetime support unlocks them permanently. Alliance members can also share the €25 support goal.
                         </p>
                     </div>
                 )}
@@ -451,8 +477,9 @@ export function RosterUpdateForm({ targetPlayerId, compact = false, quota = null
                                             <Image src={src} alt={`Preview ${index}`} fill className="object-cover" />
                                             <button
                                                 type="button"
+                                                aria-label={`Remove screenshot ${index + 1}`}
                                                 onClick={() => removeFile(index)}
-                                                className="absolute top-1 right-1 p-1 bg-black/60 hover:bg-red-500/80 rounded-full text-white opacity-0 group-hover:opacity-100 transition-all"
+                                                className="absolute top-1 right-1 p-1 bg-black/60 hover:bg-red-500/80 rounded-full text-white md:opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-all"
                                             >
                                                 <X className="w-4 h-4" />
                                             </button>
@@ -474,11 +501,26 @@ export function RosterUpdateForm({ targetPlayerId, compact = false, quota = null
                             )}
                         </div>
 
-                        <div className="flex justify-end gap-3 pt-4">
+                        {overLimit && (
+                            <RosterScreenshotLimit
+                                quota={quota}
+                                requested={files.length}
+                                onBehalf={!!targetPlayerId}
+                                onReduce={reduceBatch}
+                                onRefresh={updateQuota}
+                            />
+                        )}
+                        {quota?.unlimitedReason && latest?.checkout && files.length > 0 && (
+                            <p role="status" className="text-sm text-emerald-300">
+                                Uploads unlocked. Your screenshots are ready to process.
+                            </p>
+                        )}
+
+                        <div className="flex flex-wrap justify-end gap-3 pt-4">
                             <Button type="button" variant="ghost" onClick={() => router.push('/profile')}>
                                 Cancel
                             </Button>
-                            <Button type="submit" className="bg-gradient-to-r from-sky-500 to-indigo-600 hover:from-sky-400 hover:to-indigo-500 text-white shadow-lg shadow-sky-500/20 border-0 min-w-[160px]" disabled={loading || files.length === 0}>
+                            <Button type="submit" className="bg-gradient-to-r from-sky-500 to-indigo-600 hover:from-sky-400 hover:to-indigo-500 text-white shadow-lg shadow-sky-500/20 border-0 min-w-[160px]" disabled={loading || files.length === 0 || !!overLimit}>
                                 {loading ? (
                                     <div className="flex items-center">
                                         <Loader2 className="mr-2 h-4 w-4 animate-spin" />
@@ -593,30 +635,13 @@ export function RosterUpdateForm({ targetPlayerId, compact = false, quota = null
                         {/* Error Summary */}
                         {result.errors.length > 0 && (
                             <Alert variant="destructive" className="border-red-900 bg-red-950/20">
-                                <AlertTitle>{quotaLimitError ? "Screenshot Limit Reached" : "Issues Found"}</AlertTitle>
+                                <AlertTitle>Issues Found</AlertTitle>
                                 <AlertDescription>
-                                    {quotaLimitError ? (
-                                        <div className="mt-2 space-y-2 text-sm text-red-200/80">
-                                            <p>
-                                                You have used {quotaLimitError.used}/{quotaLimitError.limit} screenshots this month.
-                                                This batch has {quotaLimitError.requested} screenshots, with {quotaLimitError.remaining} remaining.
-                                            </p>
-                                            <p>
-                                                The limit resets{quotaLimitError.resetAt ? ` on ${new Date(quotaLimitError.resetAt).toLocaleDateString()}` : ""}.
-                                                {" "}
-                                                <Link href={quotaLimitError.supportUrl} className="font-semibold underline underline-offset-4">
-                                                    Support CereBro
-                                                </Link>
-                                                {" "}Donate any amount this month, or €10 total lifetime, to unlock your uploads; €25 total from your alliance in the last 30 days unlocks uploads for everyone in it.
-                                            </p>
-                                        </div>
-                                    ) : (
-                                        <ul className="list-disc pl-4 space-y-1 mt-2 text-sm text-red-200/80">
-                                            {result.errors.map((err, i) => (
-                                                <li key={i}>{err}</li>
-                                            ))}
-                                        </ul>
-                                    )}
+                                    <ul className="list-disc pl-4 space-y-1 mt-2 text-sm text-red-200/80">
+                                        {result.errors.map((err, i) => (
+                                            <li key={i}>{err}</li>
+                                        ))}
+                                    </ul>
                                 </AlertDescription>
                             </Alert>
                         )}

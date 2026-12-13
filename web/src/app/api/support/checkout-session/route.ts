@@ -1,9 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import Stripe from "stripe";
 import { auth } from "@/auth";
+import { getUserPlayerWithAlliance } from "@/lib/auth-helpers";
+import { isSameRequestOrigin } from "@/lib/bounded-request";
 import logger from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
+import { ROSTER_CHECKOUT_SOURCE, trackRosterCheckout } from "@/lib/roster-checkout";
+import { rosterLifetimeCheckoutMinor } from "@/lib/roster-quota-summary";
 import { withRouteContext } from "@/lib/with-request-context";
+import { getRosterScreenshotQuota } from "@cerebro/core/services/rosterScreenshotQuotaService";
 
 const DEFAULT_CURRENCY = "eur";
 const DEFAULT_MIN_AMOUNT = 5;
@@ -89,7 +94,16 @@ export const POST = withRouteContext(async (request: NextRequest): Promise<NextR
     return NextResponse.json({ error: "Invalid request body." }, { status: 400 });
   }
 
-  const body = parsedBody as { mode?: unknown; amount?: unknown; tierAmount?: unknown };
+  const body = parsedBody as {
+    mode?: unknown; amount?: unknown; tierAmount?: unknown; source?: unknown; requested?: unknown;
+  };
+  const roster = body.source === ROSTER_CHECKOUT_SOURCE;
+  if (body.source !== undefined && !roster) {
+    return NextResponse.json({ error: "Unknown checkout source." }, { status: 400 });
+  }
+  if (roster && !isSameRequestOrigin(request)) {
+    return NextResponse.json({ error: "Invalid request origin." }, { status: 403 });
+  }
   const mode = body.mode === "payment" ? "payment" : "subscription";
 
   const stripe = new Stripe(stripeSecretKey);
@@ -105,13 +119,58 @@ export const POST = withRouteContext(async (request: NextRequest): Promise<NextR
   }
 
   const session = await auth();
+  const rosterUserId = roster ? session?.user?.id : null;
   let playerId: string | null = null;
   let botUserId: string | null = null;
   const discordId: string | null = session?.user?.discordId || null;
   let supporterName: string | null = session?.user?.name || null;
   const supporterEmail: string | null = session?.user?.email || null;
 
-  if (discordId) {
+  if (roster) {
+    if (!rosterUserId || !discordId) {
+      return NextResponse.json({ error: "Sign in to unlock your uploads." }, { status: 401 });
+    }
+    if (
+      typeof body.requested !== "number" || !Number.isSafeInteger(body.requested) || body.requested < 1 ||
+      (body.mode !== "payment" && body.mode !== "subscription") ||
+      (body.mode === "subscription" && body.tierAmount !== 5)
+    ) {
+      return NextResponse.json({ error: "Invalid screenshot checkout request." }, { status: 400 });
+    }
+    try {
+      const player = await getUserPlayerWithAlliance();
+      if (!player || player.discordId !== discordId) {
+        return NextResponse.json({ error: "Select your active game profile before checkout." }, { status: 403 });
+      }
+      playerId = player.id;
+      botUserId = player.botUserId;
+      supporterName = player.ingameName || supporterName;
+      const quota = await getRosterScreenshotQuota(
+        { playerId, botUserId, discordId, allianceId: player.allianceId },
+        body.requested,
+        { prisma },
+      );
+      // Recheck all unlocks, including current monthly plans, before creating a new session.
+      if (quota.allowed) {
+        return NextResponse.json({ error: "Your current allowance covers these screenshots. Try uploading again." }, { status: 409 });
+      }
+      // Pending asynchronous payments do not yet count toward the allowance.
+      const pending = await prisma.supportDonation.findFirst({
+        where: { discordId, status: "pending" },
+        select: { id: true },
+      });
+      if (pending) {
+        return NextResponse.json({ error: "A support payment is still processing. Check your allowance again later." }, { status: 409 });
+      }
+      const lifetimeMinor = rosterLifetimeCheckoutMinor(quota.personalLifetimeMinor);
+      if (lifetimeMinor === null || (mode === "payment" && body.amount !== lifetimeMinor / 100)) {
+        return NextResponse.json({ error: "Your support options changed. Refresh your allowance and try again." }, { status: 409 });
+      }
+    } catch {
+      logger.error("Could not verify the screenshot allowance for support checkout");
+      return NextResponse.json({ error: "Unable to verify your allowance. Please try again." }, { status: 503 });
+    }
+  } else if (discordId) {
     try {
       const player = await prisma.player.findFirst({
         where: { discordId, isActive: true },
@@ -136,12 +195,24 @@ export const POST = withRouteContext(async (request: NextRequest): Promise<NextR
   }
 
   const sharedMetadata = {
-    source: "cerebro_support_page",
+    source: roster ? ROSTER_CHECKOUT_SOURCE : "cerebro_support_page",
     playerId: playerId ?? "",
     botUserId: botUserId ?? "",
     discordId: discordId ?? "",
     supporterName: supporterName ?? "",
   };
+
+  const successUrl = `${baseUrl}/support/success?session_id={CHECKOUT_SESSION_ID}${roster ? `&source=${ROSTER_CHECKOUT_SOURCE}` : ""}`;
+  const cancelUrl = `${baseUrl}/support/cancel${roster ? `?source=${ROSTER_CHECKOUT_SOURCE}` : ""}`;
+  const metadata = rosterUserId ? { ...sharedMetadata, userId: rosterUserId } : sharedMetadata;
+
+  function checkoutResponse(url: string | null) {
+    if (!url) {
+      return NextResponse.json({ error: "Failed to create checkout session." }, { status: 500 });
+    }
+    if (rosterUserId) trackRosterCheckout("started", mode, rosterUserId);
+    return NextResponse.json({ url });
+  }
 
   try {
     if (mode === "subscription") {
@@ -157,8 +228,8 @@ export const POST = withRouteContext(async (request: NextRequest): Promise<NextR
 
       const checkoutSession = await stripe.checkout.sessions.create({
         mode: "subscription",
-        success_url: `${baseUrl}/support/success?session_id={CHECKOUT_SESSION_ID}`,
-        cancel_url: `${baseUrl}/support/cancel`,
+        success_url: successUrl,
+        cancel_url: cancelUrl,
         line_items: [
           {
             quantity: 1,
@@ -175,20 +246,13 @@ export const POST = withRouteContext(async (request: NextRequest): Promise<NextR
         ],
         customer_email: supporterEmail ?? undefined,
         client_reference_id: playerId ?? undefined,
-        metadata: sharedMetadata,
+        metadata,
         subscription_data: {
           metadata: sharedMetadata,
         },
       });
 
-      if (!checkoutSession.url) {
-        return NextResponse.json(
-          { error: "Failed to create checkout session." },
-          { status: 500 },
-        );
-      }
-
-      return NextResponse.json({ url: checkoutSession.url });
+      return checkoutResponse(checkoutSession.url);
     }
 
     // One-time payment
@@ -214,8 +278,8 @@ export const POST = withRouteContext(async (request: NextRequest): Promise<NextR
     const checkoutSession = await stripe.checkout.sessions.create({
       mode: "payment",
       submit_type: "donate",
-      success_url: `${baseUrl}/support/success?session_id={CHECKOUT_SESSION_ID}`,
-      cancel_url: `${baseUrl}/support/cancel`,
+      success_url: successUrl,
+      cancel_url: cancelUrl,
       line_items: [
         {
           quantity: 1,
@@ -231,17 +295,10 @@ export const POST = withRouteContext(async (request: NextRequest): Promise<NextR
       ],
       customer_email: supporterEmail ?? undefined,
       client_reference_id: playerId ?? undefined,
-      metadata: sharedMetadata,
+      metadata,
     });
 
-    if (!checkoutSession.url) {
-      return NextResponse.json(
-        { error: "Failed to create checkout session." },
-        { status: 500 },
-      );
-    }
-
-    return NextResponse.json({ url: checkoutSession.url });
+    return checkoutResponse(checkoutSession.url);
   } catch (error) {
     logger.error(
       {

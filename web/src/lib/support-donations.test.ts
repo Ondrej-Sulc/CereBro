@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 const prismaFake = vi.hoisted(() => ({
+  $transaction: vi.fn(),
   supportDonation: {
     findMany: vi.fn(),
   },
@@ -10,9 +11,38 @@ vi.mock("@/lib/prisma", () => ({ prisma: prismaFake }));
 vi.mock("@/lib/logger", () => ({ default: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
 vi.mock("@/lib/auth-helpers", () => ({ requireBotAdmin: vi.fn() }));
 
-import { listTopSupporters } from "./support-donations";
+import { listTopSupporters, upsertSupportDonation } from "./support-donations";
 
 describe("support donations", () => {
+  it.each([
+    ["pending", 1, true],
+    ["pending", 0, false],
+    ["succeeded", 0, false],
+  ] as const)("deduplicates confirmed payments with prior status %s and %i new role jobs", async (status, count, first) => {
+    const data = {
+      amountMinor: 500, currency: "eur", status: "succeeded", stripeCheckoutSessionId: "cs_test",
+      stripePaymentIntentId: null, stripeCustomerId: null, stripeSubscriptionId: null,
+      supporterName: null, supporterEmail: null, playerId: "player", botUserId: "bot-user", discordId: "discord",
+    };
+    const tx = {
+      supportDonation: {
+        findUnique: vi.fn().mockResolvedValueOnce({ status }).mockResolvedValueOnce({ ...data, id: "donation" }),
+        updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+      },
+      botJob: { createMany: vi.fn().mockResolvedValue({ count }) },
+    };
+    prismaFake.$transaction.mockImplementationOnce(run => run(tx));
+    expect((await upsertSupportDonation(data)).firstSupporterPaymentEvent).toBe(first);
+    if (status === "pending") {
+      expect(tx.botJob.createMany).toHaveBeenCalledExactlyOnceWith({
+        data: [{ type: "ASSIGN_SUPPORTER_ROLE", referenceId: "donation", payload: { donationId: "donation", discordId: "discord" } }],
+        skipDuplicates: true,
+      });
+    } else {
+      expect(tx.botJob.createMany).not.toHaveBeenCalled();
+    }
+  });
+
   it("merges top supporter totals across player, discord, Stripe customer, subscription, email, and name aliases", async () => {
     prismaFake.supportDonation.findMany.mockResolvedValueOnce([
       {

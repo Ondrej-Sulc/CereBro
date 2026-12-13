@@ -3,7 +3,7 @@ import { NextRequest } from 'next/server';
 import { POST } from './route';
 
 const mocks = vi.hoisted(() => ({
-  event: vi.fn(), persist: vi.fn(), findDonation: vi.fn(), updateStatus: vi.fn(),
+  event: vi.fn(), persist: vi.fn(), findDonation: vi.fn(), updateStatus: vi.fn(), capture: vi.fn(),
 }));
 vi.mock('stripe', () => ({ default: class {
   webhooks = { constructEvent: mocks.event };
@@ -13,7 +13,8 @@ vi.mock('@/lib/prisma', () => ({ prisma: { supportDonation: {
   findFirst: mocks.findDonation, updateMany: mocks.updateStatus,
 } } }));
 vi.mock('@/lib/with-request-context', () => ({ withRouteContext: (handler: unknown) => handler }));
-vi.mock('@/lib/logger', () => ({ default: { info: vi.fn(), error: vi.fn() } }));
+vi.mock('@/lib/logger', () => ({ default: { info: vi.fn(), error: vi.fn(), warn: vi.fn() } }));
+vi.mock('@/lib/observability/server', () => ({ captureServerEvent: mocks.capture }));
 
 const request = () => new NextRequest('https://cerebro.example/api/support/webhook', {
   method: 'POST', body: 'signed-test-payload', headers: { 'stripe-signature': 'test-signature' },
@@ -36,6 +37,50 @@ beforeEach(() => {
   mocks.updateStatus.mockResolvedValue({ count: 1 });
 });
 afterEach(() => vi.unstubAllEnvs());
+
+describe('roster checkout conversion', () => {
+  const session = {
+    id: 'cs_example', currency: 'eur', payment_status: 'paid', amount_total: 500, mode: 'payment',
+    metadata: { source: 'roster_screenshots', userId: 'web-user', discordId: 'discord' },
+  };
+  const persisted = { retentionState: 'ACTIVE', firstSupporterPaymentEvent: true };
+
+  it('only captures the first recorded success with no payment or Discord identifiers', async () => {
+    mocks.event.mockReturnValue({ type: 'checkout.session.completed', data: { object: session } });
+    mocks.persist.mockResolvedValueOnce(persisted).mockResolvedValueOnce({ ...persisted, firstSupporterPaymentEvent: false });
+    expect((await POST(request())).status).toBe(200);
+    expect((await POST(request())).status).toBe(200);
+    expect(mocks.capture).toHaveBeenCalledExactlyOnceWith(
+      'support_webhook_completed', { source: 'roster_screenshots', mode: 'payment' }, { distinctId: 'web-user' },
+    );
+  });
+
+  it('waits for asynchronous confirmation and does not retry the webhook if telemetry fails', async () => {
+    const data = { object: { ...session, payment_status: 'unpaid', mode: 'subscription', subscription: 'sub_test' } };
+    mocks.event.mockReturnValueOnce({ type: 'checkout.session.completed', data })
+      .mockReturnValueOnce({ type: 'checkout.session.async_payment_succeeded', data });
+    mocks.persist.mockResolvedValue(persisted);
+    mocks.capture.mockImplementation(() => { throw new Error('offline'); });
+    expect((await POST(request())).status).toBe(200);
+    expect(mocks.capture).not.toHaveBeenCalled();
+    expect((await POST(request())).status).toBe(200);
+    expect(mocks.capture).toHaveBeenCalledExactlyOnceWith(
+      'support_webhook_completed', { source: 'roster_screenshots', mode: 'subscription' }, { distinctId: 'web-user' },
+    );
+  });
+
+  it('skips ordinary support, anonymized payments and renewal invoices', async () => {
+    mocks.persist.mockResolvedValueOnce(persisted)
+      .mockResolvedValueOnce({ ...persisted, retentionState: 'ANONYMIZED' })
+      .mockResolvedValueOnce(persisted);
+    mocks.event.mockReturnValueOnce({ type: 'checkout.session.completed', data: { object: {
+      ...session, metadata: { ...session.metadata, source: 'cerebro_support_page' },
+    } } }).mockReturnValueOnce({ type: 'checkout.session.completed', data: { object: session } })
+      .mockReturnValueOnce({ type: 'invoice.payment_succeeded', data: { object: invoice() } });
+    for (let i = 0; i < 3; i++) expect((await POST(request())).status).toBe(200);
+    expect(mocks.capture).not.toHaveBeenCalled();
+  });
+});
 
 describe('support subscription webhook processing', () => {
   it('records a paid renewal under a stable invoice ID with the supporter identity', async () => {

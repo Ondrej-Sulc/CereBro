@@ -27,6 +27,9 @@ describe("getRosterUpdateErrorState", () => {
         used: 5,
         remaining: 0,
         requested: 2,
+        personalLifetimeMinor: 600,
+        lifetimeThresholdMinor: 1000,
+        lifetimeCheckoutMinor: 500,
         resetAt: "2026-06-01T00:00:00.000Z",
         supportUrl: "/support",
       })
@@ -40,6 +43,9 @@ describe("getRosterUpdateErrorState", () => {
       used: 5,
       remaining: 0,
       requested: 2,
+      personalLifetimeMinor: 600,
+      lifetimeThresholdMinor: 1000,
+      lifetimeCheckoutMinor: 500,
       supportUrl: "/support",
     });
     expect(state.shouldReportException).toBe(false);

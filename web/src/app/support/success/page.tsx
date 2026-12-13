@@ -5,6 +5,7 @@ import PageBackground from "@/components/PageBackground";
 import { DISCORD_INVITE } from "@/lib/links";
 import { prisma } from "@/lib/prisma";
 import logger from "@/lib/logger";
+import { ROSTER_CHECKOUT_SOURCE } from "@/lib/roster-checkout";
 
 function formatEur(minor: number): string {
   return new Intl.NumberFormat("en-US", {
@@ -63,9 +64,10 @@ export async function generateMetadata({
 export default async function SupportSuccessPage({
   searchParams,
 }: {
-  searchParams: Promise<{ session_id?: string | string[] }>;
+  searchParams: Promise<{ session_id?: string | string[]; source?: string | string[] }>;
 }) {
-  const { session_id } = await searchParams;
+  const { session_id, source } = await searchParams;
+  const roster = source === ROSTER_CHECKOUT_SOURCE;
   const { status, isSubscription, amountMinor } = await fetchDonationInfo(session_id);
   const isSuccess = status === "succeeded";
 
@@ -84,15 +86,17 @@ export default async function SupportSuccessPage({
                 take a moment to arrive — your contribution will show up shortly.
               </p>
               <p className="text-slate-500 text-sm max-w-xl mx-auto mb-8">
-                Check the support page to see if the funding bar has updated.
+                {roster
+                  ? "Return to the original upload tab to keep your selected screenshots. Check your allowance again in a moment before retrying payment."
+                  : "Check the support page to see if the funding bar has updated."}
               </p>
               <div className="flex flex-wrap items-center justify-center gap-3">
                 <Link
-                  href="/support"
+                  href={roster ? "/profile/update" : "/support"}
                   className="inline-flex items-center gap-2 justify-center rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-semibold px-6 py-3 transition-colors"
                 >
                   <BarChart2 className="w-4 h-4" />
-                  View Funding Bar
+                  {roster ? "Open roster uploader" : "View Funding Bar"}
                 </Link>
                 <Link
                   href="/"
@@ -170,17 +174,19 @@ export default async function SupportSuccessPage({
               </p>
 
               <p className="text-emerald-400/80 text-sm mb-6">
-                Your contribution is already reflected in the funding bar.
+                {roster
+                  ? "Return to the original upload tab to continue with your selected screenshots. If you closed it, open the uploader and select your files again."
+                  : "Your contribution is already reflected in the funding bar."}
               </p>
 
               {/* Primary CTA */}
               <div className="flex flex-wrap items-center justify-center gap-3 mb-6">
                 <Link
-                  href="/support"
+                  href={roster ? "/profile/update" : "/support"}
                   className="inline-flex items-center gap-2 justify-center rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold px-7 py-3 transition-colors"
                 >
                   <BarChart2 className="w-4 h-4" />
-                  See the Funding Bar
+                  {roster ? "Open roster uploader" : "See the Funding Bar"}
                 </Link>
                 {isSubscription && (
                   <Link
