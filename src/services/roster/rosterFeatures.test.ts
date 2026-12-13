@@ -1,5 +1,8 @@
 import sharp from 'sharp';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { getAssetsPath } from '../../utils/assets.js';
 import { CONFIG } from './rosterConfig.js';
 import { RawImageOptions, RosterFeatureService } from './rosterFeatures.js';
 import { GridCell } from './types.js';
@@ -58,6 +61,34 @@ async function buildRawImageWithAscensionDigit(digit?: string, customDigitMarkup
     cell: { bounds: cellBounds, stars: 7 },
   };
 }
+
+it('packages the Superior icon as PNG for both roster recognition and the public URLs', async () => {
+  const root = path.dirname(getAssetsPath());
+  for (const dir of ['assets/icons', 'web/public/assets/icons', 'web/public/icons']) {
+    const file = path.join(root, dir, 'Superior.png');
+    expect((await sharp(file).metadata()).format, dir).toBe('png');
+  }
+});
+
+it('loads every class before the first classification using the exact packaged filenames', async () => {
+  const filenames = await fs.readdir(getAssetsPath('icons'));
+  const reads = vi.spyOn(fs, 'readFile');
+  try {
+    const { rawImage, rawOpts, cell } = await buildRawImageWithAscensionDigit();
+    const service = new RosterFeatureService();
+    await service.identifyClass(rawImage, rawOpts, cell);
+    for (const name of ['COSMIC', 'TECH', 'MUTANT', 'SKILL', 'SCIENCE', 'MYSTIC', 'SUPERIOR'] as const) {
+      expect(service.getClassIcon(name), name).toHaveLength(32 * 32 * 4);
+    }
+    for (const [file] of reads.mock.calls) {
+      if (path.dirname(String(file)) === getAssetsPath('icons')) {
+        expect(filenames).toContain(path.basename(String(file)));
+      }
+    }
+  } finally {
+    reads.mockRestore();
+  }
+});
 
 describe('RosterFeatureService ascension detection', () => {
   it('returns no ascension when the badge is absent', async () => {

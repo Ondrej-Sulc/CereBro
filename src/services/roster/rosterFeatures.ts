@@ -27,9 +27,7 @@ export class RosterFeatureService {
   private classIcons: Map<ChampionClass, Buffer> = new Map();
   private classHues: Map<ChampionClass, number> = new Map();
 
-  constructor() {
-    this.loadClassIcons();
-  }
+  private readonly iconsReady = this.loadClassIcons();
 
   private async loadClassIcons() {
     const iconsPath = getAssetsPath('icons');
@@ -41,7 +39,7 @@ export class RosterFeatureService {
       'Skill.png': 'SKILL',
       'Science.png': 'SCIENCE',
       'Mystic.png': 'MYSTIC',
-      'superior.png': 'SUPERIOR',
+      'Superior.png': 'SUPERIOR',
     };
 
     for (const [file, className] of Object.entries(classMap)) {
@@ -100,6 +98,7 @@ export class RosterFeatureService {
 
   public async identifyClass(rawImage: Buffer, rawOpts: RawImageOptions, cell: GridCell): Promise<ChampionClass | undefined> {
     try {
+      await this.iconsReady;
       const { x, y, width, height } = cell.bounds;
       const imgW = rawOpts.raw.width;
       const imgH = rawOpts.raw.height;

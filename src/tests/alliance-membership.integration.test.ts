@@ -4,7 +4,6 @@ import type { ChatInputCommandInteraction, Guild } from "discord.js";
 const boundaries = vi.hoisted(() => ({
   prisma: {},
   alliance: { findMany: vi.fn() },
-  botUser: { upsert: vi.fn(), update: vi.fn() },
 }));
 vi.mock("../services/prismaService", () => ({ prisma: boundaries.prisma }));
 vi.mock("../services/loggerService", () => ({ default: { info: vi.fn(), error: vi.fn(), warn: vi.fn() } }));
@@ -14,7 +13,7 @@ import { syncRolesForGuild } from "../commands/alliance/sync-roles";
 import { createMembershipDatabase } from "./fixtures/alliance-membership";
 
 const db = createMembershipDatabase();
-Object.assign(boundaries.prisma, db.prisma, { alliance: boundaries.alliance, botUser: boundaries.botUser });
+Object.assign(boundaries.prisma, db.prisma, { alliance: boundaries.alliance });
 
 const alliance = {
   id: "alliance-1", guildId: "guild-1", name: "Alliance", syncRolesFromDiscord: true,
@@ -30,7 +29,7 @@ function guildWithDepartingMember(roles: string[] | null) {
   });
   const members = [member("officer-discord", ["officer-role", "bg-role"])];
   if (roles) members.push(member("departing-discord", roles));
-  return { id: "guild-1", members: { fetch: vi.fn(async () => new Map(members.map((entry) => [entry.id, entry]))) } } as unknown as Guild;
+  return { id: "guild-1", members: { list: vi.fn(async () => new Map(members.map((entry) => [entry.id, entry]))) } } as unknown as Guild;
 }
 
 function interaction() {
@@ -46,7 +45,7 @@ describe("Discord alliance membership changes", () => {
     vi.clearAllMocks();
     db.reset();
     boundaries.alliance.findMany.mockResolvedValue([alliance]);
-    boundaries.botUser.upsert.mockResolvedValue({ id: "bot-user", activeProfileId: "departing" });
+    db.prisma.botUser.upsert.mockResolvedValue({ id: "bot-user", activeProfileId: "departing" });
   });
 
   it("releases defense slots through the actual Discord remove handler", async () => {
@@ -78,6 +77,19 @@ describe("Discord alliance membership changes", () => {
     const before = structuredClone(db.read());
     await syncRolesForGuild(guildWithDepartingMember(["bg-role"]), "alliance-1");
     expect(db.read()).toEqual(before);
+  });
+
+  it("rolls back membership and defense cleanup if repairing the active profile fails", async () => {
+    const departing = db.read().members[1];
+    departing.allianceId = "alliance-2";
+    db.prisma.botUser.upsert.mockResolvedValueOnce({ id: "bot-user", activeProfileId: "stale" });
+    db.prisma.player.findMany.mockResolvedValueOnce([db.read().members[0]]).mockResolvedValueOnce([departing]);
+    db.prisma.botUser.update.mockRejectedValueOnce(new Error("profile unavailable"));
+    const before = structuredClone(db.read());
+    const result = await syncRolesForGuild(guildWithDepartingMember(["bg-role"]), "alliance-1", true);
+    expect(db.prisma.botUser.update).toHaveBeenCalledOnce();
+    expect(db.read()).toEqual(before);
+    expect(result.updated).toBe(0);
   });
 
   it("rolls back a Discord removal if placement cleanup fails", async () => {

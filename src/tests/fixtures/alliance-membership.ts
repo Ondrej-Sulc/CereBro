@@ -121,6 +121,7 @@ export function createMembershipDatabase() {
         }))),
   };
   const tx = {
+    botUser: { upsert: vi.fn(), update: vi.fn() },
     adminAuditEvent: { create: vi.fn() },
     warNode: { findUnique: vi.fn(async ({ where }: { where: { id: number } }) => ({ id: where.id, nodeNumber: where.id })) },
     player, warDefensePlacement, warDefensePlan,

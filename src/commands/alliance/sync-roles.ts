@@ -1,9 +1,95 @@
-import { ChatInputCommandInteraction, Guild, MessageFlags } from 'discord.js';
+import { ChatInputCommandInteraction, Guild, type GuildMember, MessageFlags } from 'discord.js';
 import { prisma } from '../../services/prismaService';
 import loggerService from '../../services/loggerService';
 import { checkAndCleanupAlliance } from '../../services/allianceService.js';
 import { changePlayerAlliance } from '../../services/allianceMembershipService.js';
 import type { Prisma } from '@prisma/client';
+
+// Gateway member chunks can time out. Finish the REST snapshot before any writes,
+// since a missing page would otherwise look like a mass departure.
+async function listGuildMembers(guild: Guild) {
+  const members = new Map<string, GuildMember>();
+  const limit = 1000;
+  let after: string | undefined;
+  for (;;) {
+    const page = await guild.members.list({ limit, after, cache: false });
+    for (const [id, member] of page) {
+      if (members.has(id)) throw new Error('Discord returned overlapping member pages.');
+      members.set(id, member);
+      after = id;
+    }
+    if (page.size < limit) break;
+  }
+  if (!members.size || members.size < guild.memberCount) {
+    throw new Error('Discord returned an incomplete member list. No roles were synced.');
+  }
+  return members;
+}
+
+async function syncIncomingMember(
+  member: GuildMember,
+  allianceId: string,
+  isManual: boolean,
+  roles: { battlegroup?: number | null; isOfficer?: boolean; isPlanner: boolean },
+) {
+  return prisma.$transaction(async (tx) => {
+    // A native upsert serializes competing syncs for this Discord account.
+    const user = await tx.botUser.upsert({
+      where: { discordId: member.id },
+      update: { discordId: member.id },
+      create: { discordId: member.id },
+    });
+
+    // activeProfileId is not a foreign key. Never follow a stale or foreign
+    // pointer without checking for profiles owned by this Discord account.
+    const active = user.activeProfileId
+      ? await tx.player.findUnique({ where: { id: user.activeProfileId, discordId: member.id } })
+      : null;
+    const ownedProfiles = () => tx.player.findMany({ where: { discordId: member.id }, take: 2 });
+    let profiles = active ? [active] : await ownedProfiles();
+    const data = { botUserId: user.id, isActive: true, ...roles };
+
+    let createdId: string | undefined;
+    if (!profiles.length) {
+      const [created] = await tx.player.createManyAndReturn({
+        data: [{
+          ...data,
+          discordId: member.id,
+          ingameName: member.displayName,
+          avatar: member.user.displayAvatarURL({ extension: 'png', size: 256 }),
+          useDiscordAvatar: true,
+          allianceId,
+        }],
+        select: { id: true },
+        skipDuplicates: true,
+      });
+      createdId = created?.id;
+      // Another signup may have won the unique (discordId, ingameName) insert.
+      if (!createdId) profiles = await ownedProfiles();
+    }
+
+    let profileId = createdId;
+    if (!profileId) {
+      if (profiles.length !== 1) {
+        loggerService.warn({ allianceId, memberId: member.id },
+          'Skipping role sync until the member selects an active profile.');
+        return 'skipped';
+      }
+      const player = profiles[0];
+      if (!isManual && player.allianceId && player.allianceId !== allianceId) return 'skipped';
+      await changePlayerAlliance(tx, player.id, player.allianceId, allianceId, data);
+      profileId = player.id;
+    }
+
+    if (user.activeProfileId !== profileId) {
+      await tx.botUser.update({
+        where: { id: user.id, activeProfileId: user.activeProfileId },
+        data: { activeProfileId: profileId },
+      });
+    }
+    return createdId ? 'created' : 'updated';
+  });
+}
 
 /**
  * Synchronizes Discord roles for officers and battlegroups with the database for a specific guild.
@@ -38,7 +124,7 @@ export async function syncRolesForGuild(guild: Guild, allianceId?: string, isMan
     return { updated: 0, created: 0, removed: 0 };
   }
 
-  const members = await guild.members.fetch();
+  const members = await listGuildMembers(guild);
   let updatedCount = 0;
   let createdCount = 0;
   let removedCount = 0;
@@ -58,6 +144,9 @@ export async function syncRolesForGuild(guild: Guild, allianceId?: string, isMan
   const isPlannerRoleConfigured = !!alliance.plannerRole;
 
   for (const member of members.values()) {
+    // A failed update must never turn a present member into a leaver.
+    const existingAllianceMember = dbMembersMap.get(member.id);
+    dbMembersMap.delete(member.id);
     try {
       // 1. Determine "Target State" based on Discord roles
       let battlegroup: number | null = null;
@@ -86,8 +175,6 @@ export async function syncRolesForGuild(guild: Guild, allianceId?: string, isMan
         hasRelevantRole = true;
       }
 
-      const existingAllianceMember = dbMembersMap.get(member.id);
-
       if (hasRelevantRole) {
         if (existingAllianceMember) {
           // UPDATE existing alliance member
@@ -109,106 +196,18 @@ export async function syncRolesForGuild(guild: Guild, allianceId?: string, isMan
             });
             updatedCount++;
           }
-          // Mark as processed
-          dbMembersMap.delete(member.id);
         } else {
-          // Member has roles but is NOT in the alliance in DB yet.
-          // Ensure BotUser exists early
-          const botUser = await prisma.botUser.upsert({
-            where: { discordId: member.id },
-            update: {},
-            create: { discordId: member.id }
+          const result = await syncIncomingMember(member, alliance.id, isManual, {
+            ...(anyBgRoleConfigured && { battlegroup }),
+            ...(isOfficerRoleConfigured && { isOfficer }),
+            isPlanner,
           });
-
-          let globalPlayer = null;
-
-          if (botUser.activeProfileId) {
-            globalPlayer = await prisma.player.findUnique({
-              where: { id: botUser.activeProfileId },
-            });
-          } else {
-            globalPlayer = await prisma.player.findFirst({
-              where: { discordId: member.id, allianceId: alliance.id },
-            });
-
-            if (!globalPlayer) {
-              const profileCount = await prisma.player.count({ where: { discordId: member.id } });
-              if (profileCount === 1) {
-                globalPlayer = await prisma.player.findFirst({
-                  where: { discordId: member.id },
-                });
-              } else if (profileCount > 1) {
-                throw new Error('Multiple profiles exist. Please set an active profile to sync roles.');
-              }
-            }
-          }
-
-          if (globalPlayer) {
-            // If this is an automatic sync and the player is already in another alliance, do not move them.
-            if (!isManual && globalPlayer.allianceId && globalPlayer.allianceId !== alliance.id) {
-              continue;
-            }
-
-            // Player exists, link them to this alliance and ensure botUserId
-            const updateData: Omit<Prisma.PlayerUncheckedUpdateInput, 'allianceId'> = {
-              botUserId: botUser.id,
-              isActive: true // Ensure they are active if they are the primary player
-            };
-            if (anyBgRoleConfigured) updateData.battlegroup = battlegroup;
-            if (isOfficerRoleConfigured) updateData.isOfficer = isOfficer;
-            if (isPlannerRoleConfigured) updateData.isPlanner = isPlanner;
-            if (!isPlannerRoleConfigured && globalPlayer.isPlanner) updateData.isPlanner = false;
-
-            await prisma.$transaction(async (tx) => {
-              await changePlayerAlliance(tx, globalPlayer.id, globalPlayer.allianceId, alliance.id, updateData);
-            });
-            
-            // Ensure activeProfileId is set if not already
-            if (!botUser.activeProfileId) {
-                await prisma.botUser.update({
-                  where: { id: botUser.id },
-                  data: { activeProfileId: globalPlayer.id }
-                });
-            }
-            
-            updatedCount++;
-          } else {
-            // New player entirely
-            const avatar = member.user.displayAvatarURL({ extension: 'png', size: 256 });
-            const data: Prisma.PlayerUncheckedCreateInput = {
-              ingameName: member.displayName,
-              discordId: member.id,
-              avatar,
-              useDiscordAvatar: true,
-              allianceId: alliance.id,
-              botUserId: botUser.id,
-              isActive: true // New profile is active by default
-            };
-            if (anyBgRoleConfigured) data.battlegroup = battlegroup;
-            if (isOfficerRoleConfigured) data.isOfficer = isOfficer;
-            if (isPlannerRoleConfigured) data.isPlanner = isPlanner;
-
-            const newPlayer = await prisma.player.create({
-              data
-            });
-
-            // Ensure activeProfileId is set
-            if (!botUser.activeProfileId) {
-                await prisma.botUser.update({
-                  where: { id: botUser.id },
-                  data: { activeProfileId: newPlayer.id }
-                });
-            }
-            
-            createdCount++;
-          }
+          if (result === 'created') createdCount++;
+          if (result === 'updated') updatedCount++;
         }
       } else {
         // No relevant roles
         if (existingAllianceMember) {
-          // Mark as processed
-          dbMembersMap.delete(member.id);
-
           // Do not remove Bot Admins from the alliance even if they don't have roles
           if (existingAllianceMember.botUser?.isBotAdmin) {
             continue;
