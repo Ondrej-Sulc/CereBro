@@ -8,7 +8,7 @@ import { Champion } from "@/types/champion";
 type FightOutcomeFilter = "" | "solo" | "deaths";
 
 interface UseSearchFiltersProps {
-  champions: Champion[];
+  champions: Pick<Champion, "id" | "name">[];
 }
 
 function parseOutcomeFilter(value: string | null): FightOutcomeFilter {

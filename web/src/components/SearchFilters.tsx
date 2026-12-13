@@ -13,7 +13,7 @@ import { ActiveFilterChips } from "@/components/search-filters/ActiveFilterChips
 import { AdvancedFilters } from "@/components/search-filters/AdvancedFilters";
 
 interface SearchFiltersProps {
-  champions: Champion[];
+  champions: Pick<Champion, "id" | "name" | "class" | "images">[];
   availableSeasons: number[];
   currentUser?: (Player & { alliance: Alliance | null }) | null;
 }

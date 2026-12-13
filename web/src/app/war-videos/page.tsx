@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Play, User, Shield, Swords, EyeOff, Skull, UploadCloud } from "lucide-react";
 import Image from "next/image";
-import { getChampionImageUrl, getChampionImageUrlOrPlaceholder } from '@/lib/championHelper';
+import { getChampionImageUrlOrPlaceholder } from '@/lib/championHelper';
 import { ChampionImages } from "@/types/champion";
 import { ChampionClass, WarFight, Champion, War, Player, WarNode, WarVideo, Alliance, Tag, WarMapType } from "@prisma/client";
 import { getChampionClassColors } from "@/lib/championClassHelper";
@@ -14,7 +14,7 @@ import { cn } from "@/lib/utils";
 
 import { SearchFilters } from "@/components/SearchFilters";
 import { UploadFightButton } from "@/components/UploadFightButton";
-import { getCachedChampions } from "@/lib/data/champions";
+import { getCachedChampionOptions } from "@/lib/data/champions";
 import { getUserPlayerWithAlliance } from "@/lib/auth-helpers";
 import logger from "@/lib/logger";
 
@@ -74,7 +74,7 @@ export default async function WarVideosPage({ searchParams }: WarVideosPageProps
   const outcome = outcomeParam === "solo" || outcomeParam === "deaths" ? outcomeParam : undefined;
 
   // Fetch champions for filters
-  const rawChampions = await getCachedChampions();
+  const rawChampions = await getCachedChampionOptions();
   const champions = rawChampions.map(c => ({
     ...c,
     images: c.images as unknown as ChampionImages
