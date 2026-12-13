@@ -7,6 +7,9 @@ if (!origin || !expected || new URL(origin).origin !== origin) {
 }
 
 const started = Date.now();
+// The first two minutes of live traffic can be slow even after a clean handoff.
+const observationMs = 180_000;
+const newVersionMs = [];
 let initial, stableSince;
 let failures = 0, samples = 0;
 const pending = new Set();
@@ -28,23 +31,32 @@ async function sample() {
       initial = current;
       console.log(stamp, "First response", initial);
     }
-    if (current === expected && !stableSince) {
-      stableSince = Date.now();
-      console.log(stamp, "New version serving requests", current);
+    if (current === expected) {
+      newVersionMs.push(Date.now() - at);
+      if (!stableSince) {
+        stableSince = Date.now();
+        console.log(stamp, "New version serving requests", current);
+      }
+    } else {
+      stableSince = undefined;
     }
-    if (current !== expected) stableSince = undefined;
   } catch (error) {
     failures++;
     console.error(stamp, error.message, Date.now() - at, "ms");
   }
 }
 
-while (Date.now() - started < 15 * 60_000 && (!stableSince || Date.now() - stableSince < 30_000)) {
+while (Date.now() - started < 15 * 60_000 && (!stableSince || Date.now() - stableSince < observationMs)) {
   const task = sample().finally(() => pending.delete(task));
   pending.add(task);
   await sleep(1000);
 }
 await Promise.all(pending);
-const switched = Boolean(initial && initial !== expected && stableSince && Date.now() - stableSince >= 30_000);
-console.log({ samples, failures, switched });
+const switched = Boolean(initial && initial !== expected && stableSince && Date.now() - stableSince >= observationMs);
+newVersionMs.sort((a, b) => a - b);
+console.log({
+  samples, failures, switched, newVersionSamples: newVersionMs.length,
+  p95Ms: newVersionMs[Math.ceil(newVersionMs.length * 0.95) - 1],
+  worstMs: newVersionMs.at(-1),
+});
 if (failures || !switched) process.exitCode = 1;

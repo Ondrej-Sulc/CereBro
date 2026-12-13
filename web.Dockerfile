@@ -94,5 +94,7 @@ RUN POSTHOG_UPLOAD_SOURCEMAPS=false NODE_OPTIONS="--max-old-space-size=6144" pnp
 
 EXPOSE 3000
 WORKDIR /usr/src/app/web
+# Only the running website needs to warm its own caches before accepting traffic.
+ENV WEBSITE_WARMUP=1
 # Deliver Railway's SIGTERM directly to Next so it can finish in-flight requests.
 CMD ["node", "node_modules/next/dist/bin/next", "start"]

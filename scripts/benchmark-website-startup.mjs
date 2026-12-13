@@ -1,5 +1,5 @@
 // Run after a production web build with DATABASE_URL pointing to a seeded local database.
-// Each run starts a new process. No requests are sent to deployed environments.
+// Each run starts a new process. Pass --cold to skip the deployment warm-up.
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -16,12 +16,13 @@ const routes = [
   "/champions", "/champions",
   "/api/champions", "/api/champions", "/api/champions",
 ];
+const warmup = !process.argv.includes("--cold");
 const server = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-p", "0", "-H", "127.0.0.1"], {
   cwd: new URL("../web/", import.meta.url),
   windowsHide: true,
   stdio: ["ignore", "pipe", "inherit"],
   env: {
-    ...process.env, NODE_ENV: "production", NEXT_TELEMETRY_DISABLED: "1",
+    ...process.env, NODE_ENV: "production", NEXT_TELEMETRY_DISABLED: "1", WEBSITE_WARMUP: warmup ? "1" : "0",
     AUTH_TRUST_HOST: "true", AUTH_SECRET: randomBytes(32).toString("hex"),
     DISCORD_CLIENT_ID: "local", DISCORD_CLIENT_SECRET: "fixture",
   },
@@ -42,7 +43,19 @@ try {
     return { path, bytes, ms: Math.round(performance.now() - start) };
   }
 
-  const firstReady = await measure("/api/ready");
+  const firstCheck = performance.now();
+  const deadline = AbortSignal.timeout(120_000);
+  let warmingChecks = 0;
+  for (;;) {
+    const response = await fetch(origin + "/api/ready", { redirect: "error", signal: deadline });
+    const body = await response.text();
+    if (response.status === 200 && body === "ready") break;
+    if (response.status !== 503 || body !== "warming") throw new Error("Unexpected readiness response");
+    warmingChecks++;
+    await sleep(250, undefined, { signal: deadline });
+  }
+  if (warmup !== (warmingChecks > 0)) throw new Error("Unexpected warm-up mode. Rebuild the website.");
+  const firstReadyMs = Math.round(performance.now() - firstCheck);
   const start = performance.now();
   const checks = [];
   let finished = false;
@@ -58,7 +71,7 @@ try {
   };
   const [results] = await Promise.all([traffic, probe()]);
   console.log(JSON.stringify({
-    firstReadyMs: firstReady.ms, elapsedMs: Math.round(performance.now() - start),
+    warmup, warmingChecks, firstReadyMs, elapsedMs: Math.round(performance.now() - start),
     readinessSamples: checks.length, worstReadyMs: Math.max(...checks), results,
   }, null, 2));
 } finally {
