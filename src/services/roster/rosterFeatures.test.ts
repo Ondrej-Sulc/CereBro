@@ -62,6 +62,14 @@ async function buildRawImageWithAscensionDigit(digit?: string, customDigitMarkup
   };
 }
 
+it('packages the Superior icon as PNG for both roster recognition and the public URLs', async () => {
+  const root = path.dirname(getAssetsPath());
+  for (const dir of ['assets/icons', 'web/public/assets/icons', 'web/public/icons']) {
+    const file = path.join(root, dir, 'Superior.png');
+    expect((await sharp(file).metadata()).format, dir).toBe('png');
+  }
+});
+
 it('loads every class before the first classification using the exact packaged filenames', async () => {
   const filenames = await fs.readdir(getAssetsPath('icons'));
   const reads = vi.spyOn(fs, 'readFile');
