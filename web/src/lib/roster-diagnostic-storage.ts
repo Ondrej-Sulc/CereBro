@@ -53,6 +53,15 @@ export async function readDiagnostic(id: string) {
   if (bytes && await available()) return bytes;
 }
 
+// Check the whole batch just before responding. A copy may expire or be
+// withdrawn during OCR, or while another image is still processing.
+export async function activeDiagnosticIds(ids: string[]) {
+  const rows = await prisma.rosterDiagnostic.findMany({
+    where: { ...active(), id: { in: ids } }, select: { id: true },
+  });
+  return new Set(rows.map(row => row.id));
+}
+
 async function discardPending(id: string) {
   await deleteDiagnosticObject(id);
   await prisma.rosterDiagnostic.deleteMany({ where: { id, state: "PENDING" } });

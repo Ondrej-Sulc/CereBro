@@ -130,7 +130,8 @@ jobs:
           web/src/lib/support-donations.test.ts web/src/lib/stripe-support-invoice.test.ts
           web/src/app/api/support/webhook/route.test.ts web/src/app/api/support/checkout-session/route.test.ts
           web/src/app/api/profile/roster/quota/route.test.ts web/src/lib/roster-update-errors.test.ts
-          web/src/components/roster-screenshot-limit.test.tsx web/src/lib/roster-diagnostic-storage.test.ts --maxWorkers=1
+          web/src/components/roster-screenshot-limit.test.tsx web/src/lib/roster-diagnostic-storage.test.ts
+          web/src/components/DebugRosterForm.test.tsx web/src/app/api/admin/debug-roster/route.test.ts --maxWorkers=1
 
       - name: Verify alliance funding and business reporting
         run: >-

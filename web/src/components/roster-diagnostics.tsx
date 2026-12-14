@@ -98,26 +98,22 @@ export function ShareRosterDiagnostic({ candidates, onDismiss }: {
   </div>;
 }
 
-export function SharedRosterDiagnostics({ copies, onLoad }: {
-  copies: DiagnosticSummary[]; onLoad?: (file: File) => void;
+export function SharedRosterDiagnostics({ copies, onQueue, queuedIds }: {
+  copies: DiagnosticSummary[]; onQueue?: (copy: DiagnosticSummary) => void; queuedIds?: Set<string>;
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   if (!copies.length && !message) return null;
-  async function handle(copy: DiagnosticSummary) {
+  async function remove(copy: DiagnosticSummary) {
     setBusy(true);
     setMessage("");
     try {
-      const response = await fetch(`${endpoint}/${copy.id}`, { method: onLoad ? "GET" : "DELETE", cache: "no-store" });
+      const response = await fetch(`${endpoint}/${copy.id}`, { method: "DELETE", cache: "no-store" });
       if (response.status === 404) {
         setMessage("This copy is no longer available.");
       } else if (!response.ok) {
         setMessage("Couldn’t access the shared copy. Refresh and try again.");
-      } else if (onLoad) {
-        onLoad(new File([await response.blob()], `diagnostic-${copy.id}.webp`, { type: "image/webp" }));
-        setMessage("Added to the debug queue. Run processing to inspect the image.");
-        return;
       } else {
         setMessage(response.status === 202
           ? "Access removed. Deletion will retry automatically. Your roster is unchanged."
@@ -130,15 +126,16 @@ export function SharedRosterDiagnostics({ copies, onLoad }: {
   }
 
   return <section className="ph-no-capture space-y-2 rounded-xl border border-slate-800 bg-slate-900/60 p-4 text-sm text-slate-300">
-    <h2 className="font-semibold text-white">{onLoad ? "Player-shared screenshots" : "Your shared screenshots"}</h2>
+    <h2 className="font-semibold text-white">{onQueue ? "Player-shared screenshots" : "Your shared screenshots"}</h2>
     <div className="max-h-64 divide-y divide-slate-800 overflow-y-auto">
       {copies.map(copy => <div key={copy.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
         <div>
           <p>Image {copy.imageIndex + 1} · {labels[copy.reason]}</p>
           <p className="text-xs text-slate-400">Expires {copy.expiresAt.toISOString().slice(0, 16).replace("T", " ")} UTC</p>
         </div>
-        <button type="button" className="min-h-11 font-medium text-sky-300" disabled={busy} onClick={() => handle(copy)}>
-          {onLoad ? "Load for debugging" : "Delete copy"}
+        <button type="button" className="min-h-11 font-medium text-sky-300 disabled:text-slate-400"
+          disabled={busy || queuedIds?.has(copy.id)} onClick={() => onQueue ? onQueue(copy) : remove(copy)}>
+          {onQueue ? (queuedIds?.has(copy.id) ? "Queued" : "Add to queue") : "Delete copy"}
         </button>
       </div>)}
     </div>

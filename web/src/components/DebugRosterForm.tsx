@@ -5,14 +5,14 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Loader2, Upload, X, Bug, Clipboard, Maximize2, Hash, Award, Star, Zap, ZoomIn, ZoomOut, RotateCcw } from "lucide-react";
+import { Loader2, Upload, X, Bug, Clipboard, Maximize2, ShieldCheck, Zap, ZoomIn, ZoomOut, RotateCcw } from "lucide-react";
 import { AnimatePresence, motion } from "framer-motion";
 import Image from "next/image";
 import axios from "axios";
-import { Dialog, DialogContent, DialogTrigger, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { useRouter } from "next/navigation";
+import { Dialog, DialogClose, DialogContent, DialogTrigger, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
 import type { GridCell } from "@cerebro/core/services/roster/types";
-import { UpdatedChampionItem, ChampionData } from "./UpdatedChampionItem";
 import { TransformWrapper, TransformComponent, useControls } from "react-zoom-pan-pinch";
 import { SharedRosterDiagnostics } from "./roster-diagnostics";
 import type { DiagnosticSummary } from "@/lib/roster-diagnostics";
@@ -24,7 +24,7 @@ const ZoomControls = () => {
       <button
         type="button"
         onClick={() => zoomOut()}
-        className="p-1.5 hover:bg-white/20 rounded-full text-white/80 hover:text-white transition-colors"
+        className="p-3.5 hover:bg-white/20 rounded-full text-white/80 hover:text-white transition-colors"
         title="Zoom Out"
         aria-label="Zoom Out"
       >
@@ -33,7 +33,7 @@ const ZoomControls = () => {
       <button
         type="button"
         onClick={() => resetTransform()}
-        className="p-1.5 hover:bg-white/20 rounded-full text-white/80 hover:text-white transition-colors"
+        className="p-3.5 hover:bg-white/20 rounded-full text-white/80 hover:text-white transition-colors"
         title="Reset Zoom"
         aria-label="Reset Zoom"
       >
@@ -42,7 +42,7 @@ const ZoomControls = () => {
       <button
         type="button"
         onClick={() => zoomIn()}
-        className="p-1.5 hover:bg-white/20 rounded-full text-white/80 hover:text-white transition-colors"
+        className="p-3.5 hover:bg-white/20 rounded-full text-white/80 hover:text-white transition-colors"
         title="Zoom In"
         aria-label="Zoom In"
       >
@@ -52,56 +52,63 @@ const ZoomControls = () => {
   );
 };
 
-interface DebugGridCell extends GridCell {
-  champion?: ChampionData;
-  championName?: string;
-  stars?: number;
-  rank?: number;
-  powerRating?: number;
-  isAscended?: boolean;
-  sigLevel?: number;
+type QueueItem = { key: string; file: File } | { key: string; copy: DiagnosticSummary };
+
+function LocalThumbnail({ file }: { file: File }) {
+  const img = useRef<HTMLImageElement>(null);
+  useEffect(() => {
+    const url = URL.createObjectURL(file);
+    if (img.current) img.current.src = url;
+    return () => URL.revokeObjectURL(url);
+  }, [file]);
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img ref={img} alt={file.name} className="h-full w-full object-contain" />;
 }
 
 interface DebugRosterApiItem {
   fileName: string;
-  debug: string;
+  debug?: string;
   success: boolean;
   error?: string;
-  grid?: DebugGridCell[];
+  grid?: GridCell[];
 }
 
 export function DebugRosterForm({ shared = [] }: { shared?: DiagnosticSummary[] }) {
+  const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [results, setResults] = useState<DebugRosterApiItem[]>([]);
-  const [files, setFiles] = useState<File[]>([]);
-  const [previews, setPreviews] = useState<string[]>([]);
+  const [queue, setQueue] = useState<QueueItem[]>([]);
+  const [adding, setAdding] = useState(false);
   const [statusMessage, setStatusMessage] = useState("");
+  const queuedIds = new Set(queue.flatMap(item => "copy" in item ? [item.copy.id] : []));
 
-  const activeUrls = useRef(new Set<string>());
-  useEffect(() => {
-    const urls = activeUrls.current;
-    return () => urls.forEach(url => URL.revokeObjectURL(url));
+  const enqueue = useCallback((items: QueueItem[]) => {
+    setStatusMessage("");
+    setQueue(prev => {
+      const unique = new Map(prev.map(item => [item.key, item]));
+      for (const item of items) if (!unique.has(item.key)) unique.set(item.key, item);
+      return [...unique.values()];
+    });
   }, []);
 
-  const clearFiles = () => {
-    activeUrls.current.forEach(url => URL.revokeObjectURL(url));
-    activeUrls.current.clear();
-    setFiles([]);
-    setPreviews([]);
-  };
-
-  const addFiles = useCallback((newFiles: File[]) => {
-    if (loading) return;
+  const addFiles = useCallback(async (newFiles: File[]) => {
+    if (loading || adding) return;
     if (newFiles.some(file => !file.type.startsWith("image/"))) {
       setStatusMessage("Choose image files only.");
       return;
     }
-    setStatusMessage("");
-    setFiles(prev => [...prev, ...newFiles]);
-    const newPreviews = newFiles.map(file => URL.createObjectURL(file));
-    newPreviews.forEach(url => activeUrls.current.add(url));
-    setPreviews(prev => [...prev, ...newPreviews]);
-  }, [loading]);
+    setAdding(true);
+    try {
+      // The same image can have different names across paste, drop and upload.
+      const items = await Promise.all(newFiles.map(async file => {
+        const hash = await crypto.subtle.digest("SHA-256", await file.arrayBuffer());
+        return { key: "file:" + Array.from(new Uint8Array(hash)).join("."), file };
+      }));
+      enqueue(items);
+    } catch {
+      setStatusMessage("Could not read the selected images. Please try again.");
+    } finally { setAdding(false); }
+  }, [loading, adding, enqueue]);
 
   useEffect(() => {
     const handlePaste = (e: ClipboardEvent) => {
@@ -139,13 +146,6 @@ export function DebugRosterForm({ shared = [] }: { shared?: DiagnosticSummary[] 
     return () => document.removeEventListener("paste", handlePaste);
   }, [addFiles]);
 
-  const removeFile = (index: number) => {
-    setFiles(prev => prev.filter((_, i) => i !== index));
-    URL.revokeObjectURL(previews[index]);
-    activeUrls.current.delete(previews[index]);
-    setPreviews(prev => prev.filter((_, i) => i !== index));
-  };
-
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files.length > 0) {
       addFiles(Array.from(e.target.files));
@@ -155,24 +155,25 @@ export function DebugRosterForm({ shared = [] }: { shared?: DiagnosticSummary[] 
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (files.length === 0) return;
+    if (loading || adding || queue.length === 0) return;
 
     setLoading(true);
     setResults([]);
     setStatusMessage("Processing...");
 
     const formData = new FormData();
-    files.forEach(file => {
-      formData.append("images", file);
-    });
+    for (const item of queue) {
+      if ("copy" in item) formData.append("diagnosticIds", item.copy.id);
+      else formData.append("images", item.file);
+    }
 
     try {
       const response = await axios.post<{ results: DebugRosterApiItem[] }>("/api/admin/debug-roster", formData);
       setResults(response.data.results);
-      clearFiles();
-      setStatusMessage(`Processed ${response.data.results.filter(result => result.success).length} of ${files.length} screenshots.`);
+      setQueue([]);
+      if (queuedIds.size) router.refresh();
+      setStatusMessage(`Processed ${response.data.results.filter(result => result.success).length} of ${queue.length} screenshots.`);
     } catch (err: unknown) {
-      console.error("Failed to process debug roster:", err);
       if (axios.isAxiosError<{ error: string }>(err)) {
         setStatusMessage("Error: " + (err.response?.data?.error || err.message));
       } else {
@@ -185,12 +186,13 @@ export function DebugRosterForm({ shared = [] }: { shared?: DiagnosticSummary[] 
 
   return (
     <div className="ph-no-capture space-y-5">
-      {!loading && <SharedRosterDiagnostics copies={shared} onLoad={file => addFiles([file])} />}
+      {!loading && <SharedRosterDiagnostics copies={shared} queuedIds={queuedIds}
+        onQueue={copy => enqueue([{ key: copy.id, copy }])} />}
       <Card className="border-slate-800 bg-slate-900/50">
         <CardHeader>
           <CardTitle className="text-base flex items-center gap-2">
             <Bug className="w-6 h-6 text-yellow-500" />
-            Screenshot queue ({files.length})
+            Screenshot queue ({queue.length})
           </CardTitle>
         </CardHeader>
         <CardContent>
@@ -216,7 +218,7 @@ export function DebugRosterForm({ shared = [] }: { shared?: DiagnosticSummary[] 
                   <Input
                     type="file"
                     className="sr-only"
-                    disabled={loading}
+                    disabled={loading || adding}
                     multiple
                     accept="image/*"
                     onChange={handleFileChange}
@@ -224,19 +226,25 @@ export function DebugRosterForm({ shared = [] }: { shared?: DiagnosticSummary[] 
                 </label>
 
                 <AnimatePresence>
-                  {previews.map((src, index) => (
+                  {queue.map(item => (
                     <motion.div
-                      key={src}
+                      key={item.key}
                       initial={{ opacity: 0, scale: 0.8 }}
                       animate={{ opacity: 1, scale: 1 }}
                       exit={{ opacity: 0, scale: 0.5 }}
-                      className="relative aspect-video rounded-lg overflow-hidden border border-slate-700 group"
+                      className="relative aspect-video rounded-lg overflow-hidden border border-slate-700 bg-slate-950/60 group"
                     >
-                      <Image src={src} alt={`Preview ${index}`} fill className="object-cover" />
+                      {"copy" in item ? (
+                        <div className="flex h-full flex-col justify-center gap-1 px-2 pr-9 text-xs text-slate-200 sm:px-4">
+                          <ShieldCheck className="h-5 w-5 text-sky-300" aria-hidden />
+                          Shared image {item.copy.imageIndex + 1}
+                        </div>
+                      ) : <LocalThumbnail file={item.file} />}
                       <button
                         type="button"
-                        aria-label={`Remove ${files[index]?.name}`} disabled={loading} onClick={() => removeFile(index)}
-                        className="absolute top-1 right-1 p-1 bg-black/60 hover:bg-red-500/80 rounded-full text-white opacity-90 hover:opacity-100 transition-all"
+                        aria-label={"copy" in item ? `Remove shared image ${item.copy.imageIndex + 1}` : `Remove ${item.file.name}`}
+                        disabled={loading} onClick={() => setQueue(prev => prev.filter(row => row.key !== item.key))}
+                        className="absolute top-0 right-0 p-3 bg-black/60 hover:bg-red-500/80 rounded-full text-white"
                       >
                         <X className="w-4 h-4" />
                       </button>
@@ -247,8 +255,8 @@ export function DebugRosterForm({ shared = [] }: { shared?: DiagnosticSummary[] 
             </div>
 
             <div className="flex flex-wrap justify-end gap-2">
-              {files.length > 0 && <Button variant="outline" type="button" disabled={loading} onClick={clearFiles}>Clear queue</Button>}
-              <Button type="submit" disabled={loading || files.length === 0}>
+              {queue.length > 0 && <Button variant="outline" type="button" disabled={loading} onClick={() => { setQueue([]); setStatusMessage(""); }}>Clear queue</Button>}
+              <Button type="submit" disabled={loading || adding || queue.length === 0}>
                 {loading ? (
                   <>
                     <Loader2 className="mr-2 h-4 w-4 animate-spin" />
@@ -271,35 +279,40 @@ export function DebugRosterForm({ shared = [] }: { shared?: DiagnosticSummary[] 
         <div className="space-y-8">
           {results.map((res, i) => (
             <Card key={i} className="border-slate-800 bg-slate-900/50 overflow-hidden">
-              <CardHeader className="flex flex-row items-center justify-between">
-                <div>
+              <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 space-y-0 p-4 sm:p-6">
+                <div className="min-w-0">
                   <CardTitle>Result {i + 1}</CardTitle>
-                  <p className="text-xs text-muted-foreground font-mono mt-1">{res.fileName}</p>
+                  <p className="text-xs text-muted-foreground mt-1 break-all">{res.fileName}</p>
                 </div>
                 {res.success && (
-                  <Badge variant="outline" className="bg-green-500/10 text-green-500 border-green-500/20">
+                  <Badge variant="outline" className="shrink-0 bg-green-500/10 text-green-400 border-green-500/20">
                     {res.grid?.length || 0} Champions Detected
                   </Badge>
                 )}
               </CardHeader>
-              <CardContent className="space-y-6">
-                <Dialog>
+              <CardContent className="space-y-3 px-4 pb-4 sm:px-6 sm:pb-6">
+                {res.success && res.debug && <Dialog>
                   <DialogTrigger asChild>
-                    <div className="relative w-full h-[600px] bg-slate-950 rounded-lg overflow-hidden border border-slate-800 group cursor-zoom-in">
+                    <button type="button" aria-label="Expand debug image" className="relative block w-full bg-slate-950 rounded-lg overflow-hidden border border-slate-800 group cursor-zoom-in">
                       <Image
                         src={`data:image/jpeg;base64,${res.debug}`}
                         alt={`Debug Output ${i}`}
-                        fill
-                        className="object-contain transition-transform duration-300 group-hover:scale-[1.02]"
+                        width={0}
+                        height={0}
+                        unoptimized
+                        className="w-full h-auto max-h-[600px] object-contain"
                       />
-                      <div className="absolute inset-0 bg-black/0 group-hover:bg-black/20 transition-all flex items-center justify-center">
-                        <div className="bg-black/60 p-3 rounded-full text-white opacity-90 hover:opacity-100 transform translate-y-4 group-hover:translate-y-0 transition-all">
+                      <div className="absolute right-2 bottom-2 pointer-events-none">
+                        <div className="bg-black/70 p-2 rounded-full text-white">
                           <Maximize2 className="w-6 h-6" />
                         </div>
                       </div>
-                    </div>
+                    </button>
                   </DialogTrigger>
-                  <DialogContent className="max-w-[95vw] w-[1400px] max-h-[95vh] h-[900px] p-0 bg-slate-950 border-slate-800 flex items-center justify-center">
+                  <DialogContent className="ph-no-capture max-w-[95vw] w-[1400px] max-h-[95dvh] h-[900px] overflow-hidden p-0 bg-slate-950 border-slate-800 flex items-center justify-center">
+                    <DialogClose aria-label="Close debug image" className="absolute right-3 top-3 z-[110] rounded-full border border-white/30 bg-slate-950/90 p-3 text-white hover:bg-slate-800 focus-visible:ring-2 focus-visible:ring-sky-300">
+                      <X className="h-5 w-5" />
+                    </DialogClose>
                     <DialogTitle className="sr-only">Debug Image Full View</DialogTitle>
                     <DialogDescription className="sr-only">
                       Expanded view of the OCR debug output for {res.fileName}
@@ -330,57 +343,24 @@ export function DebugRosterForm({ shared = [] }: { shared?: DiagnosticSummary[] 
                       </TransformWrapper>
                     </div>
                   </DialogContent>
-                </Dialog>
+                </Dialog>}
 
                 {res.grid && res.grid.length > 0 && (
-                  <div className="grid grid-cols-4 sm:grid-cols-5 md:grid-cols-6 lg:grid-cols-8 xl:grid-cols-10 gap-2 sm:gap-4">
-                    {res.grid.map((cell, idx) => {
-                      if (cell.champion) {
-                        return (
-                          <UpdatedChampionItem
-                            key={idx}
-                            item={{
-                              ...cell,
-                              stars: cell.stars || 0,
-                              rank: cell.rank || 0,
-                              isAwakened: typeof cell.sigLevel === 'number',
-                              sigLevel: cell.sigLevel,
-                              champion: cell.champion
-                            }}
-                          />
-                        );
-                      }
-
-                      return (
-                        <div key={idx} className="bg-slate-950/50 border border-slate-800 rounded-lg p-3 flex flex-col gap-2 hover:border-cyan-400/30 transition-colors">
-                          <div className="flex items-center justify-between">
-                            <span className="font-bold text-slate-100 truncate flex-1">{cell.championName || "Unknown Champion"}</span>
-                            {cell.isAscended && <Zap className="w-3.5 h-3.5 text-yellow-500 fill-yellow-500" />}
-                          </div>
-                          <div className="flex flex-wrap gap-2">
-                            {cell.stars && (
-                              <div className="flex items-center gap-1 bg-yellow-500/10 text-yellow-500 px-1.5 py-0.5 rounded text-[10px] font-bold uppercase border border-cyan-400/20">
-                                <Star className="w-2.5 h-2.5 fill-yellow-500" />
-                                {cell.stars}★
-                              </div>
-                            )}
-                            {cell.rank && (
-                              <div className="flex items-center gap-1 bg-blue-500/10 text-blue-500 px-1.5 py-0.5 rounded text-[10px] font-bold uppercase border border-blue-500/20">
-                                <Award className="w-2.5 h-2.5" />
-                                R{cell.rank}
-                              </div>
-                            )}
-                            {cell.powerRating && (
-                              <div className="flex items-center gap-1 bg-green-500/10 text-green-500 px-1.5 py-0.5 rounded text-[10px] font-bold uppercase border border-green-500/20">
-                                <Hash className="w-2.5 h-2.5" />
-                                {cell.powerRating.toLocaleString()}
-                              </div>
-                            )}
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
+                  <ul className="grid gap-x-4 sm:grid-cols-2 xl:grid-cols-3">
+                    {res.grid.map((cell, idx) => (
+                      <li key={idx} className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-slate-800 py-3 text-sm">
+                        <span className="min-w-0 flex-[1_1_8rem] font-medium text-slate-100 [overflow-wrap:anywhere]">
+                          {cell.championName || "Unknown champion"}
+                          {cell.isAscended && <Zap aria-label="Ascended" className="ml-1 inline h-3.5 w-3.5 fill-yellow-400 text-yellow-400" />}
+                        </span>
+                        <span className="ml-auto flex items-center gap-2 text-xs font-semibold tabular-nums">
+                          {cell.stars != null && <span className="text-amber-300">{cell.stars}★</span>}
+                          {cell.rank != null && <span className="text-sky-300">R{cell.rank}</span>}
+                          {cell.powerRating != null && <span className="min-w-12 text-right text-emerald-300">{cell.powerRating.toLocaleString()}</span>}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
                 )}
 
                 {res.error && (
