@@ -2,6 +2,10 @@ export async function register() {
   if (process.env.NEXT_RUNTIME === 'nodejs') {
     // Import the logger to trigger console interception and global error handlers
     await import('./lib/logger');
+    if (process.env.NEXT_PHASE !== 'phase-production-build' && process.env.DATABASE_URL) {
+      const { startDiagnosticCleanup } = await import('./lib/roster-diagnostic-storage');
+      startDiagnosticCleanup();
+    }
   }
 }
 

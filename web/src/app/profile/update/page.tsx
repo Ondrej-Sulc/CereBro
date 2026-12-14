@@ -10,6 +10,8 @@ import { Wrench } from "lucide-react";
 import { getUserPlayerWithAlliance } from "@/lib/auth-helpers";
 import { getRosterScreenshotQuota } from "@cerebro/core/services/rosterScreenshotQuotaService";
 import { rosterQuotaSummary } from "@/lib/roster-quota-summary";
+import { listDiagnostics } from "@/lib/roster-diagnostic-storage";
+import { SharedRosterDiagnostics } from "@/components/roster-diagnostics";
 
 export const metadata: Metadata = {
   title: "Update Roster - CereBro",
@@ -91,6 +93,7 @@ export default async function RosterUpdatePage() {
                     allianceMembers={allianceMembers}
                     quota={rosterQuotaSummary(quota)}
                 />
+                <SharedRosterDiagnostics copies={await listDiagnostics(currentUser.id)} />
             </div>
         </div>
     );

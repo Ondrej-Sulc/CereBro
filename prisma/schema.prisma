@@ -494,6 +494,7 @@ model Player {
   playedInFights     WarFight[]                  @relation("PlayerInFight")
   rosterUploadsAsActor  RosterUploadEvent[]         @relation("RosterUploadActor")
   rosterUploadsAsTarget RosterUploadEvent[]         @relation("RosterUploadTarget")
+  sharedRosterScreenshots RosterDiagnostic[]
   submittedVideos    WarVideo[]                  @relation("SubmittedBy")
   supportDonations   SupportDonation[]
 
@@ -681,6 +682,7 @@ model PlayerAttackPreference {
 }
 
 model RosterUploadEvent {
+  diagnostics            RosterDiagnostic[]
   id                     String    @id @default(cuid())
   source                 String
   mode                   String
@@ -712,6 +714,33 @@ model RosterUploadEvent {
   @@index([actorBotUserId, createdAt])
   @@index([allianceId, createdAt])
   @@index([discordUserId, createdAt])
+}
+
+enum RosterDiagnosticState {
+  PENDING
+  READY
+  WITHDRAWN
+  DELETED
+}
+
+// The opaque id identifies the private bucket object. Keep the cleanup record
+// if the player or upload disappears, and block replays after withdrawal.
+model RosterDiagnostic {
+  id             String   @id @default(uuid())
+  ownerId        String?
+  uploadId       String?
+  imageIndex     Int
+  reason         String
+  consentVersion String
+  sharedAt       DateTime @default(now()) @db.Timestamptz(3)
+  expiresAt      DateTime @default(dbgenerated("(CURRENT_TIMESTAMP + '168:00:00'::interval)")) @db.Timestamptz(3)
+  state          RosterDiagnosticState @default(PENDING)
+  owner          Player?  @relation(fields: [ownerId], references: [id], onDelete: SetNull)
+  upload         RosterUploadEvent? @relation(fields: [uploadId], references: [id], onDelete: SetNull)
+
+  @@unique([uploadId, imageIndex])
+  @@index([ownerId, expiresAt])
+  @@index([expiresAt])
 }
 
 model War {

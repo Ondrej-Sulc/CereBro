@@ -20,16 +20,28 @@ const addSchema = z.object({
   isAscended: z.boolean().optional(),
   ascensionLevel: z.number().int().min(0).max(2147483647).optional(),
   targetPlayerId: z.string().optional(),
+  createOnly: z.boolean().optional(),
 });
 
 async function addChampionUpsert(playerId: string, data: z.infer<typeof addSchema>, maxLevel: number | null) {
-    const current = await prisma.roster.findUnique({
+    const current = data.createOnly ? null : await prisma.roster.findUnique({
       where: { playerId_championId_stars: { playerId, championId: data.championId, stars: data.stars } },
       select: { isAscended: true, ascensionLevel: true },
     });
     const ascension = resolveRosterAscensionUpdate({ isAscended: data.isAscended, ascensionLevel: data.ascensionLevel }, { current: current ?? undefined, maxLevel });
     if (!ascension.ok) throw new z.ZodError([{ code: "custom", path: ["ascensionLevel"], message: ascension.message }]);
     const updatesAscension = data.isAscended !== undefined || data.ascensionLevel !== undefined;
+    const create = {
+      playerId,
+      championId: data.championId,
+      stars: data.stars,
+      rank: data.rank,
+      sigLevel: data.sigLevel,
+      isAwakened: data.isAwakened,
+      ...ascension.value,
+    };
+    // Let the unique key protect existing entries even if another tab saves first.
+    if (data.createOnly) return prisma.roster.create({ data: create, include: { champion: true } });
     return prisma.roster.upsert({
       where: {
         playerId_championId_stars: {
@@ -44,15 +56,7 @@ async function addChampionUpsert(playerId: string, data: z.infer<typeof addSchem
         isAwakened: data.isAwakened,
         ...(updatesAscension ? ascension.value : {}),
       },
-      create: {
-        playerId,
-        championId: data.championId,
-        stars: data.stars,
-        rank: data.rank,
-        sigLevel: data.sigLevel,
-        isAwakened: data.isAwakened,
-        ...ascension.value,
-      },
+      create,
       include: {
         champion: {
           include: {
@@ -130,6 +134,7 @@ export const POST = withRouteContext(async (req: Request) => {
     } catch (upsertError) {
         // Handle race condition where record might have been created between existence check and create in upsert
         if (upsertError instanceof Prisma.PrismaClientKnownRequestError && upsertError.code === 'P2002') {
+             if (data.createOnly) return NextResponse.json({ error: "Already in this roster. No changes were made." }, { status: 409 });
              logger.warn({ playerId: player.id, championId: data.championId }, "Retrying champion add due to P2002 race condition");
              newRoster = await addChampionUpsert(effectivePlayerId, data, maxLevel);
         } else {

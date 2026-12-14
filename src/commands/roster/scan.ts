@@ -183,6 +183,8 @@ async function processMessage(
       }
       
       const updateResult = result as RosterUpdateResult;
+      const likely = updateResult.review?.slots.filter(slot => slot.confidence === "likely").length;
+      if (likely) globalErrors.push(`${image.name}: Check your roster for ${likely} possible missing champion(s).`);
       const added = updateResult.champions.flat();
       
       if (updateResult.errors && Array.isArray(updateResult.errors)) {

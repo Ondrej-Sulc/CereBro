@@ -5,6 +5,7 @@ import { RosterFeatureService } from './roster/rosterFeatures.js';
 import { RosterChampionService } from './roster/rosterChampion.js';
 import { RosterDebugService } from './roster/rosterDebug.js';
 import { GridCell } from './roster/types.js';
+import { reviewRosterCells, type RosterReviewSlot } from './roster/rosterReview.js';
 import { getMinPrestigeThresholds } from './championService.js';
 import logger from './loggerService.js';
 import { performance } from 'perf_hooks';
@@ -32,7 +33,7 @@ export class RosterImageService {
   public async processBGView(
     imageBuffer: Buffer,
     options: ProcessingOptions = {}
-  ): Promise<{ grid: GridCell[]; debugImage?: Buffer }> {
+  ): Promise<{ grid: GridCell[]; debugImage?: Buffer; reviewSlots: RosterReviewSlot[] }> {
     const t0 = performance.now();
 
     let detections = options.detections;
@@ -159,7 +160,7 @@ export class RosterImageService {
         total: Math.round(t7 - t0)
     }, "Roster Processing Timings (ms)");
 
-    return { grid, debugImage };
+    return { grid, debugImage, reviewSlots: reviewRosterCells(grid, info) };
   }
 }
 

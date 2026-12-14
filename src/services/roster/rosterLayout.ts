@@ -31,6 +31,9 @@ export class RosterLayoutService {
     const imageWidth = metadata.width || 1000;
 
     const piCandidates = detections.slice(1).filter((text) => {
+      // Stripping punctuation would turn deck counts (30/30) and timers
+      // (4:44) into plausible power ratings and distort the grid spacing.
+      if (/\d\s*[:/]\s*\d/.test(text.description ?? '')) return false;
       const cleanText = text.description?.replace(/[^\d]/g, '');
       const value = parseInt(cleanText || '0', 10);
       return value > CONFIG.MIN_PI_VALUE;

@@ -13,6 +13,26 @@
 * Audit beta public data before testing glossary/champion pages. A refresh must preserve beta accounts, rosters, plans, configuration and duel review state. Back up the affected public tables, check source identities and incoming references, rehearse the complete transaction with rollback, then verify imported semantic hashes and protected records. Retain legacy tag memberships required by existing plans/tactics.
 * Portable feature tests run explicitly in CI. Source-reproduction tests needing ignored local captures are kept separate; never use broad Python discovery patterns that can import live acquisition readers.
 
+## Optional roster screenshot diagnostics
+
+The web service stores opt-in screenshots in a dedicated [private Railway bucket](https://docs.railway.com/storage-buckets). Apply the roster diagnostics migration before starting the matching web service. Normal imports work with the bucket variables unset and omit the sharing prompt.
+
+1. Create a bucket named `roster-diagnostics` in the web service's region. Configure each environment separately.
+2. In the bucket settings, add a **Delete old files** rule for the prefix `roster-diagnostics/` after **7 days**. This catches abandoned files even during a service outage. Railway processes rules at midnight UTC.
+3. Give only the web service these server-side Railway variable references. Use the actual bucket display name in the references.
+
+```dotenv
+ROSTER_DIAGNOSTICS_BUCKET=${{roster-diagnostics.BUCKET}}
+ROSTER_DIAGNOSTICS_ENDPOINT=${{roster-diagnostics.ENDPOINT}}
+ROSTER_DIAGNOSTICS_REGION=${{roster-diagnostics.REGION}}
+ROSTER_DIAGNOSTICS_ACCESS_KEY_ID=${{roster-diagnostics.ACCESS_KEY_ID}}
+ROSTER_DIAGNOSTICS_SECRET_ACCESS_KEY=${{roster-diagnostics.SECRET_ACCESS_KEY}}
+```
+
+4. In beta, opt in with a test screenshot. Verify a single `roster-diagnostics/<uuid>.webp` appears, only a full admin can load it through the debugger, and deleting the copy removes the object. Keep credentials and objects out of browser configuration, telemetry and public URLs.
+
+PostgreSQL tracks consent and cleanup state. The web service checks access on every read, revokes it at seven days or on withdrawal, and retries outstanding deletions at startup and once a minute. Keep the bucket connected while any copies remain. If the bucket is unavailable, restore the same bucket and credentials so pending cleanup can finish.
+
 ## Docker Strategy
 We use separate, optimized `Dockerfile`s for the Bot and Web services.
 

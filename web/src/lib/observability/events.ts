@@ -15,6 +15,7 @@ export const ProductEvents = {
   rosterScreenshotCheckoutClicked: "roster_screenshot_checkout_clicked",
   rosterScreenshotUploadResumed: "roster_screenshot_upload_resumed",
   rosterUploadCompleted: "roster_upload_completed",
+  rosterSlotReviewed: "roster_slot_reviewed",
   supportCheckoutStarted: "support_checkout_started",
   supportWebhookCompleted: "support_webhook_completed",
   warDefenderImportScanFinished: "war_defender_import_scan_finished",

@@ -82,7 +82,7 @@ jobs:
         run: pnpm exec vitest run web/src/app/api/ready/route.test.ts web/src/components/version-checker.test.ts web/src/lib/cache.test.ts web/src/lib/data/champion-catalog.test.ts --maxWorkers=1
 
       - name: Verify roster screenshot recognition
-        run: pnpm exec vitest run src/services/roster/rosterFeatures.test.ts src/services/roster/rosterLayout.test.ts --maxWorkers=1
+        run: pnpm exec vitest run src/services/roster/rosterFeatures.test.ts src/services/roster/rosterLayout.test.ts src/services/roster/rosterReview.test.ts --maxWorkers=1
 
       - name: Verify help image caching and Discord role synchronization
         run: pnpm exec vitest run src/services/imageStyleService.test.ts src/commands/alliance/sync-roles.test.ts src/services/schedulerService.test.ts src/services/jobHandlers/syncAllianceRoles.test.ts src/tests/alliance-membership.integration.test.ts --maxWorkers=1
@@ -130,7 +130,7 @@ jobs:
           web/src/lib/support-donations.test.ts web/src/lib/stripe-support-invoice.test.ts
           web/src/app/api/support/webhook/route.test.ts web/src/app/api/support/checkout-session/route.test.ts
           web/src/app/api/profile/roster/quota/route.test.ts web/src/lib/roster-update-errors.test.ts
-          web/src/components/roster-screenshot-limit.test.tsx --maxWorkers=1
+          web/src/components/roster-screenshot-limit.test.tsx web/src/lib/roster-diagnostic-storage.test.ts --maxWorkers=1
 
       - name: Verify alliance funding and business reporting
         run: >-
@@ -167,7 +167,7 @@ jobs:
           SUPPORT_TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/cerebro_test_support
         run: |
           DATABASE_URL="$SUPPORT_TEST_DATABASE_URL" pnpm exec prisma db push --skip-generate
-          pnpm exec vitest run web/src/app/api/support/webhook/route.postgres.test.ts web/src/app/admin/business/report.postgres.test.ts web/src/app/api/profile/roster/update/route.postgres.test.ts src/commands/alliance/sync-roles.postgres.test.ts --maxWorkers=1
+          pnpm exec vitest run web/src/app/api/support/webhook/route.postgres.test.ts web/src/app/admin/business/report.postgres.test.ts web/src/app/api/profile/roster/update/route.postgres.test.ts web/src/app/api/profile/roster/diagnostics/route.postgres.test.ts src/commands/alliance/sync-roles.postgres.test.ts --maxWorkers=1
 
       - name: Verify exact relic source preservation in PostgreSQL
         env:

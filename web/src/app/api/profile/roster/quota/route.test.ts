@@ -39,13 +39,14 @@ const read = () => GET(new NextRequest("https://example.test/api/profile/roster/
 const screenshot = sharp({ create: { width: 800, height: 480, channels: 3, background: "black" } })
   .composite([{ input: { create: { width: 400, height: 240, channels: 3, background: "white" } } }]).png().toBuffer();
 
-async function upload(inputs?: Uint8Array[]) {
+async function upload(inputs?: Uint8Array[], target = "teammate", mode = "stats-view") {
   const form = new FormData();
   for (const input of inputs ?? [await screenshot]) {
     form.append("images", new File([new Uint8Array(input)], "private.png", { type: "image/png" }));
   }
-  form.set("mode", "stats-view");
-  form.set("targetPlayerId", "teammate");
+  form.set("mode", mode);
+  form.set("targetPlayerId", target);
+  if (mode === "grid-view") { form.set("stars", "7"); form.set("rank", "3"); }
   return POST(new NextRequest("https://example.test/api/profile/roster/update", { method: "POST", body: form }));
 }
 
@@ -63,6 +64,30 @@ beforeEach(() => {
 afterEach(() => { vi.unstubAllEnvs(); });
 
 describe("roster upload allowance", () => {
+  it("only offers diagnostic sharing for individual problem images on your own stats-view import", async () => {
+    vi.stubEnv("AUTH_SECRET", "test-only-signing-key");
+    vi.stubEnv("ROSTER_DIAGNOSTICS_BUCKET", "example");
+    vi.stubEnv("ROSTER_DIAGNOSTICS_ENDPOINT", "https://storage.example.test");
+    vi.stubEnv("ROSTER_DIAGNOSTICS_REGION", "auto");
+    vi.stubEnv("ROSTER_DIAGNOSTICS_ACCESS_KEY_ID", "test");
+    vi.stubEnv("ROSTER_DIAGNOSTICS_SECRET_ACCESS_KEY", "test");
+    mocks.quota.mockResolvedValue({ ...blocked, allowed: true });
+    const inputs = [await screenshot, await screenshot, await screenshot];
+    mocks.scan.mockResolvedValueOnce({ champions: [[{ id: 1 }]] })
+      .mockResolvedValueOnce({ champions: [[{ id: 2 }]], review: { slots: [{ confidence: "uncertain" }], choices: [] } })
+      .mockResolvedValue({ champions: [[]] });
+    const body = await (await upload(inputs, "uploader")).json();
+    expect(body.diagnostics).toEqual([
+      expect.objectContaining({ imageIndex: 1, reason: "review", signature: expect.any(String) }),
+      expect.objectContaining({ imageIndex: 2, reason: "empty", signature: expect.any(String) }),
+    ]);
+    expect(JSON.stringify(mocks.record.mock.calls)).not.toContain(body.diagnostics[0].signature);
+    expect(await (await upload()).json()).not.toHaveProperty("diagnostics");
+    expect(await (await upload(undefined, "uploader", "grid-view")).json()).not.toHaveProperty("diagnostics");
+    vi.stubEnv("ROSTER_DIAGNOSTICS_SECRET_ACCESS_KEY", "");
+    expect(await (await upload(undefined, "uploader")).json()).not.toHaveProperty("diagnostics");
+  });
+
   it("uses the outstanding amount, applies the payment minimum, and falls back for unsupported prices", () => {
     expect(rosterLifetimeCheckoutMinor(0)).toBe(1000);
     expect(rosterLifetimeCheckoutMinor(326)).toBe(674);
@@ -159,6 +184,21 @@ describe("roster upload allowance", () => {
       metadata: expect.objectContaining({ retryEligible: true, failureReasons: ["no_champions"] }),
     }) });
     expect(mocks.quota).toHaveBeenLastCalledWith(expect.objectContaining({ playerId: "uploader" }), 0, expect.objectContaining({ webRoster: true }));
+  });
+
+  it("keeps optional card checks out of errors and ties them to the correct uploaded image", async () => {
+    mocks.quota.mockResolvedValue({ ...blocked, allowed: true });
+    const slot = { confidence: "uncertain", bounds: { x: 15, y: 30, width: 40, height: 60 } };
+    const choices = [{ id: 2, name: "Angela" }];
+    mocks.scan.mockResolvedValueOnce({ champions: [[{ id: 1 }]] })
+      .mockResolvedValueOnce({ champions: [[{ id: 2 }]], review: { slots: [slot], choices } });
+    const payload = await (await upload([await screenshot, await screenshot])).json();
+    expect(payload).toMatchObject({ count: 2, errors: [], review: {
+      playerId: "teammate", choices, slots: [{ ...slot, imageIndex: 1 }],
+    } });
+    const event = mocks.record.mock.calls[0][0].data;
+    expect(event).toMatchObject({ status: "success", metadata: { likelySlots: 0, uncertainSlots: 1 } });
+    expect(JSON.stringify(event)).not.toContain("bounds");
   });
 
   it("does not grant a retry on partial success or leak backend errors", async () => {

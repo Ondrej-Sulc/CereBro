@@ -14,6 +14,8 @@ import { Badge } from "@/components/ui/badge";
 import type { GridCell } from "@cerebro/core/services/roster/types";
 import { UpdatedChampionItem, ChampionData } from "./UpdatedChampionItem";
 import { TransformWrapper, TransformComponent, useControls } from "react-zoom-pan-pinch";
+import { SharedRosterDiagnostics } from "./roster-diagnostics";
+import type { DiagnosticSummary } from "@/lib/roster-diagnostics";
 
 const ZoomControls = () => {
   const { zoomIn, zoomOut, resetTransform } = useControls();
@@ -68,7 +70,7 @@ interface DebugRosterApiItem {
   grid?: DebugGridCell[];
 }
 
-export function DebugRosterForm() {
+export function DebugRosterForm({ shared = [] }: { shared?: DiagnosticSummary[] }) {
   const [loading, setLoading] = useState(false);
   const [results, setResults] = useState<DebugRosterApiItem[]>([]);
   const [files, setFiles] = useState<File[]>([]);
@@ -182,7 +184,8 @@ export function DebugRosterForm() {
   };
 
   return (
-    <div className="space-y-5">
+    <div className="ph-no-capture space-y-5">
+      {!loading && <SharedRosterDiagnostics copies={shared} onLoad={file => addFiles([file])} />}
       <Card className="border-slate-800 bg-slate-900/50">
         <CardHeader>
           <CardTitle className="text-base flex items-center gap-2">

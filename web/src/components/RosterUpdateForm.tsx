@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback, forwardRef, HTMLAttributes, useRef } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -13,18 +13,14 @@ import {
     SelectValue,
 } from "@/components/ui/select";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Loader2, Upload, X, Check, ImagePlus, Cpu } from "lucide-react";
+import { Loader2, Upload, X, ImagePlus, Cpu } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { motion, AnimatePresence } from "framer-motion";
 import Image from "next/image";
-import { ChampionImages } from "@/types/champion";
-import { ChampionClass } from "@prisma/client";
 import { Progress } from "@/components/ui/progress";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { VirtuosoGrid } from "react-virtuoso";
 import axios from "axios";
 import Link from "next/link";
-import { UpdatedChampionItem, RosterWithChampion } from "@/components/UpdatedChampionItem";
 import { RosterScreenshotLimit, trackRosterUpload, type CheckoutMode } from "./roster-screenshot-limit";
 import { reportClientError } from "@/lib/observability/client";
 import { getRosterUpdateErrorState } from "@/lib/roster-update-errors";
@@ -33,16 +29,10 @@ import {
 } from "@/lib/roster-image-quality";
 import { normalizeRosterAscensionState } from "@cerebro/core/domain/roster-ascension-state";
 import { RosterAscensionControl } from "@/components/roster-ascension-control";
-
-// Define local types matching what the API returns
-
-
-interface UpdateResult {
-    success: number;
-    added: RosterWithChampion[];
-    errors: string[];
-    emptyImport?: boolean;
-}
+import { RosterImportResult, type ImportResult } from "./roster-import-result";
+import type { RosterUploadReview, RosterApiItem } from "@/lib/roster-review";
+import type { DiagnosticOffer } from "@/lib/roster-diagnostics";
+import { ShareRosterDiagnostic } from "./roster-diagnostics";
 
 export interface RosterScreenshotQuotaSummary {
     limit: number;
@@ -56,29 +46,6 @@ export interface RosterScreenshotQuotaSummary {
     checkoutPreviewOnly?: boolean;
     unlimitedReason?: "personal_supporter" | "personal_lifetime_supporter" | "alliance_unlocked";
 }
-
-interface RosterApiItem extends Omit<RosterWithChampion, 'champion'> {
-    champion: {
-        id: number;
-        name: string;
-        class: string;
-        images: ChampionImages;
-    }
-}
-
-const GridList = forwardRef<HTMLDivElement, HTMLAttributes<HTMLDivElement>>(({ style, children, ...props }, ref) => (
-    <div
-        ref={ref}
-        {...props}
-        style={style}
-        className="grid grid-cols-4 sm:grid-cols-5 md:grid-cols-6 lg:grid-cols-8 xl:grid-cols-10 gap-2 sm:gap-4"
-    >
-        {children}
-    </div>
-));
-GridList.displayName = "GridList";
-
-
 
 interface RosterUpdateFormProps {
     targetPlayerId?: string;
@@ -108,7 +75,7 @@ function inspectPreview(img: HTMLImageElement) {
 export function RosterUpdateForm({ targetPlayerId, compact = false, quota: initialQuota = null }: RosterUpdateFormProps = {}) {
     const router = useRouter();
     const [loading, setLoading] = useState(false);
-    const [result, setResult] = useState<UpdateResult | null>(null);
+    const [result, setResult] = useState<ImportResult | null>(null);
     const [latest, setLatest] = useState<{
         initialQuota: RosterScreenshotQuotaSummary | null;
         quota: RosterScreenshotQuotaSummary;
@@ -165,6 +132,7 @@ export function RosterUpdateForm({ targetPlayerId, compact = false, quota: initi
     }, []);
 
     const handlePaste = useCallback((e: ClipboardEvent) => {
+        if (loading) return;
         const items = e.clipboardData?.items;
         if (!items) return;
 
@@ -181,7 +149,7 @@ export function RosterUpdateForm({ targetPlayerId, compact = false, quota: initi
         if (newFiles.length > 0) {
             addFiles(newFiles);
         }
-    }, [addFiles]);
+    }, [addFiles, loading]);
 
     useEffect(() => {
         window.addEventListener("paste", handlePaste);
@@ -291,6 +259,8 @@ export function RosterUpdateForm({ targetPlayerId, compact = false, quota: initi
             count: number;
             added?: RosterApiItem[];
             errors?: string[];
+            review?: RosterUploadReview;
+            diagnostics?: DiagnosticOffer[];
             quota?: RosterScreenshotQuotaSummary;
         }
 
@@ -315,16 +285,24 @@ export function RosterUpdateForm({ targetPlayerId, compact = false, quota: initi
             });
 
             const data = response.data;
+            const images = new Map<number, Blob>();
+            const uploads = formData.getAll("images");
+            if (data.review) {
+                for (const { imageIndex } of data.review.slots) {
+                    const image = uploads[imageIndex];
+                    if (image instanceof Blob) images.set(imageIndex, image);
+                }
+            }
 
             setResult({
                 success: data.count,
-                added: (data.added || []).map((item: RosterApiItem) => ({
-                    ...item,
-                    champion: {
-                        ...item.champion,
-                        championClass: item.champion.class as ChampionClass
-                    }
-                })),
+                review: data.review,
+                diagnostics: data.diagnostics?.flatMap(offer => {
+                    const file = uploads[offer.imageIndex];
+                    return file instanceof Blob ? [{ offer, file }] : [];
+                }),
+                images,
+                added: data.added ?? [],
                 errors: data.errors?.length ? data.errors : data.count ? [] : ["Check the selected view and try a clear, uncropped screenshot."],
                 emptyImport: data.count === 0,
             });
@@ -557,7 +535,7 @@ export function RosterUpdateForm({ targetPlayerId, compact = false, quota: initi
 
                         {(issues.length > 0 || result?.emptyImport) && (
                             <Alert className="border-amber-800/60 bg-amber-950/20 text-amber-100">
-                                <AlertTitle>{issues.length ? "Check your screenshots" : "No champions imported"}</AlertTitle>
+                                <AlertTitle>{issues.length ? "Check your screenshots" : result?.manualCount ? "No automatic matches" : "No champions imported"}</AlertTitle>
                                 <AlertDescription className="space-y-2 pt-1">
                                     <ul className="list-disc space-y-1 pl-4">
                                         {(issues.length ? issues : result?.errors ?? []).map((issue, i) => <li key={i}>{issue}</li>)}
@@ -676,47 +654,30 @@ export function RosterUpdateForm({ targetPlayerId, compact = false, quota: initi
                     </motion.div>
                 )}
 
-                {result && !result.emptyImport && (
+                {result && (!result.emptyImport || result.review || result.manualCount || result.diagnostics?.length) && (
                     <motion.div
                         initial={{ opacity: 0, y: 50 }}
                         animate={{ opacity: 1, y: 0 }}
                         className="space-y-6"
                     >
-                        {/* Success Summary */}
-                        {result.success > 0 && (
-                            <Card className="border-green-900/50 bg-green-950/10 overflow-hidden">
-                                <CardHeader className="pb-3 flex flex-row items-center justify-between space-y-0">
-                                    <CardTitle className="text-green-400 flex items-center gap-2 text-xl">
-                                        <Check className="w-5 h-5" />
-                                        Updated {result.success} Champions
-                                    </CardTitle>
-                                    <Button asChild variant="outline" size="sm" className="bg-green-950/20 border-green-500/30 text-green-400 hover:bg-green-500 hover:text-white transition-all">
-                                        <Link href={targetPlayerId ? `/player/${targetPlayerId}/roster` : "/profile/roster"}>
-                                            View Full Roster
-                                        </Link>
-                                    </Button>
-                                </CardHeader>
-                                <CardContent className="p-4">
-                                    <VirtuosoGrid
-                                        useWindowScroll
-                                        totalCount={result.added.length}
-                                        overscan={200}
-                                        computeItemKey={(index) => `${result.added[index].champion.id}-${index}`}
-                                        components={{ List: GridList }}
-                                        itemContent={(index) => (
-                                            <UpdatedChampionItem item={result.added[index]} />
-                                        )}
-                                    />
-                                </CardContent>
-                            </Card>
+                        {(result.success > 0 || result.review || !!result.manualCount) && (
+                            <RosterImportResult
+                                result={result}
+                                rosterHref={targetPlayerId ? `/player/${targetPlayerId}/roster` : "/profile/roster"}
+                                onChange={next => setResult(previous => previous === result ? next : previous)}
+                            />
                         )}
-
-                        {/* Error Summary */}
-                        {result.errors.length > 0 && (
-                            <Alert variant="destructive" className="border-red-900 bg-red-950/20">
-                                <AlertTitle>Issues Found</AlertTitle>
+                        {!!result.diagnostics?.length && <ShareRosterDiagnostic
+                            key={result.diagnostics[0].offer.uploadId}
+                            candidates={result.diagnostics}
+                            onDismiss={() => setResult(previous => previous?.diagnostics === result.diagnostics && previous
+                                ? { ...previous, diagnostics: undefined } : previous)}
+                        />}
+                        {!result.emptyImport && result.errors.length > 0 && (
+                            <Alert className="border-amber-900 bg-amber-950/20 text-amber-200">
+                                <AlertTitle>{result.success ? "Some updates couldn’t be saved" : "Upload unsuccessful"}</AlertTitle>
                                 <AlertDescription>
-                                    <ul className="list-disc pl-4 space-y-1 mt-2 text-sm text-red-200/80">
+                                    <ul className="list-disc pl-4 space-y-1 mt-2 text-sm">
                                         {result.errors.map((err, i) => (
                                             <li key={i}>{err}</li>
                                         ))}

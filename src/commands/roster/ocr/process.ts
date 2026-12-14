@@ -190,7 +190,7 @@ export async function processBGViewScreenshot(
       imageBuffer = imageInput;
   }
 
-  const { grid, debugImage } = await rosterImageService.processBGView(imageBuffer, { debugMode });
+  const { grid, debugImage, reviewSlots } = await rosterImageService.processBGView(imageBuffer, { debugMode });
 
   if (debugMode) {
       return {
@@ -202,11 +202,15 @@ export async function processBGViewScreenshot(
 
   if (!playerId) throw new Error("playerId required");
 
-  const { champions, errors } = await saveBGViewRoster(grid, playerId);
+  const { champions, errors, allChampions } = await saveBGViewRoster(grid, playerId);
   const count = champions.flat().length;
 
   return {
       champions: [champions], // saveStatsViewRoster returns flat array, wrap in [] to match interface
+      review: reviewSlots.length ? {
+          slots: reviewSlots,
+          choices: allChampions.map(({ id, name }) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name)),
+      } : undefined,
       count,
       errors
   };
@@ -215,7 +219,7 @@ export async function processBGViewScreenshot(
 async function saveBGViewRoster(
     grid: import("../../../services/roster/types.js").GridCell[],
     playerId: string
-): Promise<{ champions: RosterWithChampion[], errors: string[] }> {
+) {
     const { prisma } = await import("../../../services/prismaService.js");
     const savedChampions: RosterWithChampion[] = [];
     const errors: string[] = [];
@@ -226,8 +230,6 @@ async function saveBGViewRoster(
         totalCells: grid.length, 
         cellsWithNames: grid.filter(c => c.championName).length 
     }, "Saving BG view roster");
-
-    let unidentifiedCount = 0;
 
     for (const cell of grid) {
         if (cell.championName && cell.class && cell.stars && cell.rank) {
@@ -286,23 +288,11 @@ async function saveBGViewRoster(
                     rank: cell.rank
                 }, msg);
                 errors.push(msg);
-            } else {
-                // If the cell has no name, only count as "unidentified" if it has basic champion features (class, rank, high stars).
-                // Random UI numbers (noise) typically have none of these.
-                if (cell.class || cell.rank || (cell.stars && cell.stars > 1)) {
-                    unidentifiedCount++;
-                } else {
-                    logger.debug({ bounds: cell.bounds, PI: cell.powerRating }, "Skipping noise cell in report");
-                }
             }
         }
     }
 
-    if (unidentifiedCount > 0) {
-        errors.push(`⚠️ Could not identify champions in ${unidentifiedCount} detected slots. (Image might be unclear or cropped)`);
-    }
-
-    return { champions: savedChampions, errors };
+    return { champions: savedChampions, errors, allChampions };
 }
 
 async function saveRoster(

@@ -2,6 +2,7 @@ import { AdminHeader } from "../components/admin-header"
 import type { Metadata } from "next";
 import { DebugRosterForm } from "@/components/DebugRosterForm";
 import { ensureAdmin } from "../actions";
+import { listDiagnostics } from "@/lib/roster-diagnostic-storage";
 
 export const metadata: Metadata = {
   title: "Debug Roster Processing - CereBro",
@@ -15,7 +16,7 @@ export default async function DebugRosterPage() {
     return (
         <div className="space-y-6">
             <AdminHeader id="debug-roster" />
-            {isBotAdmin ? <DebugRosterForm /> : <p>Only full bot admins can process debug screenshots.</p>}
+            {isBotAdmin ? <DebugRosterForm shared={await listDiagnostics(null)} /> : <p>Only full bot admins can process debug screenshots.</p>}
         </div>
     );
 }

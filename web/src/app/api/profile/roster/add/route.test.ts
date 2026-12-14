@@ -1,9 +1,9 @@
 import { beforeEach, expect, it, vi } from "vitest"
 import { Prisma } from "@prisma/client"
-const mocks = vi.hoisted(() => ({ player: vi.fn(), target: vi.fn(), champion: vi.fn(), existing: vi.fn(), upsert: vi.fn(), rule: vi.fn() }))
+const mocks = vi.hoisted(() => ({ player: vi.fn(), target: vi.fn(), champion: vi.fn(), existing: vi.fn(), upsert: vi.fn(), create: vi.fn(), rule: vi.fn() }))
 vi.mock("@/auth", () => ({ auth: vi.fn().mockResolvedValue({ user: { id: "user" } }) }))
 vi.mock("@/lib/auth-helpers", () => ({ getUserPlayerWithAlliance: mocks.player }))
-vi.mock("@/lib/prisma", () => ({ prisma: { player: { findUnique: mocks.target }, champion: { findUnique: mocks.champion }, roster: { findUnique: mocks.existing, upsert: mocks.upsert } } }))
+vi.mock("@/lib/prisma", () => ({ prisma: { player: { findUnique: mocks.target }, champion: { findUnique: mocks.champion }, roster: { findUnique: mocks.existing, upsert: mocks.upsert, create: mocks.create } } }))
 vi.mock("@/lib/logger", () => ({ default: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
 vi.mock("@/lib/discord-alert", () => ({ sendErrorToDiscord: vi.fn() }))
 vi.mock("@/lib/observability/server", () => ({ captureServerException: vi.fn(), captureServerOperation: vi.fn() }))
@@ -72,6 +72,13 @@ it("preserves an existing owned level when fields are omitted or the historical 
   expect(omitted).not.toHaveProperty("isAscended")
   expect((await POST(request({ isAscended: true, ascensionLevel: 5 }))).status).toBe(200)
   expect(mocks.upsert).toHaveBeenLastCalledWith(expect.objectContaining({ update: expect.objectContaining({ ascensionLevel: 5, isAscended: true }) }))
+})
+
+it("never upserts a correction over an existing entry, even on a concurrent insert", async () => {
+  mocks.create.mockRejectedValueOnce(new Prisma.PrismaClientKnownRequestError("duplicate", { code: "P2002", clientVersion: "test" }))
+  expect((await POST(request({ createOnly: true }))).status).toBe(409)
+  expect(mocks.create).toHaveBeenCalledTimes(1)
+  expect(mocks.upsert).not.toHaveBeenCalled()
 })
 
 it("keeps an authorized target player on a unique-conflict retry", async () => {

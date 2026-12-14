@@ -15,7 +15,7 @@ export default function PrivacyPolicyPage() {
           <CardTitle className="text-3xl">Privacy Policy</CardTitle>
         </CardHeader>
         <CardContent className="space-y-6 text-muted-foreground">
-          <p><strong>Last Updated:</strong> November 10, 2025</p>
+          <p><strong>Last Updated:</strong> December 14, 2026</p>
 
           <p>
             This Privacy Policy describes how CereBro (&quot;we,&quot; &quot;us,&quot; or &quot;our&quot;) collects, uses, and discloses your information when you use our Discord bot and associated web services (collectively, the &quot;Service&quot;).
@@ -61,6 +61,12 @@ export default function PrivacyPolicyPage() {
 
           <div className="space-y-2">
             <h2 className="text-xl font-semibold text-foreground">4. Data Storage and Security</h2>
+            <p>
+              Roster screenshots are processed for recognition using Google Cloud Vision. CereBro keeps a diagnostic copy only when you choose to share a specific screenshot after your own Battlegrounds import. Sharing is optional and does not affect your upload allowance.
+            </p>
+            <p>
+              We store the full image in a private Railway bucket, including any visible notifications or messages. We link it to your profile, upload and issue type so full CereBro admins can investigate mistakes and rerun recognition. Access ends seven days after sharing. We automatically remove expired copies and you can delete a copy sooner under Your shared screenshots on the Update Roster page. Deleting a copy immediately removes access and leaves your roster and upload history intact. If storage is unavailable, we retry deletion automatically.
+            </p>
             <p>
               Your data, including metadata about your video uploads, is stored securely in our PostgreSQL database. Video files are temporarily stored on our server during the upload process to YouTube and are deleted immediately after. We take reasonable measures to protect your information from loss, theft, misuse, and unauthorized access.
             </p>

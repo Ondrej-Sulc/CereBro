@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import axios from "axios";
 import { captureClientEvent } from "@/lib/observability/client";
 import { ProductEvents } from "@/lib/observability/events";
+import { diagnosticConsent } from "@/lib/roster-diagnostics";
 import { RosterUpdateForm, type RosterScreenshotQuotaSummary } from "./RosterUpdateForm";
 
 vi.mock("@/lib/observability/client", () => ({ captureClientEvent: vi.fn(), reportClientError: vi.fn() }));
@@ -130,7 +131,7 @@ it("uses the quoted amount, preserves files across checkout and submits only aft
     const body = vi.mocked(axios.post).mock.calls[0][1] as FormData;
     expect(body.get("targetPlayerId")).toBe("other-player");
     expect(body.getAll("images")).toHaveLength(2);
-    expect(container.textContent).toContain("Updated 1 Champions");
+    expect(container.textContent).toContain("1 champion saved");
     expect(captureClientEvent).toHaveBeenLastCalledWith(ProductEvents.rosterScreenshotUploadResumed, {
         source: "roster_screenshots", requested: 2, remaining: 1, mode: "payment", on_behalf: true,
     });
@@ -146,6 +147,119 @@ function mockImageProcessing() {
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({ drawImage: vi.fn() } as unknown as CanvasRenderingContext2D);
     vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation(cb => cb(new Blob(["jpeg"])));
 }
+
+it("shares only the selected problem screenshot after an explicit choice, without scanning again", async () => {
+    mockImageProcessing();
+    const offers = [0, 1].map(imageIndex => ({ uploadId: "upload", imageIndex, reason: "empty", signature: "test" }));
+    vi.mocked(axios.post).mockResolvedValueOnce({ data: { count: 0, diagnostics: offers } });
+    await act(async () => root.render(<RosterUpdateForm quota={{ ...quota, remaining: 2 }} />));
+    await choose(2);
+    await act(async () => button("Upload & Process").click());
+    expect(request).not.toHaveBeenCalled();
+    expect(container.textContent).toContain("Help improve recognition");
+    await act(async () => button("Help improve recognition").click());
+    expect(container.textContent).toContain("7 days");
+    const selector = container.querySelector<HTMLSelectElement>('[aria-label="Screenshot to share"]')!;
+    selector.value = "1";
+    await act(async () => selector.dispatchEvent(new Event("change", { bubbles: true })));
+    expect(request).not.toHaveBeenCalled();
+    request.mockResolvedValueOnce(new Response(null, { status: 201 }));
+    await act(async () => button("Share this screenshot").click());
+    const form = vi.mocked(axios.post).mock.calls[0][1] as FormData;
+    expect(request).toHaveBeenCalledOnce();
+    const [url, options] = request.mock.calls[0];
+    expect(url).toBe("/api/profile/roster/diagnostics");
+    expect(options.headers["x-roster-consent"]).toBe(diagnosticConsent);
+    expect(JSON.parse(options.headers["x-roster-offer"])).toEqual(offers[1]);
+    expect(options.body).toBe(form.getAll("images")[1]);
+    expect(axios.post).toHaveBeenCalledOnce();
+    expect(container.textContent).toContain("Image 2 shared");
+});
+
+it("keeps noise out of the success message and lets players return from review without losing a card", async () => {
+    mockImageProcessing();
+    const item = { stars: 7, rank: 4, champion: { id: 1, name: "High Evolutionary", class: "SCIENCE", images: {} } };
+    vi.mocked(axios.post).mockResolvedValueOnce({ data: { count: 2, added: [item, item], review: {
+        playerId: "owner", choices: [{ id: 8, name: "Angela" }],
+        slots: [{ imageIndex: 0, bounds: { x: 8, y: 30, width: 90, height: 110 }, confidence: "uncertain" }],
+    } } });
+    await act(async () => root.render(<RosterUpdateForm quota={quota} />));
+    await choose(1);
+    await act(async () => button("Upload & Process").click());
+    expect(container.textContent).toContain("1 champion saved");
+    expect(container.textContent).toContain("High Evolutionary");
+    expect(container.querySelector("canvas")).toBeNull();
+    expect(container.querySelector("details")?.open).toBe(false);
+    await act(async () => button("Check 1 area").click());
+    expect(container.textContent).not.toContain("High Evolutionary");
+    expect(container.querySelector('input[type="search"]')).toBeNull();
+    await act(async () => button("Find champion").click());
+    expect(button("Angela")).toBeTruthy();
+    await act(async () => button("Back").click());
+    expect(button("Check 1 area")).toBeTruthy();
+    expect(captureClientEvent).not.toHaveBeenCalled();
+});
+
+it("adds a missed card, reports the correction and releases the preview without another upload", async () => {
+    mockImageProcessing();
+    vi.mocked(axios.post).mockResolvedValueOnce({ data: { count: 1, review: {
+        playerId: "owner", choices: [{ id: 8, name: "Angela" }],
+        slots: [{ imageIndex: 0, bounds: { x: 8, y: 30, width: 90, height: 110 }, confidence: "likely", rank: 6, stars: 4 }],
+    } } });
+    await act(async () => root.render(<RosterUpdateForm quota={quota} />));
+    await choose(1);
+    await act(async () => button("Upload & Process").click());
+    await act(async () => button("Review 1 card").click());
+    await act(async () => button("Angela").click());
+    expect(button("Add to roster").disabled).toBe(true);
+    const rank = container.querySelectorAll<HTMLSelectElement>('[aria-label="Screenshot review"] select')[1];
+    rank.value = "3";
+    await act(async () => rank.dispatchEvent(new Event("change", { bubbles: true })));
+    request.mockResolvedValueOnce(Response.json({ id: "new", stars: 4, rank: 3, champion: { id: 8, name: "Angela", class: "COSMIC", images: {} } }));
+    await act(async () => button("Add to roster").click());
+    expect(container.textContent).toContain("1 added manually");
+    expect(container.textContent).toContain("Angela");
+    expect(captureClientEvent).toHaveBeenLastCalledWith("roster_slot_reviewed", {
+        confidence: "likely", outcome: "added",
+    });
+    expect(URL.revokeObjectURL).toHaveBeenCalledTimes(2);
+    expect(axios.post).toHaveBeenCalledTimes(1);
+});
+
+it("offers likely cards first and checks for duplicates on the original roster without another scan", async () => {
+    mockImageProcessing();
+    const bounds = { x: 10, y: 20, width: 80, height: 100 };
+    vi.mocked(axios.post).mockResolvedValueOnce({ data: { count: 1, review: {
+        playerId: "teammate", choices: [{ id: 8, name: "Angela" }],
+        slots: [
+            { imageIndex: 0, bounds, confidence: "uncertain" },
+            { imageIndex: 0, bounds, confidence: "likely", rank: 3, stars: 7 },
+        ],
+    } } });
+    await act(async () => root.render(<RosterUpdateForm quota={quota} targetPlayerId="teammate" />));
+    await choose(1);
+    await act(async () => button("Upload & Process").click());
+    expect(container.textContent).not.toContain("Issues Found");
+    await act(async () => button("Review 1 card").click());
+    expect(container.querySelector("canvas")).toBeTruthy();
+    await act(async () => button("Angela").click());
+    request.mockResolvedValueOnce(Response.json({ error: "Already in this roster." }, { status: 409 }));
+    await act(async () => button("Add to roster").click());
+    expect(container.textContent).toContain("Already in this roster");
+    expect(button("Add to roster")).toBeUndefined();
+    expect(JSON.parse(request.mock.calls[0][1].body)).toMatchObject({
+        createOnly: true, targetPlayerId: "teammate", championId: 8, rank: 3, stars: 7,
+    });
+    expect(request.mock.calls[0][0]).toBe("/api/profile/roster/add");
+    await act(async () => button("Skip").click());
+    expect(container.querySelector("canvas")).toBeNull();
+    await act(async () => button("Check 1 area").click());
+    await act(async () => button("Not a card").click());
+    expect(captureClientEvent).toHaveBeenLastCalledWith("roster_slot_reviewed", {
+        confidence: "uncertain", outcome: "not_card",
+    });
+    expect(axios.post).toHaveBeenCalledTimes(1);
+});
 
 it("retains a safe Stripe link if the subscription tab is blocked and supports a delayed webhook", async () => {
     vi.spyOn(window, "open").mockReturnValue(null);

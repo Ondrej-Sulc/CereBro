@@ -1,4 +1,7 @@
 import sharp from 'sharp';
+import { createHash } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import expectations from '../../tests/fixtures/roster-expectations.json';
 import { describe, expect, it } from 'vitest';
 import { RosterLayoutService } from './rosterLayout.js';
 
@@ -21,6 +24,17 @@ function rankAndSignature(x: number, signature: string) {
 }
 
 describe('RosterLayoutService', () => {
+  it('keeps expected card ratings without using deck counters or clocks as grid anchors', async () => {
+    const layout = new RosterLayoutService();
+    for (const [file, cards] of Object.entries(expectations)) {
+      const image = await readFile(`src/tests/fixtures/roster-images/${file}`);
+      const hash = createHash('md5').update(image).digest('hex');
+      const detections = JSON.parse(await readFile(`src/tests/fixtures/roster-ocr/${hash}.json`, 'utf8'));
+      const { grid } = await layout.estimateGridFromBG(detections, image);
+      expect.soft(grid.map(cell => cell.powerRating).sort(), file).toEqual(cards.map(card => card.pi).sort());
+    }
+  });
+
   it.each([0, 15])('recovers joined power ratings with a %ipx left shift', async offset => {
     const image = await sharp({ create: { width: 2796, height: 1290, channels: 3, background: '#222' } }).png().toBuffer();
     const detections = [

@@ -30,6 +30,10 @@ export interface ChampionData {
 }
 
 export interface RosterUpdateResult {
+  review?: {
+    slots: import("../../../services/roster/rosterReview.js").RosterReviewSlot[];
+    choices: { id: number; name: string }[];
+  };
   champions: RosterWithChampion[][];
   count: number;
   errors?: string[];

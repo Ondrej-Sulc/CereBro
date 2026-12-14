@@ -75,7 +75,7 @@ export function RosterUpdateClient({ currentUser, allProfiles, allianceMembers, 
                 </Select>
             </div>
             
-            <RosterUpdateForm targetPlayerId={targetPlayerId === currentUser.id ? undefined : targetPlayerId} quota={quota} />
+            <RosterUpdateForm key={targetPlayerId} targetPlayerId={targetPlayerId === currentUser.id ? undefined : targetPlayerId} quota={quota} />
         </div>
     );
 }
