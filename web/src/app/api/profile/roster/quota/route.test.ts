@@ -88,6 +88,17 @@ describe("roster upload allowance", () => {
     expect(await (await upload(undefined, "uploader")).json()).not.toHaveProperty("diagnostics");
   });
 
+  it.each([
+    ["stats-view", "No text detected in image", "Battlegrounds"],
+    ["grid-view", "Could not detect any text in the image.", "My Champions"],
+  ])("treats a text-free %s screenshot as an empty result", async (mode, message, guidance) => {
+    mocks.quota.mockResolvedValue({ ...blocked, allowed: true });
+    mocks.scan.mockRejectedValueOnce(new Error(message));
+    const body = await (await upload(undefined, "uploader", mode)).json();
+    expect(body).toMatchObject({ count: 0, errors: [expect.stringContaining(guidance)] });
+    expect(mocks.record.mock.calls[0][0].data.metadata.failureReasons).toEqual(["no_champions"]);
+  });
+
   it("uses the outstanding amount, applies the payment minimum, and falls back for unsupported prices", () => {
     expect(rosterLifetimeCheckoutMinor(0)).toBe(1000);
     expect(rosterLifetimeCheckoutMinor(326)).toBe(674);

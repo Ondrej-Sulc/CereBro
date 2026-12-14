@@ -252,7 +252,10 @@ export const POST = withRouteContext(async (req: NextRequest) => {
         }
         logger.info({ playerId: effectivePlayerId, index, addedCount: added.length, duration: Date.now() - fileStartTime }, "Successfully processed roster screenshot");
       } catch (err: unknown) {
-        const noText = err instanceof Error && err.message === "Could not detect any text in the image.";
+        // Battlegrounds and My Champions use different OCR processors.
+        const noText = err instanceof Error && (
+          err.message === "No text detected in image" || err.message === "Could not detect any text in the image."
+        );
         reason = noText ? "empty" : "interrupted";
         failureReasons.push(noText ? "no_champions" : "processing_error");
         if (!noText) logger.error({ error: err, playerId: effectivePlayerId, index }, "Error processing roster screenshot");
