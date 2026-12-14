@@ -4,12 +4,13 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { JSDOM } from "jsdom";
 import { beforeEach, expect, it, vi } from "vitest";
 
-const boundary = vi.hoisted(() => ({ auth: vi.fn(), player: vi.fn(), champions: vi.fn(), relics: vi.fn(), counts: { players: 120, alliances: 12, rosters: 12345, videos: 500 } }));
+const boundary = vi.hoisted(() => ({ auth: vi.fn(), player: vi.fn(), plan: vi.fn(), champions: vi.fn(), relics: vi.fn(), counts: { players: 120, alliances: 12, rosters: 12345, videos: 500 } }));
 vi.mock("@/auth", () => ({ auth: boundary.auth }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock("@/lib/auth-helpers", () => ({ getUserPlayerWithAlliance: boundary.player }));
 vi.mock("next/cache", () => ({ unstable_cache: (fn: unknown) => fn }));
 vi.mock("@/lib/prisma", () => ({ prisma: {
+  war: { findFirst: boundary.plan },
   player: { count: async () => boundary.counts.players }, alliance: { count: async () => boundary.counts.alliances },
   roster: { count: async () => boundary.counts.rosters }, warVideo: { count: async () => boundary.counts.videos },
   champion: { findMany: boundary.champions },
@@ -41,6 +42,7 @@ async function renderHome() {
 beforeEach(() => {
   boundary.auth.mockResolvedValue(null);
   boundary.player.mockResolvedValue(null);
+  boundary.plan.mockResolvedValue(null);
   Object.assign(boundary.counts, { players: 120, alliances: 12, rosters: 12345, videos: 500 });
   boundary.champions.mockResolvedValue([
     { gameId: "ghostrider_reyes", name: "Ghost Rider (Robbie Reyes)", slug: "ghost-rider-robbie-reyes", class: "MYSTIC", images: { hero: "https://storage.googleapis.com/champion-images/test/ghost-rider-hero.webp", p_128: "https://storage.googleapis.com/champion-images/test/ghost-rider.png" } },
@@ -214,6 +216,20 @@ it("retains planning, roster, bot, setup and supporter entry points and describe
   expect(document.querySelector("#setup")?.textContent).toContain("link its Discord server");
   expect(document.querySelectorAll("#faq details").length).toBeGreaterThan(0);
   expect(document.body.textContent).not.toContain("within 24 hours");
+});
+
+it("prioritizes the active profile's briefing and keeps the planner and catalogs reachable", async () => {
+  boundary.auth.mockResolvedValue({ user: { id: "user-1" } });
+  boundary.player.mockResolvedValue({ id: "p", ingameName: "Sol", allianceId: "a", permissions: [] });
+  boundary.plan.mockResolvedValueOnce({
+    id: "active", alliance: { activeDefensePlan: null }, season: 64, warNumber: 7, extraChampions: [],
+    fights: [{ playerId: "p", node: { nodeNumber: 4 }, battlegroup: 2, prefightChampions: [] }],
+  });
+  const document = await renderHome();
+  expect(document.querySelector("main h1")?.textContent).toBe("My War");
+  expect(document.querySelector('main a[href="/planning/active/my-war"]')?.textContent).toContain("View my 1 fight");
+  expect(document.querySelector('nav[aria-label="Quick links"] a[href="/planning"]')).not.toBeNull();
+  expect(document.querySelector("#explore")).not.toBeNull();
 });
 
 it("uses the application's single main landmark for all homepage content", async () => {
