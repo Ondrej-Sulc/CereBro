@@ -49,21 +49,18 @@ function Fighter({ name, attacker }: { name: string; attacker: Pick<Champion, "n
   </div>;
 }
 
-function DeathCount({ index, death, onChange }: { index: number; death: number; onChange: (value: number) => void }) {
-  const label = "Attempt " + (index + 1);
+export function DeathCounter({ index, death, onChange }: { index?: number; death: number; onChange: (value: number) => void }) {
+  const label = index == null ? "" : "Attempt " + (index + 1) + " ";
   const count = Number.isNaN(death) ? 0 : death;
-  return <div className={styles.deaths}>
-    <span><Skull size={14} /><span>Deaths</span></span>
-    <div className={styles.counter}>
-      <button type="button" aria-label={label + " remove death"} disabled={count <= 0}
-        onClick={() => onChange(count - 1)}><Minus size={16} /></button>
-      <input type="number" aria-label={label + " deaths"} min={0} max={999} inputMode="numeric"
-        value={Number.isNaN(death) ? "" : death} onFocus={e => e.target.select()}
-        onBlur={() => { if (Number.isNaN(death)) onChange(0); }}
-        onChange={e => onChange(e.currentTarget.valueAsNumber)} />
-      <button type="button" aria-label={label + " add death"} disabled={count >= 999}
-        onClick={() => onChange(count + 1)}><Plus size={16} /></button>
-    </div>
+  return <div className={styles.counter}>
+    <button type="button" aria-label={label + "remove death"} disabled={count <= 0}
+      onClick={() => onChange(count - 1)}><Minus size={16} /></button>
+    <input type="number" id={index == null ? "deaths" : undefined} aria-label={index == null ? undefined : label + "deaths"}
+      min={0} max={999} inputMode="numeric" value={Number.isNaN(death) ? "" : death} onFocus={e => e.target.select()}
+      onBlur={() => { if (Number.isNaN(death)) onChange(0); }}
+      onChange={e => onChange(e.currentTarget.valueAsNumber)} />
+    <button type="button" aria-label={label + "add death"} disabled={count >= 999}
+      onClick={() => onChange(count + 1)}><Plus size={16} /></button>
   </div>;
 }
 
@@ -113,7 +110,7 @@ function CreditBar({ rows }: { rows: { contribution?: number | null }[] }) {
   </div>;
 }
 
-function SharedFight({ saved }: { saved: FightWithNode[] }) {
+function SharedFight({ saved, children }: { saved: FightWithNode[]; children: React.ReactNode }) {
   const total = saved.reduce((sum, f) => sum + f.death, 0);
   return <section className={styles.summary}>
     <div className={styles.summaryHeading}>
@@ -129,6 +126,7 @@ function SharedFight({ saved }: { saved: FightWithNode[] }) {
       </div>
     </div>)}
     {saved[0].contribution == null && <p>Estimated equal split</p>}
+    {children}
   </section>;
 }
 
@@ -198,11 +196,11 @@ export function AttemptEditor({ fight, champions, players, readOnly, pendingDeat
     };
   });
 
+  const action = !readOnly && <button type="button" className={styles.attemptAction} onClick={open} disabled={pendingDeath}>
+    {shared ? <><Pencil size={14}/>Edit attempts</> : <><Plus size={16}/>Add attempt</>}
+  </button>;
   return <>
-    {shared && <SharedFight saved={saved} />}
-    {!readOnly && <Button type="button" variant="outline" className="min-h-10 border-sky-900 text-sky-200" onClick={open} disabled={pendingDeath}>
-      {shared ? "Edit attempts" : <><Plus className="mr-1 h-4 w-4"/>Add attempt</>}
-    </Button>}
+    {shared ? <SharedFight saved={saved}>{action}</SharedFight> : action}
     <Dialog open={!!draft} onOpenChange={val => { if (!val && !busy) setDraft(null); }}>
       <DialogContent data-attempt-editor="" className="flex max-h-[94dvh] w-[calc(100%-1rem)] max-w-xl flex-col gap-0 overflow-hidden rounded-2xl border-[#304665] bg-[#0b1425] p-0 text-slate-100 focus:outline-none sm:rounded-2xl"
         onOpenAutoFocus={event => { event.preventDefault(); (event.target as HTMLElement).focus(); }}
@@ -248,7 +246,10 @@ export function AttemptEditor({ fight, champions, players, readOnly, pendingDeat
                   {i > 0 && <button type="button" aria-label={"Change player or attacker for attempt " + (i+1)}
                     title="Change player or attacker" onClick={() => setEditing(i)}><Pencil size={15}/></button>}
                 </div>}
-                <DeathCount index={i} death={row.death} onChange={death => update(i, { death })} />
+                <div className={styles.deaths}>
+                  <span><Skull size={14} /><span>Deaths</span></span>
+                  <DeathCounter index={i} death={row.death} onChange={death => update(i, { death })} />
+                </div>
               </section>;
             })}
             {rows.length < 30 && <button type="button" className={styles.add} onClick={() => change(append(rows))}>

@@ -5,8 +5,6 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { FightWithNode } from "@cerebro/core/data/war-planning/types";
 import NodeEditor from "./index";
 
-vi.mock("@/components/comboboxes/ChampionCombobox", () => ({ ChampionCombobox: () => null }));
-vi.mock("@/components/comboboxes/PlayerCombobox", () => ({ PlayerCombobox: () => null }));
 vi.mock("@/app/planning/attempt-actions", () => ({ saveWarAttempts: vi.fn() }));
 vi.mock("./node-history", () => ({ NodeHistory: () => null }));
 vi.mock("./prefight-selector", () => ({ PrefightSelector: () => null }));
@@ -29,14 +27,55 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function render(id: string | null = "fight", notes = "Original", death = 0) {
-  const fight = id ? { id, notes, death, defenderId: 1, battlegroup: 1 } as FightWithNode : null;
+function render(id: string | null = "fight", notes = "Original", death = 0, assignment?: Partial<FightWithNode>, readOnly = false) {
+  const fight = id ? { id, notes, death, defenderId: 1, battlegroup: 1, ...assignment } as FightWithNode : null;
   act(() => root.render(<NodeEditor warId="war" nodeId={id === "other" ? 5 : 4}
+    isReadOnly={readOnly}
     battlegroup={1} currentFight={fight} onSave={payload => save(payload)} onClose={vi.fn()}
     historyFilters={{ onlyCurrentTier: false, onlyAlliance: false, minSeason: undefined }}
     onHistoryFiltersChange={vi.fn()} historyCache={{ current: new Map() }}
     players={[]} champions={[]} currentFights={fight ? [fight] : []} extraChampions={[]} seasonBans={[]} warBans={[]} />));
 }
+
+const assigned = {
+  playerId: "player", attackerId: 2, node: { nodeNumber: 4 },
+  attacker: { id: 2, name: "Hulkling", class: "COSMIC" },
+  defender: { id: 1, name: "Nick Fury", class: "SKILL" },
+} as FightWithNode;
+
+it("keeps the attempt action with the death counter and blocks it while the count is pending", () => {
+  render("fight", "Original", 0, assigned);
+  const result = document.querySelector('[aria-label="Fight result"]')!;
+  const add = Array.from(result.querySelectorAll("button")).find(b => b.textContent === "Add attempt")!;
+  expect(result.querySelector("#deaths")).toBeTruthy();
+  expect(add.disabled).toBe(false);
+  act(() => result.querySelector<HTMLButtonElement>('[aria-label="add death"]')!.click());
+  expect(add.disabled).toBe(true);
+  act(() => vi.advanceTimersByTime(1000));
+  expect(save).toHaveBeenCalledExactlyOnceWith({ id: "fight", warId: "war", battlegroup: 1, nodeId: 4, death: 1 });
+  render("fight", "Original", 1, assigned);
+  expect(add.disabled).toBe(false);
+  act(() => add.click());
+  expect(document.querySelector<HTMLInputElement>('[aria-label="Attempt 1 deaths"]')?.value).toBe("1");
+});
+
+it("allows clearing a matchup slot without changing the other assignments", () => {
+  render("fight", "Original", 0, assigned);
+  act(() => document.querySelector<HTMLButtonElement>('[aria-label="Clear attacker"]')!.click());
+  expect(save).toHaveBeenCalledExactlyOnceWith({ id: "fight", warId: "war", battlegroup: 1, nodeId: 4, attackerId: null });
+  expect(document.querySelector('[aria-label="Defender, Nick Fury"]')).toBeTruthy();
+});
+
+it("keeps a read-only matchup visible without editing or clear actions", () => {
+  render("fight", "Original", 2, assigned, true);
+  for (const role of ["Attacker, Hulkling", "Defender, Nick Fury", "Player"]) {
+    expect(document.querySelector<HTMLButtonElement>('[aria-label="' + role + '"]')?.disabled).toBe(true);
+  }
+  expect(document.querySelector('[aria-label^="Clear"]')).toBeNull();
+  expect(document.querySelector('output#deaths')?.textContent).toBe("2");
+  expect(document.querySelector('[aria-label="Fight result"] button')).toBeNull();
+  expect(document.querySelector('textarea')?.readOnly).toBe(true);
+});
 
 function edit(id: string, value: string) {
   const field = document.getElementById(id) as HTMLTextAreaElement | HTMLInputElement;

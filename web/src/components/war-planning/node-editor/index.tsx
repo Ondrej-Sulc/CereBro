@@ -3,23 +3,22 @@
 import { useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef } from "react";
 import { WarFight, War } from "@prisma/client";
 import { Champion } from "@/types/champion";
-import { Button } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
-import { Input } from "@/components/ui/input";
-import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
-import { ChampionCombobox } from "@/components/comboboxes/ChampionCombobox";
 import { PlayerCombobox } from "@/components/comboboxes/PlayerCombobox";
-import { AttemptEditor } from "./attempt-editor";
+import { AttemptEditor, DeathCounter } from "./attempt-editor";
 import { PrefightSelector } from "./prefight-selector";
 import { HistoricalFightStat } from "@/app/planning/history-actions";
-import { X, TriangleAlert } from "lucide-react";
+import { Route, Skull, Star, StickyNote, TriangleAlert, X } from "lucide-react";
 import { AttackPreferenceBadge } from "../attack-preference-badge";
 import { PlayerWithRoster, FightWithNode, SeasonBanWithChampion, WarBanWithChampion } from "@cerebro/core/data/war-planning/types";
 import { ActiveModifiers } from "./active-modifiers";
 import { NodeHistory } from "./node-history";
 import { ExtraChampion, WarTacticWithTags } from "../hooks/use-war-planning";
 import { getActiveModifiers } from "@/lib/node-modifier-utils";
+import { fightRoute, bestRosterEntry } from "@/lib/war-briefing";
+import { WarRouteArt } from "../my-war/summary";
+import { MatchupPicker } from "./matchup-picker";
+import styles from "./node-editor.module.css";
 
 interface NodeEditorProps {
   onClose: () => void;
@@ -423,171 +422,110 @@ function FightEditor({
   if (nodeId === null) return null;
   const shared = !!currentFight?.attempts?.length;
 
+  const defender = champions.find(c => c.id === defenderId) ?? (defenderId ? currentFight?.defender : null);
+  const attacker = champions.find(c => c.id === attackerId) ?? (attackerId ? currentFight?.attacker : null);
+  const player = availablePlayers.find(p => p.id === playerId);
+  const rank = player && attackerId ? bestRosterEntry(player.roster, attackerId) : undefined;
+  const avoidsAttacker = player?.attackPreferences?.some(p => p.championId === attackerId);
+  const deaths = draft?.death?.value ?? currentFight?.death ?? 0;
+  const attempts = currentFight && <AttemptEditor onSaved={onAttemptsSaved} fight={currentFight}
+    players={players} champions={champions} readOnly={isReadOnly} pendingDeath={!!draft?.death} />;
+
+  function changeDeaths(count: number) {
+    const value = Number.isNaN(count) ? "" : Math.min(999, Math.max(0, Math.trunc(count)));
+    setDraft(prev => {
+      const initial = prev?.death?.initial ?? currentFight?.death ?? 0;
+      if (value === initial) return prev?.notes ? { notes: prev.notes } : null;
+      return { ...prev, death: { initial, value } };
+    });
+  }
+
   return (
-    <div className="flex flex-col h-full bg-slate-950 border-l border-slate-800">
-      <div className="p-4 border-b border-slate-800">
-        <div className="flex items-start justify-between">
-          <div>
-            <h3 className="font-semibold text-lg">Node {nodeId}</h3>
-          </div>
-          <Button variant="ghost" size="icon" onClick={onClose} className="-mt-1 -mr-2">
-              <X className="h-4 w-4" />
-          </Button>
+    <div className={styles.panel}>
+      <header className={styles.header}>
+        <WarRouteArt />
+        <div className={styles.route}>
+          <Route size={14} />BG {battlegroup} · {fightRoute(nodeId, currentWar?.mapType ?? "STANDARD")}
         </div>
-        <ActiveModifiers modifiers={activeModifiers} />
-      </div>
+        <h3>Node {nodeId}</h3>
+        <button type="button" className={styles.close} onClick={onClose} aria-label="Close node"><X size={18}/></button>
+      </header>
 
-      {error && (
-          <div className="mx-4 mt-4 p-3 rounded-md bg-red-500/10 border border-red-500/20 flex items-start gap-2.5 animate-in fade-in slide-in-from-top-2">
-              <TriangleAlert className="h-4 w-4 text-red-500 mt-0.5 shrink-0" />
-              <div className="text-xs text-red-200 leading-relaxed">
-                  {error}
-              </div>
+      <div className={styles.body}>
+        {activeModifiers.length > 0 && <div className={styles.modifiers}><ActiveModifiers modifiers={activeModifiers} /></div>}
+        {error && <div role="alert" className={styles.error}><TriangleAlert size={16}/>{error}</div>}
+
+        <section className={styles.assignment} aria-label="Matchup">
+          <div className={shared ? styles.single : styles.duel}>
+            {!shared && <>
+              <MatchupPicker role="Attacker" options={displayChampions} selected={attacker} value={attackerId}
+                disabled={isReadOnly} onSelect={handleAttackerChange}>
+                {rank && <span className={styles.rank}>
+                  <span>{rank.stars}<Star size={11} fill="currentColor"/></span>
+                  R{rank.rank}{rank.isAscended ? "+" : ""}
+                  {rank.isAwakened && rank.sigLevel > 0 && <b>S{rank.sigLevel}</b>}
+                </span>}
+                {attackerTacticMatch && <span className={styles.tactic}>Tactic · {activeTactic?.attackTag?.name}</span>}
+              </MatchupPicker>
+              <span className={styles.versus} aria-hidden>VS</span>
+            </>}
+            <MatchupPicker role="Defender" options={champions} selected={defender} value={defenderId}
+              disabled={isReadOnly || shared} onSelect={handleDefenderChange}
+              open={!isReadOnly && !shared && isDefenderOpen} onOpenChange={setIsDefenderOpen}>
+              {defenderTacticMatch && <span className={styles.tactic}>Tactic · {activeTactic?.defenseTag?.name}</span>}
+            </MatchupPicker>
           </div>
-      )}
-
-      <div className="flex-1 overflow-y-auto p-4">
-        <div className="grid gap-4">
-          
-          {/* Defender */}
-          <div className="grid grid-cols-4 items-center gap-4">
-            <Label htmlFor="defender" className="text-right">Defender</Label>
-            <div className="col-span-3">
-              <div className="flex flex-col gap-1">
-                  <ChampionCombobox
-                    champions={champions}
-                    value={defenderId !== undefined ? String(defenderId) : ""}
-                    onSelect={handleDefenderChange}
-                    open={!isReadOnly && !shared && isDefenderOpen}
-                    onOpenChange={(val) => !isReadOnly && setIsDefenderOpen(val)}
-                    disabled={isReadOnly || shared}
-                  />
-                  {defenderTacticMatch && (
-                      <div className="flex items-center gap-1.5 animate-in fade-in slide-in-from-top-1">
-                          <Badge variant="outline" className="border-red-500 text-red-400 bg-red-500/10 text-[10px] px-1.5 py-0 h-5">
-                              Tactic: {activeTactic?.defenseTag?.name}
-                          </Badge>
-                      </div>
-                  )}
-              </div>
-            </div>
-          </div>
-
           {!shared && <>
-          {/* Player (Reordered) */}
-          <div className="grid grid-cols-4 items-center gap-4">
-            <Label htmlFor="player" className="text-right">Player</Label>
-            <div className="col-span-3">
-              <PlayerCombobox
-                players={availablePlayers}
-                value={playerId}
-                onSelect={handlePlayerChange}
-                attackerId={attackerId}
-                showAttackPreferenceMarker
-                disabled={isReadOnly || shared}
-              />
+            <div className={styles.player}>
+              <span>Player</span>
+              <PlayerCombobox players={availablePlayers} value={playerId} onSelect={handlePlayerChange} label="Player"
+                attackerId={attackerId} showAttackPreferenceMarker disabled={isReadOnly}
+                placeholder={isReadOnly ? "Unassigned" : "Select player"} className={styles.playerPicker}/>
             </div>
-          </div>
-
-          {/* Attacker (Reordered & Smart) */}
-          <div className="grid grid-cols-4 items-center gap-4">
-            <Label htmlFor="attacker" className="text-right">Attacker</Label>
-            <div className="col-span-3">
-              <div className="flex flex-col gap-1">
-                  <ChampionCombobox
-                    champions={displayChampions}
-                    value={attackerId !== undefined ? String(attackerId) : ""}
-                    onSelect={handleAttackerChange}
-                    placeholder={playerId ? "Select from roster..." : "Select counter..."}
-                    disabled={isReadOnly || shared}
-                  />
-                  {attackerTacticMatch && (
-                      <div className="flex items-center gap-1.5 animate-in fade-in slide-in-from-top-1">
-                          <Badge variant="outline" className="border-emerald-500 text-emerald-400 bg-emerald-500/10 text-[10px] px-1.5 py-0 h-5">
-                              Tactic: {activeTactic?.attackTag?.name}
-                          </Badge>
-                      </div>
-                  )}
-                  {isAttackerOnDefense && (
-                      <div className="flex items-center gap-1.5 animate-in fade-in slide-in-from-top-1 text-amber-500 text-xs font-medium">
-                          <TriangleAlert className="h-3.5 w-3.5" />
-                          <span>Placed on Defense</span>
-                      </div>
-                  )}
-              </div>
-            </div>
-          </div>
-
+            {avoidsAttacker && <p className={styles.warning}><AttackPreferenceBadge/>Prefers to avoid this attacker</p>}
+            {isAttackerOnDefense && <p className={styles.warning}><TriangleAlert size={15}/>Placed on Defense</p>}
           </>}
-          {/* Prefights */}
-          <div className="grid grid-cols-4 items-start gap-4">
-            <Label htmlFor="prefight" className="text-right pt-2">Prefights</Label>
-            <div className="col-span-3">
-              <PrefightSelector
-                prefights={prefights}
-                onChange={handlePrefightsChange}
-                availableChampions={prefightChampionsList}
-                allChampions={champions}
-                players={prefightAvailablePlayers}
-                disabled={isReadOnly}
-              />
-            </div>
-          </div>
-          
-          {/* Deaths */}
-          {!shared && <div className="grid grid-cols-4 items-center gap-4">
-            <Label htmlFor="deaths" className="text-right">Deaths</Label>
-            <Input
-              id="deaths"
-              type="number"
-              value={draft?.death?.value ?? currentFight?.death ?? 0}
-              onChange={(e) => {
-                  const value = e.target.value === "" ? "" : parseInt(e.target.value, 10);
-                  setDraft(prev => {
-                    const initial = prev?.death?.initial ?? currentFight?.death ?? 0;
-                    if (value === initial) return prev?.notes ? { notes: prev.notes } : null;
-                    return { ...prev, death: { initial, value } };
-                  });
-              }}
-              onFocus={(e) => e.target.select()}
-              className="col-span-3 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-              readOnly={isReadOnly}
-              disabled={isReadOnly}
-            />
-          </div>}
-          {currentFight && <AttemptEditor onSaved={onAttemptsSaved} fight={currentFight} players={players} champions={champions} readOnly={isReadOnly} pendingDeath={!!draft?.death} />}
+        </section>
 
-          {/* Notes */}
-          <div className="grid grid-cols-4 items-center gap-4">
-            <Label htmlFor="notes" className="text-right">Notes</Label>
-            <Textarea
-              id="notes"
-              value={draft?.notes?.value ?? currentFight?.notes ?? ""}
-              onChange={(e) => {
-                  const value = e.target.value;
-                  setDraft(prev => {
-                    const initial = prev?.notes?.initial ?? currentFight?.notes ?? "";
-                    if (value === initial) return prev?.death ? { death: prev.death } : null;
-                    return { ...prev, notes: { initial, value } };
-                  });
-              }}
-              className="col-span-3"
-              readOnly={isReadOnly}
-              disabled={isReadOnly}
-            />
-          </div>
+        {shared && attempts}
+        <PrefightSelector prefights={prefights} onChange={handlePrefightsChange}
+          availableChampions={prefightChampionsList} allChampions={champions}
+          players={prefightAvailablePlayers} disabled={isReadOnly} />
 
-          {/* Historical Matchups Section */}
-          <NodeHistory
-            revision={currentFight?.attemptRevision}
-            nodeId={nodeId}
-            defenderId={defenderId}
-            currentWar={currentWar}
-            filters={historyFilters}
-            onFiltersChange={onHistoryFiltersChange}
-            cache={historyCache}
+        <div className={styles.notes}>
+          <label htmlFor="notes"><StickyNote size={16}/>Notes</label>
+          <Textarea
+            id="notes" rows={2}
+            placeholder={isReadOnly ? "No notes" : "Add a note for this fight…"}
+            value={draft?.notes?.value ?? currentFight?.notes ?? ""}
+            onChange={(e) => {
+              const value = e.target.value;
+              setDraft(prev => {
+                const initial = prev?.notes?.initial ?? currentFight?.notes ?? "";
+                if (value === initial) return prev?.death ? { death: prev.death } : null;
+                return { ...prev, notes: { initial, value } };
+              });
+            }}
+            readOnly={isReadOnly}
           />
         </div>
+
+        {!shared && <section className={styles.result} aria-label="Fight result">
+          <label htmlFor="deaths"><Skull size={17}/>Deaths</label>
+          {isReadOnly ? <output id="deaths">{deaths}</output> :
+            <DeathCounter death={deaths === "" ? NaN : deaths} onChange={changeDeaths}/>}
+          {attempts}
+        </section>}
+
+        <NodeHistory
+          revision={currentFight?.attemptRevision}
+          nodeId={nodeId}
+          defenderId={defenderId}
+          currentWar={currentWar}
+          filters={historyFilters}
+          onFiltersChange={onHistoryFiltersChange}
+          cache={historyCache}
+        />
       </div>
     </div>
   );

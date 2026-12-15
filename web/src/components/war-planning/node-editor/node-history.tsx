@@ -13,7 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { ChevronRight, PlayCircle, Settings2, Users } from "lucide-react";
+import { ChevronRight, History, PlayCircle, Settings2, Users } from "lucide-react";
 import Image from "next/image";
 import { cn } from "@/lib/utils";
 
@@ -124,16 +124,16 @@ export function NodeHistory({
   if (!defenderId) return null;
 
   return (
-    <div className="mt-4 border-t border-slate-800 pt-4">
-      <div className="flex items-center justify-between mb-3">
-        <h4 className="text-sm font-semibold">Historical Matchups</h4>
+    <div className="border-t border-slate-700/70 pt-2">
+      <div className="flex items-center justify-between mb-1">
+        <h4 className="flex items-center gap-2 text-sm font-semibold"><History size={16} className="text-sky-300"/>Historical matchups</h4>
         <div className="flex items-center gap-2">
           {isLoading && <span className="text-xs text-muted-foreground font-normal">Loading...</span>}
 
           <Popover>
             <PopoverTrigger asChild>
-              <Button variant="ghost" size="icon" className="h-6 w-6">
-                <Settings2 className="h-4 w-4 text-slate-400" />
+              <Button variant="ghost" size="icon" aria-label="Filter historical matchups" className="h-9 w-9">
+                <Settings2 className="h-4 w-4 text-slate-300" />
               </Button>
             </PopoverTrigger>
             <PopoverContent className="w-64 bg-slate-950 border-slate-800 p-4" align="end">
@@ -180,7 +180,7 @@ export function NodeHistory({
       </div>
 
       {history.length === 0 && !isLoading ? (
-        <p className="text-xs text-muted-foreground">No history found for this defender on this node.</p>
+        <p className="text-[13px] leading-5 text-slate-400">No history for this defender on this node.</p>
       ) : (
         <div className="space-y-2 max-h-[600px] overflow-y-auto pr-1">
           {history.map((stat) => (

@@ -1,14 +1,12 @@
-import React from "react";
-import { X, Plus } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Trash2, Plus, Zap } from "lucide-react";
 import { ChampionCombobox } from "@/components/comboboxes/ChampionCombobox";
 import { PlayerCombobox } from "@/components/comboboxes/PlayerCombobox";
-import { Champion, ChampionImages } from "@/types/champion";
+import { Champion } from "@/types/champion";
 import { PlayerWithRoster } from "@cerebro/core/data/war-planning/types";
-import { getChampionImageUrl, getChampionImageUrlOrPlaceholder } from '@/lib/championHelper';
+import { getChampionImageUrl } from '@/lib/championHelper';
 import Image from "next/image";
 import { getChampionClassColors } from "@/lib/championClassHelper";
-import { cn } from "@/lib/utils"; // Explicitly added cn import
+import styles from "./node-editor.module.css";
 
 interface PrefightEntry {
   championId: number;
@@ -32,7 +30,7 @@ export function PrefightSelector({
   players,
   disabled = false
 }: PrefightSelectorProps) {
-  const [isAdding, setIsAdding] = React.useState(false);
+  if (disabled && !prefights.length) return null;
 
   const handleAdd = (championIdStr: string) => {
     if (disabled) return;
@@ -41,7 +39,6 @@ export function PrefightSelector({
     if (!prefights.some(p => p.championId === championId)) {
       onChange([...prefights, { championId, playerId: null }]);
     }
-    setIsAdding(false);
   };
 
   const handleRemove = (championId: number) => {
@@ -59,99 +56,51 @@ export function PrefightSelector({
   };
 
   return (
-    <div className="flex flex-col gap-2">
-      {/* List of existing prefights */}
-      <div className="space-y-2">
-        {prefights.map((p) => {
-          // Use allChampions for lookup to ensure we display even if not in available list
-          const champ = allChampions.find(c => c.id === p.championId) || availableChampions.find(c => c.id === p.championId);
-          if (!champ) return null;
-
-          // Filter players who own this champion vs those who don't
-          const owners = players.filter(player => 
-              player.roster.some(r => r.championId === p.championId)
-          ).sort((a, b) => {
-              // Sort by rank
-              const rosterA = a.roster.find(r => r.championId === p.championId)!;
-              const rosterB = b.roster.find(r => r.championId === p.championId)!;
-              if (rosterA.stars !== rosterB.stars) return rosterB.stars - rosterA.stars;
-              if (rosterA.rank !== rosterB.rank) return rosterB.rank - rosterA.rank;
-              return a.ingameName.localeCompare(b.ingameName);
-          });
-
-          const sortedPlayers = [...owners, ...players.filter(player => !player.roster.some(r => r.championId === p.championId)).sort((a, b) => a.ingameName.localeCompare(b.ingameName))];
-
-          return (
-            <div key={p.championId} className="flex items-center gap-2 bg-slate-900/50 p-2 rounded-md border border-slate-800">
-              {/* Champion Image */}
-              <div className="relative flex-shrink-0">
-                 <Image
-                    src={getChampionImageUrlOrPlaceholder(champ.images as unknown as ChampionImages, '64')}
-                    alt={champ.name}
-                    width={32}
-                    height={32}
-                    className={cn("rounded-full border-2", getChampionClassColors(champ.class).border)}
-                 />
-              </div>
-              
-              {/* Player Selection */}
-              <div className="flex-1 min-w-0">
-                 <div className={cn("text-xs font-medium mb-1 truncate", getChampionClassColors(champ.class).text)}>{champ.name}</div>
-                 <PlayerCombobox 
-                    players={sortedPlayers}
-                    value={p.playerId || undefined}
-                    onSelect={(val) => handlePlayerChange(p.championId, val)}
-                    placeholder="Assign Player..."
-                    compact
-                    attackerId={p.championId} // Pass champion ID to show rank info
-                    disabled={disabled}
-                 />
-              </div>
-
-              {/* Remove Button */}
-              {!disabled && (
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="h-6 w-6 text-slate-500 hover:text-red-400"
-                  onClick={() => handleRemove(p.championId)}
-                >
-                  <X className="h-3 w-3" />
-                </Button>
-              )}
-            </div>
-          );
-        })}
+    <section aria-label="Prefights">
+      <div className={styles.prefightHeading}>
+        <h4><Zap size={16}/>Prefights</h4>
+        {!disabled && <ChampionCombobox
+          champions={availableChampions.filter(c => !prefights.some(p => p.championId === c.id))}
+          value="" onSelect={handleAdd}
+          trigger={<button type="button" aria-label="Add prefight"><Plus size={16}/>Add</button>}
+        />}
       </div>
+      {prefights.map((p) => {
+        // Use allChampions for lookup to ensure we display even if not in available list
+        const champ = allChampions.find(c => c.id === p.championId) || availableChampions.find(c => c.id === p.championId);
+        if (!champ) return null;
 
-      {/* Add Button / Combobox */}
-      {!disabled && (
-        isAdding ? (
-          <div className="flex gap-2 items-center animate-in fade-in zoom-in-95 duration-200">
-              <div className="flex-1">
-                  <ChampionCombobox
-                      champions={availableChampions}
-                      value=""
-                      onSelect={handleAdd}
-                      placeholder="Search champion..."
-                      onOpenChange={(open) => !open && setIsAdding(false)}
-                  />
-              </div>
-              <Button variant="ghost" size="icon" onClick={() => setIsAdding(false)}>
-                  <X className="h-4 w-4" />
-              </Button>
+        // Filter players who own this champion vs those who don't
+        const owners = players.filter(player =>
+            player.roster.some(r => r.championId === p.championId)
+        ).sort((a, b) => {
+            // Sort by rank
+            const rosterA = a.roster.find(r => r.championId === p.championId)!;
+            const rosterB = b.roster.find(r => r.championId === p.championId)!;
+            if (rosterA.stars !== rosterB.stars) return rosterB.stars - rosterA.stars;
+            if (rosterA.rank !== rosterB.rank) return rosterB.rank - rosterA.rank;
+            return a.ingameName.localeCompare(b.ingameName);
+        });
+
+        const sortedPlayers = [...owners, ...players.filter(player => !player.roster.some(r => r.championId === p.championId)).sort((a, b) => a.ingameName.localeCompare(b.ingameName))];
+
+        const color = getChampionClassColors(champ.class).color;
+        return (
+          <div key={p.championId} className={styles.prefight}>
+            <Image src={getChampionImageUrl(champ.images, "64")} unoptimized alt="" width={40} height={40}
+              style={{ borderColor: color }}/>
+            <div>
+              <strong style={{ color: `color-mix(in srgb, ${color} 62%, white)` }}>{champ.name}</strong>
+              <PlayerCombobox players={sortedPlayers} value={p.playerId || undefined}
+                onSelect={val => handlePlayerChange(p.championId, val)}
+                label={"Prefight provider for " + champ.name} placeholder={disabled ? "Unassigned" : "Choose provider"}
+                compact attackerId={p.championId} disabled={disabled} className={styles.provider}/>
+            </div>
+            {!disabled && <button type="button" aria-label={"Remove " + champ.name + " prefight"}
+              onClick={() => handleRemove(p.championId)}><Trash2 size={15}/></button>}
           </div>
-        ) : (
-          <Button 
-              variant="outline" 
-              size="sm" 
-              className="w-full border-dashed border-slate-700 hover:bg-slate-800 text-slate-400"
-              onClick={() => setIsAdding(true)}
-          >
-              <Plus className="h-3 w-3 mr-2" /> Add Prefight
-          </Button>
-        )
-      )}
-    </div>
+        );
+      })}
+    </section>
   );
 }

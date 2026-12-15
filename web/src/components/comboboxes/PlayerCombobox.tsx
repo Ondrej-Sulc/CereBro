@@ -28,6 +28,7 @@ interface PlayerComboboxProps {
   value: PlayerWithRoster["id"] | undefined;
   onSelect: (value: PlayerWithRoster["id"] | undefined) => void;
   placeholder?: string;
+  label?: string;
   className?: string;
   attackerId?: number; // To show rank info
   compact?: boolean;
@@ -52,6 +53,7 @@ export const PlayerCombobox = React.memo(function PlayerCombobox({
   value,
   onSelect,
   placeholder = "Select player...",
+  label,
   className,
   attackerId,
   compact,
@@ -112,6 +114,7 @@ export const PlayerCombobox = React.memo(function PlayerCombobox({
         <Button
           variant="outline"
           role="combobox"
+          aria-label={label ? [label, selectedPlayer?.ingameName].filter(Boolean).join(", ") : undefined}
           aria-expanded={open}
           className={cn(
               "w-full justify-between pr-2 pl-0 rounded-full", 
@@ -144,10 +147,19 @@ export const PlayerCombobox = React.memo(function PlayerCombobox({
              )}
           </div>
 
-          <div className="flex items-center ml-2">
+          {!disabled && <div className="flex items-center ml-2">
             {value ? (
               <div 
                 role="button"
+                aria-label="Clear player"
+                tabIndex={0}
+                onKeyDown={event => {
+                  if (event.key === "Enter" || event.key === " ") {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    onSelect(undefined);
+                  }
+                }}
                 onClick={handleClear}
                 className="p-0.5 rounded-full hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-500 hover:text-slate-200"
               >
@@ -156,7 +168,7 @@ export const PlayerCombobox = React.memo(function PlayerCombobox({
             ) : (
                 <ChevronsUpDown className="h-4 w-4 shrink-0 opacity-50" />
             )}
-          </div>
+          </div>}
         </Button>
       </PopoverTrigger>
             <PopoverContent

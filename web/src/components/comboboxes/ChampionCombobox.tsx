@@ -44,6 +44,8 @@ interface ChampionComboboxProps {
   onOpenChange?: (open: boolean) => void;
   activeChampionIds?: Set<string>;
   disabled?: boolean;
+  /** Use a custom button for compact pickers while keeping the full search panel. */
+  trigger?: React.ReactElement;
   /** Hide only the closed trigger's portrait; dropdown options retain theirs. */
   showSelectedPortrait?: boolean;
 }
@@ -59,6 +61,7 @@ export const ChampionCombobox = React.memo(function ChampionCombobox({
   onOpenChange: controlledOnOpenChange,
   activeChampionIds,
   disabled,
+  trigger,
   showSelectedPortrait = true,
 }: ChampionComboboxProps) {
   const [internalOpen, setInternalOpen] = React.useState(false);
@@ -152,7 +155,8 @@ export const ChampionCombobox = React.memo(function ChampionCombobox({
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
+      <PopoverTrigger asChild disabled={disabled}>
+        {trigger ?? (
         <Button
           id={id}
           variant="outline"
@@ -225,11 +229,12 @@ export const ChampionCombobox = React.memo(function ChampionCombobox({
             )}
           </div>
         </Button>
+        )}
       </PopoverTrigger>
 
       <PopoverContent
         sideOffset={4}
-        className="w-[--radix-popover-trigger-width] p-0"
+        className={cn("p-0", trigger ? "w-[min(21rem,calc(100vw-2rem))]" : "w-[--radix-popover-trigger-width]")}
         onWheel={(e) => e.stopPropagation()}
         onTouchStart={(e) => e.stopPropagation()}
         onTouchMove={(e) => e.stopPropagation()}
