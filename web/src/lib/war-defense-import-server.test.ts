@@ -116,7 +116,7 @@ describe("attack planner defender import", () => {
       where: { ...target, node: { nodeNumber: { in: [37, 38] } } },
     }));
     expect(db.warFight.updateMany).toHaveBeenCalledExactlyOnceWith({
-      where: { id: fight.id, defenderId: 7 },
+      where: { id: fight.id, defenderId: 7, attemptCount: 1 },
       data: { defenderId: 54 },
     });
     expect(db.warFight.createMany).toHaveBeenCalledExactlyOnceWith({

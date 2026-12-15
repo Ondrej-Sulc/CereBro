@@ -86,9 +86,9 @@ export function CombatHistoryDialog({ player, onClose }: CombatHistoryDialogProp
                         </div>
                     </div>
                     <div className="text-center bg-slate-950/50 border border-slate-800/60 rounded-lg px-4 py-2 min-w-[100px]">
-                        <div className="text-xs font-black text-slate-500 uppercase mb-0.5">Survival</div>
+                        <div className="text-xs font-black text-slate-500 uppercase mb-0.5">Solo rate</div>
                         <div className="text-lg font-black italic text-emerald-400 font-mono">
-                            {(((player.fights - player.deaths) / (player.fights || 1)) * 100).toFixed(0)}%
+                            {Math.max(0, ((player.fights - (player.nonSolos ?? player.deaths)) / (player.fights || 1)) * 100).toFixed(0)}%
                         </div>
                     </div>
                     <div className="text-center bg-slate-950/50 border border-slate-800/60 rounded-lg px-4 py-2 min-w-[100px]">
@@ -104,6 +104,10 @@ export function CombatHistoryDialog({ player, onClose }: CombatHistoryDialogProp
           </DialogHeader>
 
           <div className="p-6 relative z-10 overflow-y-auto flex-1 custom-scrollbar">
+            {!!player.sharedFights && <div className="mb-4 rounded-lg border border-sky-900 bg-sky-950/30 p-3 text-sm text-sky-100">
+              <strong>{!!player.estimatedFights && "≈"}{Number((player.fightCredit ?? 0).toFixed(2))} fight credit</strong> · {player.sharedFights} shared · {player.cleanups ?? 0} cleanups
+              {!!player.estimatedFights && <p className="mt-1 text-xs text-slate-300">≈ includes estimated equal splits</p>}
+            </div>}
             <div className="space-y-4">
             {player.warStats
                 .sort((a, b) => b.warNumber - a.warNumber)
@@ -144,7 +148,7 @@ export function CombatHistoryDialog({ player, onClose }: CombatHistoryDialogProp
                                             war.deaths === 0 ? "text-emerald-400" : "text-red-400"
                                         )}>
                                             {war.deaths > 0 && <Skull className="w-4 h-4" />}
-                                            {war.deaths === 0 ? "SOLO" : `${war.deaths} DEATH${war.deaths > 1 ? "S" : ""}`}
+                                            {war.deaths === 0 ? (war.fightDetails.some(f => f.attempt) ? "NO DEATHS" : "SOLO") : `${war.deaths} DEATH${war.deaths > 1 ? "S" : ""}`}
                                         </div>
                                     </div>
                                     {isExpanded ? <ChevronDown className="w-5 h-5 text-slate-600" /> : <ChevronRight className="w-5 h-5 text-slate-600" />}
@@ -219,13 +223,14 @@ export function CombatHistoryDialog({ player, onClose }: CombatHistoryDialogProp
                                                     )} title={`Node: ${fight.nodeDifficulty.toFixed(2)} × Def: ${fight.defenderDifficulty.toFixed(2)} × Type: ${fight.nodeTypeMultiplier.toFixed(2)}`}>
                                                         {fight.fightScore >= 0 ? '+' : ''}{fight.fightScore.toFixed(2)}
                                                     </span>
+                                                    {fight.attempt && <span className="text-xs font-semibold text-sky-200">{fight.attempt} · {fight.share}</span>}
                                                     {fight.deaths > 0 ? (
                                                         <div className="flex items-center gap-1.5 text-red-400 text-sm font-black uppercase italic tracking-tighter">
                                                             <Skull className="w-3.5 h-3.5" />
                                                             {fight.deaths} Death{fight.deaths > 1 ? "s" : ""}
                                                         </div>
                                                     ) : (
-                                                        <div className="flex items-center gap-2 text-emerald-500 text-sm font-black uppercase italic tracking-tighter">
+                                                        fight.attempt ? null : <div className="flex items-center gap-2 text-emerald-500 text-sm font-black uppercase italic tracking-tighter">
                                                             <Trophy className="w-3.5 h-3.5" />
                                                             Solo
                                                         </div>

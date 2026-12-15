@@ -82,7 +82,7 @@ export const getBatchHistoricalCounters = withActionContext('getBatchHistoricalC
       "wf"."attackerId",
       COUNT(*) as "totalFights",
       SUM("wf"."death") as "totalDeaths",
-      COUNT(CASE WHEN "wf"."death" = 0 THEN 1 END) as "solos",
+      COUNT(CASE WHEN "wf"."death" = 0 AND "wf"."attemptCount" = 1 THEN 1 END) as "solos",
       SUM("recorded"."videoCount")::bigint as "videoCount",
       (array_agg("recorded"."sampleVideoUrl" ORDER BY "wf"."createdAt", "wf"."id") FILTER (WHERE "recorded"."sampleVideoInternalId" IS NOT NULL))[1] as "sampleVideoUrl",
       (array_agg("recorded"."sampleVideoInternalId" ORDER BY "wf"."createdAt", "wf"."id") FILTER (WHERE "recorded"."sampleVideoInternalId" IS NOT NULL))[1] as "sampleVideoInternalId",
@@ -214,7 +214,7 @@ export const getHistoricalNodeDefenseStats = withActionContext('getHistoricalNod
       }
     },
     select: {
-      death: true,
+      death: true, attemptOfId: true,
       defender: { select: { id: true, name: true, class: true, images: true } },
     },
   });
@@ -233,7 +233,7 @@ export const getHistoricalNodeDefenseStats = withActionContext('getHistoricalNod
       deaths: 0,
     };
 
-    existing.fights += 1;
+    if (!fight.attemptOfId) existing.fights += 1;
     existing.deaths += fight.death;
     statsMap.set(fight.defender.id, existing);
   }
@@ -320,7 +320,7 @@ export const getHistoricalCounters = withActionContext('getHistoricalCounters', 
     const stat = statsMap.get(attackerId)!;
     stat.totalFights++;
     stat.deaths += fight.death;
-    if (fight.death === 0) stat.solos++;
+    if (fight.death === 0 && !(fight.attemptCount > 1)) stat.solos++;
     const videos = getFightRecordings(fight).filter(video => canViewFightRecording(video, fight.war.allianceId, viewer));
     if (videos.length) {
         stat.videoCount += videos.length;

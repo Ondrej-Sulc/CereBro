@@ -115,7 +115,17 @@ export const GET = withRouteContext(async (request) => {
 
     // Validate the actual viewer-filtered representation, including linked videos,
     // prefights and player metadata. No war snapshot is stored in a shared cache.
-    const body = JSON.stringify(mappedFights);
+    const byAssignment = new Map<string, typeof mappedFights>();
+    for (const fight of mappedFights) {
+      if (!fight.attemptOfId) continue;
+      const group = byAssignment.get(fight.attemptOfId) ?? [];
+      group.push(fight);
+      byAssignment.set(fight.attemptOfId, group);
+    }
+    const body = JSON.stringify(mappedFights.filter(f => !f.attemptOfId).map(f => {
+      const attempts = byAssignment.get(f.id);
+      return attempts ? { ...f, attempts: attempts.sort((a, b) => a.attemptNumber - b.attemptNumber) } : f;
+    }));
     const tag = `"${createHash('sha256').update(body).digest('base64url')}"`;
     const headers = { 'Cache-Control': 'private, no-store', ETag: `W/${tag}` };
     const validators = request.headers.get('if-none-match')?.split(',') ?? [];

@@ -85,7 +85,7 @@ export function useWarVideoForm({
         attackerId: pf.attackerId ? String(pf.attackerId) : "",
         defenderId: pf.defenderId ? String(pf.defenderId) : "",
         prefightChampionIds: pf.prefightChampions.map(c => String(c.id)),
-        death: pf.death,
+        death: pf.death, attemptNumber: pf.attemptNumber, attemptCount: pf.attemptCount, contribution: pf.contribution,
         existingRecordings: pf.existingRecordings,
         recordings: [{ id: uuidv4(), file: null, url: "" }],
         battlegroup: pf.battlegroup ?? undefined,
@@ -150,7 +150,7 @@ export function useWarVideoForm({
   const draftScope = isEditMode || !initialUserId ? null : JSON.stringify([
     initialUserId, initialAllianceId ?? currentUser?.allianceId, isSolo,
     preFilledFights?.map(f => [f.id, f.nodeId, f.attackerId, f.defenderId, f.battlegroup,
-      f.death, f.prefightChampions.map(c => c.id).sort()]).sort() ?? "manual",
+      f.death, f.attemptRevision, f.prefightChampions.map(c => c.id).sort()]).sort() ?? "manual",
   ]);
   const draft = useVideoDraft(draftScope, sourceMode === "link" && !savedRecordingIds.length, {
     uploadMode, contextMode, visibility, season, warNumber, warTier, battlegroup, mapType, isOffseason,

@@ -7,6 +7,7 @@ import NodeEditor from "./index";
 
 vi.mock("@/components/comboboxes/ChampionCombobox", () => ({ ChampionCombobox: () => null }));
 vi.mock("@/components/comboboxes/PlayerCombobox", () => ({ PlayerCombobox: () => null }));
+vi.mock("@/app/planning/attempt-actions", () => ({ saveWarAttempts: vi.fn() }));
 vi.mock("./node-history", () => ({ NodeHistory: () => null }));
 vi.mock("./prefight-selector", () => ({ PrefightSelector: () => null }));
 vi.mock("./active-modifiers", () => ({ ActiveModifiers: () => null }));

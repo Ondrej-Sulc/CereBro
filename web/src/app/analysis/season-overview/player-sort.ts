@@ -20,9 +20,9 @@ export const PLAYER_SORT_LABELS: Record<PlayerSortKey, string> = {
   deaths: "Deaths",
 };
 
-export function getPlayerSoloRate(player: Pick<PlayerStats, "fights" | "deaths">): number {
+export function getPlayerSoloRate(player: Pick<PlayerStats, "fights" | "deaths" | "nonSolos">): number {
   if (player.fights <= 0) return 0;
-  return Math.max(0, (player.fights - player.deaths) / player.fights);
+  return Math.max(0, (player.fights - (player.nonSolos ?? player.deaths)) / player.fights);
 }
 
 function compareNumber(a: number, b: number, order: PlayerSortOrder): number {

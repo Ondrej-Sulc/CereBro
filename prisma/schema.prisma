@@ -868,6 +868,14 @@ model WarFight {
   recordings        WarFightVideo[]
   battlegroup       Int
   death             Int             @default(0)
+  // The original assignment is attempt 1. Later attempts are results only.
+  attemptOfId       String?
+  attemptOf         WarFight?       @relation("FightAttempts", fields: [attemptOfId], references: [id], onDelete: Cascade)
+  attempts          WarFight[]      @relation("FightAttempts")
+  attemptNumber     Int             @default(1)
+  attemptCount      Int             @default(1)
+  contribution      Int?
+  attemptRevision   Int             @default(0)
   notes             String?
   prefightChampions FightPrefight[]
   attacker          Champion?       @relation("AttackerRelation", fields: [attackerId], references: [id])
@@ -878,6 +886,7 @@ model WarFight {
   war               War             @relation(fields: [warId], references: [id], onDelete: Cascade)
 
   @@index([attackerId])
+  @@unique([attemptOfId, attemptNumber])
   @@index([defenderId])
   @@index([nodeId])
   @@index([playerId])

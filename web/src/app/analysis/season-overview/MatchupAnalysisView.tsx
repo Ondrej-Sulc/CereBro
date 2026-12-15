@@ -36,6 +36,7 @@ export function MatchupAnalysisView({
       .forEach((stat) => {
         const existing = aggregated.get(stat.defenderId);
         if (existing) {
+          existing.nonSolos = (existing.nonSolos ?? existing.deaths) + (stat.nonSolos ?? stat.deaths);
           existing.fights += stat.fights;
           existing.deaths += stat.deaths;
         } else {
@@ -53,6 +54,7 @@ export function MatchupAnalysisView({
       .forEach((stat) => {
         const existing = aggregated.get(stat.attackerId!);
         if (existing) {
+          existing.nonSolos = (existing.nonSolos ?? existing.deaths) + (stat.nonSolos ?? stat.deaths);
           existing.fights += stat.fights;
           existing.deaths += stat.deaths;
         } else {
@@ -132,7 +134,7 @@ export function MatchupAnalysisView({
               </thead>
               <tbody className="divide-y divide-slate-800/40 text-sm">
                 {attackerMatchupStats.map((stat) => {
-                  const soloRate = Math.max(0, ((stat.fights - stat.deaths) / stat.fights) * 100);
+                  const soloRate = Math.max(0, ((stat.fights - (stat.nonSolos ?? stat.deaths)) / stat.fights) * 100);
                   const targetColors = getChampionClassColors(stat.defenderClass);
                   return (
                     <tr key={stat.defenderId} className="hover:bg-slate-800/20 transition-all group/target">
@@ -225,7 +227,7 @@ export function MatchupAnalysisView({
               </thead>
               <tbody className="divide-y divide-slate-800/40 text-sm">
                 {counterStats.map((stat) => {
-                  const soloRate = Math.max(0, ((stat.fights - stat.deaths) / stat.fights) * 100);
+                  const soloRate = Math.max(0, ((stat.fights - (stat.nonSolos ?? stat.deaths)) / stat.fights) * 100);
                   const attColors = getChampionClassColors(stat.attackerClass!);
                   return (
                     <tr key={stat.attackerId} className="hover:bg-slate-800/20 transition-all group/counter">

@@ -26,6 +26,7 @@ export const POST = withRouteContext(async (request: Request) => {
         where: { playerId },
         select: {
           id: true, battlegroup: true, nodeId: true, attackerId: true, defenderId: true, death: true,
+          attemptNumber: true, attemptCount: true, contribution: true, attemptRevision: true,
           prefightChampions: { select: { championId: true } },
           video, recordings: { select: { position: true, video } },
         },
@@ -47,6 +48,7 @@ export const POST = withRouteContext(async (request: Request) => {
       }
       fights.push({
         id: f.id, battlegroup, nodeId: f.nodeId, attackerId: f.attackerId, defenderId: f.defenderId, death: live.death,
+        attemptNumber: live.attemptNumber, attemptCount: live.attemptCount, contribution: live.contribution, attemptRevision: live.attemptRevision,
         war: { season: plan.season, warNumber: plan.warNumber, warTier: plan.tier, mapType: plan.mapType },
         player: { id: playerId }, prefightChampions: f.prefights.map(p => ({ id: p.championId })),
         existingRecordings: getFightRecordings(live)

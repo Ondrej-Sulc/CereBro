@@ -32,6 +32,7 @@ interface DesktopSidebarProps {
   historyCache: React.MutableRefObject<Map<string, HistoricalFightStat[]>>;
   onClose: () => void;
   onNavigate: (direction: 'up' | 'down' | 'left' | 'right') => void;
+  onAttemptsSaved: () => void;
   onSave: (updatedFight: Partial<WarFight> & { prefightChampionIds?: number[] }) => void;
   seasonBans: SeasonBanWithChampion[];
   warBans: WarBanWithChampion[];
@@ -59,6 +60,7 @@ export function DesktopSidebar({
   onClose,
   onNavigate,
   onSave,
+  onAttemptsSaved,
   seasonBans,
   warBans,
   onAddExtra,
@@ -103,6 +105,7 @@ export function DesktopSidebar({
               nodeId={selectedNodeId}
               currentFight={selectedFight}
               onSave={onSave}
+              onAttemptsSaved={onAttemptsSaved}
               champions={champions}
               players={players}
               onNavigate={onNavigate}

@@ -30,6 +30,8 @@ export type WarBanWithChampion = WarBan & {
 
 export interface FightWithNode extends WarFight {
   type: "attack"; // Discriminator
+  attempts?: FightWithNode[];
+  videoIds?: string[];
   node: WarNode & {
       allocations: (WarNodeAllocation & { nodeModifier: NodeModifier })[];
   };

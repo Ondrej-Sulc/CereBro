@@ -245,15 +245,24 @@ export async function processNewFights(
                 battlegroup: targetBattlegroup,
                 nodeId: { in: nodeIds },
             },
-            select: { id: true, nodeId: true, attackerId: true, defenderId: true },
+            select: { id: true, nodeId: true, attackerId: true, defenderId: true, playerId: true, attemptCount: true },
         });
 
-        const existingByNode = new Map(existingFights.map(f => [f.nodeId, f]));
+        // A node can have multiple attempts. Never choose by row order or silently attach
+        // a recording to another player's attempt with the same attacker.
+        const match = (fight: FightInput) => {
+            const candidates = existingFights.filter(f => f.nodeId === Number(fight.nodeId));
+            if (!candidates.some(f => f.attemptCount > 1)) return candidates[0];
+            const matches = candidates.filter(f => f.playerId === finalPlayerId &&
+                f.attackerId === Number(fight.attackerId) && f.defenderId === Number(fight.defenderId));
+            if (matches.length !== 1) throw new Error("Choose the specific attempt in the War Archive to add this video.");
+            return matches[0];
+        };
 
         // Check every submitted fight matches the existing record for that node
         const mismatches = fights.flatMap(fight => {
             const nodeId = parseInt(fight.nodeId);
-            const existing = existingByNode.get(nodeId);
+            const existing = match(fight);
             if (!existing) return []; // fight not in DB yet — will be created below
             const attackerMatch = existing.attackerId === parseInt(fight.attackerId);
             const defenderMatch = existing.defenderId === parseInt(fight.defenderId);
@@ -278,7 +287,7 @@ export async function processNewFights(
         // Keep submitted order for per-recording timestamps, even when some nodes already exist.
         return Promise.all(fights.map(async fight => {
             const nodeId = parseInt(fight.nodeId);
-            const existing = existingByNode.get(nodeId);
+            const existing = match(fight);
             if (existing) {
                 return existing.id;
             } else {
@@ -330,6 +339,13 @@ export async function processNewFights(
     return createdFights.map(f => f.id);
 }
 
+function verifyAttempt(row: { nodeId: number; attackerId: number | null; defenderId: number | null; death: number }, input: FightInput) {
+    if (row.nodeId !== Number(input.nodeId) || row.attackerId !== Number(input.attackerId) ||
+        row.defenderId !== Number(input.defenderId) || row.death !== input.death) {
+        throw new Error("This shared fight changed. Review attempts in the war planner before uploading.");
+    }
+}
+
 export async function processFightUpdates(prisma: PrismaLike, updates: FightUpdate[]): Promise<string[]> {
     logger.info({ count: updates.length }, "Processing fight updates");
     
@@ -347,6 +363,10 @@ export async function processFightUpdates(prisma: PrismaLike, updates: FightUpda
                 include: { prefightChampions: true }
             });
 
+            if (existingFight && existingFight.attemptCount > 1) {
+                verifyAttempt(existingFight, update);
+                return existingFight.id;
+            }
             const existingPrefightsMap = new Map<number, string | null>();
             if (existingFight) {
                 existingFight.prefightChampions.forEach(pf => existingPrefightsMap.set(pf.championId, pf.playerId));
@@ -357,7 +377,7 @@ export async function processFightUpdates(prisma: PrismaLike, updates: FightUpda
                 .filter((id: number) => !isNaN(id));
 
             await prisma.warFight.update({
-                where: { id: update.id },
+                where: { id: update.id, attemptCount: 1 },
                 data: {
                     nodeId: parseInt(update.nodeId),
                     attackerId: parseInt(update.attackerId),
@@ -389,7 +409,7 @@ export async function syncWarVideoEditedFights(
 ): Promise<{ fightIds: string[]; fightListChanged: boolean }> {
     if (!Array.isArray(params.fights) || params.fights.length === 0) throw new Error("At least one fight is required");
     return database.$transaction(async tx => {
-        const currentFights = await tx.warFight.findMany({ where: fightHasRecording({ id: params.videoId }), select: { id: true } });
+        const currentFights = await tx.warFight.findMany({ where: fightHasRecording({ id: params.videoId }) });
         const currentIds = new Set(currentFights.map(fight => fight.id));
         const existingUpdates = params.fights.filter((fight): fight is EditableFightInput & { id: string } => !!fight.id);
         if (existingUpdates.some(fight => !currentIds.has(fight.id))) throw new Error("One or more fights do not belong to this video");
@@ -405,12 +425,20 @@ export async function syncWarVideoEditedFights(
         }
         await detachFightRecording(tx, idsToDetach, params.videoId);
         for (const fight of existingUpdates) {
+            const current = currentFights.find(row => row.id === fight.id)!;
+            if (current.attemptCount > 1) {
+                verifyAttempt(current, fight);
+                if (current.warId !== resolved.warId || current.battlegroup !== resolved.battlegroup || current.playerId !== resolved.playerId) {
+                    throw new Error("Shared fights cannot be moved through the video editor.");
+                }
+                continue;
+            }
             await updateFightForVideoEdit(tx, { fight, warId: resolved.warId, playerId: resolved.playerId, battlegroup: resolved.battlegroup });
         }
         const fightIds = existingUpdates.map(fight => fight.id);
         for (const fight of newFights) {
             const existing = params.warNumber !== null ? await tx.warFight.findFirst({
-                where: { warId: resolved.warId, battlegroup: resolved.battlegroup, nodeId: parseInt(fight.nodeId) }, select: { id: true },
+                where: { warId: resolved.warId, battlegroup: resolved.battlegroup, nodeId: parseInt(fight.nodeId), attemptCount: 1 }, select: { id: true },
             }) : null;
             if (existing) {
                 fightIds.push(existing.id);
@@ -570,13 +598,20 @@ async function assertRegularWarFightMatches(
             battlegroup: params.battlegroup,
             nodeId: { in: nodeIds },
         },
-        select: { id: true, nodeId: true, attackerId: true, defenderId: true },
+        select: { id: true, nodeId: true, attackerId: true, defenderId: true, playerId: true, attemptCount: true },
     });
 
     const submittedByNode = new Map(params.fights.map(fight => [parseInt(fight.nodeId), fight]));
     const mismatches = existingFights.flatMap(existing => {
         const submitted = submittedByNode.get(existing.nodeId);
-        if (!submitted || params.allowedExistingIds.has(existing.id)) return [];
+        if (!submitted) return [];
+        if (existing.attemptCount > 1) {
+            if (params.fights.some(f => !f.id && Number(f.nodeId) === existing.nodeId)) {
+                throw new Error("Add the recording from the specific attempt in the War Archive.");
+            }
+            return [];
+        }
+        if (params.allowedExistingIds.has(existing.id)) return [];
         const attackerMatch = existing.attackerId === parseInt(submitted.attackerId);
         const defenderMatch = existing.defenderId === parseInt(submitted.defenderId);
         if (attackerMatch && defenderMatch) return [];
@@ -608,7 +643,7 @@ async function updateFightForVideoEdit(
     }
 ) {
     await prisma.warFight.update({
-        where: { id: params.fight.id },
+        where: { id: params.fight.id, attemptCount: 1 },
         data: {
             warId: params.warId,
             playerId: params.playerId,

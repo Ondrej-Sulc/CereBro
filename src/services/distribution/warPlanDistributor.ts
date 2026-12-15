@@ -47,7 +47,7 @@ export async function distributeWarPlan(
         where: { id: warId },
         include: {
             fights: {
-                where: targetBattlegroup ? { battlegroup: targetBattlegroup } : undefined,
+                where: { attemptOfId: null, battlegroup: targetBattlegroup || undefined },
                 include: {
                     attacker: { include: { tags: true } },
                     defender: { include: { tags: true } },

@@ -135,6 +135,7 @@ export function PlayerPerformanceList({ players, allPlayers, sort, onSortChange,
                                     <span className="font-black uppercase tracking-tighter text-sm truncate text-slate-300">{player.playerName}</span>
                                     <Badge variant="outline" className="bg-slate-950 border-slate-800 font-black font-mono text-[11px] px-1.5 h-4 leading-none" style={{ color: bgAccent, borderColor: `${bgAccent}40` }}>BG{player.battlegroup}</Badge>
                                 </div>
+                                {!!player.sharedFights && <span className="text-xs font-medium text-sky-300">{!!player.estimatedFights && "≈"}{Number((player.fightCredit ?? 0).toFixed(2))} fight credit · {player.sharedFights} shared</span>}
                                 <div className="flex items-center gap-2 mt-1">
                                     <Progress value={soloRate} className="h-1 flex-1 bg-slate-800" indicatorClassName={soloRate >= 95 ? "bg-emerald-500" : soloRate >= 80 ? "bg-amber-500" : "bg-red-500"} />
                                     <span className={cn("text-xs font-black font-mono", soloRate >= 95 ? "text-emerald-500" : "text-slate-500")}>{soloRate.toFixed(0)}%</span>
@@ -253,6 +254,7 @@ export function PlayerPerformanceList({ players, allPlayers, sort, onSortChange,
                             )}>
                                 {player.playerName}
                             </span>
+                            {!!player.sharedFights && <span className="text-xs font-medium text-sky-300">{!!player.estimatedFights && "≈"}{Number((player.fightCredit ?? 0).toFixed(2))} fight credit · {player.sharedFights} shared</span>}
                             <div className="flex items-center gap-2 mt-0.5">
                                 <Badge variant="outline" className="bg-slate-950 border-slate-800 font-black font-mono text-xs px-1.5 h-4 leading-none" style={{ color: bgAccent, borderColor: `${bgAccent}30` }}>
                                     BG{player.battlegroup}

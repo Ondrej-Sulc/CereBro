@@ -11,6 +11,8 @@ export interface DetailedPlacementStat {
   attackerName?: string;
   attackerClass?: ChampionClass;
   attackerImages?: ChampionImages;
+  assignments?: number;
+  nonSolos?: number;
   fights: number;
   deaths: number;
 }

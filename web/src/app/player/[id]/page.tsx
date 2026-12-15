@@ -1,3 +1,4 @@
+import { attemptLabel, creditLabel } from "@cerebro/core/domain/war-attempts";
 import { getFightRecordings, getVideoFights, fightHasVisibleRecording, canViewFightRecording } from '@cerebro/core/domain/war-recordings';
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
@@ -117,7 +118,7 @@ export default async function PlayerProfilePage({ params, searchParams }: Player
         },
     } satisfies Prisma.WarFightWhereInput;
 
-    const [questPlans, roster, rawRecentVideos, rawRecentFights, rosterTotal, rosterByStars, videoTotal, fightAggregate, uniqueWarIds, supporter, pendingInvite, warInsights] = await Promise.all([
+    const [questPlans, roster, rawRecentVideos, rawRecentFights, rosterTotal, rosterByStars, videoTotal, fightAggregate, sharedResults, uniqueWarIds, supporter, pendingInvite, warInsights] = await Promise.all([
         getPlayerQuestPlansForProfile(id),
         prisma.roster.findMany({
             where: { playerId: id },
@@ -185,6 +186,10 @@ export default async function PlayerProfilePage({ params, searchParams }: Player
             _count: { id: true },
             _sum: { death: true }
         }),
+        prisma.warFight.findMany({
+            where: { ...eligibleWarFightWhere, attemptCount: { gt: 1 } },
+            select: { id: true, attemptOfId: true, death: true }
+        }),
         prisma.warFight.groupBy({ by: ['warId'], where: eligibleWarFightWhere }),
         isPlayerSupporter(player),
         canInvitePlayer && currentUser?.allianceId ? prisma.allianceMembershipRequest.findFirst({
@@ -205,10 +210,12 @@ export default async function PlayerProfilePage({ params, searchParams }: Player
       video: getFightRecordings(fight).find(video => canViewFightRecording(video, fight.war.allianceId, currentUser)) || null,
     }));
 
-    const totalFights = fightAggregate._count.id;
+    const sharedCount = new Set(sharedResults.map(f => f.attemptOfId ?? f.id)).size;
+    const totalFights = fightAggregate._count.id - sharedResults.length + sharedCount;
     const totalDeaths = fightAggregate._sum.death ?? 0;
     const totalWars = uniqueWarIds.length;
-    const soloRate = totalFights > 0 ? Math.round(((totalFights - totalDeaths) / totalFights) * 100) : 0;
+    const regularDeaths = totalDeaths - sharedResults.reduce((sum, f) => sum + f.death, 0);
+    const soloRate = totalFights > 0 ? Math.max(0, Math.round(((totalFights - sharedCount - regularDeaths) / totalFights) * 100)) : 0;
     const stars7Count = rosterByStars.find(g => g.stars === 7)?._count.id ?? 0;
     const stars6PlusCount = rosterByStars.filter(g => g.stars >= 6).reduce((s, g) => s + g._count.id, 0);
 
@@ -441,8 +448,9 @@ export default async function PlayerProfilePage({ params, searchParams }: Player
                                                         </div>
                                                         <div className="flex flex-col items-end gap-1">
                                                             <span className={cn("inline-flex items-center justify-end gap-1 text-right text-[11px] font-medium leading-none", fight.death > 0 ? "text-amber-300" : "text-emerald-300")}>
-                                                                {fight.death > 0 ? <Skull className="size-3 shrink-0" aria-hidden="true" /> : <Trophy className="size-3 shrink-0" aria-hidden="true" />}
-                                                                {fight.death > 0 ? fight.death + (fight.death === 1 ? " death" : " deaths") : "Solo"}
+                                                                {fight.attemptCount > 1 && <span className="text-sky-200">{attemptLabel(fight)} · {creditLabel(fight)}</span>}
+                                                                {fight.death > 0 ? <Skull className="size-3 shrink-0" aria-hidden="true" /> : fight.attemptCount > 1 ? null : <Trophy className="size-3 shrink-0" aria-hidden="true" />}
+                                                                {fight.death > 0 ? fight.death + (fight.death === 1 ? " death" : " deaths") : fight.attemptCount > 1 ? "" : "Solo"}
                                                             </span>
                                                             {fight.video ? (
                                                                 <Link href={"/war-videos/" + fight.video.id} aria-label={"Watch fight on node " + fight.node.nodeNumber} className="grid size-8 place-items-center rounded-md bg-indigo-400/10 text-indigo-200 transition-colors hover:bg-indigo-400/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300">

@@ -237,7 +237,7 @@ export const getWarProgress = withActionContext('getWarProgress', async (warId: 
   }
 
   const fights = await prisma.warFight.findMany({
-    where: { warId },
+    where: { warId, attemptOfId: null },
     select: {
       battlegroup: true,
       defenderId: true,
@@ -391,6 +391,7 @@ export const updateWarFight = withActionContext('updateWarFight', async (updated
 
   const { id, warId, battlegroup, nodeId, prefightUpdates, ...rest } = updatedFight;
 
+  const changesResult = rest.playerId !== undefined || rest.attackerId !== undefined || rest.defenderId !== undefined || rest.death !== undefined;
   let targetWar: (War & { alliance: Alliance }) | null = null;
   let targetNodeNumber: number | null = null;
 
@@ -407,6 +408,9 @@ export const updateWarFight = withActionContext('updateWarFight', async (updated
 
       if (!player.isBotAdmin && existingFight.war.alliance.id !== player.allianceId) {
           return { success: false, error: "Unauthorized: Cannot edit fights from another alliance." };
+      }
+      if (existingFight.attemptOfId || (existingFight.attemptCount > 1 && changesResult)) {
+          return { success: false, error: 'Edit shared fight results in Attempts.' };
       }
       if (!existingFight.node) return { success: false, error: "Node data missing for this fight." };
       targetWar = existingFight.war;
@@ -436,6 +440,7 @@ export const updateWarFight = withActionContext('updateWarFight', async (updated
       const existingPlayerFights = await prisma.warFight.findMany({
           where: {
               warId: targetWar.id,
+              attemptOfId: null,
               battlegroup: battlegroup || updatedFight.battlegroup,
               playerId: rest.playerId,
               id: { not: id } 
@@ -470,7 +475,7 @@ export const updateWarFight = withActionContext('updateWarFight', async (updated
 
   if (id) {
       await prisma.warFight.update({
-          where: { id },
+          where: { id, attemptOfId: null, attemptCount: changesResult ? 1 : undefined },
           data: updateData,
       });
   } else {
@@ -499,12 +504,12 @@ export const updateWarFight = withActionContext('updateWarFight', async (updated
         });
       } else {
         const existingFight = await prisma.warFight.findFirst({
-            where: { warId: updatedFight.warId, battlegroup, nodeId }
+            where: { warId: updatedFight.warId, battlegroup, nodeId, attemptOfId: null }
         });
 
         if (existingFight) {
             await prisma.warFight.update({
-                where: { id: existingFight.id },
+                where: { id: existingFight.id, attemptCount: 1 },
                 data: updateData
             });
         } else {
@@ -960,6 +965,7 @@ export const getWarMapPng = withActionContext('getWarMapPng', async (warId: stri
         include: {
             alliance: true,
             fights: {
+                where: { attemptOfId: null },
                 include: {
                     attacker: { include: { tags: true } },
                     defender: { include: { tags: true } },

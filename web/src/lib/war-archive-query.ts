@@ -29,7 +29,7 @@ export function archiveWhere(filters: ArchiveFilters, viewer: RecordingViewer): 
       player ? { player: { ingameName: contains(player) } } : {},
       alliance ? { war: { alliance: { name: contains(alliance) } } } : {},
       battlegroup ? { battlegroup: Number(battlegroup) } : {},
-      outcome === "solo" ? { death: 0 } : {},
+      outcome === "solo" ? { death: 0, attemptCount: 1 } : {},
       outcome === "deaths" ? { death: { gt: 0 } } : {},
     ],
   };

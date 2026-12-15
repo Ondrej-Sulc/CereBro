@@ -29,6 +29,7 @@ interface MobileSheetProps {
   historyCache: React.MutableRefObject<Map<string, HistoricalFightStat[]>>;
   onClose: () => void;
   onNavigate: (direction: 'up' | 'down' | 'left' | 'right') => void;
+  onAttemptsSaved: () => void;
   onSave: (updatedFight: Partial<WarFight> & { prefightChampionIds?: number[] }) => void;
   seasonBans: SeasonBanWithChampion[];
   warBans: WarBanWithChampion[];
@@ -63,6 +64,7 @@ export function MobileSheet({
   onClose,
   onNavigate,
   onSave,
+  onAttemptsSaved,
   seasonBans,
   warBans,
   currentFights,
@@ -219,6 +221,7 @@ export function MobileSheet({
                     nodeId={selectedNodeId}
                     currentFight={selectedFight}
                     onSave={onSave}
+                    onAttemptsSaved={onAttemptsSaved}
                     champions={champions}
                     players={players}
                     onNavigate={onNavigate}

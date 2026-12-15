@@ -195,7 +195,7 @@ export async function saveWarDefenseImport(actor: Actor, target: ImportTarget, s
         if ((fight?.defenderId ?? null) !== expectedDefenderId) throw conflict();
         if (fight) {
           const result = await tx.warFight.updateMany({
-            where: { id: fight.id, defenderId: expectedDefenderId },
+            where: { id: fight.id, defenderId: expectedDefenderId, attemptCount: 1 },
             data: { defenderId },
           });
           if (result.count !== 1) throw conflict();

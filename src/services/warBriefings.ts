@@ -6,7 +6,7 @@ export function briefingSourceSelect(battlegroup?: number) {
     id: true, allianceId: true, season: true, warNumber: true, warTier: true, mapType: true, enemyAlliance: true,
     extraChampions: { where: { battlegroup }, select: { playerId: true, battlegroup: true, championId: true } },
     fights: {
-      where: { battlegroup },
+      where: { battlegroup, attemptOfId: null },
       select: {
         id: true, battlegroup: true, nodeId: true, node: { select: { nodeNumber: true } },
         playerId: true, player: { select: { ingameName: true } },

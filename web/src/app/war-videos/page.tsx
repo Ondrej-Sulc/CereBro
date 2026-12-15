@@ -123,7 +123,7 @@ export default async function WarVideosPage({ searchParams }: WarVideosPageProps
               <li key={fight.id} className={styles.result}>
                 <div className={styles.node}>
                   <strong>Node {node}</strong>
-                  <Outcome deaths={fight.death} />
+                  <Outcome deaths={fight.death} attempt={fight} />
                 </div>
                 <div className={styles.match}>
                   <Matchup attacker={fight.attacker} defender={fight.defender}

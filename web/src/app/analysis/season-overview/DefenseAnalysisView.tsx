@@ -35,10 +35,10 @@ export function DefenseAnalysisView({
       .forEach((stat) => {
         const existing = aggregated.get(stat.defenderId);
         if (existing) {
-          existing.fights += stat.fights;
+          existing.fights += stat.assignments ?? stat.fights;
           existing.deaths += stat.deaths;
         } else {
-          aggregated.set(stat.defenderId, { ...stat });
+          aggregated.set(stat.defenderId, { ...stat, fights: stat.assignments ?? stat.fights });
         }
       });
     return Array.from(aggregated.values()).sort((a, b) => b.deaths - a.deaths || b.fights - a.fights);
@@ -52,10 +52,10 @@ export function DefenseAnalysisView({
       .forEach((stat) => {
         const existing = aggregated.get(stat.nodeNumber);
         if (existing) {
-          existing.fights += stat.fights;
+          existing.fights += stat.assignments ?? stat.fights;
           existing.deaths += stat.deaths;
         } else {
-          aggregated.set(stat.nodeNumber, { ...stat });
+          aggregated.set(stat.nodeNumber, { ...stat, fights: stat.assignments ?? stat.fights });
         }
       });
     return Array.from(aggregated.values()).sort((a, b) => b.deaths - a.deaths || b.fights - a.fights);

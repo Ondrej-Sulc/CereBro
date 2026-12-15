@@ -67,6 +67,7 @@ export async function getGlobalDifficulties(warTier: number): Promise<Difficulty
       },
       select: {
         death: true,
+        attemptOfId: true,
         nodeId: true,
         defenderId: true,
         node: { select: { nodeNumber: true } },
@@ -83,14 +84,14 @@ export async function getGlobalDifficulties(warTier: number): Promise<Difficulty
       if (fight.node) {
         const nodeNum = fight.node.nodeNumber;
         const stat = nodeRawStats.get(nodeNum) ?? { fights: 0, deaths: 0 };
-        stat.fights++;
+        if (!fight.attemptOfId) stat.fights++;
         stat.deaths += deathValue;
         nodeRawStats.set(nodeNum, stat);
       }
 
       if (fight.defenderId) {
         const stat = defenderRawStats.get(fight.defenderId) ?? { fights: 0, deaths: 0 };
-        stat.fights++;
+        if (!fight.attemptOfId) stat.fights++;
         stat.deaths += deathValue;
         defenderRawStats.set(fight.defenderId, stat);
       }
@@ -151,16 +152,14 @@ export function calculateFightScore(
   deaths: number,
   nodeDifficulty: number,
   defenderDifficulty: number,
-  nodeTypeMultiplier: number
+  nodeTypeMultiplier: number,
+  credit = 1
 ): number {
   const combinedDifficulty = ((nodeDifficulty + defenderDifficulty) / 2) * nodeTypeMultiplier;
   const safeDifficulty = Math.max(combinedDifficulty, MIN_DIFFICULTY);
 
-  if (deaths === 0) {
-    return safeDifficulty;
-  }
-
-  return safeDifficulty - deaths * (BASE_PENALTY / Math.sqrt(safeDifficulty));
+  // Only the difficulty credit is shared. Each death stays with its player.
+  return safeDifficulty * credit - deaths * (BASE_PENALTY / Math.sqrt(safeDifficulty));
 }
 
 /**

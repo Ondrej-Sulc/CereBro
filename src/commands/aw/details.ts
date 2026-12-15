@@ -108,6 +108,7 @@ export async function handleDetails(interaction: ChatInputCommandInteraction) {
   // 4. Fetch Fights
   const fights = await prisma.warFight.findMany({
     where: {
+      attemptOfId: null,
       warId: war.id,
       playerId: player.id,
     },

@@ -10,6 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
 import { ChampionCombobox } from "@/components/comboboxes/ChampionCombobox";
 import { PlayerCombobox } from "@/components/comboboxes/PlayerCombobox";
+import { AttemptEditor } from "./attempt-editor";
 import { PrefightSelector } from "./prefight-selector";
 import { HistoricalFightStat } from "@/app/planning/history-actions";
 import { X, TriangleAlert } from "lucide-react";
@@ -22,6 +23,7 @@ import { getActiveModifiers } from "@/lib/node-modifier-utils";
 
 interface NodeEditorProps {
   onClose: () => void;
+  onAttemptsSaved?: () => void;
   warId: string;
   battlegroup: number;
   nodeId: number | null;
@@ -71,6 +73,7 @@ function FightEditor({
   nodeId,
   currentFight,
   onSave,
+  onAttemptsSaved,
   champions,
   players,
   onNavigate,
@@ -164,6 +167,7 @@ function FightEditor({
   // Keyboard Navigation
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+        if (e.defaultPrevented || (e.target instanceof Element && e.target.closest('[data-attempt-editor], [role="listbox"]'))) return;
         if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) {
             return;
         }
@@ -417,6 +421,7 @@ function FightEditor({
 
 
   if (nodeId === null) return null;
+  const shared = !!currentFight?.attempts?.length;
 
   return (
     <div className="flex flex-col h-full bg-slate-950 border-l border-slate-800">
@@ -453,9 +458,9 @@ function FightEditor({
                     champions={champions}
                     value={defenderId !== undefined ? String(defenderId) : ""}
                     onSelect={handleDefenderChange}
-                    open={!isReadOnly && isDefenderOpen}
+                    open={!isReadOnly && !shared && isDefenderOpen}
                     onOpenChange={(val) => !isReadOnly && setIsDefenderOpen(val)}
-                    disabled={isReadOnly}
+                    disabled={isReadOnly || shared}
                   />
                   {defenderTacticMatch && (
                       <div className="flex items-center gap-1.5 animate-in fade-in slide-in-from-top-1">
@@ -468,6 +473,7 @@ function FightEditor({
             </div>
           </div>
 
+          {!shared && <>
           {/* Player (Reordered) */}
           <div className="grid grid-cols-4 items-center gap-4">
             <Label htmlFor="player" className="text-right">Player</Label>
@@ -478,7 +484,7 @@ function FightEditor({
                 onSelect={handlePlayerChange}
                 attackerId={attackerId}
                 showAttackPreferenceMarker
-                disabled={isReadOnly}
+                disabled={isReadOnly || shared}
               />
             </div>
           </div>
@@ -493,7 +499,7 @@ function FightEditor({
                     value={attackerId !== undefined ? String(attackerId) : ""}
                     onSelect={handleAttackerChange}
                     placeholder={playerId ? "Select from roster..." : "Select counter..."}
-                    disabled={isReadOnly}
+                    disabled={isReadOnly || shared}
                   />
                   {attackerTacticMatch && (
                       <div className="flex items-center gap-1.5 animate-in fade-in slide-in-from-top-1">
@@ -512,6 +518,7 @@ function FightEditor({
             </div>
           </div>
 
+          </>}
           {/* Prefights */}
           <div className="grid grid-cols-4 items-start gap-4">
             <Label htmlFor="prefight" className="text-right pt-2">Prefights</Label>
@@ -528,7 +535,7 @@ function FightEditor({
           </div>
           
           {/* Deaths */}
-          <div className="grid grid-cols-4 items-center gap-4">
+          {!shared && <div className="grid grid-cols-4 items-center gap-4">
             <Label htmlFor="deaths" className="text-right">Deaths</Label>
             <Input
               id="deaths"
@@ -547,7 +554,8 @@ function FightEditor({
               readOnly={isReadOnly}
               disabled={isReadOnly}
             />
-          </div>
+          </div>}
+          {currentFight && <AttemptEditor onSaved={onAttemptsSaved} fight={currentFight} players={players} champions={champions} readOnly={isReadOnly} pendingDeath={!!draft?.death} />}
 
           {/* Notes */}
           <div className="grid grid-cols-4 items-center gap-4">

@@ -24,7 +24,7 @@ export function BattlegroupSummary({ allPlayers, warDeathSummaries, bgColors, se
     allPlayers.forEach(p => {
       if (p.battlegroup >= 1 && p.battlegroup <= 3) {
         const bg = p.battlegroup as 1|2|3;
-        stats[bg].fights += p.fights;
+        stats[bg].fights += p.assignedFights ?? p.fights;
         stats[bg].deaths += p.deaths;
         stats[bg].players += 1;
         stats[bg].pathDeaths += p.pathDeaths;
@@ -56,8 +56,8 @@ export function BattlegroupSummary({ allPlayers, warDeathSummaries, bgColors, se
           const bg = bgNum as 1|2|3;
           const stat = bgStats[bg];
           const accent = bgColors[bg];
-          const attributedDeaths = allPlayers.filter(player => player.battlegroup === bg).reduce((sum, player) => sum + player.deaths, 0);
-          const soloRate = stat.fights > 0 ? ((stat.fights - attributedDeaths) / stat.fights) * 100 : 0;
+          const solos = allPlayers.filter(player => player.battlegroup === bg).reduce((sum, p) => sum + p.fights - (p.nonSolos ?? p.deaths), 0);
+          const soloRate = stat.fights > 0 ? Math.max(0, solos / stat.fights) * 100 : 0;
           const isSelected = selectedBg === bg;
           const isDimmed = selectedBg !== null && !isSelected;
           

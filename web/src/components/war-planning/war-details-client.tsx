@@ -106,7 +106,7 @@ export default function WarDetailsClient(props: WarDetailsClientProps) {
   // A missing fight can only be treated as a new placement after this BG loads.
   const panelReadOnly = isReadOnly || (rightPanelState === "editor" && !selectedFight && !fightsReady);
 
-  const deathSummaries = useMemo(() => summarizeWarDeaths([{ ...props.war, fights: currentFights }]), [props.war, currentFights]);
+  const deathSummaries = useMemo(() => summarizeWarDeaths([{ ...props.war, fights: currentFights.flatMap(f => [f, ...(f.attempts ?? [])]) }]), [props.war, currentFights]);
 
   const [isDesktop, setIsDesktop] = useState(true);
   const [publishTarget, setPublishTarget] = useState<PublishTarget | null>(null);
@@ -468,6 +468,7 @@ export default function WarDetailsClient(props: WarDetailsClientProps) {
             onClose={handleEditorClose}
             onNavigate={handleNavigateNode}
             onSave={handleSaveFight}
+            onAttemptsSaved={refreshFights}
             seasonBans={seasonBans}
             warBans={warBans}
             onAddExtra={handleAddExtraWithToast}
@@ -495,6 +496,7 @@ export default function WarDetailsClient(props: WarDetailsClientProps) {
             onClose={handleEditorClose}
             onNavigate={handleNavigateNode}
             onSave={handleSaveFight}
+            onAttemptsSaved={refreshFights}
             seasonBans={seasonBans}
             warBans={warBans}
             // Roster props

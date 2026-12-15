@@ -1,3 +1,4 @@
+import { attemptLabel, creditLabel } from "@cerebro/core/domain/war-attempts";
 import { useState } from "react";
 import { ChampionCombobox } from "@/components/comboboxes/ChampionCombobox";
 import { MultiChampionCombobox } from "@/components/comboboxes/MultiChampionCombobox";
@@ -18,6 +19,9 @@ export interface FightData {
   defenderId: string;
   prefightChampionIds: string[];
   death: number;
+  attemptCount?: number;
+  attemptNumber?: number;
+  contribution?: number | null;
   recordings?: RecordingDraft[];
   existingRecordings?: { id: string; description: string | null; key?: string | null }[];
   videoFile?: File | null;
@@ -62,6 +66,7 @@ export function FightBlock({
   const attacker = champion(fight.attackerId);
   const defender = champion(fight.defenderId);
   const node = initialNodes.find(n => String(n.id) === fight.nodeId)?.nodeNumber;
+  const shared = (fight.attemptCount ?? 1) > 1;
   const title = node != null ? `Node ${node}` : `Fight ${index + 1}`;
   const updateFight = (updates: Partial<FightData>) => onFightChange({ ...fight, ...updates });
   const complete = node != null && attacker && defender;
@@ -111,16 +116,16 @@ export function FightBlock({
           </div>
         ) : !expanded && complete && <FightMatchup attacker={attacker} defender={defender} heading={nodeLabel} />}
         {included && <div className={styles.outcome}>
-          <div className={styles.counter}>
+          {shared ? <span className="text-sm font-semibold text-sky-200">{attemptLabel(fight)} · {creditLabel(fight)} · {fight.death} {fight.death === 1 ? "death" : "deaths"}</span> : <div className={styles.counter}>
             <button type="button" aria-label={`Decrease deaths for ${title}`} disabled={!fight.death}
               onClick={() => updateFight({ death: Math.max(0, fight.death - 1) })}><Minus /></button>
             <span aria-live="polite" data-solo={!fight.death}>{fight.death
               ? <><Skull size={16} />{fight.death} {fight.death === 1 ? "death" : "deaths"}</>
               : <><Trophy size={16} aria-label="Solo" />0 deaths</>}</span>
             <button type="button" aria-label={`Increase deaths for ${title}`} onClick={() => updateFight({ death: fight.death + 1 })}><Plus /></button>
-          </div>
+          </div>}
           <div className={styles.tools}>
-            {complete && <button type="button" aria-expanded={expanded} aria-label={`${editing ? "Finish editing" : "Edit"} ${title}`}
+            {!shared && complete && <button type="button" aria-expanded={expanded} aria-label={`${editing ? "Finish editing" : "Edit"} ${title}`}
               onClick={() => setEditing(!editing)}>
               {editing ? <Check /> : <Pencil />}<span>{editing ? "Done" : "Edit"}</span>
             </button>}

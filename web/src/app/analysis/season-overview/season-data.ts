@@ -1,4 +1,5 @@
 import { getFightRecordings, canViewFightRecording } from '@cerebro/core/domain/war-recordings';
+import { attemptLabel, creditLabel, fightCredit, isSolo } from '@cerebro/core/domain/war-attempts';
 import { prisma } from "@/lib/prisma";
 import { getFromCache } from "@/lib/cache";
 import { getChampionImageUrl } from "@/lib/championHelper";
@@ -118,7 +119,16 @@ export async function getSeasonData(allianceId: string, selectedSeason: number):
         (!t.maxTier || t.maxTier >= war.warTier)
       );
 
+      // A player can retry with a different champion. Count a participation once per node.
+      const participants = new Set<string>();
       for (const fight of war.fights) {
+        const shared = fight.attemptCount > 1;
+        const assignment = fight.attemptOfId ? 0 : 1;
+        const key = shared ? JSON.stringify([fight.attemptOfId ?? fight.id, fight.player?.id]) : '';
+        const participation = shared && participants.has(key) ? 0 : 1;
+        if (shared) participants.add(key);
+        const nonSolos = shared ? participation : fight.death;
+        const credit = fightCredit(fight);
         const bg = fight.battlegroup;
         if (!bg || bg < 1 || bg > 3) continue;
 
@@ -143,7 +153,7 @@ export async function getSeasonData(allianceId: string, selectedSeason: number):
                 attackerName: fight.attacker.name,
                 attackerClass: fight.attacker.class,
                 attackerImages: fight.attacker.images as unknown as ChampionImages,
-                fights: 1,
+                fights: 1, assignments: assignment, nonSolos: shared ? 1 : fight.death,
                 deaths: fight.death
             });
         }
@@ -173,7 +183,16 @@ export async function getSeasonData(allianceId: string, selectedSeason: number):
               ratingBreakdown: { baseFightScore: 0, soloBonus: 0, totalRating: 0, ratingPerFight: 0 },
             };
           }
-          bgStats[bg][pid].fights += 1;
+          const stats = bgStats[bg][pid];
+          stats.fights += participation;
+          stats.assignedFights = (stats.assignedFights ?? 0) + assignment;
+          stats.fightCredit = (stats.fightCredit ?? 0) + credit;
+          stats.nonSolos = (stats.nonSolos ?? 0) + nonSolos;
+          if (shared) {
+            stats.sharedFights = (stats.sharedFights ?? 0) + participation;
+            stats.estimatedFights = (stats.estimatedFights ?? 0) + (fight.contribution == null ? participation : 0);
+            stats.cleanups = (stats.cleanups ?? 0) + Number(fight.attemptNumber === fight.attemptCount);
+          }
           bgStats[bg][pid].deaths += fight.death;
         
           // Node Category Stats
@@ -182,13 +201,13 @@ export async function getSeasonData(allianceId: string, selectedSeason: number):
             
               // Player Counts & Deaths
               if (category === 'boss') {
-                  bgStats[bg][pid].bossFights++;
+                  bgStats[bg][pid].bossFights += participation;
                   bgStats[bg][pid].bossDeaths += fight.death;
               } else if (category === 'mini-boss') {
-                  bgStats[bg][pid].miniBossFights++;
+                  bgStats[bg][pid].miniBossFights += participation;
                   bgStats[bg][pid].miniBossDeaths += fight.death;
               } else {
-                  bgStats[bg][pid].pathFights++;
+                  bgStats[bg][pid].pathFights += participation;
                   bgStats[bg][pid].pathDeaths += fight.death;
               }
           }
@@ -216,11 +235,11 @@ export async function getSeasonData(allianceId: string, selectedSeason: number):
           const nodeDifficulty = difficulties?.nodes.get(nodeNum) ?? 1.0;
           const defenderDifficulty = fight.defenderId ? (difficulties?.defenders.get(fight.defenderId) ?? 1.0) : 1.0;
           const nodeTypeMultiplier = nodeNum > 0 ? getNodeTypeMultiplier(nodeNum) : 1.0;
-          const fightScore = calculateFightScore(fight.death, nodeDifficulty, defenderDifficulty, nodeTypeMultiplier);
+          const fightScore = calculateFightScore(fight.death, nodeDifficulty, defenderDifficulty, nodeTypeMultiplier, credit);
 
           bgStats[bg][pid].ratingBreakdown.baseFightScore += fightScore;
 
-          playerWarStat.fights += 1;
+          playerWarStat.fights += participation;
           playerWarStat.deaths += fight.death;
           playerWarStat.fightDetails.push({
               defenderName: fight.defender?.name || 'Unknown',
@@ -230,7 +249,8 @@ export async function getSeasonData(allianceId: string, selectedSeason: number):
               attackerClass: fight.attacker?.class || 'COSMIC',
               attackerImageUrl: getChampionImageUrl(fight.attacker?.images as unknown as ChampionImages, '64'),
               nodeNumber: fight.node?.nodeNumber || 0,
-              isSolo: fight.death === 0,
+              isSolo: isSolo(fight),
+              ...(shared && { attempt: attemptLabel(fight), share: creditLabel(fight) }),
               deaths: fight.death,
               videoId: fight.video?.id || null,
               videoIds: fight.videoIds,
@@ -242,7 +262,7 @@ export async function getSeasonData(allianceId: string, selectedSeason: number):
               nodeTypeMultiplier,
           });
 
-          bgTotals[bg].fights += 1;
+          bgTotals[bg].fights += assignment;
         }
 
         // Defender Stats
@@ -257,8 +277,9 @@ export async function getSeasonData(allianceId: string, selectedSeason: number):
                 deaths: 0,
                 fights: 0
             };
-            existing.count += 1;
-            existing.fights += 1;
+            existing.count += assignment;
+            existing.fights += assignment;
+            existing.nonSolos = (existing.nonSolos ?? 0) + (shared ? assignment : fight.death);
             existing.deaths += fight.death;
             defenderStats.set(defId, existing);
         }
@@ -276,6 +297,7 @@ export async function getSeasonData(allianceId: string, selectedSeason: number):
                 fights: 0
             };
             existing.count += 1; // Used
+            existing.nonSolos = (existing.nonSolos ?? 0) + (shared ? 1 : fight.death);
             existing.fights += 1;
             existing.deaths += fight.death; // Died while attacking
             attackerStats.set(attId, existing);
@@ -289,7 +311,7 @@ export async function getSeasonData(allianceId: string, selectedSeason: number):
                 deaths: 0,
                 fights: 0
             };
-            existing.fights += 1;
+            existing.fights += assignment;
             existing.deaths += fight.death;
             nodeStats.set(nNum, existing);
         }
@@ -316,19 +338,21 @@ export async function getSeasonData(allianceId: string, selectedSeason: number):
     const globalFights = bgTotals[1].fights + bgTotals[2].fights + bgTotals[3].fights;
     const globalDeaths = bgTotals[1].deaths + bgTotals[2].deaths + bgTotals[3].deaths;
     // Existing player performance metrics apply to attributed fights only.
-    const attributedDeaths = allPlayers.reduce((sum, player) => sum + player.deaths, 0);
-    const globalSoloRate = globalFights > 0 ? ((globalFights - attributedDeaths) / globalFights) * 100 : 0;
+    const soloTotal = allPlayers.reduce((sum, player) => sum + player.fights - (player.nonSolos ?? player.deaths), 0);
+    const globalSoloRate = globalFights > 0 ? Math.max(0, soloTotal / globalFights) * 100 : 0;
 
-    // Calculate solo bonus and total ratings
-    const avgSoloRate = globalFights > 0 ? (globalFights - attributedDeaths) / globalFights : 0;
+    // Shared fights earn difficulty credit and death penalties, never a solo bonus or an extra cleanup penalty.
+    const eligible = allPlayers.reduce((sum, player) => sum + player.fights - (player.sharedFights ?? 0), 0);
+    const avgSoloRate = eligible > 0 ? soloTotal / eligible : 0;
     const perFightMap = new Map<string, number>();
     const totalMap = new Map<string, number>();
 
     for (const player of allPlayers) {
       if (player.fights === 0) continue;
 
-      const playerSoloRate = (player.fights - player.deaths) / player.fights;
-      const soloBonus = calculateSoloBonus(playerSoloRate, avgSoloRate, player.fights);
+      const soloEligible = player.fights - (player.sharedFights ?? 0);
+      const soloCount = player.fights - (player.nonSolos ?? player.deaths);
+      const soloBonus = soloEligible > 0 ? calculateSoloBonus(soloCount / soloEligible, avgSoloRate, soloEligible) : 0;
 
       player.ratingBreakdown.soloBonus = soloBonus;
       player.ratingBreakdown.totalRating = player.ratingBreakdown.baseFightScore + soloBonus;

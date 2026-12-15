@@ -20,6 +20,9 @@ export interface WarFight {
   id: string;
   startSeconds: number | null;
   death: number;
+  attemptCount?: number;
+  attemptNumber?: number;
+  contribution?: number | null;
   videos: { id: string; description: string | null }[];
   canAddRecording?: boolean;
   battlegroup: number | null;
@@ -129,7 +132,7 @@ function Recording({ warVideo, initialFightId, isAdmin, canEdit, activeTactic }:
               <article className={styles.fight} key={fight.id} aria-current={chapter?.id === fight.id || undefined}>
                 <div className={styles.nodeBar}>
                   <NodeHeading>Node {node}</NodeHeading>
-                  <Outcome deaths={fight.death} />
+                  <Outcome deaths={fight.death} attempt={fight} />
                   {fight.startSeconds != null && (
                     <button type="button" aria-label={`Play node ${node} at ${formatFightTime(fight.startSeconds)}`}
                       aria-pressed={chapter?.id === fight.id} onClick={() => seek(fight.id)}>

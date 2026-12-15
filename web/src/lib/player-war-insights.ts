@@ -65,6 +65,9 @@ interface PlayerWarInsightTarget {
 }
 
 interface RawPlayerWarInsightFight {
+  id?: string;
+  attemptOfId?: string | null;
+  attemptCount?: number;
   warId: string;
   battlegroup: number;
   death: number;
@@ -80,12 +83,14 @@ interface RawPlayerWarInsightFight {
 }
 
 interface MutableNodeInsight {
+  nonSolos: number;
   nodeNumber: number;
   fights: number;
   deaths: number;
 }
 
 interface MutableNodeGroupInsight {
+  nonSolos: number;
   key: string;
   label: string;
   category: "path" | "mini-boss" | "boss";
@@ -95,6 +100,7 @@ interface MutableNodeGroupInsight {
 }
 
 interface MutableAttackerInsight {
+  nonSolos: number;
   championId: number;
   name: string;
   class: ChampionClass;
@@ -177,6 +183,7 @@ export async function getPlayerWarInsights(input: {
           },
         },
         select: {
+          id: true, attemptOfId: true, attemptCount: true,
           warId: true,
           battlegroup: true,
           death: true,
@@ -209,16 +216,26 @@ export function aggregatePlayerWarInsights(input: {
   const attackerStats = new Map<number, MutableAttackerInsight>();
 
   let totalDeaths = 0;
+  let nonSolos = 0;
+  let totalFights = 0;
+  const shared = new Set<string>();
 
   for (const fight of input.fights) {
     const deaths = Math.max(0, fight.death ?? 0);
     totalDeaths += deaths;
+    const root = fight.attemptOfId ?? fight.id;
+    const split = (fight.attemptCount ?? 1) > 1;
+    const participation = split && root && shared.has(root) ? 0 : 1;
+    if (split && root) shared.add(root);
+    totalFights += participation;
+    nonSolos += split ? participation : deaths;
     warIds.add(fight.warId);
     battlegroups.add(fight.battlegroup);
 
     const nodeNumber = fight.node.nodeNumber;
-    const node = nodeStats.get(nodeNumber) ?? { nodeNumber, fights: 0, deaths: 0 };
-    node.fights += 1;
+    const node = nodeStats.get(nodeNumber) ?? { nodeNumber, fights: 0, deaths: 0, nonSolos: 0 };
+    node.fights += participation;
+    node.nonSolos += split ? participation : deaths;
     node.deaths += deaths;
     nodeStats.set(nodeNumber, node);
 
@@ -230,11 +247,12 @@ export function aggregatePlayerWarInsights(input: {
       label: groupLabel,
       category,
       nodeNumbers: new Set<number>(),
-      fights: 0,
+      fights: 0, nonSolos: 0,
       deaths: 0,
     };
     group.nodeNumbers.add(nodeNumber);
-    group.fights += 1;
+    group.fights += participation;
+    group.nonSolos += split ? participation : deaths;
     group.deaths += deaths;
     nodeGroupStats.set(groupKey, group);
 
@@ -244,16 +262,17 @@ export function aggregatePlayerWarInsights(input: {
         name: fight.attacker.name,
         class: fight.attacker.class,
         images: fight.attacker.images as ChampionImages,
-        fights: 0,
+        fights: 0, nonSolos: 0,
         deaths: 0,
       };
       attacker.fights += 1;
+      attacker.nonSolos += split ? 1 : deaths;
       attacker.deaths += deaths;
       attackerStats.set(fight.attacker.id, attacker);
     }
   }
 
-  const totalFights = input.fights.length;
+
 
   return {
     scope: input.scope,
@@ -261,7 +280,7 @@ export function aggregatePlayerWarInsights(input: {
     totalWars: warIds.size,
     totalFights,
     totalDeaths,
-    soloRate: calculateSoloRate(totalFights, totalDeaths),
+    soloRate: calculateSoloRate(totalFights, nonSolos),
     battlegroups: Array.from(battlegroups).sort((a, b) => a - b),
     topNodes: Array.from(nodeStats.values())
       .map((node) => ({
@@ -270,7 +289,7 @@ export function aggregatePlayerWarInsights(input: {
         category: getNodeCategory(node.nodeNumber),
         fights: node.fights,
         deaths: node.deaths,
-        soloRate: calculateSoloRate(node.fights, node.deaths),
+        soloRate: calculateSoloRate(node.fights, node.nonSolos),
       }))
       .sort((a, b) => b.fights - a.fights || b.soloRate - a.soloRate || a.nodeNumber - b.nodeNumber)
       .slice(0, INSIGHT_LIMIT),
@@ -282,14 +301,14 @@ export function aggregatePlayerWarInsights(input: {
         nodeNumbers: Array.from(group.nodeNumbers).sort((a, b) => a - b),
         fights: group.fights,
         deaths: group.deaths,
-        soloRate: calculateSoloRate(group.fights, group.deaths),
+        soloRate: calculateSoloRate(group.fights, group.nonSolos),
       }))
       .sort((a, b) => b.fights - a.fights || b.soloRate - a.soloRate || a.label.localeCompare(b.label))
       .slice(0, INSIGHT_LIMIT),
     topAttackers: Array.from(attackerStats.values())
       .map((attacker) => ({
         ...attacker,
-        soloRate: calculateSoloRate(attacker.fights, attacker.deaths),
+        soloRate: calculateSoloRate(attacker.fights, attacker.nonSolos),
       }))
       .sort((a, b) => b.fights - a.fights || b.soloRate - a.soloRate || a.name.localeCompare(b.name))
       .slice(0, INSIGHT_LIMIT),

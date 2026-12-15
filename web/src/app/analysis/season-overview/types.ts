@@ -6,6 +6,7 @@ export interface ChampionStat {
     name: string;
     class: ChampionClass;
     images: ChampionImages;
+    nonSolos?: number;
     count: number; // Usage count
     deaths: number; // Deaths caused (for defenders) or suffered (for attackers)
     fights: number; // Total fights involved in
@@ -26,6 +27,8 @@ export interface WarFightDetail {
   attackerImageUrl: string;
   nodeNumber: number;
   isSolo: boolean;
+  attempt?: string;
+  share?: string;
   deaths: number;
   videoId: string | null;
   videoIds?: string[];
@@ -56,6 +59,12 @@ export interface RatingBreakdown {
 export interface PlayerStats {
   playerId: string;
   playerName: string;
+  fightCredit?: number;
+  sharedFights?: number;
+  estimatedFights?: number;
+  cleanups?: number;
+  nonSolos?: number;
+  assignedFights?: number;
   avatar: string | null;
   fights: number;
   deaths: number;
