@@ -12,6 +12,7 @@ export const dynamic = 'force-dynamic';
 
 interface PageProps {
     params: Promise<{ videoId: string }>;
+    searchParams?: Promise<{ fight?: string }>;
 }
 
 const getWarVideo = cache((videoId: string) =>
@@ -101,6 +102,7 @@ export default async function WarVideoPage(props: PageProps) {
     const visible = getFightRecordings({ video, recordings }).filter(video => isAdmin || canViewFightRecording(video, fight.war.allianceId, viewer));
     return {
       ...details,
+      startSeconds: recordings.find(link => link.video.id === videoId)?.startSeconds ?? null,
       videoId: visible[0]?.id || null,
       videos: visible.map(video => ({ id: video.id, description: video.description })),
       canAddRecording: !!viewer && (viewer.id === fight.playerId || viewer.isBotAdmin || (viewer.isOfficer && viewer.allianceId === fight.war.allianceId)),
@@ -120,7 +122,9 @@ export default async function WarVideoPage(props: PageProps) {
      });
   }
 
-  return <WarVideoDisplay warVideo={warVideo as unknown as WarVideo} isAdmin={isAdmin} canEdit={canEdit} activeTactic={activeTactic} />;
+  const requested = (await props.searchParams)?.fight;
+  const initialFightId = warVideo.fights.find(f => f.id === requested && f.startSeconds != null)?.id;
+  return <WarVideoDisplay warVideo={warVideo as unknown as WarVideo} initialFightId={initialFightId} isAdmin={isAdmin} canEdit={canEdit} activeTactic={activeTactic} />;
 }
 
 function SharedWarVideo({ url }: { url: string }) {

@@ -29,6 +29,7 @@ export default async function EditWarVideoPage({ params }: PageProps) {
   const linkedFights = await prisma.warFight.findMany({
     where: fightHasRecording({ id: videoId }),
     include: {
+          recordings: { where: { videoId }, select: { startSeconds: true } },
           war: true,
           player: true,
           attacker: {
@@ -77,6 +78,7 @@ export default async function EditWarVideoPage({ params }: PageProps) {
 
   const preFilledFights = video.fights.map(fight => ({
     ...fight,
+    startSeconds: fight.recordings[0]?.startSeconds ?? null,
     prefightChampions: fight.prefightChampions.map(prefight => prefight.champion),
   })) as unknown as PreFilledFight[];
 

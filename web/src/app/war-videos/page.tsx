@@ -1,3 +1,4 @@
+import { warVideoHref } from "@/lib/war-video-time";
 import { getFightRecordings, fightHasVisibleRecording, canViewFightRecording } from '@cerebro/core/domain/war-recordings';
 import type { Metadata } from "next";
 import { prisma } from "@/lib/prisma";
@@ -217,7 +218,7 @@ export default async function WarVideosPage({ searchParams }: WarVideosPageProps
                 )}
             >
                 <Link 
-                    href={fight.video ? `/war-videos/${fight.video.id}` : '#'}
+                    href={fight.video ? warVideoHref(fight.video.id, fight.id) : '#'}
                     className={cn("flex-1 flex flex-col", !fight.video && "pointer-events-none")}
                 >
                     {/* Header / Meta */}
@@ -391,7 +392,7 @@ export default async function WarVideosPage({ searchParams }: WarVideosPageProps
                         >
                             <td className="px-4 py-3 align-middle">
                                 <Link 
-                                    href={fight.video ? `/war-videos/${fight.video.id}` : '#'} 
+                                    href={fight.video ? warVideoHref(fight.video.id, fight.id) : '#'}
                                     className={cn("block", !fight.video && "pointer-events-none")}
                                 >
                                     <div className="flex flex-col gap-1">
@@ -418,7 +419,7 @@ export default async function WarVideosPage({ searchParams }: WarVideosPageProps
                             </td>
                             <td className="px-4 py-3 align-middle">
                                 <Link 
-                                    href={fight.video ? `/war-videos/${fight.video.id}` : '#'} 
+                                    href={fight.video ? warVideoHref(fight.video.id, fight.id) : '#'}
                                     className={cn("block", !fight.video && "pointer-events-none")}
                                 >
                                     <Badge variant="secondary" className="bg-amber-900/20 text-amber-500 border-amber-500/20 font-mono text-sm whitespace-nowrap">
@@ -428,7 +429,7 @@ export default async function WarVideosPage({ searchParams }: WarVideosPageProps
                             </td>
                             <td className="px-4 py-3 align-middle">
                                 <Link 
-                                    href={fight.video ? `/war-videos/${fight.video.id}` : '#'} 
+                                    href={fight.video ? warVideoHref(fight.video.id, fight.id) : '#'}
                                     className={cn("block", !fight.video && "pointer-events-none")}
                                 >
                                     <div className="flex items-center gap-3">
@@ -467,7 +468,7 @@ export default async function WarVideosPage({ searchParams }: WarVideosPageProps
                             </td>
                             <td className="px-4 py-3 align-middle">
                                 <Link 
-                                    href={fight.video ? `/war-videos/${fight.video.id}` : '#'} 
+                                    href={fight.video ? warVideoHref(fight.video.id, fight.id) : '#'}
                                     className={cn("block", !fight.video && "pointer-events-none")}
                                 >
                                     <div className="flex items-center gap-3">
@@ -531,7 +532,7 @@ export default async function WarVideosPage({ searchParams }: WarVideosPageProps
                                 {fight.video ? (
                                     <div className="flex items-center justify-end gap-2">
                                     {currentUser && (fight.playerId === currentUser.id || currentUser.isBotAdmin || (currentUser.isOfficer && currentUser.allianceId === fight.war.allianceId)) && <UploadFightButton fightId={fight.id} />}
-                                    <Link href={`/war-videos/${fight.video.id}`}>
+                                    <Link href={warVideoHref(fight.video.id, fight.id)}>
                                         <Button variant="ghost" size="sm" className="h-8 px-3 text-xs bg-sky-600/20 hover:bg-sky-600 text-sky-300 hover:text-white border border-sky-600 transition-all duration-200 shadow-md shadow-sky-500/10 hover:shadow-sky-500/30">
                                             <Play className="h-3 w-3 mr-1.5" /> {fight.videos.length > 1 ? `Watch ${fight.videos.length} videos` : "Watch Video"}
                                         </Button>

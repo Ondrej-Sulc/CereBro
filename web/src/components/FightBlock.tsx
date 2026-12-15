@@ -9,6 +9,7 @@ import { FightMatchup } from "./war-planning/my-war/briefing";
 import { RecordingInputs } from "./RecordingInputs";
 import type { RecordingDraft } from "@/lib/war-recording-upload";
 import styles from "@/app/war-videos/upload/upload.module.css";
+import { warVideoHref } from "@/lib/war-video-time";
 
 export interface FightData {
   id: string;
@@ -18,7 +19,7 @@ export interface FightData {
   prefightChampionIds: string[];
   death: number;
   recordings?: RecordingDraft[];
-  existingRecordings?: { id: string; description: string | null }[];
+  existingRecordings?: { id: string; description: string | null; key?: string | null }[];
   videoFile?: File | null;
   videoUrl?: string;
   battlegroup?: number;
@@ -130,10 +131,11 @@ export function FightBlock({
       {included && !expanded && !!prefights.length && <p className={styles.boost}><Zap size={15} />{prefights.join(", ")}</p>}
       {included && !!fight.existingRecordings?.length && <div className={styles.attached}>
         Already attached
-        {fight.existingRecordings.map((video, i) => <a key={video.id} href={`/war-videos/${video.id}`} target="_blank" rel="noopener noreferrer">Video {i + 1}</a>)}
+        {fight.existingRecordings.map((video, i) => <a key={video.id} href={warVideoHref(video.id, fight.id)} target="_blank" rel="noopener noreferrer">Video {i + 1}</a>)}
       </div>}
       {included && uploadMode === "multiple" && <>
         <RecordingInputs recordings={fight.recordings || [{ id: fight.id, file: fight.videoFile || null, url: fight.videoUrl || "" }]}
+          fights={[{ id: fight.id, label: title, existingRecordings: fight.existingRecordings }]}
           onChange={recordings => updateFight({ recordings })} sourceMode={sourceMode} savedIds={savedRecordingIds} />
         {error("recordings") && <p role="alert">{error("recordings")}</p>}
       </>}

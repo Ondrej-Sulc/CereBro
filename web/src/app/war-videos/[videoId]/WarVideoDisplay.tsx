@@ -15,9 +15,11 @@ import { getChampionClassColors } from '@/lib/championClassHelper';
 import { cn } from '@/lib/utils';
 import { Champion } from '@/types/champion';
 import WarVideoPlayer from './WarVideoPlayer';
+import { warVideoHref } from "@/lib/war-video-time";
 
 export interface WarFight {
   id: string;
+  startSeconds: number | null;
   death: number;
   videos: { id: string; description: string | null }[];
   canAddRecording?: boolean;
@@ -43,12 +45,13 @@ export interface WarVideo {
 
 interface WarVideoDisplayProps {
   warVideo: WarVideo;
+  initialFightId?: string;
   isAdmin: boolean;
   canEdit: boolean;
   activeTactic?: (WarTactic & { attackTag: Tag | null; defenseTag: Tag | null }) | null;
 }
 
-export default function WarVideoDisplay({ warVideo, isAdmin, canEdit, activeTactic }: WarVideoDisplayProps) {
+export default function WarVideoDisplay({ warVideo, initialFightId, isAdmin, canEdit, activeTactic }: WarVideoDisplayProps) {
   const router = useRouter();
   const { toast } = useToast();
 
@@ -152,7 +155,11 @@ export default function WarVideoDisplay({ warVideo, isAdmin, canEdit, activeTact
 
       {sortedFights.length === 1 && <RecordingLinks fight={sortedFights[0]} videoId={warVideo.id} />}
 
-      <WarVideoPlayer url={warVideo.url} />
+      <WarVideoPlayer key={`${warVideo.id}-${initialFightId}`} url={warVideo.url} initialFightId={initialFightId}
+        chapters={sortedFights.flatMap(fight => fight.startSeconds == null ? [] : [{
+          id: fight.id, startSeconds: fight.startSeconds, node: fight.node.nodeNumber,
+          defender: fight.defender?.name,
+        }]).sort((a, b) => a.startSeconds - b.startSeconds)} />
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Fights List Section */}
@@ -338,7 +345,7 @@ export default function WarVideoDisplay({ warVideo, isAdmin, canEdit, activeTact
 function RecordingLinks({ fight, videoId }: { fight: WarFight; videoId: string }) {
   return <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-800/50 bg-slate-950/30 p-4" aria-label={`Videos for node ${fight.node.nodeNumber}`}>
     {(fight.videos || []).map((video, index) => <Button key={video.id} asChild size="sm" variant={video.id === videoId ? 'default' : 'outline'}>
-      <Link href={`/war-videos/${video.id}`} aria-current={video.id === videoId ? 'page' : undefined} title={video.description || undefined}>
+      <Link href={warVideoHref(video.id, fight.id)} aria-current={video.id === videoId ? 'page' : undefined} title={video.description || undefined}>
         <Play className="mr-1 h-3 w-3" /> Video {index + 1}
       </Link>
     </Button>)}

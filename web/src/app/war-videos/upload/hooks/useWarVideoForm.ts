@@ -7,6 +7,12 @@ import { War, WarFight, Player as PrismaPlayer, WarNode as PrismaWarNode } from 
 import { FightData } from "@/components/FightBlock";
 import { createRecordingUploadState, submitRecordingGroups, RecordingDraft, RecordingUploadResult } from '@/lib/war-recording-upload';
 import { reportClientError } from "@/lib/observability/client";
+import { formatFightTime, parseFightTime } from "@/lib/war-video-time";
+import { useVideoDraft } from "./useVideoDraft";
+
+function fightPayload({ id, nodeId, attackerId, defenderId, death, prefightChampionIds, battlegroup }: FightData) {
+  return { id, nodeId, attackerId, defenderId, death, prefightChampionIds, battlegroup };
+}
 
 interface PlayerWithAlliance extends PrismaPlayer {
   alliance?: {
@@ -15,7 +21,8 @@ interface PlayerWithAlliance extends PrismaPlayer {
 }
 
 export interface PreFilledFight extends WarFight {
-  existingRecordings?: { id: string; description: string | null }[];
+  existingRecordings?: FightData["existingRecordings"];
+  startSeconds?: number | null;
   war: War;
   player: PrismaPlayer | null;
   attacker: Champion | null;
@@ -30,6 +37,7 @@ export interface UseWarVideoFormProps {
   initialNodes: PrismaWarNode[];
   initialPlayers: PlayerWithAlliance[];
   initialUserId: string;
+  initialAllianceId?: string | null;
   preFilledFights: PreFilledFight[] | null;
   mode?: "create" | "edit";
   editVideoId?: string;
@@ -47,6 +55,7 @@ export function useWarVideoForm({
   initialNodes,
   initialPlayers,
   initialUserId,
+  initialAllianceId,
   preFilledFights,
   mode = "create",
   editVideoId,
@@ -59,7 +68,11 @@ export function useWarVideoForm({
   // Form state
   const [uploadMode, setUploadMode] = useState<"single" | "multiple">("single");
   const [sourceMode, setSourceMode] = useState<"upload" | "link">("link");
-  const [recordings, setRecordings] = useState<RecordingDraft[]>(() => [{ id: uuidv4(), file: null, url: initialVideo?.url || "" }]);
+  const [recordings, setRecordings] = useState<RecordingDraft[]>(() => [{
+    id: uuidv4(), file: null, url: initialVideo?.url || "",
+    starts: Object.fromEntries((preFilledFights ?? []).flatMap(f =>
+      f.startSeconds == null ? [] : [[f.id, formatFightTime(f.startSeconds)]])),
+  }]);
   const videoFile = recordings[0]?.file || null;
   const videoUrl = recordings[0]?.url || "";
   const uploadState = useRef(createRecordingUploadState());
@@ -133,6 +146,41 @@ export function useWarVideoForm({
 
   // Context Mode: 'alliance' (normal) or 'global' (external/solo upload)
   const [contextMode, setContextMode] = useState<"alliance" | "global">(() => isSolo ? "global" : "alliance");
+
+  const draftScope = isEditMode || !initialUserId ? null : JSON.stringify([
+    initialUserId, initialAllianceId ?? currentUser?.allianceId, isSolo,
+    preFilledFights?.map(f => [f.id, f.nodeId, f.attackerId, f.defenderId, f.battlegroup,
+      f.death, f.prefightChampions.map(c => c.id).sort()]).sort() ?? "manual",
+  ]);
+  const draft = useVideoDraft(draftScope, sourceMode === "link" && !savedRecordingIds.length, {
+    uploadMode, contextMode, visibility, season, warNumber, warTier, battlegroup, mapType, isOffseason,
+    playerInVideoId, customPlayerName, excluded, description, recordings, fights: allFights,
+  }, saved => {
+    setUploadMode(saved.uploadMode);
+    setRecordings(saved.recordings);
+    setDescription(saved.description);
+    setVisibility(saved.visibility);
+    if (preFilledFights?.length) {
+      // Keep the current server's assignments and visible video list.
+      setFights(current => current.map(f => ({ ...f, ...saved.fights.find(item => item.id === f.id) })));
+      setExcluded(saved.excluded.filter(id => preFilledFights.some(f => f.id === id)));
+    } else {
+      setFights(saved.fights);
+      setContextMode(isSolo ? "global" : saved.contextMode);
+      setSeason(saved.season);
+      setWarNumber(saved.warNumber);
+      setWarTier(saved.warTier);
+      setIsOffseason(saved.isOffseason);
+      setBattlegroup(saved.battlegroup);
+      setMapType(saved.mapType);
+      setCustomPlayerName(saved.customPlayerName);
+      setPlayerInVideoId(saved.playerInVideoId);
+    }
+  });
+  const { finish: finishDraft, pending: pendingDraft } = draft;
+  const invalidTimes = fights.some(fight =>
+    (uploadMode === "single" ? recordings : fight.recordings ?? []).some(recording =>
+      !savedRecordingIds.includes(recording.id) && Number.isNaN(parseFightTime(recording.starts?.[fight.id] ?? ""))));
 
   // Handle Player Selection (Existing or Custom)
   const handlePlayerChange = useCallback((value: string, isCustom: boolean) => {
@@ -473,7 +521,7 @@ export function useWarVideoForm({
   const handleSubmit = useCallback(
     async (e: React.FormEvent) => {
       e.preventDefault();
-      if (isSubmitting || !fights.length) return;
+      if (isSubmitting || !fights.length || invalidTimes || pendingDraft) return;
       const formErrors = validateForm();
       if (Object.keys(formErrors).length > 0) {
         // Scroll to first errored fight block, or fall back to first error element on the page
@@ -506,7 +554,11 @@ export function useWarVideoForm({
             playerId: playerInVideoId,
             customPlayerName: customPlayerName || undefined,
             isGlobal,
-            fights: fights.map(fight => ({ ...fight, id: preFilledFights?.some(saved => saved.id === fight.id) ? fight.id : undefined })),
+            fights: fights.map(fight => ({
+              ...fightPayload(fight),
+              id: preFilledFights?.some(saved => saved.id === fight.id) ? fight.id : undefined,
+              startSeconds: parseFightTime(recordings[0].starts?.[fight.id] ?? ""),
+            })),
             season,
             warNumber: isOffseason ? null : warNumber,
             warTier,
@@ -539,8 +591,9 @@ export function useWarVideoForm({
           const payload = {
             token, visibility, description: recording.description || firstFight.description || description,
             playerId: playerInVideoId, customPlayerName: customPlayerName || undefined, isGlobal,
-            ...(resolvedFightIds ? { fightIds: resolvedFightIds } : preFilledFights ? { fightUpdates: group.fights } : {
-              fights: group.fights, season, warNumber: isOffseason ? null : warNumber, warTier, battlegroup, mapType,
+            startSeconds: group.fights.map(fight => parseFightTime(recording.starts?.[fight.id] ?? "")),
+            ...(resolvedFightIds ? { fightIds: resolvedFightIds } : preFilledFights ? { fightUpdates: group.fights.map(fightPayload) } : {
+              fights: group.fights.map(fightPayload), season, warNumber: isOffseason ? null : warNumber, warTier, battlegroup, mapType,
             }),
           };
           let result: RecordingUploadResult;
@@ -555,10 +608,17 @@ export function useWarVideoForm({
             }
             result = await uploadVideo(formData, group.fights.map(fight => fight.id));
           }
-          setSavedRecordingIds(previous => [...new Set([...previous, recording.id])]);
+          // A retry now needs the resolved fight IDs held by this form.
+          if (result.videoIds?.length && result.fightIds?.length) {
+            finishDraft();
+            setSavedRecordingIds(previous => [...new Set([...previous, recording.id])]);
+          }
           return result;
         });
-        toast({ title: 'Success!', description: 'All videos have been added to your fights.' });
+        const duplicate = [...uploadState.current.recordings.values()].some(result => result.added === false);
+        toast(duplicate
+          ? { title: "Videos saved", description: "Already attached videos were skipped. Their start times are unchanged." }
+          : { title: "Success!", description: "All videos have been added to your fights." });
         router.push(`/war-videos/${videoIds[0]}`);
       } catch (error: unknown) {
         const err = error as Error;
@@ -583,6 +643,9 @@ export function useWarVideoForm({
     },
     [
       validateForm,
+      invalidTimes,
+      pendingDraft,
+      finishDraft,
       preFilledFights,
       token,
       videoFile,
@@ -621,10 +684,12 @@ export function useWarVideoForm({
   const missingVideos = videos.filter(recording => !savedRecordingIds.includes(recording.id)
     && (sourceMode === 'upload' ? !recording.file : !recording.url.trim()));
   const missingVideo = missingVideos.length > 0;
-  const isSubmitDisabled = isSubmitting || !token || !fights.length || !videos.length || missingVideo;
+  const isSubmitDisabled = isSubmitting || pendingDraft || invalidTimes || !token || !fights.length || !videos.length || missingVideo;
 
   return {
     // State
+    draft,
+    invalidTimes,
     uploadMode,
     setUploadMode,
     sourceMode,

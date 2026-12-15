@@ -1,5 +1,5 @@
-export type RecordingDraft = { id: string; file: File | null; url: string; description?: string };
-export type RecordingUploadResult = { videoIds: string[]; fightIds: string[] };
+export type RecordingDraft = { id: string; file: File | null; url: string; description?: string; starts?: Record<string, string> };
+export type RecordingUploadResult = { videoIds: string[]; fightIds: string[]; added?: boolean };
 
 export function createRecordingUploadState() {
   return { fights: new Map<string, string[]>(), recordings: new Map<string, RecordingUploadResult>() };

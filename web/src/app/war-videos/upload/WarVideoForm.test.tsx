@@ -40,6 +40,7 @@ function paste(input: HTMLInputElement, url: string) {
   });
 }
 beforeEach(() => {
+  localStorage.clear();
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   el = document.createElement("div");
   document.body.append(el);
@@ -49,9 +50,148 @@ beforeEach(() => {
   vi.stubGlobal("fetch", send);
 });
 afterEach(() => {
+  vi.useRealTimers();
   act(() => root.unmount());
   el.remove();
   vi.unstubAllGlobals();
+});
+
+const starts = () => [...el.querySelectorAll<HTMLInputElement>('input[aria-label^="Start time for"]')];
+const reopen = (overrides = {}) => {
+  act(() => root.render(null));
+  act(() => root.render(<WarVideoForm {...props} {...overrides} />));
+};
+
+it("sends selected chapter times in fight order, independently for each clip", async () => {
+  reopen();
+  paste(inputs()[0], "https://youtu.be/first");
+  click("Fight timestamps (optional)");
+  paste(starts()[0], "1:60");
+  paste(starts()[1], "1:05:03");
+  expect(submit().disabled).toBe(true);
+  act(() => checks()[0].click());
+  expect(submit().disabled).toBe(false);
+  act(() => checks()[0].click());
+  paste(starts()[0], "0:00");
+  click("Another video");
+  paste(inputs()[1], "https://youtu.be/second");
+  click("Fight timestamps (optional)");
+  paste(starts()[2], "3:07");
+  await act(async () => submit().click());
+  expect(send.mock.calls.map(call => JSON.parse(call[1].body).startSeconds)).toEqual([[0, 3903], [187, null]]);
+  expect(JSON.parse(send.mock.calls[0][1].body).fightUpdates[0]).not.toHaveProperty("recordings");
+  expect(localStorage.length).toBe(0);
+});
+
+it("shows matching YouTube metadata and warns for visible attachments and repeated links", async () => {
+  vi.useFakeTimers();
+  send.mockResolvedValue({ ok: true, json: async () => ({ title: "Silk solo" }) });
+  reopen({ preFilledFights: props.preFilledFights!.map((f, index) => index ? f : {
+    ...f, existingRecordings: [{ id: "v", key: "youtube:123456789ab", description: "Existing replay" }],
+  }) });
+  paste(inputs()[0], "https://youtu.be/123456789ab?t=4");
+  expect(el.textContent).toContain("Already attached to Node 7");
+  expect(el.querySelector('img[src*="/123456789ab/"]')).toBeTruthy();
+  await act(async () => { await vi.advanceTimersByTimeAsync(400); });
+  expect(el.textContent).toContain("Silk solo");
+  expect(send).toHaveBeenCalledWith("/api/war-videos/preview", expect.objectContaining({ body: JSON.stringify({ id: "123456789ab", token: "test" }) }));
+  act(() => checks()[0].click());
+  expect(el.textContent).not.toContain("Already attached");
+  click("Another video");
+  paste(inputs()[1], "https://www.youtube.com/watch?v=123456789ab");
+  expect(el.textContent).toContain("already in this list");
+});
+
+it("only restores confirmed link drafts for the same player and assignments, with current server metadata", async () => {
+  reopen({ token: "secret-token", preFilledFights: props.preFilledFights!.map(f => ({
+    ...f, existingRecordings: [{ id: "v", description: "server-only" }],
+  })) });
+  click("Per fight");
+  act(() => checks()[0].click());
+  click("Alliance");
+  paste(inputs()[0], "https://youtu.be/123456789ab");
+  click("Start time (optional)");
+  paste(starts()[0], "0:17");
+  expect(JSON.stringify(localStorage)).not.toMatch(/secret-token|server-only/);
+  reopen({ initialUserId: "another" });
+  expect(el.textContent).not.toContain("Restore draft");
+  reopen({ preFilledFights: props.preFilledFights!.slice(0, 1) });
+  expect(el.textContent).not.toContain("Restore draft");
+  reopen();
+  expect(el.textContent).toContain("Restore draft");
+  expect(inputs()[0].value).toBe("");
+  expect(send).not.toHaveBeenCalled();
+  click("Restore draft");
+  expect(el.textContent).not.toContain("server-only");
+  expect(checks()[0].checked).toBe(false);
+  expect(inputs()[0].value).toBe("https://youtu.be/123456789ab");
+  await act(async () => submit().click());
+  expect(JSON.parse(send.mock.calls[0][1].body)).toMatchObject({ startSeconds: [17], token: "test", visibility: "alliance" });
+  expect(localStorage.length).toBe(0);
+});
+
+it("discards drafts on request and ignores expired or malformed drafts", () => {
+  reopen();
+  paste(inputs()[0], "https://youtu.be/example");
+  reopen();
+  click("Discard");
+  expect(inputs()[0].value).toBe("");
+  expect(localStorage.length).toBe(0);
+  paste(inputs()[0], "https://youtu.be/example");
+  const key = localStorage.key(0)!;
+  const entry = JSON.parse(localStorage.getItem(key)!);
+  localStorage.setItem(key, JSON.stringify({ ...entry, expires: Date.now() - 10 }));
+  reopen();
+  expect(el.textContent).not.toContain("Restore draft");
+  localStorage.setItem(key, "corrupt");
+  reopen();
+  expect(localStorage.length).toBe(0);
+});
+
+it("clears an existing timestamp and retains other chapters in edit mode", async () => {
+  reopen({ mode: "edit", editVideoId: "v", initialVideo: { url: "https://youtu.be/example", visibility: "public" },
+    preFilledFights: props.preFilledFights!.map((f, index) => ({ ...f, startSeconds: index ? 100 : 0 })) });
+  click("Fight timestamps · 2 set");
+  expect(starts().map(item => item.value)).toEqual(["00:00", "01:40"]);
+  paste(starts()[1], "");
+  expect(localStorage.length).toBe(0);
+  await act(async () => submit().click());
+  expect(JSON.parse(send.mock.calls[0][1].body).fights).toMatchObject([{ startSeconds: 0 }, { startSeconds: null }]);
+});
+
+it("recovers a manual multi-fight draft but never persists selected files", () => {
+  reopen({ preFilledFights: null });
+  click("Add another fight");
+  click("File");
+  const field = el.querySelector<HTMLInputElement>('input[type="file"]')!;
+  Object.defineProperty(field, "files", { value: [new File(["demo"], "local-only.mp4")] });
+  act(() => { field.dispatchEvent(new Event("change", { bubbles: true })); });
+  expect(localStorage.length).toBe(0);
+  click("Link");
+  paste(inputs()[0], "https://youtu.be/example");
+  click("Fight timestamps (optional)");
+  paste(starts()[1], "3:07");
+  expect(JSON.stringify(localStorage)).not.toContain("local-only.mp4");
+  reopen({ preFilledFights: null });
+  click("Restore draft");
+  click("Fight timestamps · 1 set");
+  expect(starts()[1].value).toBe("3:07");
+  expect(inputs()[0].value).toBe("https://youtu.be/example");
+  click("File");
+  expect(el.textContent).not.toContain("local-only.mp4");
+});
+
+it("supports submission without claiming to have saved a draft when storage is unavailable", async () => {
+  const write = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("Quota exceeded"); });
+  try {
+    reopen();
+    await act(async () => paste(inputs()[0], "https://youtu.be/example"));
+    expect(el.textContent).not.toContain("Link draft saved");
+    await act(async () => submit().click());
+    expect(push).toHaveBeenCalledWith("/war-videos/v");
+  } finally {
+    write.mockRestore();
+  }
 });
 
 it("only submits selected fights, preserving changes when a matchup is unchecked and restored", async () => {

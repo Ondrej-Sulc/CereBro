@@ -46,6 +46,39 @@ suite('war recording submissions and edits', () => {
     expect(fight.recordings).toHaveLength(2);
   });
 
+  it('keeps independent timestamps on each fight and recording, including zero, retries and edits', async () => {
+    const extra = await prisma.warNode.upsert({ where: { nodeNumber: 9996 }, update: {}, create: { nodeNumber: 9996 } });
+    const other = { ...fightInput(), nodeId: String(extra.id) };
+    const first = await submitWarRecording(prisma, player, {
+      ...input('chapters'), fights: [other, fightInput()], startSeconds: [0, 3750],
+    });
+    const secondInput = { ...input('another'), fights: undefined, fightIds: first.fightIds, startSeconds: [100, 3700] };
+    const second = await submitWarRecording(prisma, player, secondInput);
+    await submitWarRecording(prisma, player, { ...secondInput, startSeconds: [70, null] });
+    const times = (videoId: string) => Promise.all(first.fightIds.map(async fightId =>
+      (await prisma.warFightVideo.findUniqueOrThrow({ where: { fightId_videoId: { fightId, videoId } } })).startSeconds));
+    expect(await times(first.videoIds[0])).toEqual([0, 3750]);
+    expect(await times(second.videoIds[0])).toEqual([100, 3700]);
+    await syncWarVideoEditedFights(prisma, {
+      videoId: second.videoIds[0], allianceId: prefix, season: 61, warNumber: null, warTier: 1, battlegroup: 1, mapType: 'STANDARD',
+      playerId: player.id, fights: [
+        { ...fightInput(), id: first.fightIds[1], startSeconds: null },
+        { ...other, id: first.fightIds[0], startSeconds: 34 },
+      ],
+    });
+    expect(await times(first.videoIds[0])).toEqual([0, 3750]);
+    expect(await times(second.videoIds[0])).toEqual([34, null]);
+  });
+
+  it('rejects invalid or misaligned timestamps without leaving a recording or fight', async () => {
+    const count = await prisma.warFight.count({ where: { playerId: player.id } });
+    for (const startSeconds of [[1, 2], [-3], [0.5], [360000]]) {
+      await expect(submitWarRecording(prisma, player, { ...input('invalid'), startSeconds })).rejects.toThrow('start time');
+    }
+    expect(await prisma.warVideo.count({ where: { url: source('invalid') } })).toBe(0);
+    expect(await prisma.warFight.count({ where: { playerId: player.id } })).toBe(count);
+  });
+
   it('editing a second recording detaches only its association and keeps the other video', async () => {
     const first = await submitWarRecording(prisma, player, input('edit-first'));
     const second = await submitWarRecording(prisma, player, { ...input('edit-second'), fights: undefined, fightIds: first.fightIds });

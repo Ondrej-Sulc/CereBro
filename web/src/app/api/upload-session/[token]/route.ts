@@ -4,6 +4,7 @@ import { prisma } from '@/lib/prisma';
 import logger from "@/lib/logger";
 import { uploadFormData } from "@/lib/api/upload-form";
 import { withRouteContext } from "@/lib/with-request-context";
+import { recordingKey } from "@/lib/youtube";
 
 export const GET = withRouteContext(async (
   request: NextRequest,
@@ -59,7 +60,7 @@ export const GET = withRouteContext(async (
       return {
         ...details,
         videoId: visible[0]?.id || null,
-        existingRecordings: visible.map(video => ({ id: video.id, description: video.description })),
+        existingRecordings: visible.map(video => ({ id: video.id, description: video.description, key: video.url ? recordingKey(video.url) : null })),
         prefightChampions: fight.prefightChampions.map(pf => pf.champion),
       };
     });

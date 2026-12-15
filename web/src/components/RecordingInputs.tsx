@@ -2,9 +2,12 @@
 
 import { ArrowUp, ArrowDown, Plus, X, FileVideo, Link2, AlignLeft, Check } from 'lucide-react';
 import type { RecordingDraft } from '@/lib/war-recording-upload';
+import { recordingKey } from '@/lib/youtube';
+import { FightTimes, RecordingPreview, type RecordingFight } from '@/app/war-videos/upload/components/RecordingDetails';
 import styles from '@/app/war-videos/upload/upload.module.css';
 
-export function RecordingInputs({ recordings, onChange, sourceMode, allowMultiple = true, savedIds = [] }: {
+export function RecordingInputs({ recordings, onChange, sourceMode, fights, allowMultiple = true, savedIds = [] }: {
+  fights: RecordingFight[];
   recordings: RecordingDraft[];
   onChange: (recordings: RecordingDraft[]) => void;
   sourceMode: 'upload' | 'link';
@@ -56,6 +59,9 @@ export function RecordingInputs({ recordings, onChange, sourceMode, allowMultipl
                   onChange={event => update(index, { url: event.target.value })} required />
               </div>
             )}
+            {!upload && !saved && recording.url.trim() && <RecordingPreview url={recording.url} fights={fights}
+              repeated={recordings.slice(0, index).some(other => recordingKey(other.url) === recordingKey(recording.url))} />}
+            {!saved && <FightTimes recording={recording} fights={fights} onChange={starts => update(index, { starts })} />}
             {allowMultiple && <div className={styles.videoActions}>
               {!saved && <details className={styles.description}>
                 <summary><AlignLeft size={16} />{recording.description ? "Edit description" : "Add description"}</summary>

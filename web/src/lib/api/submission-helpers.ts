@@ -3,6 +3,7 @@ import logger from "@/lib/logger";
 import crypto from 'crypto';
 import { appendFightRecording, detachFightRecording } from '@cerebro/core/services/warRecordingService';
 import { fightHasRecording, getVideoFights } from '@cerebro/core/domain/war-recordings';
+import { validFightTime } from '@/lib/war-video-time';
 
 export class FightMismatchError extends Error {
     constructor(
@@ -39,6 +40,7 @@ export interface FightUpdate extends FightInput {
 
 export type EditableFightInput = FightInput & {
     id?: string;
+    startSeconds?: number | null;
 };
 
 export type SyncWarVideoEditParams = {
@@ -273,12 +275,12 @@ export async function processNewFights(
         }
 
         // All verified — return existing IDs (and create any that don't exist yet)
-        const fightIds: string[] = [];
-        await Promise.all(fights.map(async fight => {
+        // Keep submitted order for per-recording timestamps, even when some nodes already exist.
+        return Promise.all(fights.map(async fight => {
             const nodeId = parseInt(fight.nodeId);
             const existing = existingByNode.get(nodeId);
             if (existing) {
-                fightIds.push(existing.id);
+                return existing.id;
             } else {
                 logger.info({ nodeId }, "Fight not found in DB, creating");
                 const created = await prisma.warFight.create({
@@ -298,10 +300,9 @@ export async function processNewFights(
                         } : undefined,
                     },
                 });
-                fightIds.push(created.id);
+                return created.id;
             }
         }));
-        return fightIds;
     }
 
     // 3. Offseason / no war number: always create fights
@@ -330,11 +331,10 @@ export async function processNewFights(
 }
 
 export async function processFightUpdates(prisma: PrismaLike, updates: FightUpdate[]): Promise<string[]> {
-    const ids: string[] = [];
     logger.info({ count: updates.length }, "Processing fight updates");
     
     try {
-        await Promise.all(updates.map(async (update: FightUpdate) => {
+        const ids = await Promise.all(updates.map(async (update: FightUpdate) => {
             logger.debug({ 
                 fightId: update.id, 
                 nodeId: update.nodeId, 
@@ -373,7 +373,7 @@ export async function processFightUpdates(prisma: PrismaLike, updates: FightUpda
                     }
                 }
             });
-            ids.push(update.id);
+            return update.id;
         }));
         logger.info({ count: ids.length }, "Successfully processed all fight updates");
         return ids;
@@ -424,6 +424,15 @@ export async function syncWarVideoEditedFights(
             }
         }
         await appendFightRecording(tx, fightIds, params.videoId);
+        const ordered = [...existingUpdates, ...newFights];
+        for (const [index, fightId] of fightIds.entries()) {
+            const startSeconds = ordered[index].startSeconds;
+            if (startSeconds === undefined) continue;
+            if (startSeconds !== null && !validFightTime(startSeconds)) throw new Error("Invalid fight timestamp");
+            await tx.warFightVideo.update({
+                where: { fightId_videoId: { fightId, videoId: params.videoId } }, data: { startSeconds },
+            });
+        }
         if (params.videoUpdates) await tx.warVideo.update({ where: { id: params.videoId }, data: params.videoUpdates });
         const fightListChanged = idsToDetach.length > 0 || newFights.length > 0;
         if (params.notifySourceChange || fightListChanged) await queueVideoNotification(tx, { videoId: params.videoId, title: 'War Video Updated' });

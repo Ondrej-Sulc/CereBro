@@ -5,8 +5,9 @@ import { getUserPlayerWithAlliance } from "@/lib/auth-helpers";
 import { uploadFormData } from "@/lib/api/upload-form";
 import { prisma } from "@/lib/prisma";
 import { withRouteContext } from "@/lib/with-request-context";
+import { recordingKey } from "@/lib/youtube";
 
-const video = { select: { id: true, description: true, status: true, visibility: true, submittedById: true } } as const;
+const video = { select: { id: true, url: true, description: true, status: true, visibility: true, submittedById: true } } as const;
 
 export const POST = withRouteContext(async (request: Request) => {
   const viewer = await getUserPlayerWithAlliance();
@@ -50,7 +51,7 @@ export const POST = withRouteContext(async (request: Request) => {
         player: { id: playerId }, prefightChampions: f.prefights.map(p => ({ id: p.championId })),
         existingRecordings: getFightRecordings(live)
           .filter(v => canViewFightRecording(v, allianceId, viewer))
-          .map(({ id, description }) => ({ id, description })),
+          .map(({ id, description, url }) => ({ id, description, key: url ? recordingKey(url) : null })),
       });
     }
   }

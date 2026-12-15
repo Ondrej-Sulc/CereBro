@@ -938,6 +938,7 @@ model WarFightVideo {
   fightId   String
   videoId   String
   position  Int
+  startSeconds Int?
   createdAt DateTime @default(now())
   fight     WarFight @relation(fields: [fightId], references: [id], onDelete: Cascade)
   video     WarVideo @relation(fields: [videoId], references: [id], onDelete: Cascade)

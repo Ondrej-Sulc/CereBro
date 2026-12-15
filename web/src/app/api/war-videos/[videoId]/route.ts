@@ -14,6 +14,7 @@ import type { EditableFightInput } from "@/lib/api/submission-helpers";
 import { getYouTubeService } from "@cerebro/core/services/youtubeService";
 import { getYoutubeVideoId } from "@/lib/youtube";
 import { WarMapType } from "@prisma/client";
+import { validFightTime } from "@/lib/war-video-time";
 
 type EditPayload = {
   videoUrl?: string;
@@ -67,6 +68,10 @@ export const PATCH = withRouteContext(async (
     }
 
     const fights = parseFights(payload.fights);
+    if (fights.some(f => f.startSeconds != null && !validFightTime(f.startSeconds))) {
+      await cleanupTempFile(tempFilePath);
+      return NextResponse.json({ error: "Invalid fight timestamp" }, { status: 400 });
+    }
     const parsedSeason = parseRequiredInt(payload.season, "season");
     const parsedWarNumber = parseNullableInt(payload.warNumber);
     const parsedWarTier = parseRequiredInt(payload.warTier, "warTier");

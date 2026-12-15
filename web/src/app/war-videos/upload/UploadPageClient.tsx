@@ -18,7 +18,7 @@ interface InitialFormData {
   champions: Champion[];
   nodes: WarNode[];
   players: Player[];
-  user: { id: string };
+  user: { id: string; allianceId?: string | null };
 }
 
 interface PreFilledFight extends WarFight {
@@ -155,6 +155,7 @@ export default function UploadWarVideoPage() {
           initialNodes={initialFormData.nodes}
           initialPlayers={initialFormData.players}
           initialUserId={initialFormData.user.id}
+          initialAllianceId={initialFormData.user.allianceId}
           preFilledFights={preFilledFights}
         />
       )}

@@ -1,3 +1,27 @@
+/** Only explicitly recognized YouTube links may trigger thumbnail and title requests. */
+export function youtubePreviewId(value: string): string | null {
+    try {
+        const url = new URL(value);
+        if (!["https:", "http:"].includes(url.protocol)) return null;
+        const host = url.hostname.replace(/^(www\.|m\.|music\.)/, "");
+        const [, path, part] = url.pathname.split("/");
+        let id: string | null = null;
+        if (host === "youtu.be") id = path;
+        else if (host === "youtube.com" || host === "youtube-nocookie.com") {
+            if (path === "watch") id = url.searchParams.get("v");
+            else if (["embed", "shorts", "live", "v"].includes(path)) id = part;
+        }
+        return id && /^[\w-]{11}$/.test(id) ? id : null;
+    } catch {
+        return null;
+    }
+}
+
+export function recordingKey(url: string) {
+    const id = youtubePreviewId(url);
+    return id ? `youtube:${id}` : url.trim();
+}
+
 /**
  * Extracts the YouTube video ID and start time (if present) from a given URL
  * and returns a formatted embed URL.
@@ -5,8 +29,10 @@
  * @param url The YouTube URL (watch, short, embed, etc.)
  * @returns A YouTube embed URL or null if invalid
  */
-export function getYoutubeEmbedUrl(url: string | null): string | null {
+export function getYoutubeEmbedUrl(url: string | null, startSeconds?: number): string | null {
     if (!url) return null;
+    const recognized = youtubePreviewId(url);
+    if (recognized) return buildEmbedUrl(recognized, url, startSeconds);
 
     // Extract video ID
     // Regex covers: youtu.be/ID, youtube.com/watch?v=ID, youtube.com/embed/ID, etc.
@@ -21,7 +47,7 @@ export function getYoutubeEmbedUrl(url: string | null): string | null {
             const pathSegments = urlObj.pathname.split('/');
             const potentialId = pathSegments[pathSegments.length - 1];
             if (potentialId && potentialId.length === 11) {
-                return buildEmbedUrl(potentialId, url);
+                return buildEmbedUrl(potentialId, url, startSeconds);
             }
         } catch {
             return null;
@@ -29,14 +55,15 @@ export function getYoutubeEmbedUrl(url: string | null): string | null {
         return null;
     }
 
-    return buildEmbedUrl(videoId, url);
+    return buildEmbedUrl(videoId, url, startSeconds);
 }
 
 /**
  * Helper to build the embed URL with timestamp support
  */
-function buildEmbedUrl(videoId: string, originalUrl: string): string {
+function buildEmbedUrl(videoId: string, originalUrl: string, startSeconds?: number): string {
     let embedUrl = `https://www.youtube.com/embed/${videoId}?autoplay=1`;
+    if (startSeconds !== undefined) return `${embedUrl}&start=${startSeconds}`;
 
     // Extract timestamp (t= parameter)
     const timeMatch = originalUrl.match(/[?&]t=([0-9hms]+)/);

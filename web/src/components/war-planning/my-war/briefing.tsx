@@ -5,6 +5,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { getChampionClassColors } from "@/lib/championClassHelper";
 import { bestRosterEntry, type BriefingChampion, type briefingTeam, type RosterInfo } from "@/lib/war-briefing";
 import type { MatchVideo } from "@/lib/data/my-war";
+import { warVideoHref } from "@/lib/war-video-time";
 import { Portrait } from "./summary";
 import styles from "./briefing.module.css";
 
@@ -113,7 +114,7 @@ function Team({ fights, team, roster, conflicts, prefights, multipleGroups, team
 
 function VideoLinks({ clips }: { clips: MatchVideo[] }) {
   const links = clips.map(v => (
-    <a key={v.id} href={`/war-videos/${v.id}`} target="_blank" rel="noopener noreferrer">
+    <a key={v.id} href={warVideoHref(v.id, v.fightId)} target="_blank" rel="noopener noreferrer">
       <b><Play size={12} fill="currentColor" />Watch fight</b>
       <span>{v.player && <strong>{v.player} · </strong>}S{v.season} · {v.warNumber ? `War ${v.warNumber}` : "Offseason"}</span>
     </a>

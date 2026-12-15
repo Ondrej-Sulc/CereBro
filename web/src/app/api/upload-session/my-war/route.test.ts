@@ -17,9 +17,9 @@ const snapshot = {
   fights: [fight, { ...fight, id: "two", node: 16, nodeId: 116 }, { ...fight, id: "pending", attackerId: null }],
 };
 const briefings = [{ battlegroup: 2, snapshot }];
-const video = { id: "v", status: "PUBLISHED", visibility: "public", description: "My solo" };
+const video = { id: "v", status: "PUBLISHED", visibility: "public", description: "My solo", url: "https://youtu.be/123456789ab?t=4" };
 const live = { ...fight, battlegroup: 2, death: 1, notes: "draft", prefightChampions: [{ championId: 4 }],
-  recordings: [{ position: 0, video }, { position: 1, video: { ...video, id: "private", status: "UPLOADED" } }] };
+  recordings: [{ position: 0, video }, { position: 1, video: { ...video, id: "private", status: "UPLOADED", url: "https://youtu.be/hidden12345" } }] };
 const load = () => POST(new Request("https://example.test/api/upload-session/my-war?warId=w", { method: "POST" }));
 
 beforeEach(() => {
@@ -44,9 +44,10 @@ it("prefills only the active player's complete published fights in order and inc
   expect(body.fights[0]).toMatchObject({
     war: { season: 69, warNumber: 2, warTier: 1 }, player: { id: "p" }, death: 1, battlegroup: 2,
     attackerId: 1, defenderId: 2, nodeId: 107, prefightChampions: [{ id: 4 }],
-    existingRecordings: [{ id: "v", description: "My solo" }],
+    existingRecordings: [{ id: "v", description: "My solo", key: "youtube:123456789ab" }],
   });
   expect(JSON.stringify(body)).not.toContain("draft");
+  expect(JSON.stringify(body)).not.toContain("hidden12345");
   expect(mocks.create).toHaveBeenCalledWith({ data: expect.objectContaining({ playerId: "p" }) });
 });
 

@@ -5,6 +5,7 @@ import { useWarVideoForm, type UseWarVideoFormProps } from "./hooks/useWarVideoF
 import { WarVideoBanner } from "./components/WarVideoBanner";
 import { ClipNavigation, focusRecording, WarVideoHeader } from "./components/WarVideoHeader";
 import { RecordingInputs } from "@/components/RecordingInputs";
+import { PreviewToken } from "./components/RecordingDetails";
 import { FightsList } from "./components/FightsList";
 import { WarContextSection } from "./components/WarContextSection";
 import { UploadOverlay } from "./components/UploadOverlay";
@@ -29,13 +30,25 @@ export function WarVideoForm(props: UseWarVideoFormProps & { myWarId?: string | 
     <form onSubmit={form.handleSubmit} className={styles.form}>
       <WarVideoBanner mode={props.mode} myWarId={props.myWarId} initialChampions={props.initialChampions}
         initialPlayers={props.initialPlayers} preFilledFights={props.preFilledFights} />
-      <fieldset disabled={isSubmitting} className={styles.columns}>
+      {form.draft.pending && <div className={styles.resume} role="status">
+        <div><strong>Resume your upload?</strong><p>Unsubmitted links and fight details are saved on this device.</p></div>
+        <button type="button" onClick={form.draft.restore}>Restore draft</button>
+        <button type="button" onClick={form.draft.discard}>Discard</button>
+      </div>}
+      <PreviewToken value={isEditMode ? undefined : props.token}>
+      <fieldset disabled={isSubmitting || form.draft.pending} className={styles.columns}>
         <section className={styles.composer}>
           <fieldset disabled={locked}>
             <WarVideoHeader form={form} />
           </fieldset>
           {shared ? <>
             <RecordingInputs recordings={recordings} onChange={form.setRecordings} sourceMode={sourceMode}
+              fights={fights.map((fight, index) => {
+                const node = props.initialNodes.find(n => String(n.id) === fight.nodeId)?.nodeNumber;
+                const defender = props.initialChampions.find(c => String(c.id) === fight.defenderId);
+                const label = node != null ? `Node ${node}` : `Fight ${index + 1}`;
+                return { id: fight.id, existingRecordings: fight.existingRecordings, label: defender ? `${label} · ${defender.name}` : label };
+              })}
               allowMultiple={!isEditMode} savedIds={savedRecordingIds} />
             {errors.recordings && <p role="alert">{errors.recordings}</p>}
           </> : <ClipNavigation form={form} nodes={props.initialNodes} />}
@@ -62,7 +75,8 @@ export function WarVideoForm(props: UseWarVideoFormProps & { myWarId?: string | 
           </fieldset>
           <div className={styles.submit}>
             <p aria-live="polite">
-              {locked ? `${savedRecordingIds.length} of ${videoCount} videos saved`
+              {form.invalidTimes ? "Check the highlighted start times."
+                : locked ? `${savedRecordingIds.length} of ${videoCount} videos saved`
                 : !fights.length ? "Select at least one fight."
                 : missing && videoCount > 1 ? <button className={styles.findMissing} type="button" onClick={() => focusRecording(missing.id)}>
                   Go to missing {linked ? "link" : "file"}
@@ -71,9 +85,11 @@ export function WarVideoForm(props: UseWarVideoFormProps & { myWarId?: string | 
                 : `${videoCount} video${videoCount === 1 ? "" : "s"} · ${fights.length} fight${fights.length === 1 ? "" : "s"}`}
             </p>
             <button type="submit" disabled={form.isSubmitDisabled}>{action}<Icon size={18} /></button>
+            {form.draft.saved && <small className={styles.local}>Link draft saved on this device for 24 hours.</small>}
           </div>
         </div>
       </fieldset>
+      </PreviewToken>
       <UploadOverlay isSubmitting={isSubmitting} currentUpload={form.currentUpload} uploadProgress={form.uploadProgress} />
     </form>
   );
