@@ -83,8 +83,23 @@ it("deduplicates attackers, shows routes and only links assigned nodes", async (
   expect(doc.body.textContent).toContain("Section 1 · Path 4");
   expect(doc.body.textContent).toContain("Boss");
   expect(doc.body.textContent).toContain("no longer assigned");
-  expect(doc.querySelectorAll('a[href*="?fight="]')).toHaveLength(2);
+  expect(doc.querySelectorAll('a[id^="fight-"]')).toHaveLength(2);
   expect(mocks.history).toHaveBeenCalledTimes(1);
+});
+
+it("pairs the route with its first matchup and preserves the list on direct fight links", async () => {
+  const overview = await render();
+  expect(overview.querySelector('[data-detail="false"] #matchup-title')?.textContent).toBe("Node 4");
+  expect(overview.querySelector('[aria-current="true"]')?.id).toBe("fight-first");
+  expect(overview.querySelector('nav a[aria-label="Next fight, node 50"]')?.getAttribute("href"))
+    .toBe("/planning/war/my-war?fight=second#matchup");
+
+  const detail = await render("second");
+  expect(detail.querySelector('[data-detail="true"] #matchup-title')?.textContent).toBe("Node 50");
+  expect(detail.querySelector('[aria-current="true"]')?.id).toBe("fight-second");
+  expect(detail.querySelectorAll('a[id^="fight-"]')).toHaveLength(2);
+  expect(detail.querySelector('a[href="/planning/war/my-war#fight-second"]')).not.toBeNull();
+  expect(detail.querySelector('nav a[aria-label="Previous fight, node 4"]')).not.toBeNull();
 });
 
 it("uses node IDs and tier for history and removes hidden siblings and duplicate recordings", async () => {
@@ -99,7 +114,9 @@ it("uses node IDs and tier for history and removes hidden siblings and duplicate
   const doc = await render("first");
   expect(mocks.history.mock.calls[0][0].where).toMatchObject({
     war: { status: "FINISHED", warTier: 1 },
-    AND: [ { OR: [{ nodeId: 104, attackerId: 1, defenderId: 2 }] }, expect.anything() ],
+    AND: [ { OR: [
+      { nodeId: 104, attackerId: 1, defenderId: 2 }, { nodeId: 150, attackerId: 1, defenderId: 2 },
+    ] }, expect.anything() ],
   });
   expect(doc.body.textContent).toContain(fight.notes);
   expect(doc.querySelectorAll('a[href^="/war-videos/"]')).toHaveLength(1);

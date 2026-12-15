@@ -7,11 +7,12 @@ import type { MyWar, WarChampion } from "@/lib/data/my-war";
 import styles from "./my-war.module.css";
 
 export function Portrait({ champion, size = 40 }: { champion: WarChampion | null; size?: number }) {
-  if (!champion) return <span className={styles.portrait} style={{ width: size, height: size }}>?</span>;
+  const dimension = `var(--portrait-size, ${size}px)`;
+  if (!champion) return <span className={styles.portrait} style={{ width: dimension, height: dimension }}>?</span>;
   const color = getChampionClassColors(champion.class).color;
   const type = champion.class[0] + champion.class.slice(1).toLowerCase();
   return (
-    <span className={styles.portrait} style={{ width: size, height: size, borderColor: color }}>
+    <span className={styles.portrait} style={{ width: dimension, height: dimension, borderColor: color }}>
       <Image src={getChampionImageUrl(champion.images, size > 64 ? "128" : "64")} alt="" width={size} height={size} unoptimized />
       <Image src={`/assets/icons/${type}.png`} alt={type} width={size > 64 ? 25 : 16} height={size > 64 ? 25 : 16} className={styles.badge} style={{ borderColor: color }} />
     </span>
@@ -41,7 +42,7 @@ export function WarSummary({ war, home = false }: { war: MyWar; home?: boolean }
   const count = war.fights.length;
   const group = war.groups.length === 1 ? `Battlegroup ${war.groups[0]}` : `BGs ${war.groups.join(", ")}`;
   return (
-    <div className={home ? styles.card : undefined}>
+    <div className={home ? styles.card : styles.summary}>
       <div className={styles.banner}>
         <RouteArt />
         <p className={styles.kicker}><Swords size={15} />Season {war.season} · {war.warNumber ? `War ${war.warNumber}` : "Offseason"}</p>
@@ -53,7 +54,12 @@ export function WarSummary({ war, home = false }: { war: MyWar; home?: boolean }
         <div className={styles.team}>
           {!home && <h2>Bring these champions</h2>}
           {war.team.length > 0 && (
-            <ul>{war.team.map(c => <li key={c.id}><Portrait champion={c} size={home ? 30 : 35} />{c.name}</li>)}</ul>
+            <ul>{war.team.map(c => (
+              <li key={c.id}>
+                <Portrait champion={c} size={home ? 30 : 35} />
+                <span>{c.name}</span>
+              </li>
+            ))}</ul>
           )}
           {war.conflicts.length > 0 && (
             <p className="flex items-start gap-2 text-sm text-amber-300"><ShieldAlert size={18} className="shrink-0" />
