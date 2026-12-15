@@ -28,6 +28,7 @@ import {
     Loader2,
     Copy,
     Share,
+    Smartphone,
     Send
 } from "lucide-react";
 import Image from "next/image";
@@ -68,6 +69,7 @@ interface PlayerBriefingModalProps {
     onAddExtra?: (playerId: string, championId: number) => void;
     onRemoveExtra?: (extraId: string) => void;
     onDistributePlayer?: (playerId: string, battlegroup: number) => void;
+    onPublishPlayer?: () => void;
 }
 
 const FightVideos = ({ fight, warTier }: { fight: FightWithNode; warTier: number }) => {
@@ -124,7 +126,8 @@ export const PlayerBriefingModal = ({
     isReadOnly = false,
     onAddExtra,
     onRemoveExtra,
-    onDistributePlayer
+    onDistributePlayer,
+    onPublishPlayer,
 }: PlayerBriefingModalProps) => {
     const { toast } = useToast();
     const { getPlayerColor } = usePlayerColor();
@@ -319,12 +322,19 @@ export const PlayerBriefingModal = ({
                                         variant="outline"
                                         size="sm"
                                         className="bg-slate-900 border-slate-700 hover:bg-slate-800 gap-1 hover:border-slate-500 transition-colors h-7 sm:h-9 px-2 sm:px-3 text-[10px] sm:text-xs"
+                                        aria-label="Share player briefing"
                                     >
                                         <Share className="h-3 w-3 sm:h-4 sm:w-4 text-indigo-400" />
                                         <span className="hidden sm:inline">Share</span>
                                     </Button>
                                 </DropdownMenuTrigger>
                                 <DropdownMenuContent align="end" className="w-56 bg-slate-950 border-slate-800 text-slate-200 z-[110]">
+                                    {!isReadOnly && onPublishPlayer && (
+                                        <DropdownMenuItem onSelect={onPublishPlayer} className="min-h-12 gap-2">
+                                            <Smartphone className="h-4 w-4 text-sky-400" />
+                                            <span>Publish to My War…<span className="block text-xs text-slate-400">Only this player · No Discord</span></span>
+                                        </DropdownMenuItem>
+                                    )}
                                     {!isReadOnly && onDistributePlayer && player.battlegroup && (
                                         <DropdownMenuItem 
                                             onClick={() => onDistributePlayer(player.id, player.battlegroup!)}

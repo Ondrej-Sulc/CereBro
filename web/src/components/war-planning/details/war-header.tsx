@@ -1,7 +1,7 @@
-import { War, WarStatus, Tag, WarResult, WarMapType } from "@prisma/client";
+import { War, WarStatus, Tag, WarResult } from "@prisma/client";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Lock, Unlock, PanelRightClose, PanelRightOpen, Ban, Plus, X, Share, ChevronLeft, Pencil, Trophy, XCircle, Loader2, AlertTriangle, Download, Copy, Send, Hash, Users, FileOutput } from "lucide-react";
+import { Lock, Unlock, PanelRightClose, PanelRightOpen, Ban, Plus, X, Share, ChevronLeft, Pencil, Trophy, XCircle, Loader2, AlertTriangle, Download, Copy, Send, Hash, Users, FileOutput, Smartphone } from "lucide-react";
 import { RightPanelState, WarProgress } from "../hooks/use-war-planning";
 import PlanningTools from "../planning-tools";
 import type { ActiveDefensePlan } from "@cerebro/core/data/war-planning/types";
@@ -13,7 +13,7 @@ import { ChampionCombobox } from "@/components/comboboxes/ChampionCombobox";
 import { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { getChampionImageUrl, getChampionImageUrlOrPlaceholder } from '@/lib/championHelper';
+import { getChampionImageUrlOrPlaceholder } from '@/lib/championHelper';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import {
   DropdownMenu,
@@ -48,6 +48,7 @@ interface WarHeaderProps {
   onRemoveWarBan: (banId: string) => Promise<void>;
   onAddExtra: (playerId: string, championId: number) => void;
   onDistribute: (battlegroup?: number, targetChannelId?: string) => void;
+  onPublish: () => void;
   assignedChampions?: { playerId: string; championId: number }[];
   activeTag?: Tag | null;
   activeDefensePlan?: ActiveDefensePlan | null;
@@ -79,6 +80,7 @@ export function WarHeader({
   onRemoveWarBan,
   onAddExtra,
   onDistribute,
+  onPublish,
   assignedChampions = [],
   activeTag,
   activeDefensePlan,
@@ -318,16 +320,20 @@ export function WarHeader({
             <>
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                  <Button variant="outline" size="sm" className="gap-2">
+                  <Button aria-label="Share" variant="outline" size="sm" className="gap-2">
                     <Share className="h-4 w-4" />
                     <span className="hidden sm:inline">Share</span>
                   </Button>
                 </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-64">
+                <DropdownMenuContent align="end" className="w-64 max-h-[var(--radix-dropdown-menu-content-available-height)] overflow-y-auto">
                   {status === "PLANNING" && (
-                    <p className="px-2 py-1.5 text-xs leading-relaxed text-slate-400">
-                      Distributing to members updates My War after Discord delivery. Posting to a custom channel only shares the map.
-                    </p>
+                    <>
+                      <DropdownMenuItem onSelect={onPublish} className="min-h-12 gap-2">
+                        <Smartphone className="h-4 w-4 text-sky-400" />
+                        <span>Publish to My War…<span className="block text-xs text-slate-400">Website only · No Discord messages</span></span>
+                      </DropdownMenuItem>
+                      <DropdownMenuSeparator />
+                    </>
                   )}
                   <DropdownMenuLabel className="flex items-center gap-1.5 text-indigo-400 text-xs font-semibold py-1.5">
                     <svg viewBox="0 0 24 24" className="h-3.5 w-3.5 fill-current shrink-0">
@@ -335,6 +341,11 @@ export function WarHeader({
                     </svg>
                     Discord
                   </DropdownMenuLabel>
+                  {status === "PLANNING" && (
+                    <p className="px-2 pb-1 text-xs leading-relaxed text-slate-400">
+                      Distribution also updates My War. A custom channel post only shares the map.
+                    </p>
+                  )}
                   <DropdownMenuItem onClick={() => checkProgressAndShare()}>
                     <Users className="h-4 w-4 mr-2 text-indigo-400" />
                     Distribute to All Members

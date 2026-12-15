@@ -2,6 +2,7 @@
 
 import { getFightRecordings, fightHasVisibleRecording, canViewFightRecording } from '@cerebro/core/domain/war-recordings';
 import { buildBriefings, publicationState } from '@cerebro/core/domain/war-briefing';
+import { briefingSourceSelect } from '@cerebro/core/services/warBriefings';
 
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
@@ -273,19 +274,7 @@ export const getWarProgress = withActionContext('getWarProgress', async (warId: 
     if (published.length) {
       const current = await prisma.war.findUnique({
         where: { id: warId },
-        select: {
-          season: true, warNumber: true, warTier: true, mapType: true, enemyAlliance: true,
-          extraChampions: { where: { battlegroup: currentBg }, select: { playerId: true, battlegroup: true, championId: true } },
-          fights: {
-            where: { battlegroup: currentBg },
-            select: {
-              id: true, battlegroup: true, nodeId: true, node: { select: { nodeNumber: true } },
-              playerId: true, player: { select: { ingameName: true } },
-              attackerId: true, defenderId: true, notes: true,
-              prefightChampions: { select: { playerId: true, championId: true, player: { select: { ingameName: true } } } },
-            },
-          },
-        },
+        select: briefingSourceSelect(currentBg),
       });
       if (current) progress[currentBg].publication = publicationState(buildBriefings(current, currentBg), published);
     }

@@ -10,6 +10,7 @@ import { PlayerWithRoster, SeasonBanWithChampion, WarBanWithChampion } from "@ce
 import type { ActiveDefensePlan } from "@cerebro/core/data/war-planning/types";
 import { useWarPlanning } from "./hooks/use-war-planning";
 import { WarHeader } from "./details/war-header";
+import { PublishMyWarDialog, type PublishTarget } from "./details/publish-my-war-dialog";
 import { DefenderImportDialog } from "./details/defender-import-dialog";
 import { DefenderImportUnlockDialog } from "./details/defender-import-unlock-dialog";
 import { WarTabs } from "./details/war-tabs";
@@ -108,6 +109,7 @@ export default function WarDetailsClient(props: WarDetailsClientProps) {
   const deathSummaries = useMemo(() => summarizeWarDeaths([{ ...props.war, fights: currentFights }]), [props.war, currentFights]);
 
   const [isDesktop, setIsDesktop] = useState(true);
+  const [publishTarget, setPublishTarget] = useState<PublishTarget | null>(null);
   const [isPlayerPanelOpen, setIsPlayerPanelOpen] = useState(true); // Default open
   const [highlightedPlayerId, setHighlightedPlayerId] = useState<string | null>(null);
   const [missingDiscordConfig, setMissingDiscordConfig] = useState<{
@@ -332,7 +334,14 @@ export default function WarDetailsClient(props: WarDetailsClientProps) {
             onAddExtra={handleAddExtraWithToast}
             onRemoveExtra={handleRemoveExtra}
             onDistributePlayer={handleDistributePlayer}
+            onPublishPlayer={selectedPlayer && status === "PLANNING" ? () => setPublishTarget({
+              battlegroup: currentBattlegroup, player: { id: selectedPlayer.id, name: selectedPlayer.ingameName },
+            }) : undefined}
         />
+        {!isReadOnly && status === "PLANNING" && publishTarget && (
+          <PublishMyWarDialog warId={props.warId} target={publishTarget}
+            onClose={() => setPublishTarget(null)} onPublished={refreshFights} />
+        )}
 
         {/* Close War Dialog */}
         <CloseWarDialog 
@@ -389,6 +398,7 @@ export default function WarDetailsClient(props: WarDetailsClientProps) {
               onRemoveWarBan={handleRemoveWarBan}
               onAddExtra={handleAddExtraWithToast}
               onDistribute={handleDistribute}
+              onPublish={() => setPublishTarget({ battlegroup: currentBattlegroup })}
               assignedChampions={currentFights
                   .filter(f => f.player?.id && f.attackerId)
                   .map(f => ({ playerId: f.player!.id, championId: f.attackerId! }))
