@@ -74,7 +74,7 @@ describe("Roster Prestige Insights adapter", () => {
 
     expect(championPrestigeFindMany).toHaveBeenCalledWith({
       where: { sig: { in: [0, 1, 20, 99, 200] } },
-      select: { championId: true, rarity: true, rank: true, sig: true, prestige: true, champion: { select: { gameId: true } } },
+      select: { championId: true, rarity: true, rank: true, sig: true, prestige: true, ratingSum: true, champion: { select: { gameId: true } } },
     });
     expect(result.prestigeMap).toEqual({
       r1: 10000,

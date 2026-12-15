@@ -1,6 +1,6 @@
 import type { PrismaClient } from "@prisma/client";
 import { describe, expect, it, vi } from "vitest";
-import { importMcocSigPrestige } from "./mcocSigPrestigeImportService";
+import { capturedPrestigeRatingSum, importMcocSigPrestige } from "./mcocSigPrestigeImportService";
 
 describe("signature prestige imports", () => {
   it("reports conflicting captures for the same database key before writing", async () => {
@@ -22,4 +22,12 @@ describe("signature prestige imports", () => {
     ranks[1].rank = 1;
     expect((await importMcocSigPrestige(prisma, data)).canWrite).toBe(true);
   });
+});
+
+it("retains rating precision only for consistent captures", () => {
+  const rank = { rank: 4, sigLevel: 200, prestige: 32330, healthRating: 13246, attackRating: 19089 };
+  expect(capturedPrestigeRatingSum(rank)).toBe(32335);
+  expect(capturedPrestigeRatingSum({ ...rank, healthRating: null })).toBeNull();
+  expect(capturedPrestigeRatingSum({ ...rank, attackRating: 19090 })).toBeNull();
+  expect(capturedPrestigeRatingSum({ ...rank, attackRating: 19088.5 })).toBeNull();
 });

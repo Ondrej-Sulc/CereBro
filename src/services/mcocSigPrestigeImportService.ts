@@ -38,7 +38,20 @@ export type SigPrestigeRank = {
   rank: number;
   sigLevel: number;
   prestige: number | null;
+  healthRating?: number | null;
+  attackRating?: number | null;
 };
+
+// A game export includes both the displayed hero rating and its two integer
+// components. The sum can differ from the displayed value by up to five.
+export function capturedPrestigeRatingSum(rank: SigPrestigeRank): number | null {
+  const { healthRating, attackRating, prestige } = rank;
+  if (prestige == null || healthRating == null || attackRating == null ||
+      !Number.isSafeInteger(healthRating) || !Number.isSafeInteger(attackRating) ||
+      healthRating <= 0 || attackRating <= 0) return null;
+  const sum = healthRating + attackRating;
+  return Math.abs(sum - prestige) <= 5 ? sum : null;
+}
 
 export type McocSigPrestigeImportReport = {
   schemaVersion: number | string;
@@ -169,6 +182,7 @@ async function writeImport(
         for (const rank of sigLevel.ranks) {
           if (rank.prestige == null) continue;
           ranksSeen.add(rank.rank);
+          const ratingSum = capturedPrestigeRatingSum(rank);
 
           operations.push(
             prisma.championPrestige.upsert({
@@ -180,13 +194,14 @@ async function writeImport(
                   sig: rank.sigLevel,
                 },
               },
-              update: { prestige: rank.prestige },
+              update: { prestige: rank.prestige, ratingSum },
               create: {
                 championId: champion.id,
                 rarity: tier.rarity,
                 rank: rank.rank,
                 sig: rank.sigLevel,
                 prestige: rank.prestige,
+                ratingSum,
               },
             })
           );

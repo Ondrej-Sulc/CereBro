@@ -27,6 +27,35 @@ the synthetic base 11,030 produces 12,870 with final-only rounding versus
 12,860 with intermediate integer rounding. This is a contract test, not another
 observed game build.
 
+## Precision of intermediate signatures
+
+The game exports an integer hero rating for display and separate health and
+attack rating components. `ChampionPrestige.prestige` keeps the observed hero
+rating. `ratingSum` holds the sum of those two components when both are
+positive integers and the sum is within five points of the hero rating.
+The signature importer retains this information. An import without component
+data clears the optional sum on the rows it replaces.
+
+For intermediate signatures, use the two sums together only when both belong
+to the selected rank, agree with their respective endpoints and increase from
+signature 1 to maximum. Otherwise use the existing endpoint calculation.
+For the standard 200-sig curve with these sums, use the 0.66 exponent directly
+to avoid introducing rounding from the fitted rarity table. Clamp the result
+to the displayed endpoints. Always return the original endpoint at sig 1 or
+maximum, even if a component sum would round differently.
+
+Examples from the December Juggernaut reports, all seven stars at A0, are
+covered by the direct, chart and roster projection tests.
+
+| Rank | Sig | Sig 1 sum | Sig 200 sum | Interpolated integer | Observed display |
+| --- | --- | --- | --- | --- | --- |
+| 3 | 60 | 19,694 | 26,487 | 24,943 | 24,940 |
+| 4 | 120 | 24,042 | 32,335 | 31,535 | 31,540 |
+| 4 | 140 | 24,042 | 32,335 | 31,777 | 31,780 |
+
+The individual components are integers too. Their sum recovers precision lost
+by the displayed endpoints but cannot guarantee every in-game rounding tie.
+
 ## Champion curves and the December 2026 audit
 
 Use the champion's stable game ID in every projection. For indexed roster

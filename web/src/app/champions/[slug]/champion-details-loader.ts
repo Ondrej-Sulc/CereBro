@@ -139,6 +139,7 @@ const getChampionDetails = unstable_cache(
           rank: true,
           sig: true,
           prestige: true,
+          ratingSum: true,
         },
         orderBy: [{ rarity: "desc" }, { rank: "desc" }, { sig: "asc" }],
       },

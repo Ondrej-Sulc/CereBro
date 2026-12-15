@@ -173,6 +173,8 @@ model ChampionPrestige {
   rank       Int
   sig        Int
   prestige   Int
+  /// Captured healthRating + attackRating before display rounding. Only for interpolation.
+  ratingSum  Int?
   champion   Champion @relation(fields: [championId], references: [id], onDelete: Cascade)
 
   @@unique([championId, rarity, rank, sig])

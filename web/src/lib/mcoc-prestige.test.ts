@@ -188,3 +188,42 @@ describe("champion-specific prestige progression", () => {
     expect(projectMcocPrestige({ stat, prestigeData, sigLevel: 0 })).toBeNull();
   });
 });
+
+describe("Juggernaut precision from game rating components", () => {
+  // 7-star A0 gameplay observations. The stored hero rating is already rounded.
+  it.each([
+    [3, 60, 19690, 19694, 26490, 26487, 24943, 24940],
+    [4, 120, 24040, 24042, 32330, 32335, 31535, 31540],
+    [4, 140, 24040, 24042, 32330, 32335, 31777, 31780],
+    [5, 100, 28520, 28520, 38330, 38335, 37051, 37050],
+  ])("matches 7-star R%i sig %i across details, roster and chart", (rank, sigLevel, first, low, max, high, raw, expected) => {
+    const gameId = "juggernaut";
+    const stat = { rarity: 7, rank, prestige: rank === 3 ? 18220 : rank === 4 ? 22240 : 26390 };
+    const prestigeData = [
+      { rarity: 7, rank, sig: 0, prestige: stat.prestige },
+      { rarity: 7, rank, sig: 1, prestige: first, ratingSum: low },
+      { rarity: 7, rank, sig: 200, prestige: max, ratingSum: high },
+    ];
+    const curve = expandMcocPrestigeCurve({ stat, gameId, prestigeData });
+    expect(curve[sigLevel].prestige).toBe(raw);
+    expect(curve[1].prestige).toBe(first);
+    expect(curve[200].prestige).toBe(max);
+    expect(projectMcocPrestigeFromCurve({ curve, rarity: 7, sigLevel })).toBe(expected);
+    expect(projectMcocPrestige({ stat, gameId, prestigeData, sigLevel })).toBe(expected);
+    const projector = createMcocPrestigeProjector(prestigeData.map(row => ({
+      ...row, championId: 1, champion: { gameId },
+    })));
+    expect(projector.project({ championId: 1, rarity: 7, rank, sigLevel })).toBe(expected);
+  });
+
+  it.each([null, 31335])("ignores incomplete or mismatched component pairs (%s)", ratingSum => {
+    const prestigeData = [
+      { rarity: 7, rank: 4, sig: 1, prestige: 24040, ratingSum: 24042 },
+      { rarity: 7, rank: 4, sig: 200, prestige: 32330, ratingSum },
+    ];
+    const curve = expandMcocPrestigeCurve({
+      stat: { rarity: 7, rank: 4, prestige: 22240 }, gameId: "juggernaut", prestigeData,
+    });
+    expect(curve[140].prestige).toBe(31772);
+  });
+});

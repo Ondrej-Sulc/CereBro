@@ -63,6 +63,7 @@ export type ChampionDetailsPayload = {
     rank: number
     sig: number
     prestige: number
+    ratingSum?: number | null
   }>
   duels: Array<{
     id: number

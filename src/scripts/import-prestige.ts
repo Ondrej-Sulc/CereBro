@@ -119,6 +119,7 @@ async function main() {
             }
           },
           update: {
+            ratingSum: null,
             prestige: prestige
           },
           create: {

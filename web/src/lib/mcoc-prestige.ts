@@ -4,6 +4,7 @@ import { getAscensionEffects, type ChampionAscensionRules } from "@cerebro/core/
 
 export type McocPrestigeEndpoint = {
   champion?: { gameId: string | null };
+  ratingSum?: number | null;
   rarity: number;
   rank: number;
   sig: number;
@@ -114,15 +115,19 @@ function powerCurve(max: number, exponent: number) {
 const logarithmic200 = Array.from({ length: 200 }, (_, i) => Math.log(i + 1) / Math.log(200));
 const splitCurve = powerCurve(200, 0.535);
 const power65Curve = powerCurve(200, 0.65);
+const standardCurve = powerCurve(200, 0.66);
 const shortCurve = powerCurve(99, 0.66);
 // Kitty's measured low-rarity progression blends both shapes (see docs/champion-prestige.md).
 const kittyCurve = shortCurve.map((factor, i) => 0.892 * factor + 0.108 * Math.log(i + 1) / Math.log(99));
 
-function signatureCurve(rarity: number, gameId?: string | null): readonly number[] | undefined {
+function signatureCurve(rarity: number, gameId: string | null | undefined, precise: boolean): readonly number[] | undefined {
   if (gameId && rarity >= 5 && rarity <= 7) {
     if (log200.has(gameId)) return logarithmic200;
     if (split200.has(gameId)) return splitCurve;
     if (gameId === "domino" || gameId === "ironman_movie") return power65Curve;
+    // The historical table was fitted to rounded samples. With the source
+    // endpoints available, use the actual curve87_200 exponent instead.
+    if (precise) return standardCurve;
   }
   if (gameId && rarity >= 2 && rarity <= 4) {
     if (gameId === "kittypryde") return kittyCurve;
@@ -136,25 +141,33 @@ function signatureCurve(rarity: number, gameId?: string | null): readonly number
 // intermediate rows can be stale or even belong to a different tier.
 export const prestigeProjectionSigs = [0, 1, 20, 99, 200];
 export const prestigeProjectionSelect = {
-  championId: true, rarity: true, rank: true, sig: true, prestige: true,
+  championId: true, rarity: true, rank: true, sig: true, prestige: true, ratingSum: true,
   champion: { select: { gameId: true } },
 } as const;
 
 function baseProjection(data: McocPrestigeEndpoint[], stat: McocPrestigeStat, gameId?: string | null) {
   const maxSig = maxSigForRarity(stat.rarity);
   const rows = data.filter(row => row.rarity === stat.rarity && row.rank === stat.rank);
-  const at = (sig: number) => rows.find(row => row.sig === sig)?.prestige;
-  const base = at(0) ?? stat.prestige ?? null;
-  const max = at(maxSig);
+  const at = (sig: number) => rows.find(row => row.sig === sig);
+  const base = at(0)?.prestige ?? stat.prestige ?? null;
+  const firstRow = at(1);
+  const maxRow = at(maxSig);
+  const max = maxRow?.prestige;
   // Some legacy 2-star rows contain a complete 7-star build instead.
   // Never publish that value for a 99-sig tier.
   if (maxSig === 99 && at(200) != null && (max == null || (base != null && max < base))) {
     return () => null;
   }
-  const curve = signatureCurve(stat.rarity ?? 0, gameId ?? rows[0]?.champion?.gameId);
-  let first = at(1);
+  // Interpolate only a matched pair of component totals. Preserve the observed
+  // endpoints themselves, including values that round down at a five.
+  const low = firstRow?.ratingSum;
+  const high = maxRow?.ratingSum;
+  const precise = low != null && high != null && high > low &&
+    firstRow != null && max != null && Math.abs(firstRow.prestige - low) <= 5 && Math.abs(max - high) <= 5;
+  const curve = signatureCurve(stat.rarity ?? 0, gameId ?? rows[0]?.champion?.gameId, precise);
+  let first = firstRow?.prestige;
   if (first == null && base != null && max != null && max > base) {
-    const sample = at(20);
+    const sample = at(20)?.prestige;
     const weight = curve?.[19];
     if (sample != null && sample > base && sample < max && weight != null && weight < 1) {
       first = Math.max(base, Math.round((sample - max * weight) / (1 - weight)));
@@ -167,7 +180,9 @@ function baseProjection(data: McocPrestigeEndpoint[], stat: McocPrestigeStat, ga
     if (first == null) return base;
     if (sig === 1 || max == null || max <= first) return first;
     const factor = curve?.[sig - 1];
-    return factor == null ? first : Math.round(first + (max - first) * factor);
+    if (factor == null) return first;
+    if (!precise) return Math.round(first + (max - first) * factor);
+    return Math.max(first, Math.min(max, Math.round(low + (high - low) * factor)));
   };
 }
 
