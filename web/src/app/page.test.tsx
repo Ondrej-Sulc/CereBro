@@ -4,12 +4,13 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { JSDOM } from "jsdom";
 import { beforeEach, expect, it, vi } from "vitest";
 
-const boundary = vi.hoisted(() => ({ auth: vi.fn(), player: vi.fn(), champions: vi.fn(), relics: vi.fn(), counts: { players: 120, alliances: 12, rosters: 12345, videos: 500 } }));
+const boundary = vi.hoisted(() => ({ auth: vi.fn(), player: vi.fn(), plan: vi.fn(), champions: vi.fn(), relics: vi.fn(), counts: { players: 120, alliances: 12, rosters: 12345, videos: 500 } }));
 vi.mock("@/auth", () => ({ auth: boundary.auth }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock("@/lib/auth-helpers", () => ({ getUserPlayerWithAlliance: boundary.player }));
 vi.mock("next/cache", () => ({ unstable_cache: (fn: unknown) => fn }));
 vi.mock("@/lib/prisma", () => ({ prisma: {
+  war: { findFirst: boundary.plan },
   player: { count: async () => boundary.counts.players }, alliance: { count: async () => boundary.counts.alliances },
   roster: { count: async () => boundary.counts.rosters }, warVideo: { count: async () => boundary.counts.videos },
   champion: { findMany: boundary.champions },
@@ -41,6 +42,7 @@ async function renderHome() {
 beforeEach(() => {
   boundary.auth.mockResolvedValue(null);
   boundary.player.mockResolvedValue(null);
+  boundary.plan.mockResolvedValue(null);
   Object.assign(boundary.counts, { players: 120, alliances: 12, rosters: 12345, videos: 500 });
   boundary.champions.mockResolvedValue([
     { gameId: "ghostrider_reyes", name: "Ghost Rider (Robbie Reyes)", slug: "ghost-rider-robbie-reyes", class: "MYSTIC", images: { hero: "https://storage.googleapis.com/champion-images/test/ghost-rider-hero.webp", p_128: "https://storage.googleapis.com/champion-images/test/ghost-rider.png" } },
@@ -214,6 +216,46 @@ it("retains planning, roster, bot, setup and supporter entry points and describe
   expect(document.querySelector("#setup")?.textContent).toContain("link its Discord server");
   expect(document.querySelectorAll("#faq details").length).toBeGreaterThan(0);
   expect(document.body.textContent).not.toContain("within 24 hours");
+});
+
+it("prioritizes the active profile's briefing and keeps the planner and catalogs reachable", async () => {
+  boundary.auth.mockResolvedValue({ user: { id: "user-1" } });
+  boundary.player.mockResolvedValue({ id: "p", ingameName: "Sol", allianceId: "a", permissions: [] });
+  boundary.plan.mockResolvedValueOnce({
+    id: "active", alliance: { activeDefensePlan: null },
+    briefings: [{ battlegroup: 2, publishedAt: new Date(), snapshot: {
+      season: 64, warNumber: 7, tier: 1, enemy: null, mapType: "STANDARD", tasks: [], extras: [],
+      fights: [{ id: "f", node: 4, nodeId: 104, attackerId: null, defenderId: null, notes: null, prefights: [] }],
+    } }],
+  });
+  const document = await renderHome();
+  expect(document.querySelector("main h1")?.textContent).toBe("My War");
+  expect(document.querySelector('main a[href="/planning/active/my-war"]')?.textContent).toContain("View my 1 fight");
+  expect(Array.from(document.querySelectorAll('nav[aria-label="Quick links"] a'), a => a.getAttribute("href")))
+    .toEqual(["/profile/roster", "/war-videos", "/planning/quests", "/planning"]);
+  expect(document.querySelector("#explore")).not.toBeNull();
+});
+
+it("summarizes each champion's published attacks, prefights and extras on Home", async () => {
+  boundary.auth.mockResolvedValue({ user: { id: "user-1" } });
+  boundary.player.mockResolvedValue({ id: "p", ingameName: "Sol", allianceId: "a", permissions: [] });
+  boundary.champions.mockResolvedValue([
+    { id: 1, name: "Silk", class: "SCIENCE", images: {} },
+    { id: 2, name: "Warlock", class: "TECH", images: {} },
+    { id: 3, name: "Kushala", class: "MYSTIC", images: {} },
+  ]);
+  boundary.plan.mockResolvedValueOnce({
+    id: "active", alliance: { activeDefensePlan: null },
+    briefings: [{ battlegroup: 2, publishedAt: new Date(), snapshot: {
+      season: 64, warNumber: 7, tier: 1, enemy: null, mapType: "STANDARD",
+      tasks: [{ championId: 2, node: 7, target: "Nova" }], extras: [3],
+      fights: [16, 25].map(node => ({ id: String(node), node, nodeId: node, attackerId: 1, defenderId: null, notes: null, prefights: [] })),
+    } }],
+  });
+  const document = await renderHome();
+  const champions = document.querySelectorAll('ul[aria-label="Assigned champions"] li');
+  expect(Array.from(champions, c => c.querySelector("small")?.textContent)).toEqual(["Nodes 16, 25", "Prefight 7", "Extra"]);
+  expect(document.querySelector('main a[href="/planning/active/my-war"]')?.textContent).toContain("View my 2 fights");
 });
 
 it("uses the application's single main landmark for all homepage content", async () => {

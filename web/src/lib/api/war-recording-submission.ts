@@ -2,12 +2,14 @@ import { PrismaClient, Player, Alliance } from '@prisma/client';
 import { appendFightRecording } from '@cerebro/core/services/warRecordingService';
 import { fightHasRecording } from '@cerebro/core/domain/war-recordings';
 import { processNewFights, processFightUpdates, queueVideoNotification, FightInput, FightUpdate } from './submission-helpers';
+import { validFightTime } from '@/lib/war-video-time';
 
 export type RecordingSubmission = {
   url: string;
   description?: string;
   visibility?: string;
   fightIds?: string[];
+  startSeconds?: (number | null)[];
   fightUpdates?: FightUpdate[];
   fights?: FightInput[];
   season: number;
@@ -22,6 +24,14 @@ export type RecordingSubmission = {
 };
 
 export class WarRecordingAccessError extends Error {}
+export class InvalidFightTime extends Error {}
+
+export function validateRecordingTimes(values: unknown, count: number) {
+  if (values !== undefined && (!Array.isArray(values) || values.length !== count ||
+    values.some(value => value !== null && !validFightTime(value)))) {
+    throw new InvalidFightTime("Provide a valid start time or leave it blank for each fight.");
+  }
+}
 
 /** Fight resolution, video creation and the append either all commit or all roll back. */
 export async function submitWarRecording(prisma: PrismaClient, player: Player & { alliance: Alliance | null }, input: RecordingSubmission) {
@@ -71,7 +81,10 @@ export async function submitWarRecording(prisma: PrismaClient, player: Player & 
         submittedById: player.id,
       },
     });
-    const addedFightIds = await appendFightRecording(tx, fightIds, video.id);
+    validateRecordingTimes(input.startSeconds, fightIds.length);
+    const starts = new Map(fightIds.map((id, i) => [id, input.startSeconds?.[i] ?? null]));
+    // Appending never changes a timestamp on a previously linked fight. Only an authorized edit can.
+    const addedFightIds = await appendFightRecording(tx, fightIds, video.id, starts);
     if (addedFightIds.length) await queueVideoNotification(tx, { videoId: video.id, title: input.title || 'New War Video Linked' });
     return { videoIds: [video.id], fightIds, added: addedFightIds.length > 0 };
   });

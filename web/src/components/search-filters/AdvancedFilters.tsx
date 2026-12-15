@@ -1,288 +1,166 @@
-import { Label } from "@/components/ui/label";
-import { Button } from "@/components/ui/button";
-import { Check, ListFilter, Shield, Skull, User } from "lucide-react";
-import { cn } from "@/lib/utils";
-import { SeasonMultiSelect } from "@/components/SeasonMultiSelect";
-import { MemoizedSelect } from "@/components/MemoizedSelect";
+import { useEffect, useState, type ReactNode } from "react";
+import { Close } from "@radix-ui/react-dialog";
+import { CalendarDays, ChevronDown, Map, Shield, Trophy, Users, type LucideIcon } from "lucide-react";
 import { AsyncPlayerCombobox } from "@/components/comboboxes/AsyncPlayerCombobox";
 import { AsyncAllianceCombobox } from "@/components/comboboxes/AsyncAllianceCombobox";
-import { Player, Alliance } from "@prisma/client";
-
-type FightOutcomeFilter = "" | "solo" | "deaths";
+import { ARCHIVE_LIMIT, archiveQuery, defaultAdvanced, type ArchiveFilters } from "@/lib/war-archive-filters";
+import styles from "./filters.module.css";
 
 interface AdvancedFiltersProps {
-  // State
-  selectedSeasons: number[];
-  war: string;
-  tier: string;
-  player: string;
-  alliance: string;
-  battlegroup: string;
-  outcome: FightOutcomeFilter;
-
-  // Setters
-  setSelectedSeasons: (val: number[]) => void;
-  setWar: (val: string) => void;
-  setTier: (val: string) => void;
-  setPlayer: (val: string) => void;
-  setAlliance: (val: string) => void;
-  setBattlegroup: (val: string) => void;
-  setOutcome: (val: FightOutcomeFilter) => void;
-
-  // Data/Options
+  filters: ArchiveFilters;
+  resultCount?: number;
+  onApply: (next: ArchiveFilters) => void;
   availableSeasons: number[];
-  warOptions: { value: string; label: string }[];
-  tierOptions: { value: string; label: string }[];
-  currentUser?: (Player & { alliance: Alliance | null }) | null;
+  playerName?: string;
+  allianceName?: string;
 }
 
-export function AdvancedFilters({
-  selectedSeasons,
-  war,
-  tier,
-  player,
-  alliance,
-  battlegroup,
-  outcome,
-  setSelectedSeasons,
-  setWar,
-  setTier,
-  setPlayer,
-  setAlliance,
-  setBattlegroup,
-  setOutcome,
-  availableSeasons,
-  warOptions,
-  tierOptions,
-  currentUser,
-}: AdvancedFiltersProps) {
-  const allyName = currentUser?.alliance?.name; // Hoisted from IIFE
+function usePreviewCount(query: string, initialCount?: number) {
+  const [preview, setPreview] = useState<{ query: string; count: number }>();
+  useEffect(() => {
+    if (initialCount !== undefined) return;
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      try {
+        const response = await fetch(`/api/war-videos/count?${query}`, { signal: controller.signal });
+        if (!response.ok) return;
+        const { count } = await response.json();
+        if (!controller.signal.aborted) setPreview({ query, count });
+      } catch {
+        // A missing preview should never prevent filtering.
+      }
+    }, 300);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [query, initialCount]);
+  return initialCount ?? (preview?.query === query ? preview.count : undefined);
+}
+
+const fieldStyle = "h-11 bg-[#071226] border-[#344c6d] rounded-lg [&_.text-slate-500]:text-slate-300";
+
+export function AdvancedFilters({ filters, resultCount, onApply, availableSeasons, playerName, allianceName }: AdvancedFiltersProps) {
+  const [draft, setDraft] = useState(filters);
+  const { map, outcome, season, war, tier, battlegroup, player, alliance } = draft;
+  const query = archiveQuery(draft);
+  const count = usePreviewCount(query, query === archiveQuery(filters) ? resultCount : undefined);
+  const context = [
+    season.length > 2 ? `${season.length} seasons` : season.map(s => `S${s}`).join(", "),
+    war && (war === "0" ? "Offseason" : `War ${war}`), tier && `T${tier}`,
+  ].filter(Boolean).join(" · ");
+  const people = [player, alliance].filter(Boolean).join(" · ");
+  const [expanded, setExpanded] = useState(
+    battlegroup ? "bg" : people ? "people" : context ? "context" : outcome ? "result" : map === "BIG_THING" ? "map" : ""
+  );
+
+  function update(patch: Partial<ArchiveFilters>) {
+    setDraft(current => ({ ...current, ...patch }));
+  }
+
+  function group(id: string, Icon: LucideIcon, label: string, summary: string, children: ReactNode) {
+    const open = expanded === id;
+    return (
+      <section className={styles.group}>
+        <button type="button" className={styles.row} aria-expanded={open} aria-label={label}
+          onClick={() => setExpanded(open ? "" : id)}>
+          <Icon size={17} />{label}
+          <span data-active={!!summary}>{summary || (id === "map" ? "Standard" : "Any")}</span>
+          <ChevronDown size={16} />
+        </button>
+        {open && <div className={styles.options}>{children}</div>}
+      </section>
+    );
+  }
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-[minmax(260px,0.75fr)_minmax(500px,1.35fr)_minmax(360px,1fr)] gap-4 p-4 bg-slate-900/90 border border-slate-800 rounded-xl shadow-lg animate-in slide-in-from-top-2 fade-in duration-200">
-      <section className="space-y-2">
-        <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-          Fight Result
-        </h3>
-        <div className="grid grid-cols-3 gap-1 bg-slate-950/60 border border-slate-800 rounded-md p-1 min-h-11">
-          <button
-            type="button"
-            onClick={() => setOutcome("")}
-            aria-pressed={!outcome}
-            title="Show solos and death fights"
-            className={cn(
-              "flex items-center justify-center gap-1.5 rounded px-2 py-2 text-xs font-semibold transition-colors hover:bg-slate-800",
-              !outcome
-                ? "bg-cyan-600 text-white shadow-sm"
-                : "text-slate-400"
-            )}
-          >
-            <ListFilter className="h-3.5 w-3.5 shrink-0" />
-            <span className="truncate">All</span>
+    <>
+      <div className={styles.scroll}>
+        {group("map", Map, "Map", map === "BIG_THING" ? "Big Thing" : "",
+          <div className={styles.segments}>
+            {(["STANDARD", "BIG_THING"] as const).map(value => (
+              <button key={value} aria-pressed={map === value} onClick={() => update({ map: value })}>
+                {value === "STANDARD" ? "Standard" : "Big Thing"}
+              </button>
+            ))}
+          </div>
+        )}
+        {group("result", Trophy, "Fight result", outcome === "solo" ? "Solo" : outcome === "deaths" ? "Deaths" : "",
+          <div className={styles.segments}>
+            {(["", "solo", "deaths"] as const).map(value => (
+              <button key={value} aria-pressed={outcome === value} onClick={() => update({ outcome: value })}>
+                {value === "solo" ? "Solo" : value === "deaths" ? "Deaths" : "Any"}
+              </button>
+            ))}
+          </div>
+        )}
+        {group("context", CalendarDays, "Season, war & tier", context,
+          <>
+            <div className={styles.label}>Seasons
+              {!!season.length && <button onClick={() => update({ season: [] })}>Clear seasons</button>}
+            </div>
+            <div className={styles.seasons}>
+              {availableSeasons.map(s => {
+                const value = String(s);
+                const selected = season.includes(value);
+                return (
+                  <button key={s} aria-label={`Season ${s}`} aria-pressed={selected}
+                    onClick={() => update({ season: selected ? season.filter(n => n !== value) : [...season, value] })}>
+                    S{s}
+                  </button>
+                );
+              })}
+            </div>
+            <div className={styles.selects}>
+              <label>War
+                <select value={war} onChange={event => update({ war: event.target.value })}>
+                  <option value="">Any</option>
+                  <option value="0">Offseason</option>
+                  {Array.from({ length: 12 }, (_, i) => <option key={i} value={i + 1}>War {i + 1}</option>)}
+                </select>
+              </label>
+              <label>Tier
+                <select value={tier} onChange={event => update({ tier: event.target.value })}>
+                  <option value="">Any</option>
+                  {Array.from({ length: 22 }, (_, i) => <option key={i} value={i + 1}>Tier {i + 1}</option>)}
+                </select>
+              </label>
+            </div>
+          </>
+        )}
+        {group("bg", Users, "Battlegroup", battlegroup && (battlegroup === "0" ? "None" : `BG ${battlegroup}`),
+          <div className={styles.segments}>
+            {["", "0", "1", "2", "3"].map(value => (
+              <button key={value} aria-pressed={battlegroup === value} onClick={() => update({ battlegroup: value })}>
+                {value === "0" ? "None" : value || "Any"}
+              </button>
+            ))}
+          </div>
+        )}
+        {group("people", Shield, "Player & alliance", people,
+          <>
+            <div className={styles.label}>Player
+              {playerName && <button aria-pressed={player === playerName}
+                onClick={() => update({ player: player === playerName ? "" : playerName })}>Me</button>}
+            </div>
+            <AsyncPlayerCombobox value={player} onSelect={value => update({ player: value })} className={fieldStyle} />
+            <div className={styles.label}>Alliance
+              {allianceName && <button aria-pressed={alliance === allianceName}
+                onClick={() => update({ alliance: alliance === allianceName ? "" : allianceName })}>My alliance</button>}
+            </div>
+            <AsyncAllianceCombobox value={alliance} onSelect={value => update({ alliance: value })} className={fieldStyle} />
+          </>
+        )}
+      </div>
+      <footer className={styles.footer}>
+        <button type="button" onClick={() => update(defaultAdvanced)}>Reset</button>
+        <Close asChild>
+          <button type="button" className={styles.apply} onClick={() => onApply(draft)} aria-live="polite">
+            {count === undefined ? "Show fights" : count === ARCHIVE_LIMIT ? `Show latest ${ARCHIVE_LIMIT} fights`
+              : `Show ${count} ${count === 1 ? "fight" : "fights"}`}
           </button>
-          <button
-            type="button"
-            onClick={() => setOutcome(outcome === "solo" ? "" : "solo")}
-            aria-pressed={outcome === "solo"}
-            title="Only fights with zero recorded deaths"
-            className={cn(
-              "flex items-center justify-center gap-1.5 rounded px-2 py-2 text-xs font-semibold transition-colors hover:bg-slate-800",
-              outcome === "solo"
-                ? "bg-emerald-600 text-white shadow-sm"
-                : "text-slate-400"
-            )}
-          >
-            <Check className="h-3.5 w-3.5 shrink-0" />
-            <span className="truncate">Solo</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setOutcome(outcome === "deaths" ? "" : "deaths")}
-            aria-pressed={outcome === "deaths"}
-            title="Only fights with one or more recorded deaths"
-            className={cn(
-              "flex items-center justify-center gap-1.5 rounded px-2 py-2 text-xs font-semibold transition-colors hover:bg-slate-800",
-              outcome === "deaths"
-                ? "bg-red-600 text-white shadow-sm"
-                : "text-slate-400"
-            )}
-          >
-            <Skull className="h-3.5 w-3.5 shrink-0" />
-            <span className="truncate">Deaths</span>
-          </button>
-        </div>
-      </section>
-
-      <section className="space-y-2">
-        <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-          War Context
-        </h3>
-        <div className="grid grid-cols-2 md:grid-cols-[minmax(120px,1.35fr)_minmax(92px,0.8fr)_minmax(92px,0.8fr)_minmax(116px,1fr)] gap-3">
-          <div className="space-y-1.5 col-span-2 md:col-span-1">
-            <div className="h-5 flex items-center">
-              <Label
-                className={cn(
-                  "text-[10px] font-medium uppercase tracking-wider transition-colors",
-                  selectedSeasons.length > 0 ? "text-cyan-400" : "text-slate-500"
-                )}
-              >
-                Seasons
-              </Label>
-            </div>
-            <SeasonMultiSelect
-              seasons={availableSeasons}
-              selected={selectedSeasons}
-              onChange={setSelectedSeasons}
-              className="h-9 bg-slate-950/60 border-slate-800"
-            />
-          </div>
-          <div className="space-y-1.5">
-            <div className="h-5 flex items-center">
-              <Label
-                className={cn(
-                  "text-[10px] font-medium uppercase tracking-wider transition-colors",
-                  war ? "text-cyan-400" : "text-slate-500"
-                )}
-              >
-                War #
-              </Label>
-            </div>
-            <MemoizedSelect
-              value={war}
-              onValueChange={setWar}
-              options={warOptions}
-              placeholder="Any"
-              className="h-9 bg-slate-950/60 border-slate-800"
-              contentClassName="max-h-60"
-            />
-          </div>
-          <div className="space-y-1.5">
-            <div className="h-5 flex items-center">
-              <Label
-                className={cn(
-                  "text-[10px] font-medium uppercase tracking-wider transition-colors",
-                  tier ? "text-cyan-400" : "text-slate-500"
-                )}
-              >
-                Tier
-              </Label>
-            </div>
-            <MemoizedSelect
-              value={tier}
-              onValueChange={setTier}
-              options={tierOptions}
-              placeholder="Any"
-              className="h-9 bg-slate-950/60 border-slate-800"
-              contentClassName="max-h-60"
-            />
-          </div>
-          <div className="space-y-1.5 col-span-2 md:col-span-1">
-            <div className="h-5 flex items-center">
-              <Label
-                className={cn(
-                  "text-[10px] font-medium uppercase tracking-wider transition-colors",
-                  battlegroup ? "text-cyan-400" : "text-slate-500"
-                )}
-              >
-                Battlegroup
-              </Label>
-            </div>
-            <div className="flex items-center gap-1 bg-slate-950/60 border border-slate-800 rounded-md p-1 h-9">
-              {[0, 1, 2, 3].map((bg) => (
-                <button
-                  key={bg}
-                  onClick={() =>
-                    setBattlegroup(
-                      battlegroup === bg.toString() ? "" : bg.toString()
-                    )
-                  }
-                  aria-pressed={battlegroup === bg.toString()}
-                  className={cn(
-                    "flex-1 h-full rounded text-[10px] font-medium transition-colors hover:bg-slate-800",
-                    battlegroup === bg.toString()
-                      ? "bg-cyan-600 text-white shadow-sm"
-                      : "text-slate-400"
-                  )}
-                >
-                  {bg === 0 ? "None" : bg}
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <section className="space-y-2 min-w-0">
-        <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-          People & Alliance
-        </h3>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div className="space-y-1.5">
-            <div className="flex justify-between items-center h-5">
-              <Label
-                className={cn(
-                  "text-[10px] font-medium uppercase tracking-wider transition-colors",
-                  player ? "text-cyan-400" : "text-slate-500"
-                )}
-              >
-                Player
-              </Label>
-              {currentUser?.ingameName && (
-                <Button
-                  variant={
-                    player === currentUser.ingameName ? "secondary" : "ghost"
-                  }
-                  size="sm"
-                  className="h-4 px-1.5 text-[9px]"
-                  onClick={() =>
-                    setPlayer(
-                      player === currentUser.ingameName
-                        ? ""
-                        : currentUser.ingameName
-                    )
-                  }
-                >
-                  <User className="h-2.5 w-2.5 mr-1" /> Me
-                </Button>
-              )}
-            </div>
-            <AsyncPlayerCombobox
-              value={player}
-              onSelect={setPlayer}
-              className="h-9 bg-slate-950/60 border-slate-800"
-            />
-          </div>
-          <div className="space-y-1.5">
-            <div className="flex justify-between items-center h-5">
-              <Label
-                className={cn(
-                  "text-[10px] font-medium uppercase tracking-wider transition-colors",
-                  alliance ? "text-cyan-400" : "text-slate-500"
-                )}
-              >
-                Alliance
-              </Label>
-              {allyName && (
-                <Button
-                  variant={alliance === allyName ? "secondary" : "ghost"}
-                  size="sm"
-                  className="h-4 px-1.5 text-[9px]"
-                  onClick={() =>
-                    setAlliance(alliance === allyName ? "" : allyName)
-                  }
-                >
-                  <Shield className="h-2.5 w-2.5 mr-1" /> My Ally
-                </Button>
-              )}
-            </div>
-            <AsyncAllianceCombobox
-              value={alliance}
-              onSelect={setAlliance}
-              className="h-9 bg-slate-950/60 border-slate-800"
-            />
-          </div>
-        </div>
-      </section>
-    </div>
+        </Close>
+      </footer>
+    </>
   );
 }

@@ -1,6 +1,10 @@
 'use server';
 
-import { getFightRecordings, fightHasVisibleRecording, canViewFightRecording } from '@cerebro/core/domain/war-recordings';
+import { z } from "zod";
+import { getMatchupVideos } from "@/lib/data/my-war";
+import type { Matchup } from "@/lib/war-briefing";
+import { buildBriefings, publicationState } from '@cerebro/core/domain/war-briefing';
+import { briefingSourceSelect } from '@cerebro/core/services/warBriefings';
 
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
@@ -212,15 +216,18 @@ export const getActiveTactic = withActionContext('getActiveTactic', async (seaso
     return tactic;
 });
 
-export type WarProgress = Record<number, { total: number; planned: number; missingNodes: number[] }>;
+export type WarProgress = Record<number, {
+  total: number; planned: number; missingNodes: number[];
+  publication?: ReturnType<typeof publicationState>;
+}>;
 
-export const getWarProgress = withActionContext('getWarProgress', async (warId: string): Promise<WarProgress | null> => {
+export const getWarProgress = withActionContext('getWarProgress', async (warId: string, currentBg: number): Promise<WarProgress | null> => {
   const player = await getUserPlayerWithAlliance();
   if (!player) return null;
 
   const war = await prisma.war.findUnique({
     where: { id: warId },
-    select: { mapType: true, allianceId: true }
+    select: { mapType: true, allianceId: true, status: true }
   });
 
   if (!war) return null;
@@ -260,6 +267,20 @@ export const getWarProgress = withActionContext('getWarProgress', async (warId: 
     }
   });
 
+  if (progress[currentBg] && war.status === "PLANNING" && canPlanAllianceWar(player, player.isBotAdmin)) {
+    const published = await prisma.warBriefing.findMany({
+      where: { warId, battlegroup: currentBg },
+      select: { playerId: true, fingerprint: true },
+    });
+    progress[currentBg].publication = "Draft";
+    if (published.length) {
+      const current = await prisma.war.findUnique({
+        where: { id: warId },
+        select: briefingSourceSelect(currentBg),
+      });
+      if (current) progress[currentBg].publication = publicationState(buildBriefings(current, currentBg), published);
+    }
+  }
   return progress;
 });
 
@@ -918,37 +939,14 @@ export const updateWarDetails = withActionContext('updateWarDetails', async (war
   revalidatePath(`/planning/${warId}`);
 });
 
-export const getFightVideos = withActionContext('getFightVideos', async (nodeId: number, defenderId: number, attackerId: number, warTier: number) => {
-    const session = await auth();
-    if (!session?.user?.id) return [];
+const matchups = z.array(z.object({
+  id: z.string().max(128), nodeId: z.number().int(), attackerId: z.number().int(), defenderId: z.number().int(),
+})).max(50);
 
-    const viewer = await getUserPlayerWithAlliance();
-    const historicalFights = await prisma.warFight.findMany({
-        where: {
-            nodeId,
-            defenderId,
-            attackerId,
-            ...fightHasVisibleRecording(viewer),
-            war: { status: WarStatus.FINISHED, warTier },
-        },
-        select: {
-            id: true,
-            death: true,
-            video: true,
-            recordings: { include: { video: true } },
-            war: { select: { allianceId: true } },
-            player: { select: { id: true, ingameName: true } }
-        },
-        orderBy: [
-            { death: 'asc' },
-            { createdAt: 'desc' }
-        ],
-        take: 3
-    });
-
-    return historicalFights.flatMap(fight => getFightRecordings(fight)
-      .filter(video => canViewFightRecording(video, fight.war.allianceId, viewer))
-      .map(video => ({ url: video.url, videoId: video.id, death: fight.death, playerName: fight.player?.ingameName })));
+export const getBriefingVideos = withActionContext("getBriefingVideos", async (tier: number, fights: Matchup[]) => {
+  const viewer = await getUserPlayerWithAlliance();
+  if (!viewer) throw new Error("Sign in to view matchup videos");
+  return getMatchupVideos(viewer, z.number().int().parse(tier), matchups.parse(fights));
 });
 
 export const getWarMapPng = withActionContext('getWarMapPng', async (warId: string, battlegroup: number, playerId?: string): Promise<string> => {

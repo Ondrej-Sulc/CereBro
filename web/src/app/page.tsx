@@ -15,6 +15,8 @@ import { getUserPlayerWithAlliance } from "@/lib/auth-helpers";
 import { prisma } from "@/lib/prisma";
 import { getHomeFeaturedChampions } from "@/lib/data/home-featured-champions";
 import { getHomeFeaturedRelics } from "@/lib/data/home-featured-relics";
+import { getMyWar } from "@/lib/data/my-war";
+import { MyWarHome } from "@/components/war-planning/my-war/summary";
 
 export const metadata: Metadata = {
   title: "Alliance War Planning, Discord Bot & MCOC Reference Tools - CereBro",
@@ -39,8 +41,10 @@ function formatCommunityStat(value: number) {
 }
 
 export default async function Home() {
-  const [{ players, alliances, rosters, warVideos }, session, player, featuredChampions, featuredRelics] = await Promise.all([
-    getHomeHeroStats(), auth(), getUserPlayerWithAlliance(), getHomeFeaturedChampions(), getHomeFeaturedRelics(),
+  const activePlayer = getUserPlayerWithAlliance();
+  const [{ players, alliances, rosters, warVideos }, session, player, featuredChampions, featuredRelics, war] = await Promise.all([
+    getHomeHeroStats(), auth(), activePlayer, getHomeFeaturedChampions(), getHomeFeaturedRelics(),
+    activePlayer.then(player => player?.allianceId ? getMyWar(player) : null),
   ]);
   const isSignedIn = !!session?.user;
   const canOpenWarPlanner = isSignedIn && !!player && (!!player.allianceId || player.isBotAdmin);
@@ -54,6 +58,7 @@ export default async function Home() {
   return (
     <div className={`min-h-screen relative page-container ${styles.home}`}>
       <PageBackground />
+        {isSignedIn && player && war ? <MyWarHome war={war} name={player.ingameName} /> : (
         <section aria-labelledby="home-title" className={styles.hero}>
           <div className={`${styles.container} ${styles.heroGrid}`}>
             <div className={styles.heroCopy}>
@@ -75,6 +80,7 @@ export default async function Home() {
             <HomeWarVisual />
           </div>
         </section>
+        )}
 
         <section aria-labelledby="community-stats-title" className={styles.liveStats}>
           <div className={styles.container}>

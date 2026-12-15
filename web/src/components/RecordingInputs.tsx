@@ -1,13 +1,13 @@
 'use client';
 
-import { Input } from '@/components/ui/input';
-import { Textarea } from '@/components/ui/textarea';
-import { Button } from '@/components/ui/button';
-import { Label } from '@/components/ui/label';
-import { ArrowUp, ArrowDown, Plus, X } from 'lucide-react';
+import { ArrowUp, ArrowDown, Plus, X, FileVideo, Link2, AlignLeft, Check } from 'lucide-react';
 import type { RecordingDraft } from '@/lib/war-recording-upload';
+import { recordingKey } from '@/lib/youtube';
+import { FightTimes, RecordingPreview, type RecordingFight } from '@/app/war-videos/upload/components/RecordingDetails';
+import styles from '@/app/war-videos/upload/upload.module.css';
 
-export function RecordingInputs({ recordings, onChange, sourceMode, allowMultiple = true, savedIds = [] }: {
+export function RecordingInputs({ recordings, onChange, sourceMode, fights, allowMultiple = true, savedIds = [] }: {
+  fights: RecordingFight[];
   recordings: RecordingDraft[];
   onChange: (recordings: RecordingDraft[]) => void;
   sourceMode: 'upload' | 'link';
@@ -21,36 +21,61 @@ export function RecordingInputs({ recordings, onChange, sourceMode, allowMultipl
     [next[index], next[index + offset]] = [next[index + offset], next[index]];
     onChange(next);
   };
-  return <div className="space-y-3">
-    {recordings.map((recording, index) => <div key={recording.id} className="space-y-2 rounded-lg border border-slate-700/50 bg-slate-950/30 p-3">
-      <div className="flex items-center justify-between gap-2">
-        <Label htmlFor={`recording-${recording.id}`} className="text-sm text-slate-300">
-          {allowMultiple ? `Video ${index + 1}` : 'Video source'}{savedIds.includes(recording.id) && ' · Saved'}
-        </Label>
-        {allowMultiple && <div className="flex shrink-0">
-          <Button type="button" size="icon" variant="ghost" aria-label={`Move video ${index + 1} up`} disabled={index === 0 || savedIds.length > 0} onClick={() => move(index, -1)}><ArrowUp className="h-4 w-4" /></Button>
-          <Button type="button" size="icon" variant="ghost" aria-label={`Move video ${index + 1} down`} disabled={index === recordings.length - 1 || savedIds.length > 0} onClick={() => move(index, 1)}><ArrowDown className="h-4 w-4" /></Button>
-          <Button type="button" size="icon" variant="ghost" aria-label={`Remove video ${index + 1}`} disabled={recordings.length === 1 || savedIds.includes(recording.id)} onClick={() => onChange(recordings.filter((_, i) => i !== index))}><X className="h-4 w-4" /></Button>
-        </div>}
-      </div>
-      {sourceMode === 'upload' ? <Input key="file" id={`recording-${recording.id}`} type="file" accept="video/*" multiple={allowMultiple}
-        disabled={savedIds.includes(recording.id)}
-        onChange={event => {
-          const files = Array.from(event.target.files || []);
-          if (!files.length) return;
-          const next = recordings.map((item, i) => i === index ? { ...item, file: files[0] || null } : item);
-          next.splice(index + 1, 0, ...files.slice(1).map(file => ({ id: crypto.randomUUID(), file, url: '' })));
-          onChange(next);
-        }} /> : <Input key="url" id={`recording-${recording.id}`} type="url" value={recording.url}
-          disabled={savedIds.includes(recording.id)} placeholder="https://www.youtube.com/watch?v=..."
-          onChange={event => update(index, { url: event.target.value })} required />}
-      {sourceMode === 'upload' && recording.file && <p className="break-all text-xs text-sky-300">{recording.file.name}</p>}
-      {allowMultiple && <Textarea aria-label={`Video ${index + 1} description`} value={recording.description || ''}
-        disabled={savedIds.includes(recording.id)} placeholder="Video description (optional)" rows={2}
-        onChange={event => update(index, { description: event.target.value })} />}
-    </div>)}
-    {allowMultiple && <Button type="button" variant="outline" className="w-full" onClick={() => onChange([...recordings, { id: crypto.randomUUID(), file: null, url: '' }])}>
-      <Plus className="mr-2 h-4 w-4" /> Add another video
-    </Button>}
-  </div>;
+  const upload = sourceMode === 'upload';
+  return (
+    <div className={styles.recordings}>
+      {recordings.map((recording, index) => {
+        const saved = savedIds.includes(recording.id);
+        const id = `recording-${recording.id}`;
+        const number = index + 1;
+        return (
+          <div className={styles.recording} key={recording.id}>
+            <div className={styles.row}>
+              <label htmlFor={id}>{upload ? "Video file" : "Video link"}{recordings.length > 1 && ` ${number}`}</label>
+              {saved && <span className={styles.saved}><Check size={16} />Saved</span>}
+              {allowMultiple && recordings.length > 1 && !saved && <div className={styles.tools}>
+                <button type="button" aria-label={`Move video ${number} up`} disabled={index === 0 || savedIds.length > 0} onClick={() => move(index, -1)}><ArrowUp /></button>
+                <button type="button" aria-label={`Move video ${number} down`} disabled={number === recordings.length || savedIds.length > 0} onClick={() => move(index, 1)}><ArrowDown /></button>
+                <button type="button" aria-label={`Remove video ${number}`} onClick={() => onChange(recordings.filter((_, i) => i !== index))}><X /></button>
+              </div>}
+            </div>
+            {upload ? (
+              <div className={styles.file}>
+                <input id={id} type="file" accept="video/*" multiple={allowMultiple} disabled={saved}
+                  onChange={event => {
+                    const files = Array.from(event.target.files || []);
+                    if (!files.length) return;
+                    const next = recordings.map((item, i) => i === index ? { ...item, file: files[0] } : item);
+                    next.splice(index + 1, 0, ...files.slice(1).map(file => ({ id: crypto.randomUUID(), file, url: '' })));
+                    onChange(next);
+                  }} />
+                <FileVideo size={20} />
+                <span>{recording.file?.name || (allowMultiple ? "Choose one or more files" : "Choose a video file")}</span>
+              </div>
+            ) : (
+              <div className={styles.link}>
+                <Link2 size={19} />
+                <input id={id} type="url" value={recording.url} disabled={saved} placeholder="Paste a YouTube link"
+                  onChange={event => update(index, { url: event.target.value })} required />
+              </div>
+            )}
+            {!upload && !saved && recording.url.trim() && <RecordingPreview url={recording.url} fights={fights}
+              repeated={recordings.slice(0, index).some(other => recordingKey(other.url) === recordingKey(recording.url))} />}
+            {!saved && <FightTimes recording={recording} fights={fights} onChange={starts => update(index, { starts })} />}
+            {allowMultiple && <div className={styles.videoActions}>
+              {!saved && <details className={styles.description}>
+                <summary><AlignLeft size={16} />{recording.description ? "Edit description" : "Add description"}</summary>
+                <textarea aria-label={`Video ${number} description`} value={recording.description || ''} rows={2}
+                  placeholder="Notes for this video" onChange={event => update(index, { description: event.target.value })} />
+              </details>}
+              {number === recordings.length && <button type="button"
+                onClick={() => onChange([...recordings, { id: crypto.randomUUID(), file: null, url: '' }])}>
+                <Plus size={17} />Another video
+              </button>}
+            </div>}
+          </div>
+        );
+      })}
+    </div>
+  );
 }

@@ -1,8 +1,10 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import Link from "next/link";
 import { useSearchParams } from 'next/navigation';
 import { AlertTriangle, Loader } from 'lucide-react';
+import styles from "./upload.module.css";
 import { WarVideoForm } from './WarVideoForm';
 import { Champion } from '@/types/champion';
 import { War, WarFight, Player as PrismaPlayer, WarNode as PrismaWarNode } from '@prisma/client';
@@ -16,7 +18,7 @@ interface InitialFormData {
   champions: Champion[];
   nodes: WarNode[];
   players: Player[];
-  user: { id: string };
+  user: { id: string; allianceId?: string | null };
 }
 
 interface PreFilledFight extends WarFight {
@@ -40,19 +42,24 @@ export default function UploadWarVideoPage() {
 
   const urlToken = searchParams.get('token');
   const sessionToken = searchParams.get('session_token');
+  const myWar = searchParams.get('myWar');
 
   useEffect(() => {
-    if (!urlToken && !sessionToken) {
+    if (!urlToken && !sessionToken && !myWar) {
       setErrorMessage('No upload token or session token found in URL.');
       setPageStatus('error');
       return;
     }
 
+    const controller = new AbortController();
+    const { signal } = controller;
+    setPageStatus('loading');
     const fetchData = async () => {
       try {
-        if (sessionToken) {
-          // New flow: session_token provides everything in one go.
-          const response = await fetch(`/api/upload-session/${sessionToken}`);
+        if (myWar || sessionToken) {
+          const response = myWar
+            ? await fetch(`/api/upload-session/my-war?warId=${encodeURIComponent(myWar)}`, { method: 'POST', signal })
+            : await fetch(`/api/upload-session/${sessionToken}`, { signal });
           if (!response.ok) {
             const errorData = await response.json();
             throw new Error(errorData.error || 'Failed to fetch session data');
@@ -65,11 +72,11 @@ export default function UploadWarVideoPage() {
             players: data.players,
             user: data.user,
           });
-          setPreFilledFights(data.fights);
+          setPreFilledFights(data.fights?.length ? data.fights : null);
           setToken(data.token);
         } else if (urlToken) {
           // Old flow: token provides form data, no pre-filled fights.
-          const response = await fetch(`/api/form-data?token=${urlToken}`);
+          const response = await fetch(`/api/form-data?token=${urlToken}`, { signal });
           if (!response.ok) {
             const errorData = await response.json();
             throw new Error(errorData.error || 'Failed to fetch form data');
@@ -81,6 +88,7 @@ export default function UploadWarVideoPage() {
         }
         setPageStatus('ready');
       } catch (error: unknown) {
+        if (signal.aborted) return;
         const err = error as Error;
         reportClientError('war_video_upload_page_fetch_data', err, {
           has_session_token: Boolean(sessionToken),
@@ -92,7 +100,8 @@ export default function UploadWarVideoPage() {
     };
 
     fetchData();
-  }, [urlToken, sessionToken]);
+    return () => controller.abort();
+  }, [urlToken, sessionToken, myWar]);
 
   useEffect(() => {
     if ('serviceWorker' in navigator) {
@@ -126,9 +135,10 @@ export default function UploadWarVideoPage() {
             <AlertTriangle className="h-10 w-10 text-red-400" />
           </div>
           <div className="text-center">
-            <h2 className="text-2xl font-bold text-white mb-3">Link Invalid or Expired</h2>
+            <h2 className="text-2xl font-bold text-white mb-3">{myWar ? "Couldn’t load your fights" : "Link Invalid or Expired"}</h2>
             <p className="text-sm text-slate-300 mb-4">{errorMessage}</p>
-            <p className="text-xs text-slate-400">Please request a new upload link from the CereBro bot in Discord.</p>
+            {myWar ? <Link className="text-sky-300 underline" href={`/planning/${encodeURIComponent(myWar)}/my-war`}>Back to My War</Link>
+              : <p className="text-xs text-slate-400">Please request a new upload link from the CereBro bot in Discord.</p>}
           </div>
         </div>
       </div>
@@ -136,27 +146,19 @@ export default function UploadWarVideoPage() {
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-slate-950 via-slate-900 to-slate-950 py-4 sm:py-8 px-2 sm:px-4">
-      <div className="container mx-auto max-w-5xl px-0">
-        <div className="glass rounded-xl sm:rounded-2xl border border-slate-800/50 overflow-hidden">
-          <div className="bg-gradient-to-r from-sky-500/10 to-indigo-500/10 border-b border-slate-800/50 p-4 sm:p-6">
-            <h1 className="text-xl sm:text-2xl font-bold text-white mb-2">Upload Alliance War Video</h1>
-            <p className="text-sm text-slate-300">Submit your MCOC Alliance War video and fight details.</p>
-          </div>
-          <div className="p-3 sm:p-6">
-            {initialFormData && token && (
-              <WarVideoForm
-                token={token}
-                initialChampions={initialFormData.champions}
-                initialNodes={initialFormData.nodes}
-                initialPlayers={initialFormData.players}
-                initialUserId={initialFormData.user.id}
-                preFilledFights={preFilledFights}
-              />
-            )}
-          </div>
-        </div>
-      </div>
+    <div className={styles.page}>
+      {initialFormData && token && (
+        <WarVideoForm
+          myWarId={myWar}
+          token={token}
+          initialChampions={initialFormData.champions}
+          initialNodes={initialFormData.nodes}
+          initialPlayers={initialFormData.players}
+          initialUserId={initialFormData.user.id}
+          initialAllianceId={initialFormData.user.allianceId}
+          preFilledFights={preFilledFights}
+        />
+      )}
     </div>
   );
 }

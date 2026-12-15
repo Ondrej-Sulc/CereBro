@@ -30,8 +30,16 @@ describe('fight recording playback', () => {
     mocks.fights.mockResolvedValue([{
       id: 'fight', playerId: 'owner', videoId: published.id, video: published,
       war,
-      recordings: [{ position: 0, video: published }, { position: 1, video: hidden }],
+      recordings: [{ position: 0, video: published, startSeconds: 0 }, { position: 1, video: hidden, startSeconds: 812 }],
     }]);
+  });
+
+  it('selects chapters only for this recording and linked fight', async () => {
+    const open = (fight: string) => WarVideoPage({ params: Promise.resolve({ videoId: 'public' }), searchParams: Promise.resolve({ fight }) });
+    const element = await open('fight');
+    expect(element.props.initialFightId).toBe('fight');
+    expect(element.props.warVideo.fights[0].startSeconds).toBe(0);
+    expect((await open('unrelated')).props.initialFightId).toBeUndefined();
   });
 
   it('sends only visible recording metadata to the client player', async () => {

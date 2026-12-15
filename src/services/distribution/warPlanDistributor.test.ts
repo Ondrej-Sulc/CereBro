@@ -1,12 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { ComponentType, type Client, type ContainerBuilder } from 'discord.js';
+import { ChannelType, ComponentType, type Client, type ContainerBuilder } from 'discord.js';
 import { WarMapType, type WarVideo } from '@prisma/client';
 import { distributeWarPlan } from './warPlanDistributor';
 
 const db = vi.hoisted(() => ({
     alliance: vi.fn(), war: vi.fn(), tactic: vi.fn(), bans: vi.fn(),
-    players: vi.fn(), history: vi.fn(), roster: vi.fn(),
+    players: vi.fn(), history: vi.fn(), roster: vi.fn(), publish: vi.fn(),
 }));
+vi.mock('./publishWarBriefings', () => ({ publishWarBriefings: db.publish }));
 vi.mock('../prismaService', () => ({ prisma: {
     alliance: { findUnique: db.alliance }, war: { findUnique: db.war },
     warTactic: { findFirst: db.tactic }, seasonBan: { findMany: db.bans },
@@ -33,7 +34,7 @@ const fight = {
 };
 const war = {
     id: 'planned-war', allianceId: alliance.id, enemyAlliance: 'Opponent',
-    season: 70, warNumber: 11, warTier: 1, mapType: WarMapType.BIG_THING,
+    season: 70, warNumber: 11, warTier: 1, mapType: WarMapType.BIG_THING, status: 'PLANNING',
     fights: [fight], extraChampions: [], bans: [],
 };
 
@@ -89,6 +90,48 @@ async function assignments(delivery: 'dm' | 'thread' = 'dm') {
         .map(component => component.content)
         .find(content => content.startsWith('**Assignments**'))!;
 }
+
+describe('My War delivery', () => {
+    beforeEach(() => { db.history.mockResolvedValue([]); });
+    const send = (target?: string, custom?: string) =>
+        distributeWarPlan(client as unknown as Client, alliance.id, war.id, 1, target, custom);
+
+    it.each(['dm', 'thread'] as const)('publishes the recipient only after successful %s delivery', async delivery => {
+        await assignments(delivery);
+        const message = delivery === 'dm' ? dmSend : threadSend;
+        expect(message.mock.invocationCallOrder[0]).toBeLessThan(db.publish.mock.invocationCallOrder[0]);
+        expect(db.publish).toHaveBeenCalledWith(war, 1, expect.any(Date), player.id);
+        expect(JSON.stringify(message.mock.calls[0][0].components[0].toJSON())).toContain('/planning/planned-war/my-war');
+    });
+
+    it('does not publish an undelivered personal message', async () => {
+        dmSend.mockRejectedValueOnce(new Error('DM disabled'));
+        expect((await send(player.id)).errors).toHaveLength(1);
+        expect(db.publish).not.toHaveBeenCalled();
+    });
+
+    it('publishes a successfully shared BG exactly once even if a thread fails', async () => {
+        db.alliance.mockResolvedValue({ ...alliance, battlegroup1ChannelId: 'bg' });
+        const overview = vi.fn();
+        client.channels.fetch.mockResolvedValue({ isTextBased: () => true, send: overview,
+            threads: { fetch: async () => ({ threads: new Map([['thread', thread]]) }) } });
+        threadSend.mockRejectedValueOnce(new Error('No permission'));
+        const result = await send();
+        expect(result.sent).toContain('BG 1 Map');
+        expect(result.errors).toHaveLength(1);
+        expect(db.publish).toHaveBeenCalledOnce();
+        expect(db.publish).toHaveBeenCalledWith(war, 1, expect.any(Date), undefined);
+        expect(overview.mock.invocationCallOrder[0]).toBeLessThan(db.publish.mock.invocationCallOrder[0]);
+    });
+
+    it('leaves custom channel previews and finished wars unpublished', async () => {
+        client.channels.fetch.mockResolvedValue({ type: ChannelType.GuildText, send: vi.fn() });
+        expect((await send(undefined, 'review')).sent).toEqual(['BG 1 Map']);
+        db.war.mockResolvedValue({ ...war, status: 'FINISHED' });
+        await send(player.id);
+        expect(db.publish).not.toHaveBeenCalled();
+    });
+});
 
 describe('historical recordings in distributed AW plans', () => {
     it.each(['dm', 'thread'] as const)("includes the assigned player's own published video in their %s plan", async delivery => {

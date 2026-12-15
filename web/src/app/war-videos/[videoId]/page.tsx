@@ -6,12 +6,14 @@ import { notFound } from 'next/navigation';
 import WarVideoDisplay, { type WarVideo } from './WarVideoDisplay';
 import WarVideoPlayer from './WarVideoPlayer';
 import { getWarVideoEditAccess } from "@/lib/war-video-edit-auth";
+import { warOpponent } from "../labels";
 import { cache } from "react";
 
 export const dynamic = 'force-dynamic';
 
 interface PageProps {
     params: Promise<{ videoId: string }>;
+    searchParams?: Promise<{ fight?: string }>;
 }
 
 const getWarVideo = cache((videoId: string) =>
@@ -52,11 +54,12 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     };
   }
 
-  const title = `MCOC AW: S${war.season}${war.warNumber ? ` W${war.warNumber}` : " Offseason"} T${war.warTier}${war.enemyAlliance ? ` vs ${war.enemyAlliance}` : ""} - CereBro`;
+  const opponent = warOpponent(war);
+  const title = `MCOC AW: S${war.season}${war.warNumber ? ` W${war.warNumber}` : " Offseason"} T${war.warTier}${opponent ? ` vs ${opponent}` : ""} - CereBro`;
 
   return {
     title,
-    description: `Watch ${warVideo.submittedBy?.ingameName || "a community member"}'s Alliance War video${war.enemyAlliance ? ` against ${war.enemyAlliance}` : ""} with fight details, nodes, attackers, and defenders.`,
+    description: `Watch ${warVideo.submittedBy?.ingameName || "a community member"}'s Alliance War video${opponent ? ` against ${opponent}` : ""} with fight details, nodes, attackers, and defenders.`,
   };
 }
 
@@ -101,6 +104,7 @@ export default async function WarVideoPage(props: PageProps) {
     const visible = getFightRecordings({ video, recordings }).filter(video => isAdmin || canViewFightRecording(video, fight.war.allianceId, viewer));
     return {
       ...details,
+      startSeconds: recordings.find(link => link.video.id === videoId)?.startSeconds ?? null,
       videoId: visible[0]?.id || null,
       videos: visible.map(video => ({ id: video.id, description: video.description })),
       canAddRecording: !!viewer && (viewer.id === fight.playerId || viewer.isBotAdmin || (viewer.isOfficer && viewer.allianceId === fight.war.allianceId)),
@@ -120,7 +124,9 @@ export default async function WarVideoPage(props: PageProps) {
      });
   }
 
-  return <WarVideoDisplay warVideo={warVideo as unknown as WarVideo} isAdmin={isAdmin} canEdit={canEdit} activeTactic={activeTactic} />;
+  const requested = (await props.searchParams)?.fight;
+  const initialFightId = warVideo.fights.find(f => f.id === requested && f.startSeconds != null)?.id;
+  return <WarVideoDisplay warVideo={warVideo as unknown as WarVideo} initialFightId={initialFightId} isAdmin={isAdmin} canEdit={canEdit} activeTactic={activeTactic} />;
 }
 
 function SharedWarVideo({ url }: { url: string }) {

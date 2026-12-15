@@ -1,7 +1,7 @@
 import { Prisma } from "@prisma/client";
 
 /** Call inside the transaction that saves the submission. Locks serialize concurrent appends. */
-export async function appendFightRecording(tx: Prisma.TransactionClient, fightIds: string[], videoId: string) {
+export async function appendFightRecording(tx: Prisma.TransactionClient, fightIds: string[], videoId: string, starts?: ReadonlyMap<string, number | null>) {
   const ids = [...new Set(fightIds)].sort();
   if (!ids.length) throw new Error("At least one fight is required");
   await tx.$queryRaw(Prisma.sql`SELECT "id" FROM "WarFight" WHERE "id" IN (${Prisma.join(ids)}) ORDER BY "id" FOR UPDATE`);
@@ -17,7 +17,7 @@ export async function appendFightRecording(tx: Prisma.TransactionClient, fightId
       await tx.warFightVideo.create({ data: { fightId: fight.id, videoId: fight.videoId, position: position++ } });
     }
     if (fight.videoId !== videoId && !fight.recordings.some(recording => recording.videoId === videoId)) {
-      await tx.warFightVideo.create({ data: { fightId: fight.id, videoId, position } });
+      await tx.warFightVideo.create({ data: { fightId: fight.id, videoId, position, startSeconds: starts?.get(fight.id) } });
       addedFightIds.push(fight.id);
     }
     if (!fight.videoId) {

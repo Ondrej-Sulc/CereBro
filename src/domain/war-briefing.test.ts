@@ -1,0 +1,39 @@
+import { describe, expect, it } from "vitest";
+import { briefingSchema, buildBriefings, fingerprint, publicationState, type BriefingSource } from "./war-briefing";
+
+const assignment = {
+  battlegroup: 1, playerId: "a", player: { ingameName: "A" },
+  id: "f", nodeId: 31, node: { nodeNumber: 4 },
+  attackerId: 1, defenderId: 2, notes: "Wait for the link",
+  prefightChampions: [{ playerId: "b", championId: 3, player: { ingameName: "B" } }],
+};
+const war: BriefingSource = {
+  season: 64, warNumber: 7, warTier: 1, enemyAlliance: null, mapType: "STANDARD",
+  fights: [assignment, { ...assignment, id: "other", battlegroup: 2, notes: "Other BG" }],
+  extraChampions: [{ playerId: "b", battlegroup: 1, championId: 4 }],
+};
+
+describe("My War snapshots", () => {
+  it("isolates BGs and never includes other players' notes in a support briefing", () => {
+    const plans = buildBriefings(war, 1);
+    const a = briefingSchema.parse(plans.get("a"));
+    const b = briefingSchema.parse(plans.get("b"));
+    expect(a.fights.map(f => f.notes)).toEqual(["Wait for the link"]);
+    expect(a.fights[0].prefights[0].provider).toBe("B");
+    expect(b.tasks).toEqual([{ championId: 3, node: 4, target: "A" }]);
+    expect(b.extras).toEqual([4]);
+    expect(b.fights).toEqual([]);
+  });
+
+  it("detects partial releases, edits and removals without changing published data", () => {
+    const plans = buildBriefings(war, 1);
+    const published = [...plans].map(([playerId, s]) => ({ playerId, fingerprint: fingerprint(s) }));
+    expect(publicationState(plans, [])).toBe("Draft");
+    expect(publicationState(plans, published)).toBe("Published");
+    expect(publicationState(plans, published.slice(1))).toBe("Unpublished changes");
+    const edit = buildBriefings({ ...war, fights: [{ ...assignment, notes: "Revised" }] }, 1);
+    expect(publicationState(edit, published)).toBe("Unpublished changes");
+    expect(plans.get("a")?.fights[0].notes).toBe("Wait for the link");
+    expect(publicationState(new Map(), published)).toBe("Unpublished changes");
+  });
+});

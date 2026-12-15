@@ -5,6 +5,7 @@ import { Play } from 'lucide-react';
 import { useState } from 'react';
 import { getYoutubeEmbedUrl, getYoutubeVideoId } from '@/lib/youtube';
 import { cn } from '@/lib/utils';
+import styles from "../videos.module.css";
 
 function VideoThumbnail({ videoId }: { videoId: string }) {
   const thumbnails = [
@@ -31,35 +32,31 @@ function VideoThumbnail({ videoId }: { videoId: string }) {
   );
 }
 
-export default function WarVideoPlayer({ url }: { url: string | null }) {
-  const [isPlaying, setIsPlaying] = useState(false);
+export default function WarVideoPlayer({ url, startSeconds, autoPlay = false }: {
+  url: string | null;
+  startSeconds?: number;
+  autoPlay?: boolean;
+}) {
+  const [playing, setPlaying] = useState(autoPlay);
   const videoId = getYoutubeVideoId(url);
-  const embedUrl = getYoutubeEmbedUrl(url);
-  if (!videoId || !embedUrl) return null;
+  const embedUrl = getYoutubeEmbedUrl(url, startSeconds);
+  if (!videoId || !embedUrl) {
+    return <p className={styles.unavailable}>This video can’t be played here.</p>;
+  }
 
   return (
-    <div className="relative aspect-video overflow-hidden rounded-xl border border-slate-800/50 bg-black shadow-2xl">
-      {isPlaying ? (
+    <div className={styles.player}>
+      {playing ? (
         <iframe
           src={embedUrl}
           title="YouTube video player"
           allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
           allowFullScreen
-          className="h-full w-full border-0"
         />
       ) : (
-        <button
-          type="button"
-          aria-label="Play video"
-          onClick={() => setIsPlaying(true)}
-          className="group absolute inset-0 w-full cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-sky-400"
-        >
+        <button type="button" aria-label="Play video" onClick={() => setPlaying(true)}>
           <VideoThumbnail key={videoId} videoId={videoId} />
-          <span className="absolute inset-0 flex items-center justify-center">
-            <span className="rounded-full bg-red-600/90 p-4 text-white shadow-lg transition-transform duration-300 group-hover:scale-110">
-              <Play aria-hidden="true" className="h-8 w-8 fill-white" />
-            </span>
-          </span>
+          <span><Play aria-hidden="true" size={28} fill="currentColor" /></span>
         </button>
       )}
     </div>

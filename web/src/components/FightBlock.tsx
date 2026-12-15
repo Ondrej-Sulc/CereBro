@@ -1,23 +1,15 @@
-import { useMemo } from "react";
-import { Label } from "@/components/ui/label";
+import { useState } from "react";
 import { ChampionCombobox } from "@/components/comboboxes/ChampionCombobox";
 import { MultiChampionCombobox } from "@/components/comboboxes/MultiChampionCombobox";
 import { NodeCombobox } from "@/components/comboboxes/NodeCombobox";
-import {
-  Swords,
-  Shield,
-  Skull,
-  X,
-  Trophy,
-} from "lucide-react";
-import { Button } from "./ui/button";
-import { cn } from "@/lib/utils";
-import { WarNode } from "@prisma/client";
-import { getChampionClassColors } from "@/lib/championClassHelper";
-import { Champion } from "@/types/champion";
-
-import { RecordingInputs } from './RecordingInputs';
-import type { RecordingDraft } from '@/lib/war-recording-upload';
+import { Check, Minus, Pencil, Plus, Skull, Trophy, X, Zap } from "lucide-react";
+import type { WarNode } from "@prisma/client";
+import type { Champion } from "@/types/champion";
+import { FightMatchup } from "./war-planning/my-war/briefing";
+import { RecordingInputs } from "./RecordingInputs";
+import type { RecordingDraft } from "@/lib/war-recording-upload";
+import styles from "@/app/war-videos/upload/upload.module.css";
+import { warVideoHref } from "@/lib/war-video-time";
 
 export interface FightData {
   id: string;
@@ -27,7 +19,7 @@ export interface FightData {
   prefightChampionIds: string[];
   death: number;
   recordings?: RecordingDraft[];
-  existingRecordings?: { id: string; description: string | null }[];
+  existingRecordings?: { id: string; description: string | null; key?: string | null }[];
   videoFile?: File | null;
   videoUrl?: string;
   battlegroup?: number;
@@ -35,6 +27,10 @@ export interface FightData {
 }
 
 interface FightBlockProps {
+  index: number;
+  included: boolean;
+  multipleGroups: boolean;
+  onToggle?: (id: string) => void;
   fight: FightData;
   onFightChange: (fight: FightData) => void;
   onRemove: (fightId: string) => void;
@@ -49,7 +45,7 @@ interface FightBlockProps {
 }
 
 export function FightBlock({
-  fight,
+  index, included, multipleGroups, onToggle, fight,
   onFightChange,
   onRemove,
   canRemove,
@@ -61,209 +57,88 @@ export function FightBlock({
   errors,
   savedRecordingIds,
 }: FightBlockProps) {
-  const selectedAttacker = useMemo(
-    () => initialChampions.find((c) => String(c.id) === fight.attackerId),
-    [initialChampions, fight.attackerId]
-  );
-  const selectedDefender = useMemo(
-    () => initialChampions.find((c) => String(c.id) === fight.defenderId),
-    [initialChampions, fight.defenderId]
-  );
-
-  const updateFight = (updates: Partial<FightData>) => {
-    onFightChange({ ...fight, ...updates });
-  };
+  const [editing, setEditing] = useState(!fight.nodeId || !fight.attackerId || !fight.defenderId);
+  const champion = (id: string) => initialChampions.find(c => String(c.id) === id);
+  const attacker = champion(fight.attackerId);
+  const defender = champion(fight.defenderId);
+  const node = initialNodes.find(n => String(n.id) === fight.nodeId)?.nodeNumber;
+  const title = node != null ? `Node ${node}` : `Fight ${index + 1}`;
+  const updateFight = (updates: Partial<FightData>) => onFightChange({ ...fight, ...updates });
+  const complete = node != null && attacker && defender;
+  const expanded = editing || !complete;
+  const locked = !!savedRecordingIds?.length;
+  const error = (key: string) => errors?.[`${key}-${fight.id}`];
+  const prefights = fight.prefightChampionIds.map(id => champion(id)?.name).filter(Boolean);
+  const selectionId = `include-${fight.id}`;
+  const nodeLabel = <div className={styles.node}>
+    {onToggle ? <label htmlFor={selectionId}>{title}</label> : <strong>{title}</strong>}
+    {multipleGroups && fight.battlegroup && <span>BG {fight.battlegroup}</span>}
+    {!included && <span>Skipped</span>}
+  </div>;
 
   return (
-    <div
-      id={`fight-block-${fight.id}`}
-      className={cn(
-        "group relative overflow-hidden rounded-xl border bg-slate-900/40 backdrop-blur-sm transition-all duration-300",
-        fight.death > 0
-          ? "border-red-500/30 bg-red-950/10 shadow-[0_0_15px_-3px_rgba(239,68,68,0.1)]"
-          : "border-white/5 hover:border-white/10 hover:shadow-lg hover:shadow-black/20"
-      )}
-    >
-      <fieldset disabled={!!savedRecordingIds?.length} className="min-w-0">
-      {/* Header Row: Node & Actions */}
-      <div className={cn(
-        "flex items-center justify-between px-3 py-2 border-b bg-slate-950/30",
-        errors?.[`nodeId-${fight.id}`] ? "border-red-500/40 bg-red-950/10" : "border-white/5"
-      )}>
-        <div className="flex items-center gap-2">
-          <span className={cn(
-            "text-[10px] font-bold uppercase tracking-wider",
-            errors?.[`nodeId-${fight.id}`] ? "text-red-400" : "text-slate-500"
-          )}>
-            Node
-          </span>
-          <NodeCombobox
-            nodes={initialNodes}
-            value={fight.nodeId}
-            onSelect={(val) => updateFight({ nodeId: val })}
-            placeholder="#"
-            className={cn(
-              "h-5 w-[50px] bg-transparent border-0 p-0 text-sm font-black text-sky-400 focus:ring-0 placeholder:text-slate-700 text-left",
-              errors?.[`nodeId-${fight.id}`] && "text-red-400 placeholder:text-red-700"
-            )}
-          />
-          {errors?.[`nodeId-${fight.id}`] && (
-            <span className="text-[10px] font-semibold text-red-400">Required</span>
-          )}
-        </div>
-        
-        {canRemove && (
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="h-5 w-5 text-slate-500 hover:bg-red-500/10 hover:text-red-400 rounded-full"
-            onClick={() => onRemove(fight.id)}
-          >
-            <X className="h-3.5 w-3.5" />
-            <span className="sr-only">Remove fight</span>
-          </Button>
-        )}
-      </div>
-
-      <div className="p-3 sm:p-4 space-y-4">
-        {/* Main Matchup Row */}
-        <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 sm:gap-4">
-          
-          {/* Attacker */}
-          <div className="flex flex-col gap-1">
-            <Label className="uppercase text-[9px] font-bold tracking-widest text-slate-500 flex items-center gap-1.5 pl-1">
-              <Swords className="h-3 w-3 text-sky-500" />
-              Attacker
-            </Label>
-            <ChampionCombobox
-              champions={initialChampions}
-              value={fight.attackerId}
-              onSelect={(val) => updateFight({ attackerId: val })}
-              placeholder="Select Attacker..."
-              className={cn(
-                "w-full bg-slate-950/50 border-white/5 hover:border-white/10 transition-colors h-10 sm:h-12 text-sm sm:text-base",
-                selectedAttacker && getChampionClassColors(selectedAttacker.class).text,
-                errors?.[`attackerId-${fight.id}`] && "border-red-500/50 bg-red-500/5",
-                fight.attackerId && "font-bold shadow-inner"
-              )}
-            />
-            {errors?.[`attackerId-${fight.id}`] && (
-              <p className="text-[10px] font-semibold text-red-400 pl-1">{errors[`attackerId-${fight.id}`]}</p>
-            )}
-          </div>
-
-          {/* VS Badge */}
-          <div className="flex flex-col items-center justify-center pt-4">
-            <div className="h-6 w-6 rounded-full bg-slate-800/50 flex items-center justify-center border border-white/5 shadow-inner">
-               <span className="text-[9px] font-black italic text-slate-600">VS</span>
+    <article id={`fight-block-${fight.id}`} className={styles.fight} data-included={included} data-selectable={!!onToggle} aria-label={title}>
+      <fieldset disabled={locked} className={expanded ? undefined : styles.compact}>
+        {onToggle && <div className={styles.include}>
+          <input type="checkbox" id={selectionId} checked={included} onChange={() => onToggle(fight.id)} />
+          <span><Check size={18} strokeWidth={3} /></span>
+        </div>}
+        {expanded && nodeLabel}
+        {included && expanded ? (
+          <div className={styles.edit}>
+            <div>
+              <label htmlFor={`node-${fight.id}`}>Node</label>
+              <NodeCombobox id={`node-${fight.id}`} nodes={initialNodes} value={fight.nodeId}
+                onSelect={nodeId => updateFight({ nodeId })} placeholder="Select" />
+              {error("nodeId") && <p role="alert">{error("nodeId")}</p>}
+            </div>
+            {(["attackerId", "defenderId"] as const).map(key => (
+              <div key={key}>
+                <label htmlFor={`${key}-${fight.id}`}>{key === "attackerId" ? "Attacker" : "Defender"}</label>
+                <ChampionCombobox id={`${key}-${fight.id}`} champions={initialChampions} value={fight[key]}
+                  onSelect={value => updateFight({ [key]: value })} placeholder="Select champion" />
+                {error(key) && <p role="alert">{error(key)}</p>}
+              </div>
+            ))}
+            <div className={styles.prefights}>
+              <label htmlFor={`prefights-${fight.id}`}>Prefights</label>
+              <MultiChampionCombobox id={`prefights-${fight.id}`} champions={prefightChampions}
+                selectedChampionPool={initialChampions}
+                values={fight.prefightChampionIds.map(Number)}
+                onSelect={ids => updateFight({ prefightChampionIds: ids.map(String) })}
+                placeholder="Select prefights (optional)" />
             </div>
           </div>
-
-          {/* Defender */}
-          <div className="flex flex-col gap-1">
-            <Label className="uppercase text-[9px] font-bold tracking-widest text-slate-500 flex items-center justify-end gap-1.5 pr-1">
-              Defender
-              <Shield className="h-3 w-3 text-amber-500" />
-            </Label>
-            <ChampionCombobox
-              champions={initialChampions}
-              value={fight.defenderId}
-              onSelect={(val) => updateFight({ defenderId: val })}
-              placeholder="Select Defender..."
-              className={cn(
-                "w-full bg-slate-950/50 border-white/5 hover:border-white/10 transition-colors h-10 sm:h-12 text-sm sm:text-base text-right",
-                selectedDefender && getChampionClassColors(selectedDefender.class).text,
-                errors?.[`defenderId-${fight.id}`] && "border-red-500/50 bg-red-500/5",
-                fight.defenderId && "font-bold shadow-inner"
-              )}
-            />
-            {errors?.[`defenderId-${fight.id}`] && (
-              <p className="text-[10px] font-semibold text-red-400 text-right pr-1">{errors[`defenderId-${fight.id}`]}</p>
-            )}
+        ) : !expanded && complete && <FightMatchup attacker={attacker} defender={defender} heading={nodeLabel} />}
+        {included && <div className={styles.outcome}>
+          <div className={styles.counter}>
+            <button type="button" aria-label={`Decrease deaths for ${title}`} disabled={!fight.death}
+              onClick={() => updateFight({ death: Math.max(0, fight.death - 1) })}><Minus /></button>
+            <span aria-live="polite" data-solo={!fight.death}>{fight.death
+              ? <><Skull size={16} />{fight.death} {fight.death === 1 ? "death" : "deaths"}</>
+              : <><Trophy size={16} aria-label="Solo" />0 deaths</>}</span>
+            <button type="button" aria-label={`Increase deaths for ${title}`} onClick={() => updateFight({ death: fight.death + 1 })}><Plus /></button>
           </div>
-        </div>
-
-        {/* Secondary Details Row (Outcome & Prefights) */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-          
-          {/* Outcome / Deaths */}
-          <div className="flex items-center">
-             <div className={cn(
-               "flex items-center gap-1 px-2 py-1.5 rounded-md border transition-all duration-300 w-full h-[38px]",
-               fight.death > 0 
-                 ? "bg-red-950/20 border-red-500/30 text-red-200" 
-                 : "bg-emerald-950/10 border-emerald-500/20 text-emerald-400"
-             )}>
-                <div className="flex items-center gap-2 flex-1">
-                  {fight.death === 0 ? (
-                    <Trophy className="h-3.5 w-3.5 text-emerald-500" />
-                  ) : (
-                    <Skull className="h-3.5 w-3.5 text-red-400" />
-                  )}
-                  <span className={cn(
-                    "text-[10px] font-bold uppercase tracking-wider",
-                    fight.death === 0 ? "text-emerald-500" : "text-red-400"
-                  )}>
-                    {fight.death === 0 ? "SOLO" : `${fight.death} Death${fight.death > 1 ? 's' : ''}`}
-                  </span>
-                </div>
-                
-                <div className="flex items-center gap-0.5 bg-slate-950/30 rounded p-0.5 border border-white/5">
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    className="h-5 w-5 rounded hover:bg-white/10 text-slate-400 hover:text-white"
-                    onClick={() => updateFight({ death: Math.max(0, fight.death - 1) })}
-                    disabled={fight.death <= 0}
-                  >
-                    -
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    className="h-5 w-5 rounded hover:bg-white/10 text-slate-400 hover:text-white"
-                    onClick={() => updateFight({ death: fight.death + 1 })}
-                  >
-                    +
-                  </Button>
-                </div>
-             </div>
+          <div className={styles.tools}>
+            {complete && <button type="button" aria-expanded={expanded} aria-label={`${editing ? "Finish editing" : "Edit"} ${title}`}
+              onClick={() => setEditing(!editing)}>
+              {editing ? <Check /> : <Pencil />}<span>{editing ? "Done" : "Edit"}</span>
+            </button>}
+            {canRemove && <button type="button" aria-label={`Remove fight ${index + 1}`} onClick={() => onRemove(fight.id)}><X /></button>}
           </div>
-
-          {/* Prefights */}
-          <div>
-             <MultiChampionCombobox
-              champions={prefightChampions}
-              values={fight.prefightChampionIds.map(id => parseInt(id))}
-              onSelect={(val) =>
-                updateFight({ prefightChampionIds: val.map(id => String(id)) })
-              }
-              className="bg-slate-950/30 border-white/5 hover:border-white/10 h-[38px] text-xs w-full"
-              placeholder="Select Prefights..."
-            />
-          </div>
-        </div>
-
-      </div>
-      </fieldset>
-      <div className="px-3 pb-3 sm:px-4 sm:pb-4 space-y-3">
-        {!!fight.existingRecordings?.length && <div className="flex flex-wrap gap-2 text-xs text-slate-400">
-          <span>Already attached:</span>
-          {fight.existingRecordings.map((video, index) => <a key={video.id} href={`/war-videos/${video.id}`} target="_blank" rel="noopener noreferrer" className="text-sky-400 hover:underline">Video {index + 1}</a>)}
         </div>}
-        {/* Individual Video Input (Multiple Mode Only) */}
-        {uploadMode === "multiple" && (
-          <div className="pt-1 space-y-2">
-            <RecordingInputs recordings={fight.recordings || [{ id: fight.id, file: fight.videoFile || null, url: fight.videoUrl || '' }]}
-              onChange={recordings => updateFight({ recordings })} sourceMode={sourceMode} savedIds={savedRecordingIds} />
-            {errors?.[`recordings-${fight.id}`] && <p role="alert" className="text-sm text-red-400">{errors[`recordings-${fight.id}`]}</p>}
-          </div>
-        )}
-
-      </div>
-    </div>
+      </fieldset>
+      {included && !expanded && !!prefights.length && <p className={styles.boost}><Zap size={15} />{prefights.join(", ")}</p>}
+      {included && !!fight.existingRecordings?.length && <div className={styles.attached}>
+        Already attached
+        {fight.existingRecordings.map((video, i) => <a key={video.id} href={warVideoHref(video.id, fight.id)} target="_blank" rel="noopener noreferrer">Video {i + 1}</a>)}
+      </div>}
+      {included && uploadMode === "multiple" && <>
+        <RecordingInputs recordings={fight.recordings || [{ id: fight.id, file: fight.videoFile || null, url: fight.videoUrl || "" }]}
+          fights={[{ id: fight.id, label: title, existingRecordings: fight.existingRecordings }]}
+          onChange={recordings => updateFight({ recordings })} sourceMode={sourceMode} savedIds={savedRecordingIds} />
+        {error("recordings") && <p role="alert">{error("recordings")}</p>}
+      </>}
+    </article>
   );
 }

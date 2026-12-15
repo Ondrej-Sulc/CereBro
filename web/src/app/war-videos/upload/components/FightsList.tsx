@@ -1,11 +1,13 @@
-import React from "react";
-import { Button } from "@/components/ui/button";
-import { FightBlock, FightData } from "@/components/FightBlock";
+import { FightBlock, type FightData } from "@/components/FightBlock";
 import { Swords, Plus } from "lucide-react";
-import { Champion } from "@/types/champion";
-import { WarNode as PrismaWarNode } from '@prisma/client';
+import type { Champion } from "@/types/champion";
+import type { WarNode as PrismaWarNode } from "@prisma/client";
+import styles from "../upload.module.css";
 
 interface FightsListProps {
+  excluded: string[];
+  onToggle?: (id: string) => void;
+  selectAllFights: (include: boolean) => void;
   fights: FightData[];
   onFightChange: (fight: FightData) => void;
   onRemoveFight: (id: string) => void;
@@ -19,45 +21,33 @@ interface FightsListProps {
   errors: Record<string, string>;
 }
 
-export function FightsList({
-  fights,
-  onFightChange,
-  onRemoveFight,
-  onAddFight,
-  initialChampions,
-  initialNodes,
-  prefightChampions,
-  uploadMode,
-  sourceMode,
-  errors,
-  savedRecordingIds,
-}: FightsListProps) {
+export function FightsList({ fights, excluded, onToggle, selectAllFights, onAddFight, onRemoveFight, ...props }: FightsListProps) {
+  const multipleGroups = new Set(fights.map(fight => fight.battlegroup)).size > 1;
   return (
-    <div className="space-y-4">
-      <h3 className="text-lg font-semibold text-white flex items-center gap-2">
-        <Swords className="h-5 w-5 text-sky-400" />
-        Fight Details
-      </h3>
-      {fights.map((fight) => (
+    <section className={styles.fights}>
+      <div className={styles.fightHeading}>
+        <h2><Swords size={20} />{onToggle ? "Select fights" : "Fights"} <span aria-live="polite">{onToggle ? `${fights.length - excluded.length} of ${fights.length}` : fights.length}</span></h2>
+        {onToggle && fights.length > 1 && <button type="button" disabled={!!props.savedRecordingIds.length}
+          onClick={() => selectAllFights(excluded.length > 0)}>
+          {excluded.length ? "Select all" : "Clear all"}
+        </button>}
+      </div>
+      {fights.map((fight, index) => (
         <FightBlock
+          {...props}
           key={fight.id}
+          index={index}
           fight={fight}
-          onFightChange={onFightChange}
+          included={!excluded.includes(fight.id)}
+          multipleGroups={multipleGroups}
+          onToggle={onToggle}
           onRemove={onRemoveFight}
-          canRemove={fights.length > 1 && savedRecordingIds.length === 0}
-          initialChampions={initialChampions}
-          initialNodes={initialNodes}
-          prefightChampions={prefightChampions}
-          uploadMode={uploadMode}
-          sourceMode={sourceMode}
-          errors={errors}
-          savedRecordingIds={savedRecordingIds}
+          canRemove={!onToggle && fights.length > 1 && props.savedRecordingIds.length === 0}
         />
       ))}
-      <Button type="button" variant="outline" onClick={onAddFight} disabled={savedRecordingIds.length > 0} className="w-full bg-slate-900/50 border-slate-700/50 hover:bg-slate-800/50 hover:border-sky-500/50 transition-colors">
-        <Plus className="mr-2 h-4 w-4" />
-        Add Another Fight
-      </Button>
-    </div>
+      {!onToggle && <button type="button" className={styles.add} onClick={onAddFight} disabled={props.savedRecordingIds.length > 0}>
+        <Plus size={18} />Add another fight
+      </button>}
+    </section>
   );
 }

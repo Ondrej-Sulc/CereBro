@@ -6,7 +6,7 @@ import { parseFormData } from '@/lib/parseFormData';
 import { existsSync } from 'fs';
 import fs from 'fs/promises';
 import { validateUploadToken, FightMismatchError } from '@/lib/api/submission-helpers';
-import { submitWarRecording, WarRecordingAccessError } from '@/lib/api/war-recording-submission';
+import { InvalidFightTime, submitWarRecording, validateRecordingTimes, WarRecordingAccessError } from '@/lib/api/war-recording-submission';
 import { withRouteContext } from '@/lib/with-request-context';
 
 export const POST = withRouteContext(async (req: NextRequest) => {
@@ -45,6 +45,11 @@ export const POST = withRouteContext(async (req: NextRequest) => {
        return NextResponse.json({ error: auth.error }, { status: auth.status });
     }
     const { player } = auth;
+    const startSeconds = fields.startSeconds ? JSON.parse(fields.startSeconds) : undefined;
+    const fights = newFightsJson ? JSON.parse(newFightsJson) : undefined;
+    const fightUpdates = fightUpdatesJson ? JSON.parse(fightUpdatesJson) : undefined;
+    const fightIds = existingFightIdsJson ? JSON.parse(existingFightIdsJson) : undefined;
+    validateRecordingTimes(startSeconds, (fights ?? fightUpdates ?? fightIds)?.length);
 
     if (!tempFilePath || !existsSync(tempFilePath)) {
       return NextResponse.json({ error: 'No video file found' }, { status: 400 });
@@ -64,9 +69,7 @@ export const POST = withRouteContext(async (req: NextRequest) => {
 
     const result = await submitWarRecording(prisma, player, {
       url: youtubeUrl, description, visibility, title,
-      fights: newFightsJson ? JSON.parse(newFightsJson) : undefined,
-      fightUpdates: fightUpdatesJson ? JSON.parse(fightUpdatesJson) : undefined,
-      fightIds: existingFightIdsJson ? JSON.parse(existingFightIdsJson) : undefined,
+      fights, fightUpdates, fightIds, startSeconds,
       season: parsedSeason, warNumber: parsedWarNumber,
       warTier: parsedWarTier, battlegroup: parsedBattlegroup,
       mapType: mapType === 'BIG_THING' ? 'BIG_THING' : 'STANDARD',
@@ -104,6 +107,7 @@ export const POST = withRouteContext(async (req: NextRequest) => {
 
     if (tempFilePath && existsSync(tempFilePath)) await fs.unlink(tempFilePath);
 
+    if (error instanceof InvalidFightTime) return NextResponse.json({ error: error.message }, { status: 400 });
     if (error instanceof FightMismatchError) {
       return NextResponse.json({
         error: 'Fight details do not match this war',

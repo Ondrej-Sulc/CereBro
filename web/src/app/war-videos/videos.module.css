@@ -1,0 +1,129 @@
+.page {
+  --line: #2b405f;
+  --sky: #83d9ff;
+  --muted: #b4c6de;
+  --panel: #0e192e;
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 18px 26px 52px;
+  color: #f3f7ff;
+  font-size: 15px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.page :is(a,button):focus-visible, .player button:focus-visible { outline: 2px solid #78d7ff; outline-offset: 3px; }
+.toolbar, .back, .edit, .title, .byline, .byline > a, .byline span, .moderation, .nodeBar, .route, .effects,
+.effects > span, .attempts, .attempts a, .related, .nodeBar button, .solo, .deaths, .fights > h2 {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 7px;
+}
+.page svg { flex: none; }
+.toolbar { justify-content: space-between; }
+.back, .edit, .related, .attempts a { color: var(--sky); font-size: 14px; font-weight: 650; min-height: 42px; }
+.back:hover, .byline a:hover, .route a:hover, .related:hover { text-decoration: underline; text-underline-offset: 3px; }
+.edit, .attempts a, .attempts button, .nodeBar button {
+  padding: 0 12px; border: 1px solid #395476; border-radius: 9px; color: #ddedff; background: #10233e;
+}
+.edit:hover, .attempts a:hover, .attempts button:hover, .nodeBar button:hover { background: #19385c; border-color: var(--sky); }
+.title { margin: 5px 0 20px; letter-spacing: -.035em; font-weight: 750; line-height: 1.16; gap: 6px 10px; font-size: clamp(24px, 3vw, 32px); }
+.title > span { color: #92aece; font-weight: 500; }
+.title > small, .fights > h2 span { color: #aae4ff; background: #153253; padding: 5px 9px; font-size: 14px; letter-spacing: 0; border-radius: 7px; }
+.moderation { margin-bottom: 16px; }
+.layout { display: grid; grid-template-columns: minmax(0, 1fr) clamp(350px, 34%, 410px); gap: 18px 24px; align-items: start; }
+.layout > * { min-width: 0; }
+.watch { scroll-margin-top: calc(var(--site-header-height, 64px) + 10px); }
+.player {
+  position: relative; aspect-ratio: 16 / 9; background: #000; border-radius: 16px;
+  overflow: hidden; box-shadow: 0 0 0 1px #344862, 0 12px 30px #02061740;
+}
+.player iframe, .player button { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.player button { display: grid; place-items: center; }
+.player button:focus-visible { outline-offset: -4px; }
+.player button span {
+  position: relative; display: grid; place-items: center; padding: 15px;
+  background: #071629e6; border-radius: 50%; color: #93e2ff;
+  box-shadow: 0 0 0 1px #9bddff99, 0 4px 20px #0008;
+}
+.player button span svg { margin-left: 2px; }
+.player button:hover span, .player button:focus-visible span { background: #85dfff; color: #05152a; }
+.unavailable { padding: 32px 16px; text-align: center; border: 1px solid #344862; border-radius: 14px; background: #0e192e; }
+.byline { color: var(--muted); gap: 2px 14px; font-size: 14px; margin-top: 6px; }
+.byline span { gap: 5px; }
+.byline a, .route a { color: var(--sky); font-weight: 600; }
+.byline > a { margin-left: auto; min-height: 42px; gap: 5px; }
+.byline strong { color: #ffda92; font-size: 12px; }
+.fights { grid-area: 1 / 2; display: grid; gap: 12px; }
+.fights > h2, .description h2 { font-size: 19px; font-weight: 700; letter-spacing: -.02em; }
+.fights h2 span { padding: 2px 7px; }
+.description { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
+.description p { white-space: pre-wrap; color: #d3dded; margin-top: 8px; line-height: 1.65; }
+.fight { border: 1px solid var(--line); border-radius: 16px; overflow: hidden; background: linear-gradient(120deg,#132647,var(--panel) 55%); }
+.fight[aria-current=true] { border-color: #69caff; }
+.nodeBar { gap: 12px; padding: 15px 16px 0; }
+.nodeBar :is(h2,h3) { font-weight: 750; font-size: 19px; letter-spacing: -.02em; }
+.solo, .deaths { flex-wrap: nowrap; gap: 5px; font-size: 13px; white-space: nowrap; font-weight: 650; }
+.solo { color: #73ebbd; }
+.deaths { color: #ffacaa; }
+.nodeBar button { min-height: 42px; margin: -4px 0 0 auto; color: var(--sky); font-variant-numeric: tabular-nums; font-weight: 650; }
+.nodeBar button[aria-pressed=true], .attempts a[aria-current] { color: #06172e; background: #85dfff; border-color: #85dfff; }
+.route { font-size: 13px; color: var(--muted); margin: 3px 16px 14px; }
+.route span::before { content: "·"; padding-right: 7px; }
+.fight .matchup { padding: 0 16px 16px; }
+.matchup { --portrait-size: 41px; min-width: 0; }
+.matchup > div:first-child { column-gap: 12px; }
+.duel { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); position: relative; border-block: 1px solid var(--line); background: #081426; }
+.duel > div { position: relative; isolation: isolate; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px; padding: 18px 12px; }
+.duel > div::before {
+  content: ""; z-index: -1; position: absolute; inset: 0 -12px 0 0;
+  background: radial-gradient(ellipse at 45% 45%,color-mix(in srgb,var(--class) 36%,transparent), transparent 76%),
+    repeating-linear-gradient(117deg,#ffffff06 0 2px,transparent 2px 24px);
+  clip-path: polygon(0 0,100% 0,calc(100% - 24px) 100%,0 100%);
+}
+.duel > div:last-child::before { inset: 0 0 0 -12px; transform: rotate(180deg); }
+.duel > div > span:first-child { font-size: 11px; letter-spacing: .11em; font-weight: 700; color: #bdd1e9; text-transform: uppercase; }
+.duel > div > span:nth-child(2) { border-radius: 50%; border-width: 2px; box-shadow: 0 4px 20px #02061766; }
+.duel strong { max-width: 100%; color: color-mix(in srgb,var(--class) 55%,white); font-size: 18px; font-weight: 750; letter-spacing: -.02em; line-height: 1.25; }
+.duel b {
+  position: absolute; z-index: 1; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  display: grid; place-items: center; width: 36px; height: 36px;
+  border-radius: 50%; border: 1px solid #536e92; background: #071327; font-style: italic; font-size: 14px; font-weight: 850;
+}
+.effects { gap: 6px 14px; margin-top: 10px; font-size: 13px; font-weight: 600; }
+.effects > span { gap: 5px; flex-wrap: nowrap; }
+.featured .effects { padding: 13px 16px; margin-top: 0; font-size: 14px; }
+.attack { color: #8de9be; }
+.defense { color: #ffb6b2; }
+.prefight { --portrait-size: 23px; color: #ffdd94; }
+.prefight img + img { display: none; }
+.attempts { padding: 12px 16px; border-top: 1px solid var(--line); }
+.attempts button { min-height: 42px; font-size: 14px; }
+.related { justify-content: center; text-align: center; padding: 0 8px; flex-wrap: nowrap; }
+@media (min-width: 940px) and (min-height: 710px) {
+  .layout:has(.fights > h2) .media { position: sticky; top: calc(var(--site-header-height, 64px) + 14px); }
+}
+@media (width < 940px) {
+  .page { max-width: 780px; padding: 14px 18px 40px; }
+  .layout { grid-template-columns: minmax(0,1fr); grid-template-rows: auto; gap: 14px; }
+  .media { display: contents; }
+  .description { grid-row: 3; }
+  .fights { grid-area: auto; }
+}
+@media (width < 560px) {
+  .page { padding: 8px 14px 30px; }
+  .title { font-size: 23px; margin: 6px 0 16px; gap: 5px 7px; }
+  .title > small { font-size: 13px; }
+  .byline { font-size: 13px; gap: 0 10px; }
+  .layout { gap: 10px; }
+  .duel > div { padding: 14px 10px; gap: 8px; }
+  .duel { --portrait-size: 68px; }
+  .attempts { padding-inline: 12px; }
+  .attempts button, .attempts a { padding-inline: 8px; gap: 4px; }
+  .nodeBar { gap: 7px; padding-inline: 12px; }
+  .nodeBar button { padding-inline: 8px; }
+  .route { margin-inline: 12px; }
+  .player { border-radius: 12px; }
+  .player button span { padding: 11px; }
+}
+@media (width < 365px) {
+  .byline > a { min-width: 34px; justify-content: center; }
+  .byline > a span { display: none; }
+}

@@ -1,33 +1,34 @@
 'use client';
 
-import { UploadFightButton } from '@/components/UploadFightButton';
-import Image from 'next/image';
-import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { useToast } from '@/hooks/use-toast';
-import { getChampionImageUrlOrPlaceholder } from '@/lib/championHelper';
-import { ChampionImages } from '@/types/champion';
-import { WarNode, Player, ChampionClass, War, WarTactic, Tag } from '@prisma/client';
-import { Check, Trash, Swords, Shield, Diamond, Info, Play, Pencil } from 'lucide-react';
-import { getChampionClassColors } from '@/lib/championClassHelper';
-import { cn } from '@/lib/utils';
-import { Champion } from '@/types/champion';
-import WarVideoPlayer from './WarVideoPlayer';
+import { useRef, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { ArrowLeft, ArrowRight, Check, ExternalLink, Globe, Pencil, Play, Route, Trash, UsersRound } from "lucide-react";
+import { UploadFightButton } from "@/components/UploadFightButton";
+import { Button } from "@/components/ui/button";
+import { useToast } from "@/hooks/use-toast";
+import type { WarNode, Player, War, WarTactic, Tag } from "@prisma/client";
+import type { Champion } from "@/types/champion";
+import { fightRoute } from "@/lib/war-briefing";
+import { formatFightTime, warVideoHref } from "@/lib/war-video-time";
+import { Matchup, Outcome } from "../Matchup";
+import { warDate, warOpponent } from "../labels";
+import styles from "../videos.module.css";
+import WarVideoPlayer from "./WarVideoPlayer";
 
 export interface WarFight {
   id: string;
+  startSeconds: number | null;
   death: number;
   videos: { id: string; description: string | null }[];
   canAddRecording?: boolean;
   battlegroup: number | null;
-  attacker: (Champion & { tags: Tag[] }) | null; // Made nullable
-  defender: (Champion & { tags: Tag[] }) | null; // Made nullable
-  prefightChampions: { champion: Champion }[]; 
+  attacker: (Champion & { tags: Tag[] }) | null;
+  defender: (Champion & { tags: Tag[] }) | null;
+  prefightChampions: { champion: Champion }[];
   node: WarNode;
   player: Player | null;
-  war: War; // Added back
+  war: War;
 }
 
 export interface WarVideo {
@@ -43,305 +44,165 @@ export interface WarVideo {
 
 interface WarVideoDisplayProps {
   warVideo: WarVideo;
+  initialFightId?: string;
   isAdmin: boolean;
   canEdit: boolean;
   activeTactic?: (WarTactic & { attackTag: Tag | null; defenseTag: Tag | null }) | null;
 }
 
-export default function WarVideoDisplay({ warVideo, isAdmin, canEdit, activeTactic }: WarVideoDisplayProps) {
-  const router = useRouter();
-  const { toast } = useToast();
+export default function WarVideoDisplay(props: WarVideoDisplayProps) {
+  const { warVideo, initialFightId } = props;
+  if (!warVideo.fights?.length) {
+    return <main className={styles.page}>
+      <ArchiveLink />
+      <h1 className={styles.title}>No fight data</h1>
+      <p>This video has no associated fight data.</p>
+    </main>;
+  }
+  return <Recording key={`${warVideo.id}-${initialFightId}`} {...props} />;
+}
 
-  if (!warVideo.fights || warVideo.fights.length === 0) {
-    return (
-      <div className="container mx-auto p-4 max-w-4xl">
-        <div className="glass rounded-xl border border-slate-800/50 p-4 sm:p-6">
-          <h1 className="text-xl font-bold text-white mb-2">No Fight Data</h1>
-          <p className="text-slate-400">This video has no associated fight data.</p>
-        </div>
-      </div>
-    );
+function ArchiveLink() {
+  return <Link className={styles.back} href="/war-videos"><ArrowLeft size={17} />War Archive</Link>;
+}
+
+function Recording({ warVideo, initialFightId, isAdmin, canEdit, activeTactic }: WarVideoDisplayProps) {
+  const player = useRef<HTMLDivElement>(null);
+  const [cue, setCue] = useState({ id: initialFightId, play: 0 });
+  const chapter = warVideo.fights.find(f => f.id === cue.id && f.startSeconds != null);
+  const first = warVideo.fights[0];
+  const { war } = first;
+  const opponent = warOpponent(war);
+  const single = warVideo.fights.length === 1;
+  const NodeHeading = single ? "h2" : "h3";
+  const sorted = [...warVideo.fights].sort((a, b) =>
+    (a.startSeconds ?? Infinity) - (b.startSeconds ?? Infinity) || a.node.nodeNumber - b.node.nodeNumber);
+  const author = warVideo.submittedBy;
+  const publicVideo = warVideo.visibility === "public";
+  const visibility = publicVideo ? "Public" : warVideo.visibility === "alliance" ? "Alliance" : "Private";
+
+  function seek(id: string) {
+    setCue(previous => ({ id, play: previous.play + 1 }));
+    const bounds = player.current?.getBoundingClientRect();
+    if (bounds && (bounds.top < 64 || bounds.bottom > window.innerHeight)) {
+      player.current?.scrollIntoView({ block: "start" });
+    }
   }
 
-  // Get war info from the first fight (all fights should be from the same war)
-  const war = warVideo.fights[0].war;
-
-  const handleApprove = async () => {
-    try {
-      const response = await fetch('/api/admin/war-videos/approve', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ videoId: warVideo.id }),
-      });
-
-      if (response.ok) {
-        toast({ title: 'Video Approved' });
-        router.refresh();
-      } else {
-        const { error } = await response.json();
-        toast({ title: 'Error', description: error, variant: 'destructive' });
-      }
-    } catch (error: unknown) {
-      const description = error instanceof Error ? error.message : "Request failed";
-      toast({ title: 'Network Error', description, variant: 'destructive' });
-    }
-  };
-
-  const handleReject = async () => {
-    try {
-      const response = await fetch('/api/admin/war-videos/reject', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ videoId: warVideo.id }),
-      });
-
-      if (response.ok) {
-        toast({ title: 'Video Rejected' });
-        router.push('/'); // Redirect to home after rejection
-      } else {
-        const { error } = await response.json();
-        toast({ title: 'Error', description: error, variant: 'destructive' });
-      }
-    } catch (error: unknown) {
-      const description = error instanceof Error ? error.message : "Request failed";
-      toast({ title: 'Network Error', description, variant: 'destructive' });
-    }
-  };
-
-  // Sort fights by node number
-  const sortedFights = [...warVideo.fights].sort((a, b) => a.node.nodeNumber - b.node.nodeNumber);
-
   return (
-    <div className="container mx-auto p-4 max-w-6xl space-y-6">
-      {/* Header Section */}
-      <div className="glass rounded-xl border border-slate-800/50 p-4 sm:p-6">
-        <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
-          <div className="flex flex-col gap-2 min-w-0">
-          <h1 className="text-xl sm:text-2xl font-bold text-white">
-            {`MCOC AW: S${war.season}${war.warNumber ? ` W${war.warNumber}` : ' Offseason'} T${war.warTier}${war.enemyAlliance ? ` vs ${war.enemyAlliance}` : ''}`}
-          </h1>
-          <div className="flex flex-wrap items-center gap-2 text-sm text-slate-400">
-            <span>Submitted by <Link href={`/player/${warVideo.submittedBy.id}`} className="text-sky-400 hover:text-sky-300 font-medium transition-colors">{warVideo.submittedBy.ingameName}</Link></span>
-            <span className="hidden sm:inline">•</span>
-            <span>{new Date(warVideo.createdAt).toISOString().split('T')[0]}</span>
-            <span className="hidden sm:inline">•</span>
-            <span className="text-purple-400 font-medium">{warVideo.fights.length} {warVideo.fights.length === 1 ? 'Fight' : 'Fights'}</span>
-          </div>
-          </div>
-          {canEdit && (
-            <Link href={`/war-videos/${warVideo.id}/edit`} className="shrink-0">
-              <Button variant="outline" className="w-full sm:w-auto bg-slate-900/50 border-slate-700/50 hover:bg-slate-800/50 hover:border-sky-500/50">
-                <Pencil className="mr-2 h-4 w-4" /> Edit
-              </Button>
-            </Link>
-          )}
-        </div>
+    <main className={styles.page}>
+      <div className={styles.toolbar}>
+        <ArchiveLink />
+        {canEdit && <Link className={styles.edit} href={`/war-videos/${warVideo.id}/edit`}><Pencil size={15} />Edit</Link>}
       </div>
-
-      {/* Admin Actions */}
-      {isAdmin && warVideo.status === 'UPLOADED' && (
-        <div className="glass rounded-xl border border-slate-800/50 bg-slate-950/30 p-4 flex flex-wrap gap-4">
-          <Button onClick={handleApprove} className="bg-green-600 hover:bg-green-700 text-white border-0">
-            <Check className="mr-2 h-4 w-4" /> Approve
-          </Button>
-          <Button variant="destructive" onClick={handleReject}>
-            <Trash className="mr-2 h-4 w-4" /> Reject
-          </Button>
-        </div>
-      )}
-
-      {sortedFights.length === 1 && <RecordingLinks fight={sortedFights[0]} videoId={warVideo.id} />}
-
-      <WarVideoPlayer url={warVideo.url} />
-
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Fights List Section */}
-        <div className="lg:col-span-2 space-y-6">
-          {/* Description Section */}
-          {warVideo.description && (
-            <div className="glass rounded-xl border border-slate-800/50 p-4 sm:p-6">
-              <h3 className="text-lg font-semibold text-white mb-2 flex items-center gap-2">
-                <Info className="h-5 w-5 text-sky-400" />
-                Description
-              </h3>
-              <p className="text-slate-300 whitespace-pre-wrap leading-relaxed">{warVideo.description}</p>
-            </div>
-          )}
-
-          {sortedFights.map((fight) => {
-            const isAttackerTactic = activeTactic?.attackTag && fight.attacker?.tags?.some(t => t.name === activeTactic.attackTag!.name);
-            const isDefenderTactic = activeTactic?.defenseTag && fight.defender?.tags?.some(t => t.name === activeTactic.defenseTag!.name);
-
-            return (
-            <div key={fight.id} className="glass rounded-xl border border-slate-800/50 overflow-hidden">
-              {/* Node Header & Outcome */}
-              <div className="bg-gradient-to-r from-amber-600/20 to-orange-600/20 border-b border-amber-500/30 px-4 py-3 flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <span className="text-sm font-semibold text-amber-300 uppercase tracking-wide">
-                    Node {fight.node.nodeNumber}
-                  </span>
-                </div>
-                <Badge
-                  variant={fight.death ? "destructive" : "default"}
-                  className={cn(
-                    "font-semibold px-3 py-1",
-                    fight.death
-                      ? "bg-gradient-to-r from-red-600/80 to-red-700/80 text-red-100 hover:from-red-600 hover:to-red-700 border-red-500/50"
-                      : "bg-gradient-to-r from-green-600/80 to-green-700/80 text-green-100 hover:from-green-600 hover:to-green-700 border-green-500/50"
-                  )}
-                >
-                  {fight.death ? `${fight.death} Death${fight.death > 1 ? 's' : ''}` : '✓ Solo'}
-                </Badge>
-              </div>
-
-              {sortedFights.length > 1 && <RecordingLinks fight={fight} videoId={warVideo.id} />}
-
-              <div className="p-5 grid grid-cols-[1fr_auto_1fr] items-center gap-3 sm:gap-6">
-                {/* Attacker */}
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="relative shrink-0">
-                    {fight.attacker && <div className={cn("absolute inset-0 rounded-full blur-md opacity-40", getChampionClassColors(fight.attacker.class as ChampionClass).bg)} />}
-                    {fight.attacker && <Image
-                      src={getChampionImageUrlOrPlaceholder(fight.attacker.images as unknown as ChampionImages, '128', 'primary')}
-                      alt={fight.attacker.name}
-                      width={56}
-                      height={56}
-                      sizes="64px"
-                      className={cn("relative rounded-full ring-2", getChampionClassColors(fight.attacker.class as ChampionClass).border)}
-                    />}
-                  </div>
-                  <div className="min-w-0 flex flex-col">
-                    {fight.attacker && <span className={cn("font-bold text-sm sm:text-lg leading-tight truncate", getChampionClassColors(fight.attacker.class as ChampionClass).text)}>
-                      {fight.attacker.name}
-                    </span>}
-                    {isAttackerTactic && activeTactic?.attackTag && (
-                      <Badge variant="outline" className="mt-1 border-emerald-500/50 bg-emerald-900/20 text-emerald-400 gap-1 pl-1 pr-2 w-fit">
-                        <Swords className="h-3 w-3" />
-                        <span className="text-[10px]">{activeTactic.attackTag.name}</span>
-                      </Badge>
-                    )}
-                  </div>
-                </div>
-
-                {/* VS */}
-                <div className="flex items-center justify-center">
-                  <Swords className="h-5 w-5 text-slate-600/50" />
-                </div>
-
-                {/* Defender */}
-                <div className="flex items-center justify-end gap-3 min-w-0 text-right">
-                  <div className="min-w-0 flex flex-col items-end">
-                    {fight.defender && <span className={cn("font-bold text-sm sm:text-lg leading-tight truncate", getChampionClassColors(fight.defender.class as ChampionClass).text)}>
-                      {fight.defender.name}
-                    </span>}
-                    {isDefenderTactic && activeTactic?.defenseTag && (
-                      <Badge variant="outline" className="mt-1 border-red-500/50 bg-red-900/20 text-red-400 gap-1 pl-1 pr-2 w-fit self-end">
-                        <Shield className="h-3 w-3" />
-                        <span className="text-[10px]">{activeTactic.defenseTag.name}</span>
-                      </Badge>
-                    )}
-                  </div>
-                  <div className="relative shrink-0">
-                    {fight.defender && <div className={cn("absolute inset-0 rounded-full blur-md opacity-40", getChampionClassColors(fight.defender.class as ChampionClass).bg)} />}
-                    {fight.defender && <Image
-                      src={getChampionImageUrlOrPlaceholder(fight.defender.images as unknown as ChampionImages, '128', 'primary')}
-                      alt={fight.defender.name}
-                      width={56}
-                      height={56}
-                      sizes="64px"
-                      className={cn("relative rounded-full ring-2", getChampionClassColors(fight.defender.class as ChampionClass).border)}
-                    />}
-                  </div>
-                </div>
-              </div>
-
-              {/* Prefights Footer */}
-              {fight.prefightChampions.length > 0 && (
-                <div className="bg-slate-900/50 border-t border-slate-800/50 p-4">
-                  <div className="flex flex-wrap items-center gap-3">
-                    <div className="flex items-center gap-2 text-sm text-purple-400 font-medium">
-                      <Diamond className="h-4 w-4" />
-                      <span>Prefights:</span>
-                    </div>
-                    <div className="flex flex-wrap gap-2">
-                      {fight.prefightChampions.map((pf) => (
-                        <div key={pf.champion.id} className="flex items-center gap-2 bg-purple-900/20 border border-purple-500/20 rounded-full pr-3 py-1 pl-1">
-                          <Image src={getChampionImageUrlOrPlaceholder(pf.champion.images as unknown as ChampionImages, '64', 'primary')} alt={pf.champion.name} width={24} height={24} className="rounded-full" unoptimized />
-                          <span className="text-xs font-medium text-purple-200">{pf.champion.name}</span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                </div>
+      <h1 className={styles.title}>
+        Season {war.season} <span>·</span> {war.warNumber ? `War ${war.warNumber}` : "Offseason"}
+        {opponent && <> <span>vs</span> {opponent}</>}
+        {war.warTier != null && <small>Tier {war.warTier}</small>}
+      </h1>
+      {isAdmin && warVideo.status === "UPLOADED" && <Moderation videoId={warVideo.id} />}
+      <div className={styles.layout}>
+        <div className={styles.media}>
+          <div ref={player} className={styles.watch}>
+            <WarVideoPlayer key={cue.play} url={warVideo.url} startSeconds={chapter?.startSeconds ?? undefined} autoPlay={cue.play > 0} />
+            <div className={styles.byline}>
+              <span>By <Link href={`/player/${author.id}`}>{author.ingameName}</Link></span>
+              <time dateTime={new Date(warVideo.createdAt).toISOString()} title={warVideo.status === "PUBLISHED" ? "Published" : "Submitted"}>{warDate(warVideo.createdAt)}</time>
+              <span>{publicVideo ? <Globe size={14} /> : <UsersRound size={14} />}{visibility}</span>
+              {warVideo.status !== "PUBLISHED" && <strong>{warVideo.status}</strong>}
+              {warVideo.url && /^https?:\/\//i.test(warVideo.url) && (
+                <a href={warVideo.url} target="_blank" rel="noopener noreferrer" aria-label="Open original video" title="Open original video"><span>Original</span><ExternalLink size={16} /></a>
               )}
             </div>
-          );
-          })}
+          </div>
+          {warVideo.description && <section className={styles.description}>
+            <h2>Description</h2>
+            <p>{warVideo.description}</p>
+          </section>}
         </div>
-
-        {/* War Details Section */}
-        <div className="space-y-6">
-          <div className="glass rounded-xl border border-slate-800/50 p-4 sm:p-6 sticky top-6">
-            <h3 className="text-lg font-semibold text-white mb-4 flex items-center gap-2">
-              <Info className="h-5 w-5 text-sky-400" />
-              War Details
-            </h3>
-            <div className="grid grid-cols-1 gap-4">
-              {/* War Stats */}
-              <div className="grid grid-cols-3 gap-2 text-center">
-                <div className="bg-slate-900/50 p-2 rounded border border-slate-700/50">
-                  <p className="text-[10px] text-slate-400 uppercase font-bold">Season</p>
-                  <p className="font-bold text-white text-lg">{war.season}</p>
-                </div>
-                <div className="bg-slate-900/50 p-2 rounded border border-slate-700/50">
-                  <p className="text-[10px] text-slate-400 uppercase font-bold">War</p>
-                  <p className="font-bold text-white text-lg">{war.warNumber || '-'}</p>
-                </div>
-                <div className="bg-slate-900/50 p-2 rounded border border-slate-700/50">
-                  <p className="text-[10px] text-slate-400 uppercase font-bold">Tier</p>
-                  <p className="font-bold text-white text-lg">{war.warTier}</p>
-                </div>
-              </div>
-
-              {/* Player Info */}
-              <div className="bg-gradient-to-br from-slate-900/50 to-slate-800/50 p-3 rounded-lg border border-slate-700/50">
-                <div className="flex items-center justify-between mb-2">
-                  <span className="text-xs text-slate-400 uppercase tracking-wider font-bold">Player</span>
-                  {(warVideo.fights[0]?.battlegroup ?? 0) > 0 && (
-                    <Badge variant="outline" className="border-purple-500/50 bg-purple-900/20 text-purple-300 text-xs">
-                      BG {warVideo.fights[0].battlegroup}
-                    </Badge>
+        <section className={styles.fights} aria-label="Fights in this video">
+          {!single && <h2>Fights in this video <span>{sorted.length}</span></h2>}
+          {sorted.map(fight => {
+            const node = fight.node.nodeNumber;
+            const fighter = fight.player?.id !== author.id ? fight.player : null;
+            return (
+              <article className={styles.fight} key={fight.id} aria-current={chapter?.id === fight.id || undefined}>
+                <div className={styles.nodeBar}>
+                  <NodeHeading>Node {node}</NodeHeading>
+                  <Outcome deaths={fight.death} />
+                  {fight.startSeconds != null && (
+                    <button type="button" aria-label={`Play node ${node} at ${formatFightTime(fight.startSeconds)}`}
+                      aria-pressed={chapter?.id === fight.id} onClick={() => seek(fight.id)}>
+                      <Play size={14} fill="currentColor" />{formatFightTime(fight.startSeconds)}
+                    </button>
                   )}
                 </div>
-                <p className="font-bold text-white text-lg truncate">{warVideo.fights[0]?.player?.ingameName || warVideo.submittedBy.ingameName}</p>
-              </div>
-
-              {/* Video Status */}
-              <div className="grid grid-cols-2 gap-2">
-                <div className="bg-slate-900/50 p-2 rounded border border-slate-700/50 text-center">
-                  <p className="text-[10px] text-slate-400 uppercase mb-1 font-bold">Status</p>
-                  <Badge variant="secondary" className="bg-slate-800 text-slate-300 text-xs">{warVideo.status}</Badge>
+                <div className={styles.route}>
+                  <Route size={15} />{fightRoute(node, fight.war.mapType)}
+                  {!!fight.battlegroup && <span>BG {fight.battlegroup}</span>}
+                  {fighter && <Link href={`/player/${fighter.id}`}>{fighter.ingameName}</Link>}
                 </div>
-                <div className="bg-slate-900/50 p-2 rounded border border-slate-700/50 text-center">
-                  <p className="text-[10px] text-slate-400 uppercase mb-1 font-bold">Visibility</p>
-                  <Badge variant="outline" className="text-slate-400 border-slate-700 text-xs">{warVideo.visibility}</Badge>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
+                <Matchup featured={single} attacker={fight.attacker} defender={fight.defender}
+                  prefights={fight.prefightChampions.map(p => p.champion)} tactic={activeTactic} />
+                <RecordingLinks fight={fight} videoId={warVideo.id} />
+              </article>
+            );
+          })}
+          {single && first.defender && (
+            <Link className={styles.related} href={`/war-videos?${new URLSearchParams({
+              map: war.mapType, defender: first.defender.name, node: String(first.node.nodeNumber), hasVideo: "true",
+            })}`}>
+              Videos vs {first.defender.name} on node {first.node.nodeNumber}<ArrowRight size={16} />
+            </Link>
+          )}
+        </section>
       </div>
-    </div>
+    </main>
   );
 }
 
 function RecordingLinks({ fight, videoId }: { fight: WarFight; videoId: string }) {
-  return <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-800/50 bg-slate-950/30 p-4" aria-label={`Videos for node ${fight.node.nodeNumber}`}>
-    {(fight.videos || []).map((video, index) => <Button key={video.id} asChild size="sm" variant={video.id === videoId ? 'default' : 'outline'}>
-      <Link href={`/war-videos/${video.id}`} aria-current={video.id === videoId ? 'page' : undefined} title={video.description || undefined}>
-        <Play className="mr-1 h-3 w-3" /> Video {index + 1}
-      </Link>
-    </Button>)}
-    {fight.canAddRecording && <UploadFightButton fightId={fight.id} label="Add video" />}
+  const multiple = fight.videos.length > 1;
+  if (!multiple && !fight.canAddRecording) return null;
+  return (
+    <div className={styles.attempts} aria-label={`Videos for node ${fight.node.nodeNumber}`}>
+      {multiple && fight.videos.map((video, index) => (
+        <Link key={video.id} href={warVideoHref(video.id, fight.id)}
+          aria-current={video.id === videoId ? "page" : undefined} title={video.description || undefined}>
+          <Play size={13} />Video {index + 1}
+        </Link>
+      ))}
+      {fight.canAddRecording && <UploadFightButton fightId={fight.id} label="Add video" />}
+    </div>
+  );
+}
+
+function Moderation({ videoId }: { videoId: string }) {
+  const router = useRouter();
+  const { toast } = useToast();
+  const [saving, setSaving] = useState(false);
+
+  async function moderate(action: "approve" | "reject") {
+    setSaving(true);
+    try {
+      const response = await fetch(`/api/admin/war-videos/${action}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ videoId }),
+      });
+      if (!response.ok) throw new Error((await response.json()).error || "Request failed");
+      toast({ title: action === "approve" ? "Video approved" : "Video rejected" });
+      if (action === "approve") router.refresh();
+      else router.push("/");
+    } catch (error) {
+      toast({ title: "Unable to update video", description: error instanceof Error ? error.message : "Request failed", variant: "destructive" });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return <div className={styles.moderation}>
+    <Button disabled={saving} onClick={() => moderate("approve")}><Check size={16} />Approve</Button>
+    <Button disabled={saving} variant="destructive" onClick={() => moderate("reject")}><Trash size={16} />Reject</Button>
   </div>;
 }

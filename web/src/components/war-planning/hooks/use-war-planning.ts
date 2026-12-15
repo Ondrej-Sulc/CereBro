@@ -173,7 +173,7 @@ export function useWarPlanning({
               headers: baseline ? { 'If-None-Match': baseline.etag } : undefined,
             }),
             getExtraChampions(warId, currentBattlegroup),
-            getWarProgress(warId)
+            getWarProgress(warId, currentBattlegroup)
         ]);
 
         if (!canApply()) return;

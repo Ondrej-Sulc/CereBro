@@ -1,156 +1,96 @@
 "use client";
 
-import React from "react";
-import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
-import { useWarVideoForm, UseWarVideoFormProps } from "./hooks/useWarVideoForm";
-import { WarVideoHeader } from "./components/WarVideoHeader";
+import { Check, ArrowRight, UploadCloud } from "lucide-react";
+import { useWarVideoForm, type UseWarVideoFormProps } from "./hooks/useWarVideoForm";
+import { WarVideoBanner } from "./components/WarVideoBanner";
+import { ClipNavigation, focusRecording, WarVideoHeader } from "./components/WarVideoHeader";
 import { RecordingInputs } from "@/components/RecordingInputs";
+import { PreviewToken } from "./components/RecordingDetails";
 import { FightsList } from "./components/FightsList";
 import { WarContextSection } from "./components/WarContextSection";
 import { UploadOverlay } from "./components/UploadOverlay";
+import styles from "./upload.module.css";
 
-export function WarVideoForm(props: UseWarVideoFormProps) {
+export function WarVideoForm(props: UseWarVideoFormProps & { myWarId?: string | null }) {
+  const form = useWarVideoForm(props);
   const {
-    // State
-    uploadMode,
-    setUploadMode,
-    sourceMode,
-    setSourceMode,
-    recordings,
-    setRecordings,
-    savedRecordingIds,
-    fights,
-    season,
-    setSeason,
-    warNumber,
-    setWarNumber,
-    warTier,
-    setWarTier,
-    mapType,
-    setMapType,
-    battlegroup,
-    setBattlegroup,
-    playerInVideoId,
-    customPlayerName,
-    handlePlayerChange,
-    contextMode,
-    setContextMode,
-    isSolo,
-    visibility,
-    setVisibility,
-    description,
-    setDescription,
-    isSubmitting,
-    uploadProgress,
-    currentUpload,
-    errors,
-    isOffseason,
-    setIsOffseason,
-    isEditMode,
-
-    // Computed
-    canUploadFiles,
-    prefightChampions,
-    warNumberOptions,
-    warTierOptions,
-    battlegroupOptions,
-    playerOptions,
-    isSubmitDisabled,
-
-    // Handlers
-    handleFightChange,
-    handleAddFight,
-    handleRemoveFight,
-    handleSubmit,
-  } = useWarVideoForm(props);
+    uploadMode, sourceMode, recordings, savedRecordingIds, fights, isEditMode, isSubmitting,
+    errors, videoCount, missingVideos,
+  } = form;
+  const shared = uploadMode === "single";
+  const linked = sourceMode === "link";
+  const locked = savedRecordingIds.length > 0;
+  const missing = missingVideos[0];
+  const action = isEditMode ? (linked ? "Save changes" : "Replace video")
+    : locked ? "Retry remaining videos"
+    : `${linked ? "Submit" : "Upload"} ${videoCount === 1 ? "video" : "videos"}`;
+  const Icon = isEditMode && linked ? Check : linked ? ArrowRight : UploadCloud;
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-6 relative">
-      <fieldset disabled={isSubmitting} className="min-w-0 space-y-6">
-      <div className={cn("space-y-6", isSubmitting && "max-h-[calc(100vh-10rem)] overflow-y-auto")}>
-        
-        <fieldset disabled={savedRecordingIds.length > 0} className="min-w-0">
-        <WarVideoHeader
-          uploadMode={uploadMode}
-          setUploadMode={setUploadMode}
-          sourceMode={sourceMode}
-          setSourceMode={setSourceMode}
-          canUploadFiles={canUploadFiles}
-          isEditMode={isEditMode}
-        />
-        </fieldset>
-
-        {uploadMode === 'single' && <div className="glass rounded-xl border border-slate-800/60 p-4 sm:p-6 bg-slate-950/30">
-          <RecordingInputs recordings={recordings} onChange={setRecordings} sourceMode={sourceMode} allowMultiple={!isEditMode} savedIds={savedRecordingIds} />
-          {errors.recordings && <p role="alert" className="mt-2 text-sm text-red-400">{errors.recordings}</p>}
-        </div>}
-
+    <form onSubmit={form.handleSubmit} className={styles.form}>
+      <WarVideoBanner mode={props.mode} myWarId={props.myWarId} initialChampions={props.initialChampions}
+        initialPlayers={props.initialPlayers} preFilledFights={props.preFilledFights} />
+      {form.draft.pending && <div className={styles.resume} role="status">
+        <div><strong>Resume your upload?</strong><p>Unsubmitted links and fight details are saved on this device.</p></div>
+        <button type="button" onClick={form.draft.restore}>Restore draft</button>
+        <button type="button" onClick={form.draft.discard}>Discard</button>
+      </div>}
+      <PreviewToken value={isEditMode ? undefined : props.token}>
+      <fieldset disabled={isSubmitting || form.draft.pending} className={styles.columns}>
+        <section className={styles.composer}>
+          <fieldset disabled={locked}>
+            <WarVideoHeader form={form} />
+          </fieldset>
+          {shared ? <>
+            <RecordingInputs recordings={recordings} onChange={form.setRecordings} sourceMode={sourceMode}
+              fights={fights.map((fight, index) => {
+                const node = props.initialNodes.find(n => String(n.id) === fight.nodeId)?.nodeNumber;
+                const defender = props.initialChampions.find(c => String(c.id) === fight.defenderId);
+                const label = node != null ? `Node ${node}` : `Fight ${index + 1}`;
+                return { id: fight.id, existingRecordings: fight.existingRecordings, label: defender ? `${label} · ${defender.name}` : label };
+              })}
+              allowMultiple={!isEditMode} savedIds={savedRecordingIds} />
+            {errors.recordings && <p role="alert">{errors.recordings}</p>}
+          </> : <ClipNavigation form={form} nodes={props.initialNodes} />}
+        </section>
         <FightsList
-          fights={fights}
-          onFightChange={handleFightChange}
-          onRemoveFight={handleRemoveFight}
-          onAddFight={handleAddFight}
+          fights={form.allFights}
+          excluded={form.excluded}
+          onToggle={props.preFilledFights?.length && !isEditMode ? form.toggleFight : undefined}
+          selectAllFights={form.selectAllFights}
+          onFightChange={form.handleFightChange}
+          onRemoveFight={form.handleRemoveFight}
+          onAddFight={form.handleAddFight}
           initialChampions={props.initialChampions}
           initialNodes={props.initialNodes}
-          prefightChampions={prefightChampions}
+          prefightChampions={form.prefightChampions}
           uploadMode={uploadMode}
           sourceMode={sourceMode}
           errors={errors}
           savedRecordingIds={savedRecordingIds}
         />
-
-        <fieldset disabled={savedRecordingIds.length > 0} className="min-w-0">
-        <WarContextSection
-          mapType={mapType}
-          setMapType={setMapType}
-          isOffseason={isOffseason}
-          setIsOffseason={setIsOffseason}
-          playerInVideoId={playerInVideoId}
-          customPlayerName={customPlayerName}
-          handlePlayerChange={handlePlayerChange}
-          contextMode={contextMode}
-          setContextMode={setContextMode}
-          hasAlliance={!isSolo}
-          playerOptions={playerOptions}
-          preFilledFights={props.preFilledFights}
-          battlegroup={battlegroup}
-          setBattlegroup={setBattlegroup}
-          battlegroupOptions={battlegroupOptions}
-          errors={errors}
-          season={season}
-          setSeason={setSeason}
-          warNumber={warNumber}
-          setWarNumber={setWarNumber}
-          warNumberOptions={warNumberOptions}
-          warTier={warTier}
-          setWarTier={setWarTier}
-          warTierOptions={warTierOptions}
-          visibility={visibility}
-          setVisibility={setVisibility}
-          description={description}
-          setDescription={setDescription}
-          uploadMode={uploadMode}
-          isEditing={isEditMode}
-        />
-        </fieldset>
-      </div>
-
+        <div className={styles.side}>
+          <fieldset disabled={locked} className={styles.panel}>
+            <WarContextSection form={form} preFilledFights={props.preFilledFights} />
+          </fieldset>
+          <div className={styles.submit}>
+            <p aria-live="polite">
+              {form.invalidTimes ? "Check the highlighted start times."
+                : locked ? `${savedRecordingIds.length} of ${videoCount} videos saved`
+                : !fights.length ? "Select at least one fight."
+                : missing && videoCount > 1 ? <button className={styles.findMissing} type="button" onClick={() => focusRecording(missing.id)}>
+                  Go to missing {linked ? "link" : "file"}
+                </button>
+                : missing ? linked ? "Paste a video link to continue." : "Choose a video file to continue."
+                : `${videoCount} video${videoCount === 1 ? "" : "s"} · ${fights.length} fight${fights.length === 1 ? "" : "s"}`}
+            </p>
+            <button type="submit" disabled={form.isSubmitDisabled}>{action}<Icon size={18} /></button>
+            {form.draft.saved && <small className={styles.local}>Link draft saved on this device for 24 hours.</small>}
+          </div>
+        </div>
       </fieldset>
-
-      <UploadOverlay
-        isSubmitting={isSubmitting}
-        currentUpload={currentUpload}
-        uploadProgress={uploadProgress}
-      />
-
-      <Button
-        type="submit"
-        disabled={isSubmitDisabled()}
-        className="w-full bg-gradient-to-r from-sky-500 to-indigo-500 text-white hover:from-sky-600 hover:to-indigo-600 shadow-lg shadow-sky-500/25 hover:shadow-sky-500/40 transition-all text-base py-6"
-      >
-        {isSubmitting ? (isEditMode ? "Saving..." : "Uploading...") : (isEditMode ? (sourceMode === "upload" ? "Replace Video" : "Save Changes") : "Upload Video(s)")}
-      </Button>
+      </PreviewToken>
+      <UploadOverlay isSubmitting={isSubmitting} currentUpload={form.currentUpload} uploadProgress={form.uploadProgress} />
     </form>
   );
 }

@@ -91,11 +91,12 @@ export function AsyncAllianceCombobox({
   }, [onSelect]);
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover modal open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <Button
           variant="outline"
           role="combobox"
+          aria-label={value ? `Alliance: ${value}` : "Select alliance"}
           aria-expanded={open}
           className={cn(
               "w-full justify-between pr-2 pl-3 rounded-md min-h-[2.25rem] items-center", 
@@ -114,6 +115,15 @@ export function AsyncAllianceCombobox({
             {value ? (
               <div 
                 role="button"
+                aria-label="Clear alliance selection"
+                tabIndex={0}
+                onKeyDown={event => {
+                  if (event.key === "Enter" || event.key === " ") {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    onSelect("");
+                  }
+                }}
                 onClick={handleClear}
                 className="p-0.5 rounded-full hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-500 hover:text-slate-200"
               >
@@ -127,7 +137,7 @@ export function AsyncAllianceCombobox({
       </PopoverTrigger>
       <PopoverContent 
         sideOffset={4} 
-        className="w-[200px] p-0"
+        className="z-[130] w-[var(--radix-popover-trigger-width)] p-0"
         onWheel={(e) => e.stopPropagation()}
         onTouchStart={(e) => e.stopPropagation()}
         onTouchMove={(e) => e.stopPropagation()}
@@ -135,11 +145,12 @@ export function AsyncAllianceCombobox({
       >
         <Command shouldFilter={false} className="h-auto">
           <CommandInput
+            className="text-base"
             placeholder="Search alliance..."
             value={search}
             onValueChange={setSearch}
           />
-          <CommandList>
+          <CommandList className="max-h-[min(300px,calc(var(--radix-popover-content-available-height)-42px))]">
             {loading && <div className="py-6 flex justify-center"><Loader2 className="h-4 w-4 animate-spin text-slate-500"/></div>}
             {!loading && results.length === 0 && search.length >= 2 && <CommandEmpty>No alliances found.</CommandEmpty>}
             {!loading && search.length < 2 && <div className="py-4 text-center text-xs text-slate-500">Type at least 2 characters</div>}
