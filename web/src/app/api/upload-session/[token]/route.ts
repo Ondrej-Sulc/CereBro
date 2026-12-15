@@ -2,8 +2,7 @@ import { getFightRecordings, canViewFightRecording } from '@cerebro/core/domain/
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import logger from "@/lib/logger";
-import { add } from 'date-fns';
-import crypto from 'crypto';
+import { uploadFormData } from "@/lib/api/upload-form";
 import { withRouteContext } from "@/lib/with-request-context";
 
 export const GET = withRouteContext(async (
@@ -56,7 +55,7 @@ export const GET = withRouteContext(async (
     // Transform to match frontend expectation (prefightChampions as Champion[])
     const formattedFights = warFights.map(fight => {
       const { video, recordings, ...details } = fight;
-      const visible = getFightRecordings(fight).filter(video => canViewFightRecording(video, fight.war.allianceId, fight.player));
+      const visible = getFightRecordings({ video, recordings }).filter(video => canViewFightRecording(video, fight.war.allianceId, fight.player));
       return {
         ...details,
         videoId: visible[0]?.id || null,
@@ -71,62 +70,7 @@ export const GET = withRouteContext(async (
       return NextResponse.json({ error: 'Player not found for these fights' }, { status: 404 });
     }
 
-    // 4. Generate a temporary upload token for the form submission
-    const uploadTokenValue = crypto.randomBytes(32).toString('hex');
-    const expiresAt = add(new Date(), { minutes: 30 }); // Give enough time to fill the form
-    const uploadToken = await prisma.uploadToken.create({
-      data: {
-        token: uploadTokenValue,
-        playerId: user.id,
-        expiresAt: expiresAt,
-      },
-    });
-
-    // 5. Fetch all generic form data in parallel
-    const [champions, nodes, alliancePlayers] = await Promise.all([
-      prisma.champion.findMany({
-        orderBy: { name: 'asc' },
-        select: {
-          id: true,
-          name: true,
-          class: true,
-          images: true,
-          abilities: {
-            select: {
-              ability: {
-                select: {
-                  name: true,
-                },
-              },
-            },
-          },
-        },
-      }),
-      prisma.warNode.findMany({
-        orderBy: { nodeNumber: 'asc' },
-      }),
-      user.allianceId
-        ? prisma.player.findMany({
-            where: { allianceId: user.allianceId },
-            orderBy: { ingameName: 'asc' },
-            include: { alliance: true },
-          })
-        : Promise.resolve([user]), // If user has no alliance, only return the user
-    ]);
-
-    // 6. Clean up - REMOVED: Session should persist until expiry to allow refreshes
-    // await prisma.uploadSession.delete({ where: { token } });
-
-    // 7. Return the combined data payload
-    return NextResponse.json({
-      fights: formattedFights,
-      user,
-      champions,
-      nodes,
-      players: alliancePlayers,
-      token: uploadToken.token,
-    });
-
+    return NextResponse.json({ fights: formattedFights, user, ...await uploadFormData(user) });
   } catch (error: unknown) {
     const err = error as Error;
     logger.error({ error: err }, 'Error fetching upload session');

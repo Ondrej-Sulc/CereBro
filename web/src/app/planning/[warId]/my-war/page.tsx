@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ArrowRight, Clock3, Swords } from "lucide-react";
+import { ArrowRight, Clock3, Swords, Video } from "lucide-react";
 import { getUserPlayerWithAlliance } from "@/lib/auth-helpers";
 import { getMyWar, getBriefingDetails } from "@/lib/data/my-war";
 import { WarBriefing } from "@/components/war-planning/my-war/briefing";
@@ -45,7 +45,14 @@ export default async function MyWarPage({ params, searchParams }: Props) {
             <Clock3 size={14} /> Shared <time dateTime={war.publishedAt.toISOString()}>{war.publishedAt.toLocaleString("en-GB", { timeZone: "UTC", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })} UTC</time>
           </p>
         </div>
-        <Link href={`/planning/${war.id}`} prefetch={false} className={styles.secondary}>Open full war plan <ArrowRight size={16} /></Link>
+        <div className={sheet.actions}>
+          <Link href={`/planning/${war.id}`} prefetch={false} aria-label="Open full war plan">Full plan <ArrowRight size={16} /></Link>
+          {war.fights.some(f => f.attacker && f.defender) && (
+            <Link href={`/war-videos/upload?myWar=${encodeURIComponent(war.id)}`} prefetch={false}>
+              <Video size={16} />Add videos
+            </Link>
+          )}
+        </div>
       </div>
       <WarBriefing {...details} team={war.team} prefights={war.prefights} conflicts={war.conflicts}
         multipleGroups={war.groups.length > 1} selectedId={fight}

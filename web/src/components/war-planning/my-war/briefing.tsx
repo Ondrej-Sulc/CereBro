@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import type { NodeModifier } from "@prisma/client";
-import { Film, Play, ShieldAlert, Star, StickyNote, Swords, UsersRound, X, Zap } from "lucide-react";
+import { Play, Route, ShieldAlert, Star, StickyNote, Swords, UsersRound, X, Zap } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { getChampionClassColors } from "@/lib/championClassHelper";
 import { bestRosterEntry, type BriefingChampion, type briefingTeam, type RosterInfo } from "@/lib/war-briefing";
@@ -54,7 +54,7 @@ function Rank({ entry }: { entry: RosterInfo }) {
   );
 }
 
-function Team({ team, roster, conflicts, prefights, multipleGroups, teamLimit, onRemoveExtra, children }: BriefingProps) {
+function Team({ fights, team, roster, conflicts, prefights, multipleGroups, teamLimit, onRemoveExtra, children }: BriefingProps) {
   return (
     <aside className={styles.sidebar}>
       <section>
@@ -67,6 +67,8 @@ function Team({ team, roster, conflicts, prefights, multipleGroups, teamLimit, o
           {team.map(member => {
             const entry = bestRosterEntry(roster, member.id);
             const { extraId } = member;
+            const attacks = fights.filter(f => f.attacker?.id === member.id);
+            const nodes = attacks.map(f => multipleGroups ? `BG${f.battlegroup} · ${f.node}` : f.node).join(", ");
             return (
               <li key={member.id}>
                 <Portrait champion={member} size={48} />
@@ -74,7 +76,7 @@ function Team({ team, roster, conflicts, prefights, multipleGroups, teamLimit, o
                   <Name champion={member} />
                   {entry && <Rank entry={entry} />}
                   <div className={styles.roles}>
-                    {member.roles.has("attacker") && <span>Attack</span>}
+                    {attacks.length > 0 && <span>Attack · {nodes}</span>}
                     {member.roles.has("prefight") && <span className="text-amber-300">Prefight</span>}
                     {member.roles.has("extra") && <span className="text-pink-300">Extra</span>}
                   </div>
@@ -95,15 +97,14 @@ function Team({ team, roster, conflicts, prefights, multipleGroups, teamLimit, o
       {prefights.length > 0 && (
         <section>
           <h2 className={styles.heading}><Zap size={18} className="text-amber-300" />Prefights to place</h2>
-          {prefights.map(p => (
-            <div className={styles.task} key={`${p.battlegroup}-${p.node}-${p.champion.id}`}>
-              <Portrait champion={p.champion} size={32} />
-              <div>
+          <div className={styles.tasks}>
+            {prefights.map(p => (
+              <div className={styles.task} key={`${p.battlegroup}-${p.node}-${p.champion.id}`}>
                 <b>{multipleGroups && `BG ${p.battlegroup} · `}Node {p.node}</b>
-                <p><strong>{p.champion.name}</strong> for {p.target ?? "unassigned player"}</p>
+                <span><strong>{p.champion.name}</strong> for {p.target ?? "unassigned player"}</span>
               </div>
-            </div>
-          ))}
+            ))}
+          </div>
         </section>
       )}
     </aside>
@@ -113,35 +114,27 @@ function Team({ team, roster, conflicts, prefights, multipleGroups, teamLimit, o
 function VideoLinks({ clips }: { clips: MatchVideo[] }) {
   const links = clips.map(v => (
     <a key={v.id} href={`/war-videos/${v.id}`} target="_blank" rel="noopener noreferrer">
-      <Play size={12} fill="currentColor" />
+      <b><Play size={12} fill="currentColor" />Watch fight</b>
       <span>{v.player && <strong>{v.player} · </strong>}S{v.season} · {v.warNumber ? `War ${v.warNumber}` : "Offseason"}</span>
     </a>
   ));
   return (
     <div className={styles.videos}>
-      <span><Film size={15} />Matchup videos</span>
+      <span className="sr-only">Matchup videos</span>
       {links.slice(0, 2)}
       {links.length > 2 && <details><summary>More ({links.length - 2})</summary>{links.slice(2)}</details>}
     </div>
   );
 }
 
-function FightCard({ fight, videos, multipleGroups, selectedId, planner }: Pick<BriefingProps, "videos" | "multipleGroups" | "selectedId" | "planner"> & { fight: Fight }) {
+function FightCard({ fight, videos, selectedId, planner }: Pick<BriefingProps, "videos" | "selectedId" | "planner"> & { fight: Fight }) {
   const clips = typeof videos === "string" ? [] : videos.get(fight.id) ?? [];
   const selected = selectedId === fight.id;
   const modifiers = [...new Map(fight.modifiers.map(mod => [mod.id, mod])).values()];
   return (
     <article id={planner ? undefined : `fight-${fight.id}`} className={styles.fight} aria-current={selected || undefined}>
       {selected && <span id="matchup" className={styles.anchor} />}
-      <header>
-        <h3>Node {fight.node}</h3>
-        <span className={styles.route}>{multipleGroups && `BG ${fight.battlegroup} · `}{fight.route}</span>
-        {!clips.length && fight.attacker && fight.defender && (
-          <span className={styles.videoStatus} title="Same attackers and defenders on this node and tier">
-            <Film size={14} />{videos === "error" ? "Videos unavailable" : videos === "loading" ? "Checking…" : "No videos"}
-          </span>
-        )}
-      </header>
+      <h4 className={styles.node}><span className="sr-only">Node </span>{fight.node}</h4>
       <div className={styles.matchup}>
         <div className={styles.pair} aria-hidden="true">
           <Portrait champion={fight.attacker} size={48} /><b>VS</b><Portrait champion={fight.defender} size={48} />
@@ -176,6 +169,13 @@ function FightCard({ fight, videos, multipleGroups, selectedId, planner }: Pick<
 
 export function WarBriefing(props: BriefingProps) {
   const { fights, planner, selectedId, multipleGroups, videos } = props;
+  const routes = new Map<string, Fight[]>();
+  for (const fight of fights) {
+    const label = multipleGroups ? `BG ${fight.battlegroup} · ${fight.route}` : fight.route;
+    const group = routes.get(label);
+    if (group) group.push(fight);
+    else routes.set(label, [fight]);
+  }
   return (
     <div className={styles.layout}>
       <Team {...props} />
@@ -194,7 +194,13 @@ export function WarBriefing(props: BriefingProps) {
         </div>
         {selectedId && !fights.some(f => f.id === selectedId) && <p role="status">That fight is no longer assigned to you.</p>}
         {!fights.length && <p className={styles.muted}>No attacks assigned yet.</p>}
-        {fights.map(f => <FightCard key={f.id} fight={f} {...{ videos, planner, selectedId, multipleGroups }} />)}
+        {videos === "error" && <p role="status" className={styles.muted}>Videos unavailable right now.</p>}
+        {Array.from(routes, ([label, group]) => (
+          <section key={label} className={styles.route}>
+            <h3><Route size={15} aria-hidden="true" />{label}</h3>
+            {group.map(f => <FightCard key={f.id} fight={f} videos={videos} planner={planner} selectedId={selectedId} />)}
+          </section>
+        ))}
       </section>
     </div>
   );

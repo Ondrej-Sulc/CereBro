@@ -76,6 +76,7 @@ it("suppresses an empty current plan and keeps support tasks separate from attac
   expect(doc.body.textContent).toContain("Warlock for Nova");
   expect(doc.body.textContent).toContain("Also assigned on defense");
   expect(doc.body.textContent).toContain("No attacks assigned");
+  expect(doc.querySelector('a[href*="/upload"]')).toBeNull();
   expect(doc.body.textContent).not.toContain(fight.notes);
   expect(mocks.history).not.toHaveBeenCalled();
 });
@@ -97,13 +98,15 @@ it("shows every matchup and note inline and keeps old deep links on the requeste
     ] }],
   } }] });
   const doc = await render();
+  expect(doc.querySelectorAll('a[href="/war-videos/upload?myWar=war"]')).toHaveLength(1);
   expect(doc.querySelectorAll('nav[aria-label="Jump to node"] a')).toHaveLength(2);
   expect(doc.querySelector('a[href="#fight-second"]')).not.toBeNull();
   for (const card of doc.querySelectorAll("article")) {
     expect(card.textContent).toContain("VS");
     expect(card.textContent).toContain("Silk");
     expect(card.textContent).toContain("Dragon Man");
-    expect(card.textContent).toContain("No videos");
+    expect(card.textContent).not.toContain("No videos");
+    expect(card.querySelector("a")).toBeNull();
   }
   expect(doc.querySelector("#fight-first")?.textContent).toContain("Wait for the link");
   expect(doc.querySelector("#fight-second")?.textContent).toContain("Save the boost");
@@ -111,6 +114,21 @@ it("shows every matchup and note inline and keeps old deep links on the requeste
   const detail = await render("second");
   expect(detail.querySelector("#matchup")?.closest("article")?.id).toBe("fight-second");
   expect(detail.querySelectorAll("article")).toHaveLength(2);
+});
+
+it("connects nodes on the same path and keeps repeated routes in different battlegroups separate", async () => {
+  const followup = { ...fight, id: "followup", node: 13, nodeId: 113 };
+  const next = { ...fight, id: "next", node: 22, nodeId: 122 };
+  mocks.plan.mockResolvedValueOnce({ ...plan, briefings: [
+    { ...published, snapshot: { ...snapshot, fights: [fight, followup, next] } },
+    { ...published, battlegroup: 3, snapshot: { ...snapshot, fights: [{ ...fight, id: "other" }] } },
+  ] });
+  const doc = await render();
+  const routes = [...doc.querySelectorAll("h3")];
+  expect(routes.map(h => h.textContent)).toEqual(["BG 2 · Section 1 · Path 4", "BG 2 · Section 2 · Path 4", "BG 3 · Section 1 · Path 4"]);
+  expect(routes.map(h => h.parentElement?.querySelectorAll("article").length)).toEqual([2, 1, 1]);
+  expect(doc.querySelector("#fight-followup h4")?.textContent).toBe("Node 13");
+  expect(doc.querySelector("aside li")?.textContent).toContain("BG2 · 4, BG2 · 13, BG2 · 22, BG3 · 4");
 });
 
 it("uses the signed-in roster and published map settings without exposing live edits", async () => {
@@ -149,8 +167,8 @@ it("uses node IDs and tier for history and removes hidden siblings and duplicate
     ] }, expect.anything() ],
   });
   expect(doc.body.textContent).toContain(fight.notes);
-  expect(doc.querySelectorAll('a[href^="/war-videos/"]')).toHaveLength(1);
-  expect(doc.querySelector('a[href="/war-videos/visible"]')).not.toBeNull();
+  expect(doc.querySelectorAll('article a[href^="/war-videos/"]')).toHaveLength(1);
+  expect(doc.querySelector('a[href="/war-videos/visible"]')?.textContent).toContain("Watch fight");
   expect(doc.querySelector('#fight-first a[href="/war-videos/visible"]')).not.toBeNull();
 });
 
@@ -162,5 +180,6 @@ it("handles an incomplete Big Thing assignment without suggesting a standard pat
   expect(doc.body.textContent).toContain("Big Thing");
   expect(doc.body.textContent).not.toContain("Path 4");
   expect(doc.body.textContent).toContain("Attacker pending");
+  expect(doc.querySelector('a[href*="/upload"]')).toBeNull();
   expect(mocks.history).not.toHaveBeenCalled();
 });

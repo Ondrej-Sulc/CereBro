@@ -49,7 +49,10 @@ it("batches all complete attacks once across planner refreshes and preserves ext
   const cards = document.querySelectorAll("article");
   expect(cards).toHaveLength(2);
   expect(cards[0].querySelector('a[href="/war-videos/clip"]')?.textContent).toContain("Ace");
-  expect(cards[1].textContent).toContain("No videos");
+  expect(cards[1].textContent).not.toContain("No videos");
+  expect(cards[1].querySelector("a")).toBeNull();
+  expect(document.querySelectorAll("h3")).toHaveLength(1);
+  expect(document.querySelector("aside li")?.textContent).toContain("Attack · 7, 16");
   expect(document.querySelector("aside")?.textContent).toContain("Node 34");
   expect(document.querySelectorAll("aside li")).toHaveLength(2);
   const remove = document.querySelector<HTMLButtonElement>('[aria-label="Remove Nova as extra"]');
@@ -66,6 +69,6 @@ it("doesn't expose extra controls in read-only mode or stale videos after a chan
   const changed = { ...props.currentFights[0], attackerId: 2 };
   await act(async () => root.render(<PlayerBriefingModal {...props} isReadOnly currentFights={[changed]} />));
   expect(document.querySelector("article a")).toBeNull();
-  expect(document.querySelector("article")?.textContent).toContain("Videos unavailable");
+  expect(document.querySelector('[role="status"]')?.textContent).toContain("Videos unavailable");
   expect(document.querySelector("article")?.textContent).toContain(attack.notes);
 });
