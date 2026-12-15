@@ -3,6 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { getCachedChampions } from "@/lib/data/champions";
 import { getWarVideoEditAccess } from "@/lib/war-video-edit-auth";
+import styles from "../../upload/upload.module.css";
 import { WarVideoForm } from "../../upload/WarVideoForm";
 import type { PreFilledFight } from "../../upload/hooks/useWarVideoForm";
 
@@ -80,33 +81,24 @@ export default async function EditWarVideoPage({ params }: PageProps) {
   })) as unknown as PreFilledFight[];
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-slate-950 via-slate-900 to-slate-950 py-4 sm:py-8 px-2 sm:px-4">
-      <div className="container mx-auto max-w-5xl px-0">
-        <div className="glass rounded-xl sm:rounded-2xl border border-slate-800/50 overflow-hidden">
-          <div className="bg-gradient-to-r from-sky-500/10 to-indigo-500/10 border-b border-slate-800/50 p-4 sm:p-6">
-            <h1 className="text-xl sm:text-2xl font-bold text-white mb-2">Edit Alliance War Video</h1>
-            <p className="text-sm text-slate-300">Update the video source, war context, and fight details.</p>
-          </div>
-          <div className="p-3 sm:p-6">
-            <WarVideoForm
-              token="edit"
-              initialChampions={champions}
-              initialNodes={nodes}
-              initialPlayers={playerOptions}
-              initialUserId={video.submittedById}
-              preFilledFights={preFilledFights}
-              mode="edit"
-              editVideoId={video.id}
-              initialVideo={{
-                url: video.url,
-                description: video.description,
-                visibility: video.visibility,
-              }}
-              canUploadFilesOverride={access.isAdmin || !!video.submittedBy.alliance?.canUploadFiles}
-            />
-          </div>
-        </div>
-      </div>
+    <div className={styles.page}>
+      <h1>Edit war video</h1>
+      <WarVideoForm
+        token="edit"
+        initialChampions={champions}
+        initialNodes={nodes}
+        initialPlayers={playerOptions}
+        initialUserId={video.submittedById}
+        preFilledFights={preFilledFights}
+        mode="edit"
+        editVideoId={video.id}
+        initialVideo={{
+          url: video.url,
+          description: video.description,
+          visibility: video.visibility,
+        }}
+        canUploadFilesOverride={access.isAdmin || !!video.submittedBy.alliance?.canUploadFiles}
+      />
     </div>
   );
 }

@@ -51,13 +51,14 @@ export function CreatablePlayerCombobox({
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <Button
+          id="playerInVideo"
           variant="outline"
           role="combobox"
           aria-expanded={open}
           className="w-full justify-between bg-slate-900/50 border-slate-700/50 text-slate-200"
           disabled={disabled}
         >
-          {selectedLabel || <span className="text-slate-500">Select or enter player...</span>}
+          <span className="truncate">{selectedLabel || "Select or enter player…"}</span>
           <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
         </Button>
       </PopoverTrigger>

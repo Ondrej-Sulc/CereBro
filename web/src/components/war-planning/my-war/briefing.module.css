@@ -49,6 +49,7 @@
 .sidebar .heading { margin-bottom: 12px; }
 .sidebar section + section .heading > svg { color: #f8c56d; }
 .fightHeader { min-height: 34px; margin-bottom: 12px; flex-wrap: wrap; justify-content: space-between; }
+.fightHeader > .heading { white-space: nowrap; }
 .count { font-size: 12px; border-radius: 7px; padding: 2px 8px; color: #9edfff; background: #163252; }
 .jump { gap: 6px; flex-wrap: wrap; }
 .jump a {

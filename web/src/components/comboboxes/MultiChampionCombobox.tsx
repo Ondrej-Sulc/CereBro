@@ -22,6 +22,7 @@ import { Champion } from "@/types/champion"
 import { getChampionImageUrlOrPlaceholder } from '@/lib/championHelper';
 
 interface MultiChampionComboboxProps {
+  id?: string;
   champions: Champion[];
   selectedChampionPool?: Champion[];
   values: number[]; // Array of Champion IDs
@@ -74,6 +75,7 @@ const ComboboxTrigger = React.forwardRef<
 ComboboxTrigger.displayName = "ComboboxTrigger";
 
 export const MultiChampionCombobox = React.memo(function MultiChampionCombobox({
+  id,
   champions,
   selectedChampionPool,
   values,
@@ -122,6 +124,7 @@ export const MultiChampionCombobox = React.memo(function MultiChampionCombobox({
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <ComboboxTrigger
+          id={id}
           open={open}
           selectedChampions={selectedChampions}
           placeholder={placeholder}

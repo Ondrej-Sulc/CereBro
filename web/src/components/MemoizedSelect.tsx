@@ -10,6 +10,7 @@ interface Option {
 }
 
 interface MemoizedSelectProps {
+  id?: string;
   value: string;
   onValueChange: (value: string) => void;
   placeholder: string;
@@ -21,6 +22,7 @@ interface MemoizedSelectProps {
 }
 
 export const MemoizedSelect = React.memo(function MemoizedSelect({
+  id,
   value,
   onValueChange,
   placeholder,
@@ -32,7 +34,7 @@ export const MemoizedSelect = React.memo(function MemoizedSelect({
 }: MemoizedSelectProps) {
   return (
     <Select onValueChange={onValueChange} value={value} required={required} disabled={disabled}>
-      <SelectTrigger className={cn("min-h-[2.25rem] items-center", className)}>
+      <SelectTrigger id={id} className={cn("min-h-[2.25rem] items-center", className)}>
         <SelectValue placeholder={placeholder} />
       </SelectTrigger>
       <SelectContent className={contentClassName}>
@@ -46,6 +48,7 @@ export const MemoizedSelect = React.memo(function MemoizedSelect({
   );
 }, (prevProps, nextProps) => {
   return (
+    prevProps.id === nextProps.id &&
     prevProps.value === nextProps.value &&
     prevProps.placeholder === nextProps.placeholder &&
     prevProps.required === nextProps.required &&

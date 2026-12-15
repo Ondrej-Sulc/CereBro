@@ -3,7 +3,8 @@
 import React, { useState, useEffect } from 'react';
 import Link from "next/link";
 import { useSearchParams } from 'next/navigation';
-import { AlertTriangle, Loader } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, Loader } from 'lucide-react';
+import styles from "./upload.module.css";
 import { WarVideoForm } from './WarVideoForm';
 import { Champion } from '@/types/champion';
 import { War, WarFight, Player as PrismaPlayer, WarNode as PrismaWarNode } from '@prisma/client';
@@ -71,7 +72,7 @@ export default function UploadWarVideoPage() {
             players: data.players,
             user: data.user,
           });
-          setPreFilledFights(data.fights);
+          setPreFilledFights(data.fights?.length ? data.fights : null);
           setToken(data.token);
         } else if (urlToken) {
           // Old flow: token provides form data, no pre-filled fights.
@@ -145,29 +146,19 @@ export default function UploadWarVideoPage() {
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-slate-950 via-slate-900 to-slate-950 py-4 sm:py-8 px-2 sm:px-4">
-      <div className="container mx-auto max-w-5xl px-0">
-        <div className="glass rounded-xl sm:rounded-2xl border border-slate-800/50 overflow-hidden">
-          <div className="bg-gradient-to-r from-sky-500/10 to-indigo-500/10 border-b border-slate-800/50 p-4 sm:p-6">
-            <h1 className="text-xl sm:text-2xl font-bold text-white mb-2">Upload Alliance War Video</h1>
-            <p className="text-sm text-slate-300">{myWar
-              ? "Your published fights are prefilled. Remove fights that aren’t in the recording, or choose Videos Per Fight for separate clips."
-              : "Submit your MCOC Alliance War video and fight details."}</p>
-          </div>
-          <div className="p-3 sm:p-6">
-            {initialFormData && token && (
-              <WarVideoForm
-                token={token}
-                initialChampions={initialFormData.champions}
-                initialNodes={initialFormData.nodes}
-                initialPlayers={initialFormData.players}
-                initialUserId={initialFormData.user.id}
-                preFilledFights={preFilledFights}
-              />
-            )}
-          </div>
-        </div>
-      </div>
+    <div className={styles.page}>
+      {myWar && <Link className={styles.back} href={`/planning/${encodeURIComponent(myWar)}/my-war`}><ArrowLeft size={16} />My War</Link>}
+      <h1>Add war videos</h1>
+      {initialFormData && token && (
+        <WarVideoForm
+          token={token}
+          initialChampions={initialFormData.champions}
+          initialNodes={initialFormData.nodes}
+          initialPlayers={initialFormData.players}
+          initialUserId={initialFormData.user.id}
+          preFilledFights={preFilledFights}
+        />
+      )}
     </div>
   );
 }

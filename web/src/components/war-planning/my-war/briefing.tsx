@@ -127,6 +127,22 @@ function VideoLinks({ clips }: { clips: MatchVideo[] }) {
   );
 }
 
+export function FightMatchup({ attacker, defender, children }: Pick<Fight, "attacker" | "defender"> & { children?: ReactNode }) {
+  return (
+    <div className={styles.matchup}>
+      <div className={styles.pair} aria-hidden="true">
+        <Portrait champion={attacker} size={48} /><b>VS</b><Portrait champion={defender} size={48} />
+      </div>
+      <div className={styles.names}>
+        <Name champion={attacker} fallback="Attacker pending" />
+        <span>vs</span>
+        <Name champion={defender} fallback="Defender pending" />
+      </div>
+      {children}
+    </div>
+  );
+}
+
 function FightCard({ fight, videos, selectedId, planner }: Pick<BriefingProps, "videos" | "selectedId" | "planner"> & { fight: Fight }) {
   const clips = typeof videos === "string" ? [] : videos.get(fight.id) ?? [];
   const selected = selectedId === fight.id;
@@ -135,15 +151,7 @@ function FightCard({ fight, videos, selectedId, planner }: Pick<BriefingProps, "
     <article id={planner ? undefined : `fight-${fight.id}`} className={styles.fight} aria-current={selected || undefined}>
       {selected && <span id="matchup" className={styles.anchor} />}
       <h4 className={styles.node}><span className="sr-only">Node </span>{fight.node}</h4>
-      <div className={styles.matchup}>
-        <div className={styles.pair} aria-hidden="true">
-          <Portrait champion={fight.attacker} size={48} /><b>VS</b><Portrait champion={fight.defender} size={48} />
-        </div>
-        <div className={styles.names}>
-          <Name champion={fight.attacker} fallback="Attacker pending" />
-          <span>vs</span>
-          <Name champion={fight.defender} fallback="Defender pending" />
-        </div>
+      <FightMatchup attacker={fight.attacker} defender={fight.defender}>
         {modifiers.length > 0 && (
           <div className={styles.modifiers}>
             {modifiers.map(mod => (
@@ -157,7 +165,7 @@ function FightCard({ fight, videos, selectedId, planner }: Pick<BriefingProps, "
             ))}
           </div>
         )}
-      </div>
+      </FightMatchup>
       {fight.prefights.map((p, index) => (
         <p key={index} className={styles.support}><Zap size={15} /><span>Prefight · <b>{p.name}</b> · {p.provider ?? "Unassigned"}</span></p>
       ))}

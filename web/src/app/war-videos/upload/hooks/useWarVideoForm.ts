@@ -64,7 +64,7 @@ export function useWarVideoForm({
   const videoUrl = recordings[0]?.url || "";
   const uploadState = useRef(createRecordingUploadState());
   const [savedRecordingIds, setSavedRecordingIds] = useState<string[]>([]);
-  const [fights, setFights] = useState<FightData[]>(() => {
+  const [allFights, setFights] = useState<FightData[]>(() => {
     if (preFilledFights && preFilledFights.length > 0) {
       return preFilledFights.map(pf => ({
         id: pf.id, // Use the WarFight ID
@@ -91,6 +91,10 @@ export function useWarVideoForm({
     ];
   });
 
+  const [excluded, setExcluded] = useState<string[]>([]);
+  // Keep unchecked drafts intact, but leave them out of validation and submission.
+  const fights = useMemo(() => allFights.filter(fight => !excluded.includes(fight.id)), [allFights, excluded]);
+  const toggleFight = (id: string) => setExcluded(ids => ids.includes(id) ? ids.filter(item => item !== id) : [...ids, id]);
   const [season, setSeason] = useState<string>(() => preFilledFights?.[0]?.war?.season?.toString() || "");
   const [warNumber, setWarNumber] = useState<string>(() => preFilledFights?.[0]?.war?.warNumber?.toString() || "");
   const [warTier, setWarTier] = useState<string>(() => preFilledFights?.[0]?.war?.warTier?.toString() || "");
@@ -333,7 +337,7 @@ export function useWarVideoForm({
 
     setErrors(newErrors);
     return newErrors;
-  }, [uploadMode, sourceMode, videoFile, videoUrl, season, isOffseason, warNumber, warTier, battlegroup, contextMode, fights, recordings, savedRecordingIds]);
+  }, [uploadMode, sourceMode, season, isOffseason, warNumber, warTier, battlegroup, contextMode, fights, recordings, savedRecordingIds]);
 
   const uploadVideo = useCallback(
     async (formData: FormData, fightIds: string[]) => {
@@ -468,7 +472,7 @@ export function useWarVideoForm({
   const handleSubmit = useCallback(
     async (e: React.FormEvent) => {
       e.preventDefault();
-      if (isSubmitting) return;
+      if (isSubmitting || !fights.length) return;
       const formErrors = validateForm();
       if (Object.keys(formErrors).length > 0) {
         // Scroll to first errored fight block, or fall back to first error element on the page
@@ -612,15 +616,10 @@ export function useWarVideoForm({
     ]
   );
 
-  const isSubmitDisabled = () => {
-    if (isSubmitting || !token) return true;
-    if (isEditMode) {
-      if (sourceMode === 'upload') return !videoFile;
-      return !videoUrl;
-    }
-    const items = uploadMode === 'single' ? recordings : fights.flatMap(fight => fight.recordings || []);
-    return items.length === 0 || items.some(recording => !savedRecordingIds.includes(recording.id) && (sourceMode === 'upload' ? !recording.file : !recording.url.trim()));
-  };
+  const videos = uploadMode === 'single' ? recordings : fights.flatMap(fight => fight.recordings || []);
+  const missingVideo = videos.some(recording => !savedRecordingIds.includes(recording.id)
+    && (sourceMode === 'upload' ? !recording.file : !recording.url.trim()));
+  const isSubmitDisabled = isSubmitting || !token || !fights.length || !videos.length || missingVideo;
 
   return {
     // State
@@ -634,6 +633,9 @@ export function useWarVideoForm({
     setRecordings,
     savedRecordingIds,
     fights,
+    allFights,
+    excluded,
+    toggleFight,
     setFights,
     season,
     setSeason,
@@ -669,6 +671,8 @@ export function useWarVideoForm({
     warTierOptions,
     battlegroupOptions,
     playerOptions,
+    videoCount: videos.length,
+    missingVideo,
     isSubmitDisabled,
     isSolo, // Export for UI checks
 

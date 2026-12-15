@@ -22,6 +22,7 @@ import {
 import { WarNode } from '@prisma/client';
 
 interface NodeComboboxProps {
+  id?: string;
   nodes: WarNode[];
   value: string;
   onSelect: (value: string) => void;
@@ -30,6 +31,7 @@ interface NodeComboboxProps {
 }
 
 export const NodeCombobox = React.memo(function NodeCombobox({
+  id,
   nodes,
   value,
   onSelect,
@@ -63,6 +65,7 @@ export const NodeCombobox = React.memo(function NodeCombobox({
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <Button
+          id={id}
           variant="outline"
           role="combobox"
           aria-expanded={open}
