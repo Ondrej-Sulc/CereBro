@@ -5,7 +5,6 @@ import { ChampionCombobox } from "@/components/comboboxes/ChampionCombobox";
 import { Champion } from "@/types/champion";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
-import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Player, Alliance } from "@prisma/client";
 import { useSearchFilters } from "@/hooks/use-search-filters";
@@ -77,138 +76,55 @@ export function SearchFilters({
         isPending && "opacity-70 pointer-events-none"
       )}
     >
-      {/* Main Active Toolbar */}
-      <div className="flex flex-col lg:flex-row items-start lg:items-center gap-2 p-2 bg-slate-900/60 backdrop-blur-md border border-slate-800 rounded-xl shadow-sm">
-        {/* Top Row / Left Side: Map & Node */}
-        <div className="grid grid-cols-[1fr_auto_auto] gap-2 w-full lg:flex lg:w-auto lg:gap-1">
-          <div className="flex bg-slate-950/50 p-1 rounded-lg border border-slate-800 h-10 w-full lg:w-36 shrink-0 relative">
-            <button
-              onClick={() => setMapType("STANDARD")}
-              aria-pressed={mapType !== "BIG_THING"}
-              className={cn(
-                "flex-1 rounded-md text-[10px] font-bold uppercase tracking-wider transition-all duration-200 z-10",
-                mapType !== "BIG_THING"
-                  ? "bg-gradient-to-br from-cyan-500 to-cyan-600 text-white shadow-lg shadow-cyan-500/20 ring-1 ring-cyan-400/50"
-                  : "text-slate-500 hover:text-slate-300"
-              )}
-            >
-              Standard
-            </button>
-            <button
-              onClick={() => setMapType("BIG_THING")}
-              aria-pressed={mapType === "BIG_THING"}
-              className={cn(
-                "flex-1 rounded-md text-[10px] font-bold uppercase tracking-wider transition-all duration-200 z-10",
-                mapType === "BIG_THING"
-                  ? "bg-gradient-to-br from-cyan-500 to-cyan-600 text-white shadow-lg shadow-cyan-500/20 ring-1 ring-cyan-400/50"
-                  : "text-slate-500 hover:text-slate-300"
-              )}
-            >
-              Big Thing
-            </button>
-          </div>
-
-          <div className="relative w-20 lg:w-24 shrink-0">
-            <Input
-              placeholder="#"
-              value={node}
-              onChange={(e) => setNode(e.target.value)}
-              className="h-10 bg-slate-950/50 border-slate-800 text-center font-mono placeholder:text-slate-600 pl-8"
-            />
-            <span className="absolute top-1/2 left-2 -translate-y-1/2 text-[9px] font-bold text-slate-500 pointer-events-none uppercase tracking-wider">
-              NODE
-            </span>
-          </div>
-
-          <Button
-            variant={hasVideo ? "default" : "outline"}
-            size="icon"
-            onClick={() => setHasVideo(!hasVideo)}
-            className={cn(
-              "h-10 w-10 shrink-0 lg:order-last transition-all duration-200",
-              hasVideo
-                ? "bg-gradient-to-br from-cyan-500 to-cyan-600 text-white shadow-lg shadow-cyan-500/20 ring-1 ring-cyan-400/50 border-transparent"
-                : "bg-slate-950/50 border-slate-800 text-slate-400 hover:text-white"
-            )}
-            title="Toggle Video Only"
-          >
-            <Video className={cn("h-4 w-4", hasVideo && "fill-current")} />
-          </Button>
-        </div>
-
-        {/* Middle: Champions */}
-        <div className="flex flex-1 items-center gap-2 w-full">
-          <div className="flex-1 min-w-[140px]">
-            <ChampionCombobox
-              champions={champions}
-              value={attackerId}
-              onSelect={setAttackerId}
-              placeholder="Attacker..."
-              className="h-10 bg-slate-950/50 border-slate-800 w-full rounded-full"
-            />
-          </div>
-
-          <span className="text-slate-600 font-bold text-xs">VS</span>
-
-          <div className="flex-1 min-w-[140px]">
-            <ChampionCombobox
-              champions={champions}
-              value={defenderId}
-              onSelect={setDefenderId}
-              placeholder="Defender..."
-              className="h-10 bg-slate-950/50 border-slate-800 w-full rounded-full"
-            />
-          </div>
-        </div>
-
-        {/* Right: Expand & Clear */}
-        <div
-          className={cn(
-            "grid gap-2 w-full lg:flex lg:w-auto lg:justify-end",
-            hasAnyMainFilter ? "grid-cols-2" : "grid-cols-1"
-          )}
-        >
-          {/* Clear Filters (Only show if any filter is active) */}
-          {hasAnyMainFilter && (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={clearAll}
-              className="h-10 px-2 text-slate-400 hover:text-red-400 w-full lg:w-auto"
-            >
-              <X className="h-4 w-4 mr-1" />
-              <span className="inline">Clear</span>
-            </Button>
-          )}
-
-          <Button
-            variant={
-              showAdvanced || activeAdvancedCount > 0 ? "secondary" : "ghost"
-            }
-            onClick={() => setShowAdvanced(!showAdvanced)}
-            className={cn(
-              "h-10 gap-2 min-w-[100px] transition-all w-full lg:w-auto",
-              showAdvanced || activeAdvancedCount > 0
-                ? "bg-cyan-500/10 text-cyan-400 border border-cyan-500/20 hover:bg-cyan-500/20 hover:text-cyan-300"
-                : "text-slate-400 hover:text-white"
-            )}
-          >
-            <Filter className="h-4 w-4" />
-            <span>Filters</span>
-            {activeAdvancedCount > 0 && (
-              <Badge
-                variant="secondary"
-                className="h-5 px-1.5 min-w-[1.25rem] bg-cyan-500/20 text-cyan-300 border-0 pointer-events-none"
+      <div className="flex flex-col gap-2 rounded-2xl border border-[#304665] bg-[#0e192e] p-3 lg:flex-row lg:items-center">
+        <div className="flex gap-2">
+          <div className="flex min-h-11 flex-1 items-stretch rounded-lg border border-[#39506e] bg-[#071123] p-1 lg:flex-none">
+            {(["STANDARD", "BIG_THING"] as const).map(map => (
+              <button
+                key={map}
+                onClick={() => setMapType(map)}
+                aria-pressed={mapType === map}
+                className="flex-1 whitespace-nowrap rounded-md px-2 text-sm font-semibold text-slate-300 hover:text-white aria-pressed:bg-[#1a4263] aria-pressed:text-sky-200"
               >
-                {activeAdvancedCount}
-              </Badge>
-            )}
-            {showAdvanced ? (
-              <ChevronUp className="h-3 w-3 ml-auto" />
-            ) : (
-              <ChevronDown className="h-3 w-3 ml-auto" />
-            )}
+                {map === "STANDARD" ? "Standard" : "Big Thing"}
+              </button>
+            ))}
+          </div>
+          <label className="flex w-[88px] shrink-0 items-center whitespace-nowrap gap-1 rounded-lg border border-[#39506e] bg-[#071123] pl-2 text-sm font-semibold text-slate-300 focus-within:ring-2 focus-within:ring-sky-300">
+            Node
+            <input inputMode="numeric" placeholder="#" value={node} onChange={(e) => setNode(e.target.value)}
+              className="min-h-10 w-0 flex-1 min-w-0 bg-transparent text-center text-base text-white outline-none placeholder:text-slate-400" />
+          </label>
+        </div>
+
+        <div className={cn("flex w-full min-w-0 flex-1 items-center gap-2",
+          (attackerId || defenderId) && "max-sm:flex-col")}>
+          <div className="w-full min-w-0 flex-1">
+            <ChampionCombobox champions={champions} value={attackerId} onSelect={setAttackerId}
+              placeholder="Attacker" className="w-full rounded-lg border-[#39506e] bg-[#071123] [&_.text-slate-500]:text-slate-300" />
+          </div>
+          <span className={cn("text-xs font-bold text-slate-400", (attackerId || defenderId) && "max-sm:hidden")}>VS</span>
+          <div className="w-full min-w-0 flex-1">
+            <ChampionCombobox champions={champions} value={defenderId} onSelect={setDefenderId}
+              placeholder="Defender" className="w-full rounded-lg border-[#39506e] bg-[#071123] [&_.text-slate-500]:text-slate-300" />
+          </div>
+        </div>
+
+        <div className="flex items-center gap-1">
+          <Button variant="outline" aria-pressed={hasVideo} onClick={() => setHasVideo(!hasVideo)}
+            className="h-11 flex-1 gap-1.5 border-[#39506e] bg-[#071123] px-2 text-slate-200 aria-pressed:border-sky-400 aria-pressed:bg-sky-950 aria-pressed:text-sky-200">
+            <Video className={cn("h-4 w-4", hasVideo && "fill-current")} />Videos only
           </Button>
+          <Button variant="ghost" aria-expanded={showAdvanced} onClick={() => setShowAdvanced(!showAdvanced)}
+            className={cn("h-11 flex-1 gap-1 px-2", showAdvanced || activeAdvancedCount ? "bg-sky-950 text-sky-200" : "text-slate-200")}>
+            <Filter className="h-4 w-4" />Filters
+            {activeAdvancedCount > 0 && <Badge className="bg-sky-900 px-1.5 text-sky-100">{activeAdvancedCount}</Badge>}
+            {showAdvanced ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
+          </Button>
+          {hasAnyMainFilter && (
+            <Button variant="ghost" aria-label="Clear all filters" title="Clear all filters" onClick={clearAll}
+              className="h-11 w-10 p-0 text-slate-300 hover:text-red-300"><X className="h-4 w-4" /></Button>
+          )}
         </div>
       </div>
 

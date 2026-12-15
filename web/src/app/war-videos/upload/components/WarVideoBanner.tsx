@@ -1,8 +1,7 @@
-import Image from "next/image";
+import { ChampionFilmstrip } from "../../ChampionFilmstrip";
 import Link from "next/link";
 import { ArrowLeft, Swords } from "lucide-react";
-import { WarRouteArt } from "@/components/war-planning/my-war/summary";
-import { getChampionImageUrl, isChampionImages } from "@/lib/championHelper";
+import { isChampionImages } from "@/lib/championHelper";
 import type { UseWarVideoFormProps } from "../hooks/useWarVideoForm";
 import styles from "../upload.module.css";
 
@@ -23,16 +22,7 @@ export function WarVideoBanner({ myWarId, mode, initialChampions, initialPlayers
 
   return (
     <header className={styles.banner}>
-      <div className={styles.art} aria-hidden="true">
-        {frames.length ? (
-          <div className={styles.strip}>
-            {frames.map(champ => (
-              <Image key={champ.id} src={getChampionImageUrl(champ.images, "128")}
-                alt="" width={128} height={128} unoptimized />
-            ))}
-          </div>
-        ) : <WarRouteArt />}
-      </div>
+      <ChampionFilmstrip frames={frames} />
       <div className={styles.eyebrow}>
         {myWarId && <Link href={`/planning/${encodeURIComponent(myWarId)}/my-war`}><ArrowLeft size={15} />My War</Link>}
         <span><Swords size={14} />{war ? `Season ${war.season} · ${war.warNumber ? `War ${war.warNumber}` : "Offseason"}` : "Alliance War"}</span>

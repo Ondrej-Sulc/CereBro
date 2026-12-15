@@ -6,6 +6,7 @@ import { notFound } from 'next/navigation';
 import WarVideoDisplay, { type WarVideo } from './WarVideoDisplay';
 import WarVideoPlayer from './WarVideoPlayer';
 import { getWarVideoEditAccess } from "@/lib/war-video-edit-auth";
+import { warOpponent } from "../labels";
 import { cache } from "react";
 
 export const dynamic = 'force-dynamic';
@@ -53,11 +54,12 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     };
   }
 
-  const title = `MCOC AW: S${war.season}${war.warNumber ? ` W${war.warNumber}` : " Offseason"} T${war.warTier}${war.enemyAlliance ? ` vs ${war.enemyAlliance}` : ""} - CereBro`;
+  const opponent = warOpponent(war);
+  const title = `MCOC AW: S${war.season}${war.warNumber ? ` W${war.warNumber}` : " Offseason"} T${war.warTier}${opponent ? ` vs ${opponent}` : ""} - CereBro`;
 
   return {
     title,
-    description: `Watch ${warVideo.submittedBy?.ingameName || "a community member"}'s Alliance War video${war.enemyAlliance ? ` against ${war.enemyAlliance}` : ""} with fight details, nodes, attackers, and defenders.`,
+    description: `Watch ${warVideo.submittedBy?.ingameName || "a community member"}'s Alliance War video${opponent ? ` against ${opponent}` : ""} with fight details, nodes, attackers, and defenders.`,
   };
 }
 
