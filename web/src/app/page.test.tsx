@@ -231,8 +231,31 @@ it("prioritizes the active profile's briefing and keeps the planner and catalogs
   const document = await renderHome();
   expect(document.querySelector("main h1")?.textContent).toBe("My War");
   expect(document.querySelector('main a[href="/planning/active/my-war"]')?.textContent).toContain("View my 1 fight");
-  expect(document.querySelector('nav[aria-label="Quick links"] a[href="/planning"]')).not.toBeNull();
+  expect(Array.from(document.querySelectorAll('nav[aria-label="Quick links"] a'), a => a.getAttribute("href")))
+    .toEqual(["/profile/roster", "/war-videos", "/planning/quests", "/planning"]);
   expect(document.querySelector("#explore")).not.toBeNull();
+});
+
+it("summarizes each champion's published attacks, prefights and extras on Home", async () => {
+  boundary.auth.mockResolvedValue({ user: { id: "user-1" } });
+  boundary.player.mockResolvedValue({ id: "p", ingameName: "Sol", allianceId: "a", permissions: [] });
+  boundary.champions.mockResolvedValue([
+    { id: 1, name: "Silk", class: "SCIENCE", images: {} },
+    { id: 2, name: "Warlock", class: "TECH", images: {} },
+    { id: 3, name: "Kushala", class: "MYSTIC", images: {} },
+  ]);
+  boundary.plan.mockResolvedValueOnce({
+    id: "active", alliance: { activeDefensePlan: null },
+    briefings: [{ battlegroup: 2, publishedAt: new Date(), snapshot: {
+      season: 64, warNumber: 7, tier: 1, enemy: null, mapType: "STANDARD",
+      tasks: [{ championId: 2, node: 7, target: "Nova" }], extras: [3],
+      fights: [16, 25].map(node => ({ id: String(node), node, nodeId: node, attackerId: 1, defenderId: null, notes: null, prefights: [] })),
+    } }],
+  });
+  const document = await renderHome();
+  const champions = document.querySelectorAll('ul[aria-label="Assigned champions"] li');
+  expect(Array.from(champions, c => c.querySelector("small")?.textContent)).toEqual(["Nodes 16, 25", "Prefight 7", "Extra"]);
+  expect(document.querySelector('main a[href="/planning/active/my-war"]')?.textContent).toContain("View my 2 fights");
 });
 
 it("uses the application's single main landmark for all homepage content", async () => {
