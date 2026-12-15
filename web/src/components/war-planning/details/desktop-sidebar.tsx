@@ -38,6 +38,7 @@ interface DesktopSidebarProps {
   warBans: WarBanWithChampion[];
   onAddExtra: (playerId: string, championId: number) => void;
   currentFights: FightWithNode[];
+  assignedChampions: { playerId: string; championId: number }[];
   extraChampions: ExtraChampion[];
   isReadOnly?: boolean;
   activeDefensePlan?: ActiveDefensePlan | null;
@@ -65,6 +66,7 @@ export function DesktopSidebar({
   warBans,
   onAddExtra,
   currentFights,
+  assignedChampions,
   extraChampions,
   isReadOnly = false,
   activeDefensePlan,
@@ -73,13 +75,13 @@ export function DesktopSidebar({
   return (
     <div 
       className={cn(
-        "hidden lg:block border-l border-slate-800 bg-slate-950 transition-all duration-300 ease-in-out overflow-hidden",
-        rightPanelState !== 'closed' ? "w-[400px]" : "w-0"
+        "hidden shrink-0 overflow-hidden bg-slate-950 transition-[width] duration-200 ease-out motion-reduce:transition-none lg:block",
+        rightPanelState !== 'closed' ? "w-[min(400px,36vw)] border-l border-[#273954]" : "w-0"
       )}
     >
-      <div className="w-[400px] h-full">
+      <div className="h-full w-[min(400px,36vw)]">
         {rightPanelState === 'tools' && (
-          <PlanningToolsPanel 
+          <PlanningToolsPanel key={currentBattlegroup}
             players={players} 
             champions={champions} 
             allianceId={war.allianceId} 
@@ -87,12 +89,7 @@ export function DesktopSidebar({
             onClose={onClose} 
             onAddExtra={onAddExtra}
             activeDefensePlan={activeDefensePlan}
-            assignedChampions={currentFights
-                .flatMap(f => f.player?.id && f.attackerId 
-                    ? [{ playerId: f.player.id, championId: f.attackerId }] 
-                    : []
-                )
-            }
+            assignedChampions={assignedChampions}
             activeTag={activeTactic?.attackTag}
             isReadOnly={isReadOnly}
           />

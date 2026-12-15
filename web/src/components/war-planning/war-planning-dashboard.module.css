@@ -1,0 +1,131 @@
+.dashboard {
+  width: min(1120px, calc(100% - 32px)); margin-inline: auto; display: grid; gap: 30px;
+  color: #f3f7ff; font-variant-numeric: tabular-nums;
+}
+.hero, .actions, .dashboard h2, .hero span, .meta, .meta > span, .score, .score > span,
+.shortcuts, .shortcuts a, .record { display: flex; align-items: center; }
+.hero {
+  position: relative; overflow: hidden; min-height: 126px; isolation: isolate;
+  padding: 22px 26px; gap: 10px; justify-content: space-between; border: 1px solid #335378;
+  border-radius: 20px; background: linear-gradient(112deg, #102748 0%, #142f59 47%, #163665 65%, #0c1930 95%);
+}
+.hero > svg { position: absolute; z-index: -1; height: 110%; width: auto; right: 21%; bottom: -5%; opacity: .8; }
+.hero span { gap: 7px; color: #81daff; font-size: 12px; font-weight: 750; text-transform: uppercase; letter-spacing: .1em; }
+.hero h1 { margin-top: 6px; font-size: 34px; font-weight: 800; letter-spacing: -.045em; line-height: 1.1; }
+.actions { gap: 8px; }
+.dashboard h2 { gap: 9px; font-size: 19px; font-weight: 720; letter-spacing: -.025em; margin: 0 0 12px 3px; }
+.dashboard h2 svg, .summary > strong { color: #76d6ff; }
+.dashboard h2 span { border-radius: 7px; padding: 2px 7px; background: #19304e; color: #a9defa; font-size: 12px; }
+.empty { padding: 24px; border: 1px dashed #354961; border-radius: 14px; color: #b4c7e0; font-size: 14px; text-align: center; }
+.plan, .season { overflow: hidden; background: #0c1629; border-radius: 16px; border: 1px solid #2a405d; }
+.plan + .plan, .season + .season { margin-top: 10px; }
+.plan {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: center; column-gap: 16px;
+  padding: 18px 16px 18px 22px; background: linear-gradient(105deg, #122744, #0d1b32 56%, #0a162b);
+}
+.plan:has(.summary:hover), .plan:focus-within { border-color: #42759c; }
+.summary { display: grid; gap: 5px; }
+.summary > strong { letter-spacing: .08em; text-transform: uppercase; font-size: 11px; }
+.summary h3, .record h3 { font-weight: 720; letter-spacing: -.017em; font-size: 22px; line-height: 1.25; overflow-wrap: anywhere; }
+.dashboard h3 small { font-size: .85em; font-weight: 500; color: #afc5de; }
+.summary:hover h3, .record a:hover h3 { color: #94deff; }
+.meta { flex-wrap: wrap; gap: 4px 14px; color: #bacce2; font-size: 13px; }
+.meta > span, .score > span { gap: 5px; white-space: nowrap; }
+.meta svg { color: #81a0c3; }
+.score { justify-content: end; gap: 13px; font-size: 13px; color: #d3def0; font-weight: 560; }
+.score svg { color: #ff9aab; }
+.score [data-result] { justify-content: center; min-width: 62px; padding: 4px 8px; border-radius: 8px; font-weight: 700; font-size: 12px; }
+.score [data-result=WIN] { background: #0c332f; color: #80e9c5; }
+.score [data-result=WIN] svg { color: inherit; }
+.score [data-result=LOSS] { background: #3a2032; color: #ffacb7; }
+.shortcuts { gap: 7px; }
+.shortcuts a, .icon {
+  justify-content: center; gap: 7px; padding: 0 12px; border: 1px solid #334a69; border-radius: 10px; height: 42px;
+  background: #11233d; font-size: 13px; font-weight: 650; color: #e8f4ff; white-space: nowrap;
+}
+.shortcuts a:not(:last-child)::before {
+  content: ""; width: 7px; height: 7px; background: var(--group, #99dcff); box-shadow: inset 0 0 0 1px #fff3; border-radius: 50%;
+}
+.shortcuts a:last-child { background: #193d5e; color: #99e2ff; border-color: #2e648c; }
+.shortcuts a:hover, .icon:hover, .icon[data-state=open] { border-color: #528abb; background: #214369; color: white; }
+.icon { display: grid; place-items: center; color: #c1d5ef; flex: none; width: 40px; padding: 0; }
+.hero .icon { width: 44px; height: 44px; }
+.dashboard :is(button, a):focus-visible { outline: 2px solid #8cdcff; outline-offset: -2px; }
+.remove[role=menuitem], .remove[role=menuitem] svg { color: #ffafb7 !important; }
+.seasonTitle[aria-expanded] {
+  padding: 15px 20px; justify-content: start; gap: 15px; background: #10203a;
+  color: #e7f2ff; font-size: 16px; font-weight: 670; text-decoration: none;
+}
+.seasonTitle[aria-expanded]:hover { background: #162a48; }
+.seasonTitle span { font-size: 13px; font-weight: 500; color: #adc1dc; }
+.seasonTitle > svg { margin-left: auto; }
+.record { border-top: 1px solid #20334e; padding-right: 12px; }
+.record:hover { background: #102039; }
+.record .icon { background: transparent; border-color: transparent; }
+.record .icon:is(:hover, [data-state=open]) { background: #1a324e; }
+.record a {
+  display: grid; grid-template-columns: 76px minmax(0, 1fr) minmax(260px, 30%) 176px 22px;
+  gap: 8px 18px; align-items: center; padding: 16px 12px 16px 20px; flex: 1; min-width: 0;
+}
+.record a > span { color: #94cfee; font-size: 13px; font-weight: 600; }
+.record h3 { font-size: 16px; font-weight: 620; }
+.arrow { margin-left: auto; color: #93aed0; }
+@media (max-width: 1023px) {
+  .hero > svg { right: 25%; }
+  .record a { grid-template-columns: 76px minmax(0,1fr) 150px 20px; gap: 4px 12px; padding-block: 12px; }
+  .record .meta { grid-area: 2 / 2 / 3 / -1; }
+  .meta { font-size: 12px; }
+  .score { gap: 8px; }
+  .shortcuts a { padding-inline: 8px; }
+  .plan { column-gap: 8px; }
+}
+@media (max-width: 800px) {
+  .hero { border-radius: 16px; padding: 18px; min-height: 98px; }
+  .hero h1 { font-size: 27px; }
+  .hero > svg { right: 15%; opacity: .55; }
+  .plan { grid-template-columns: minmax(0,1fr) auto auto; padding: 15px; row-gap: 14px; }
+  .shortcuts { grid-area: 2 / 1 / 3 / -1; }
+  .shortcuts a { flex: 1; }
+  .plan > .icon { grid-area: 1 / 3; }
+  .summary h3 { font-size: 20px; }
+}
+@media (max-width: 590px) {
+  .dashboard { gap: 22px; width: calc(100% - 22px); }
+  .hero { padding: 14px; min-height: 86px; }
+  .hero > svg { right: -2%; opacity: .46; }
+  .hero h1 { font-size: 23px; }
+  .hero span { font-size: 10px; }
+  .hero .icon { width: 40px; }
+  .actions { gap: 5px; }
+  .dashboard h2 { margin-bottom: 9px; font-size: 17px; }
+  .plan { padding: 14px 12px; row-gap: 10px; }
+  .plan > .summary { grid-area: 1 / 1 / 2 / -1; }
+  .plan > .icon { align-self: start; position: relative; }
+  .plan .summary > strong, .plan h3 { padding-right: 42px; }
+  .plan .score { grid-area: 2 / 1 / 3 / -1; justify-content: flex-start; }
+  .plan .score:empty { display: none; }
+  .plan .shortcuts { grid-area: auto / 1 / auto / -1; }
+  .shortcuts { gap: 5px; }
+  .shortcuts a { font-size: 12px; padding-inline: 4px; gap: 5px; }
+  .shortcuts a:last-child { flex: 1.5; }
+  .seasonTitle[aria-expanded] { font-size: 15px; padding: 13px; gap: 10px; }
+  .seasonTitle span { font-size: 12px; }
+  .record { padding-right: 5px; }
+  .record a { grid-template-columns: minmax(0,1fr) auto; gap: 4px; padding: 12px 4px 12px 13px; }
+  .record a > span { font-size: 12px; }
+  .record .score { grid-area: 1 / 2; font-size: 12px; }
+  .score [data-result] { font-size: 11px; min-width: 47px; padding: 2px 5px; }
+  .record h3 { grid-area: 2 / 1 / 3 / -1; }
+  .record .meta { grid-area: 3 / 1 / 4 / -1; }
+  .meta { gap: 4px 9px; font-size: 11px; }
+  .meta > span { gap: 4px; }
+  .meta svg { width: 12px; }
+  .arrow { display: none; }
+}
+@media (max-width: 370px) {
+  .hero { padding-inline: 10px; }
+  .hero h1 { font-size: 20px; }
+  .shortcuts a:not(:last-child)::before { width: 5px; height: 5px; }
+  .meta { gap: 5px; }
+  .record .meta svg { display: none; }
+}

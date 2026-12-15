@@ -1,16 +1,13 @@
 import Image from "next/image";
-import React, { useMemo } from "react";
-import { Users, ChevronLeft, Star, TriangleAlert, ExternalLink, Swords, Map as MapIcon } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { ScrollArea } from "@/components/ui/scroll-area";
+import { useMemo, type CSSProperties } from "react";
+import { Users, ChevronLeft, ChevronRight, TriangleAlert, Swords, MapPin, X, Zap } from "lucide-react";
+import styles from "./players.module.css";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
-import { cn } from "@/lib/utils";
 import { PlayerWithRoster, FightWithNode } from "@cerebro/core/data/war-planning/types";
 import { War, WarMapType, ChampionClass } from "@prisma/client";
 import { getChampionImageUrlOrPlaceholder } from '@/lib/championHelper';
 import { ExtraChampion } from "../hooks/use-war-planning";
 import { Champion, ChampionImages } from "@/types/champion";
-import { motion } from "framer-motion";
 import { usePlayerColor } from "../player-color-context";
 import { getChampionClassColors } from "@/lib/championClassHelper";
 import { getPathInfo } from "@cerebro/core/data/war-planning/path-logic";
@@ -47,11 +44,6 @@ export const PlayerListContent = ({
 }: PlayerListContentProps) => {
   const { getPlayerColor } = usePlayerColor();
   const championLimit = war.mapType === WarMapType.BIG_THING ? 2 : 3;
-
-  const handleToggleHighlight = (e: React.MouseEvent, playerId: string) => {
-      e.stopPropagation();
-      onHighlightPlayer(highlightedPlayerId === playerId ? null : playerId);
-  };
 
   const isChampionOnDefense = (championId: number, playerId: string) => {
       return activeDefensePlan?.placements?.some(p => p.defenderId === championId && p.playerId === playerId) ?? false;
@@ -147,7 +139,7 @@ export const PlayerListContent = ({
 
       if (war.mapType === WarMapType.BIG_THING) {
           const nodes = Array.from(allNodes).sort((a, b) => a - b);
-          return `Node ${nodes.join(", ")}`;
+          return (nodes.length === 1 ? "Node " : "Nodes ") + nodes.join(", ");
       }
 
       const s1Paths = new Set<number>();
@@ -159,135 +151,83 @@ export const PlayerListContent = ({
           if (pathInfo?.section === 2) s2Paths.add(pathInfo.path);
       });
 
-      const s1Str = s1Paths.size > 0 ? `P${Array.from(s1Paths).sort((a,b)=>a-b).join(",")}` : "-";
-      const s2Str = s2Paths.size > 0 ? `P${Array.from(s2Paths).sort((a,b)=>a-b).join(",")}` : "-";
-
-      return `${s1Str} / ${s2Str}`;
+      const paths = (list: Set<number>) => Array.from(list).sort((a, b) => a - b).join(", ");
+      if (!s1Paths.size && !s2Paths.size) return (allNodes.size === 1 ? "Node " : "Nodes ") + paths(allNodes);
+      if (s1Paths.size && paths(s1Paths) === paths(s2Paths)) return "Path " + paths(s1Paths);
+      return [s1Paths.size ? "S1 P" + paths(s1Paths) : "", s2Paths.size ? "S2 P" + paths(s2Paths) : ""].filter(Boolean).join(" · ");
   };
 
   return (
-    <div className="flex flex-col h-full overflow-hidden">
-      <div className="h-14 flex items-center justify-between px-4 border-b border-slate-800 shrink-0 bg-slate-950">
-        <div className="flex items-center gap-2 text-slate-200 font-medium">
-            <Users className="w-4 h-4" />
-            <span>Player Overview</span>
-        </div>
+    <section className={styles.list} aria-label={`BG ${currentBattlegroup} players`}>
+      <header className={styles.heading}>
+        <Users size={17} />
+        <h2>Players</h2><span>{sortedPlayers.length}</span>
         {onClose && (
-            <Button variant="ghost" size="icon" onClick={onClose} className="h-8 w-8">
-                <ChevronLeft className="w-4 h-4" />
-            </Button>
+          <button type="button" onClick={onClose} aria-label="Close players" title="Close players">
+            <ChevronLeft size={17}/><X size={18}/>
+          </button>
         )}
-      </div>
+      </header>
 
-      <ScrollArea className="flex-1 bg-slate-950">
-          <div className="p-2 space-y-1">
-              {sortedPlayers.length === 0 ? (
-                  <div className="flex flex-col items-center justify-center py-12 px-4 text-center space-y-3">
-                      <Users className="w-10 h-10 text-slate-800" />
-                      <div className="space-y-1">
-                          <p className="text-sm font-medium text-slate-400">No Players in BG {currentBattlegroup}</p>
-                          <p className="text-xs text-slate-600">Assign players to battlegroup roles in Discord to see them here.</p>
-                      </div>
-                  </div>
-              ) : sortedPlayers.map(player => {
-                  const stat = playerStats.get(player.id);
-                  const count = stat?.uniqueCount || 0;
-                  const isSelected = highlightedPlayerId === player.id;
-                  const isFull = count >= championLimit;
-                  const playerColor = getPlayerColor(player.id);
-                  const assignmentLabel = getAssignmentLabel(stat?.assignedNodes, stat?.prefightNodes);
-
-                  return (
-                      <div
-                          key={player.id}
-                          onClick={() => onSelectPlayer(player.id)}
-                          className={cn(
-                              "group flex flex-col p-2.5 rounded-r-md cursor-pointer transition-all border border-slate-800/50 border-l-4",
-                              "hover:bg-slate-900 hover:border-slate-700/50 hover:shadow-md"
-                          )}
-                          style={{
-                              borderLeftColor: playerColor,
-                          }}
-                      >
-                          <div className="flex items-center justify-between gap-3 mb-2">
-                              <div className="flex items-center gap-3 min-w-0">
-                                  <Avatar 
-                                      className="h-9 w-9 border-2 transition-transform group-hover:scale-105 shrink-0"
-                                      style={{ borderColor: playerColor }}
-                                  >
-                                      <AvatarImage src={player.avatar || undefined} />
-                                      <AvatarFallback className="bg-slate-800 text-xs">
-                                          {player.ingameName.substring(0, 2).toUpperCase()}
-                                      </AvatarFallback>
-                                  </Avatar>
-                                  
-                                  <div className="min-w-0">
-                                      <div className="text-sm font-bold truncate text-slate-200 group-hover:text-white transition-colors">
-                                          {player.ingameName}
-                                      </div>
-                                      <div className="flex items-center gap-1.5 mt-0.5">
-                                          {stat?.assignedNodes.size && stat.assignedNodes.size > 0 ? (
-                                              <div className="shrink-0 flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-indigo-500/10 border border-indigo-500/20 text-[9px] font-bold text-indigo-400">
-                                                  <Swords className="w-2.5 h-2.5" />
-                                                  {stat.assignedNodes.size}
-                                              </div>
-                                          ) : null}
-
-                                          <div className={cn(
-                                              "shrink-0 text-[9px] font-bold px-1.5 py-0.5 rounded border whitespace-nowrap",
-                                              count > championLimit ? "bg-red-900/20 border-red-900/50 text-red-400" :
-                                              isFull ? "bg-green-900/20 border-green-900/50 text-green-400" : 
-                                              count > 0 ? "bg-blue-900/20 border-blue-900/50 text-blue-400" : "bg-slate-800/50 border-slate-700/50 text-slate-500"
-                                          )}>
-                                              {assignmentLabel}
-                                          </div>
-                                      </div>
-                                  </div>
-                              </div>
-
-                              <Button
-                                size="icon"
-                                variant="ghost"
-                                className={cn(
-                                    "h-8 w-8 rounded-full shrink-0 transition-all",
-                                    isSelected ? "bg-indigo-500/20 text-indigo-400 opacity-100" : "text-slate-600 hover:text-indigo-400 hover:bg-slate-800 md:opacity-0 md:group-hover:opacity-100"
-                                )}
-                                onClick={(e) => handleToggleHighlight(e, player.id)}
-                                title="Toggle Map Highlight"
-                              >
-                                  <MapIcon className={cn("h-4 w-4", isSelected && "fill-current/20")} />
-                              </Button>
-                          </div>
-
-                          {count > 0 && (
-                              <div className="flex gap-1 pl-11 flex-wrap mt-1">
-                                  {stat?.champions.map(champ => (
-                                      <div key={champ.id} className="relative group/champ">
-                                          <Image 
-                                              src={getChampionImageUrlOrPlaceholder(champ.images, '64')} 
-                                              alt={champ.name}
-                                              width={28}
-                                              height={28}
-                                              className={cn(
-                                                  "rounded-full border-2 bg-slate-900 transition-transform group-hover/champ:scale-110",
-                                                  champ.isExtra ? "border-pink-500 ring-1 ring-pink-500/30" : getChampionClassColors(champ.class).border
-                                              )}
-                                              title={champ.isExtra ? "Extra Assignment" : "Assigned to Fight/Prefight"}
-                                          />
-                                          {isChampionOnDefense(champ.id, player.id) && (
-                                              <div className="absolute -top-1 -right-1 bg-slate-950 rounded-full z-10" title="Placed on Defense">
-                                                  <TriangleAlert className="h-3 w-3 text-amber-500 fill-amber-500/10" />
-                                              </div>
-                                          )}
-                                      </div>
-                                  ))}
-                              </div>
-                          )}
-                      </div>
-                  );
-              })}
+      <div className={styles.rows} key={currentBattlegroup}>
+        {!sortedPlayers.length && (
+          <div className={styles.empty}>
+            <Users size={26}/>
+            <strong>No players in BG {currentBattlegroup}</strong>
+            <p>Assign battlegroup roles in Discord to see players here.</p>
           </div>
-      </ScrollArea>
-    </div>
+        )}
+        {sortedPlayers.map(player => {
+          const stat = playerStats.get(player.id);
+          const count = stat?.uniqueCount ?? 0;
+          const fights = stat?.assignedNodes.size ?? 0;
+          const prefights = stat?.prefightNodes.size ?? 0;
+          const pinned = highlightedPlayerId === player.id;
+          const route = getAssignmentLabel(stat?.assignedNodes, stat?.prefightNodes);
+          const pinTitle = (pinned ? "Stop highlighting " : "Highlight ") + player.ingameName + " on the map";
+          return (
+            <div className={styles.row} key={player.id} data-pinned={pinned}
+              style={{ "--player": getPlayerColor(player.id) } as CSSProperties}>
+              <button type="button" className={styles.briefing} onClick={() => onSelectPlayer(player.id)}
+                aria-label={`Open ${player.ingameName}’s briefing, ${fights} fights, ${route}`}>
+                <Avatar className={styles.avatar}>
+                  <AvatarImage src={player.avatar || undefined} alt="" />
+                  <AvatarFallback>{player.ingameName.slice(0, 2).toUpperCase()}</AvatarFallback>
+                </Avatar>
+                <span className={styles.name}>{player.ingameName}</span>
+                <span className={styles.route}>
+                  {fights > 0 && <span><Swords size={13}/>{fights}</span>}
+                  {prefights > 0 && <span title="Prefights"><Zap size={12}/>{prefights}</span>}
+                  <span>{route}</span>
+                </span>
+                {count > 0 && (
+                  <span className={styles.team}>
+                    {stat?.champions.map(champ => (
+                      <span key={champ.id} title={champ.name + (champ.isExtra ? " · Extra" : "")}>
+                        <Image src={getChampionImageUrlOrPlaceholder(champ.images, "64")} alt={champ.name}
+                          width={30} height={30} unoptimized
+                          style={{ borderColor: champ.isExtra ? "#ff85bf" : getChampionClassColors(champ.class).color }}/>
+                        {isChampionOnDefense(champ.id, player.id) && (
+                          <span title="Placed on Defense"><TriangleAlert size={14} aria-label="Placed on Defense"/></span>
+                        )}
+                      </span>
+                    ))}
+                    {count < championLimit && Array.from({ length: championLimit - count }, (_, i) => <i key={i}/>)}
+                    <small data-over={count > championLimit}>{count}/{championLimit}</small>
+                  </span>
+                )}
+                <ChevronRight className={styles.arrow} size={15}/>
+              </button>
+              {(fights > 0 || prefights > 0) && (
+                <button type="button" className={styles.pin} aria-label={pinTitle} title={pinTitle}
+                  aria-pressed={pinned} onClick={() => onHighlightPlayer(pinned ? null : player.id)}>
+                  <MapPin size={16}/>
+                </button>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </section>
   );
 };

@@ -4,13 +4,12 @@ import useImage from 'use-image';
 import { WarTactic, ChampionClass } from '@prisma/client';
 import { WarNodePosition } from "@cerebro/core/data/war-planning/nodes-data";
 import { WarPlacement } from "@cerebro/core/data/war-planning/types";
-import { getChampionImageUrl, getChampionImageUrlOrPlaceholder } from '@/lib/championHelper';
+import { getChampionImageUrlOrPlaceholder } from '@/lib/championHelper';
 import { ChampionImages } from '@/types/champion';
 import { HistoricalFightStat } from '@/app/planning/history-actions';
 import { Swords, Shield } from 'lucide-react'; // Import Lucide icons
 import { svgToDataUrl } from '@/lib/svgHelper'; // Import the SVG helper
 import { usePlayerColor } from '../player-color-context';
-// Removed redundant import: import { getChampionClassColors } from '@/lib/championClassHelper'; // Not directly used here
 
 const CLASS_HEX_COLORS: Record<ChampionClass, string> = {
   SCIENCE: '#4ade80',
@@ -171,6 +170,15 @@ const hexToRgba = (hex: string, alpha: number) => {
     return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 };
 
+// The same label needs to stay legible on both bright and dark player palettes.
+function labelColor(fill: string) {
+    const [r, g, b] = [1, 3, 5].map(offset => {
+        const c = parseInt(fill.slice(offset, offset + 2), 16) / 255;
+        return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.18 ? "#02050b" : "#ffffff";
+}
+
 export const CanvasNode = memo(function CanvasNode({
     node,
     fight,
@@ -287,12 +295,9 @@ export const CanvasNode = memo(function CanvasNode({
     
     const currentPillFill = playerColor ? hexToRgba(playerColor, fillOpacity) : defaultPillFill;
     
-    // New Logic for Node Tag Visualization
-    const nodeTagFill = playerColor || defaultPillFill;
-    const nodeTagStroke = isSelected ? borderColor : (playerColor || borderColor);
-    // If assigned (playerColor exists), use Dark text on the bright background. 
-    // Otherwise use existing logic (White if selected, Cyan if prefight, or Slate if default)
-    const nodeTagTextFill = playerColor ? "#0f172a" : (isSelected ? "#ffffff" : (isPrefightHighlighted ? prefightHighlightColor : "#cbd5e1"));
+    const nodeTagFill = isSelected ? "#e3f6ff" : (playerColor || "#142540");
+    const nodeTagStroke = playerColor || (isSelected ? "#a3e6ff" : "#59728c");
+    const nodeTagTextFill = isSelected || playerColor ? labelColor(nodeTagFill) : isPrefightHighlighted ? prefightHighlightColor : "#e4f0ff";
 
     return (
         <Group 
@@ -310,27 +315,29 @@ export const CanvasNode = memo(function CanvasNode({
             }}
         >
             {/* Node Tag (Top) */}
-            <Group y={-nodeRadius - 12}>
+            <Group y={-nodeRadius - 14}>
                 <Rect
-                    x={-14}
-                    y={-9}
-                    width={28}
-                    height={18}
-                    cornerRadius={4}
+                    x={-19}
+                    y={-12}
+                    width={38}
+                    height={24}
+                    cornerRadius={6}
                     fill={nodeTagFill}
                     stroke={nodeTagStroke}
                     strokeWidth={borderWidth}
                 />
                 <Text
                     text={String(node.id)}
-                    fontSize={11}
-                    fontFamily="monospace"
+                    fontSize={17}
+                    fontFamily="system-ui, sans-serif"
                     fontStyle="bold"
                     fill={nodeTagTextFill}
                     align="center"
-                    width={28}
-                    y={-9 + 4} // Vertical center adjustment
-                    x={-14}
+                    width={38}
+                    height={24}
+                    verticalAlign="middle"
+                    y={-12}
+                    x={-19}
                 />
             </Group>
 

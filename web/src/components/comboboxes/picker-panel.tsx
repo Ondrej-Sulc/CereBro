@@ -95,15 +95,21 @@ export function PickerOption({ id, name, image, color, rank, picked, indicator, 
       ) : <span className={styles.initial}>{Array.from(name)[0]?.toUpperCase()}</span>}
       <span className={styles.identity}>
         <strong style={color ? { color: `color-mix(in srgb, ${color} 53%, white)` } : undefined}>{name}</strong>
-        {rank && <span className={styles.rank}>
-          <span>{rank.stars}<Star size={11} fill="currentColor" aria-label="stars"/></span>
-          R{rank.rank}
-          {rank.isAscended && <span>{rank.ascensionLevel > 0 ? "A" + rank.ascensionLevel : "Ascended"}</span>}
-          {rank.isAwakened && rank.sigLevel > 0 && <b>S{rank.sigLevel}</b>}
-        </span>}
+        {rank && <RosterRank rank={rank}/>}
       </span>
       {indicator}
       {picked && <span className={styles.check}><Check size={16} strokeWidth={2.6}/><span className="sr-only">Current choice</span></span>}
     </CommandItem>
+  );
+}
+
+export function RosterRank({ rank }: { rank: RosterInfo }) {
+  return (
+    <span className={styles.rank}>
+      <span>{rank.stars}<Star size={11} fill="currentColor" aria-label="stars"/></span>
+      R{rank.rank}
+      {rank.isAscended && <span>{rank.ascensionLevel > 0 ? "A" + rank.ascensionLevel : "Ascended"}</span>}
+      {rank.isAwakened && rank.sigLevel > 0 && <b>S{rank.sigLevel}</b>}
+    </span>
   );
 }

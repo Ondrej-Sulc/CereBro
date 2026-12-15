@@ -99,3 +99,35 @@ it("shows a player's attack preference before assignment and still lets the plan
   await act(async () => badges[1].closest<HTMLElement>(".rounded-md")!.click());
   expect(addChampion).toHaveBeenCalledWith(player.id, 1, 6);
 });
+
+
+it("ignores an earlier roster arriving after a different player is selected", async () => {
+  let finish!: (rows: unknown[]) => void;
+  mocks.getPlayerRoster.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+  await renderPanel();
+  expect(document.body.textContent).toContain("Loading");
+  mocks.getPlayerRoster.mockResolvedValueOnce([{
+    ...rosterEntry(7), playerId: "second", champion: { id: 2, name: "Wasp", class: "SCIENCE" },
+  }]);
+  await renderPanel({ initialPlayerId: "second" });
+  await act(async () => finish([rosterEntry(7)]));
+  expect(document.body.textContent).toContain("Wasp");
+  expect(document.body.textContent).not.toContain("Ghost");
+});
+
+it("allows retry after a failed roster lookup without enabling read-only edits", async () => {
+  mocks.getPlayerRoster.mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce([rosterEntry(7)]);
+  const onAddExtra = vi.fn();
+  await renderPanel({ isReadOnly: true, onAddExtra });
+  const button = document.querySelector<HTMLButtonElement>('[role="status"] button')!;
+  expect(button.textContent).toBe("Try again");
+  await act(async () => button.click());
+  expect(document.querySelector('img[alt="Ghost"]')?.closest("button")?.disabled).toBe(true);
+  expect(onAddExtra).not.toHaveBeenCalled();
+});
+
+it("does not offer an already assigned attacker as an extra", async () => {
+  mocks.getPlayerRoster.mockResolvedValueOnce([rosterEntry(7)]);
+  await renderPanel({ onAddExtra: vi.fn(), assignedChampions: [{ playerId: player.id, championId: 1 }] });
+  expect(document.querySelector('img[alt="Ghost"]')?.closest("button")?.disabled).toBe(true);
+});

@@ -1,6 +1,6 @@
 import { Button } from "@/components/ui/button";
-import { Sheet, SheetContent, SheetTrigger, SheetTitle, SheetDescription } from "@/components/ui/sheet"; // Import SheetTitle and SheetDescription
-import { PanelRightOpen } from "lucide-react";
+import { Sheet, SheetContent, SheetTrigger, SheetTitle, SheetDescription } from "@/components/ui/sheet";
+import { Wrench } from "lucide-react";
 import PlanningToolsPanel from "./planning-tools-panel";
 import type { ActiveDefensePlan } from "@cerebro/core/data/war-planning/types";
 import { Player, Tag } from "@prisma/client";
@@ -33,12 +33,12 @@ export default function PlanningTools({
   return (
     <Sheet>
       <SheetTrigger asChild>
-        <Button variant="outline" className="gap-2">
-          <PanelRightOpen className="h-4 w-4" />
-          Tools
+        <Button variant="outline" className="gap-2" aria-label="Planning tools" title="Planning tools">
+          <Wrench className="h-4 w-4" />
+          <span>Tools</span>
         </Button>
       </SheetTrigger>
-      <SheetContent side="right" className="p-0 w-full sm:w-[400px] border-l border-slate-800 bg-slate-950">
+      <SheetContent side="right" className="p-0 w-full sm:w-[400px] border-l border-[#2a4161] bg-[#0a1325] [&>button]:top-2.5 [&>button]:right-2.5 [&>button]:grid [&>button]:size-9 [&>button]:place-items-center [&>button]:rounded-full [&>button]:bg-[#0b1b34cf] [&>button]:text-sky-100 [&>button]:opacity-100">
         <div className="sr-only">
             <SheetTitle>Planning Tools</SheetTitle>
             <SheetDescription>Search rosters and champions</SheetDescription>

@@ -24,9 +24,9 @@ export function WarDeathSummaryDialog({ summary, battlegroup, loading, error, on
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button variant="outline" size="sm" className="gap-2">
+        <Button variant="outline" size="sm" data-deaths="" aria-label={`BG${battlegroup} deaths: ${loading ? "Loading" : unavailable ? "Unavailable" : bg.deaths}`} title={`BG ${battlegroup} deaths`}>
           <Skull aria-hidden="true" className="h-4 w-4 text-red-400" />
-          {`BG${battlegroup} deaths: ${loading ? "Loading" : unavailable ? "Unavailable" : bg.deaths}`}
+          <span>Deaths</span>{loading ? "…" : unavailable ? "—" : bg.deaths}
         </Button>
       </DialogTrigger>
       <DialogContent className="flex max-h-[85dvh] max-w-[calc(100vw-1.5rem)] flex-col gap-0 overflow-hidden rounded-xl border-slate-800 bg-slate-950 p-0 text-slate-200 sm:max-w-2xl">

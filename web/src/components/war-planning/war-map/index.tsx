@@ -2,22 +2,26 @@
 
 import React, { useEffect, useState, useMemo, useRef, memo, useContext } from 'react';
 import { Stage, Layer } from 'react-konva';
-import { Maximize2, Minimize2, History, Users } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { Maximize2, Minimize2, History, Users, Minus, Plus, Scan } from 'lucide-react';
+import { NodeJump } from './node-jump';
+import styles from './war-map.module.css';
 import { cn } from '@/lib/utils';
 import { getBatchHistoricalCounters, HistoricalFightStat } from '@/app/planning/history-actions';
 import { WarTactic, War, WarMapType } from '@prisma/client';
-import { LAYOUT, LAYOUT_BIG, warNodesData, warNodesDataBig } from "@cerebro/core/data/war-planning/nodes-data";
+import { warNodesData, warNodesDataBig } from "@cerebro/core/data/war-planning/nodes-data";
 import { WarPlacement } from "@cerebro/core/data/war-planning/types";
 import { WarMapBackground } from './map-background';
 import { CanvasNode } from './canvas-node';
-import Konva from 'konva';
+import { useMapViewport } from './use-map-viewport';
 import { KonvaEventObject } from 'konva/lib/Node';
 import { PlayerColorContext } from '../player-color-context';
 import { useCanvasSize } from '../hooks/use-canvas-size';
 import { MapErrorBoundary } from './map-error-boundary';
 
+export type MapActions = { jump: React.ReactNode; view: React.ReactNode };
+
 interface WarMapProps {
+  renderToolbar?: (actions: MapActions) => React.ReactNode;
   warId?: string;
   battlegroup?: number;
   onNodeClick: (nodeId: number, fight?: WarPlacement) => void;
@@ -47,6 +51,7 @@ interface WarMapProps {
 
 const WarMap = memo(function WarMap({
   onNodeClick,
+  renderToolbar,
   selectedNodeId,
   mapType,
   currentWar,
@@ -54,28 +59,30 @@ const WarMap = memo(function WarMap({
   historyFilters,
   fights,
   activeTactic,
-  activeTag, // Destructure activeTag
+  activeTag,
   isFullscreen,
   onToggleFullscreen,
   highlightedPlayerId,
   onTogglePlayerPanel,
   isPlayerPanelOpen,
-  warId, // Destructure warId here to use in conditional logic
+  warId,
+  battlegroup,
   accentColor
 }: WarMapProps) {
   const playerColorContextValue = useContext(PlayerColorContext);
   const [internalFullscreen, setInternalFullscreen] = useState(false);
-  
+
   // Conditionally define history states and effects
   const [showHistory, setShowHistory] = useState(false);
-  const [historyData, setHistoryData] = useState<Map<number, HistoricalFightStat[]>>(new Map());
+  const [historyData, setHistoryData] = useState<Map<number, {
+    battlegroup?: number; defender: number; counters: HistoricalFightStat[];
+  }>>(new Map());
   const historyWarTier = historyContext?.warTier ?? currentWar?.warTier;
   const historyAllianceId = historyContext?.allianceId ?? currentWar?.allianceId;
   const historyMapType = historyContext?.mapType ?? currentWar?.mapType;
   const hasHistoryContext = Boolean(warId || historyContext);
 
   const isFull = isFullscreen !== undefined ? isFullscreen : internalFullscreen;
-  const stageRef = useRef<Konva.Stage>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const stageSize = useCanvasSize(containerRef, isFull);
 
@@ -89,53 +96,9 @@ const WarMap = memo(function WarMap({
   // Determine Map Data based on War Type
   const isBigThing = mapType === WarMapType.BIG_THING;
   const currentNodesData = isBigThing ? warNodesDataBig : warNodesData;
-  const currentLayout = isBigThing ? LAYOUT_BIG : LAYOUT;
+  const { stageRef, minScale, constrainPosition, beginManual, zoom, fit, focus } =
+    useMapViewport(currentNodesData, stageSize, selectedNodeId);
 
-  // Calculate dynamic minimum zoom
-  const minScale = useMemo(() => {
-    if (stageSize.width === 0 || stageSize.height === 0) return 0.5;
-    const scaleToFitWidth = stageSize.width / currentLayout.WIDTH;
-    const scaleToFitHeight = stageSize.height / currentLayout.HEIGHT;
-    const fitScale = Math.min(scaleToFitWidth, scaleToFitHeight);
-    return Math.max(0.5, fitScale * 0.9);
-  }, [stageSize.width, stageSize.height, currentLayout.WIDTH, currentLayout.HEIGHT]);
-
-  // Constrain position for pan limits
-  const constrainPosition = (pos: { x: number; y: number }, scale: number) => {
-    const mapWidth = currentLayout.WIDTH * scale;
-
-    // Calculate content bounds dynamically from actual node positions
-    let minNodeY = Infinity;
-    let maxNodeY = -Infinity;
-    currentNodesData.forEach(node => {
-      minNodeY = Math.min(minNodeY, node.y);
-      maxNodeY = Math.max(maxNodeY, node.y);
-    });
-
-    const contentTop = minNodeY * scale;
-    const contentBottom = maxNodeY * scale;
-
-    const visibleRatio = 0.5;
-    const minVisibleWidth = stageSize.width * visibleRatio;
-    const minVisibleHeight = stageSize.height * visibleRatio;
-
-    // X constraints (use full canvas width)
-    const minX = minVisibleWidth - mapWidth;
-    const maxX = stageSize.width - minVisibleWidth;
-
-    // Y constraints (use content bounds)
-    // maxY: when panning down, content top can go down to (viewport - minVisible)
-    // minY: when panning up, content bottom must stay at least minVisible from top
-    const maxY = (stageSize.height - minVisibleHeight) - contentTop;
-    const minY = minVisibleHeight - contentBottom;
-
-    const result = {
-      x: Math.min(maxX, Math.max(minX, pos.x)),
-      y: Math.min(maxY, Math.max(minY, pos.y)),
-    };
-
-    return result;
-  };
   const handleToggleFullscreen = () => {
     if (onToggleFullscreen) {
       onToggleFullscreen();
@@ -146,6 +109,7 @@ const WarMap = memo(function WarMap({
 
   // Fetch historical counters when this map has a war or defense-plan context.
   useEffect(() => {
+    let active = true;
     async function fetchAllHistory() {
       if (!hasHistoryContext || !showHistory || fights.length === 0) return;
 
@@ -167,88 +131,23 @@ const WarMap = memo(function WarMap({
         };
 
         const batchResults = await getBatchHistoricalCounters(requests, options);
-        const historyMap = new Map<number, HistoricalFightStat[]>();
-        Object.entries(batchResults).forEach(([nodeNumStr, stats]) => {
-          historyMap.set(Number(nodeNumStr), stats);
-        });
-        setHistoryData(historyMap);
+        if (!active) return;
+        setHistoryData(new Map(requests.map(({ nodeNumber, defenderId }) => [
+          nodeNumber, { battlegroup, defender: defenderId, counters: batchResults[nodeNumber] ?? [] }
+        ])));
       } catch (err) {
-        console.error("Failed to fetch history batch:", err);
+        if (active) console.error("Failed to fetch history batch:", err);
       }
     }
 
-    if (hasHistoryContext && showHistory) {
-      fetchAllHistory();
-    }
-  }, [hasHistoryContext, showHistory, fights, historyFilters, historyWarTier, historyAllianceId, historyMapType]);
-
-
-
-  // Center on selected node or init
-  useEffect(() => {
-    if (selectedNodeId && stageRef.current) {
-      const targetNode = currentNodesData.find(n => n.id === selectedNodeId);
-      if (targetNode) {
-        const stage = stageRef.current;
-        const scale = stage.scaleX();
-
-        const newPos = {
-          x: -targetNode.x * scale + stage.width() / 2,
-          y: -targetNode.y * scale + stage.height() / 2
-        };
-
-        stage.to({
-          x: newPos.x,
-          y: newPos.y,
-          duration: 0.5,
-          easing: Konva.Easings.EaseInOut
-        });
-      }
-    }
-  }, [selectedNodeId, currentNodesData]);
-
-  // Initial Centering (Once per layout)
-  useEffect(() => {
-    if (stageRef.current) {
-      const stage = stageRef.current;
-      const initialScale = isBigThing ? 0.5 : 0.6; // Slightly zoomed out for Big Thing if needed, or consistent
-      const newPos = {
-        x: (stage.width() - currentLayout.WIDTH * initialScale) / 2,
-        y: (stage.height() - currentLayout.HEIGHT * initialScale) / 2
-      };
-      stage.scale({ x: initialScale, y: initialScale });
-      stage.position(newPos);
-    }
-  }, [isBigThing, currentLayout]); // Re-run if map type changes
+    void fetchAllHistory();
+    return () => { active = false; };
+  }, [battlegroup, hasHistoryContext, showHistory, fights, historyFilters, historyWarTier, historyAllianceId, historyMapType]);
 
   const handleWheel = (e: KonvaEventObject<WheelEvent>) => {
     e.evt.preventDefault();
-    const scaleBy = 1.1;
-    const stage = e.target.getStage();
-
-    if (!stage) return;
-
-    const oldScale = stage.scaleX();
-    const pointer = stage.getPointerPosition();
-
-    if (!pointer) return;
-
-    const mousePointTo = {
-      x: (pointer.x - stage.x()) / oldScale,
-      y: (pointer.y - stage.y()) / oldScale,
-    };
-
-    let newScale = e.evt.deltaY < 0 ? oldScale * scaleBy : oldScale / scaleBy;
-    if (newScale > 4) newScale = 4;
-    if (newScale < minScale) newScale = minScale;
-
-    stage.scale({ x: newScale, y: newScale });
-
-    const newPos = constrainPosition({
-      x: pointer.x - mousePointTo.x * newScale,
-      y: pointer.y - mousePointTo.y * newScale,
-    }, newScale);
-    stage.position(newPos);
+    const pointer = e.target.getStage()?.getPointerPosition();
+    if (pointer) zoom(e.evt.deltaY < 0 ? 1.1 : 1 / 1.1, pointer);
   };
 
   // Touch handlers for pinch-to-zoom and pan
@@ -269,12 +168,13 @@ const WarMap = memo(function WarMap({
 
     const touches = e.evt.touches;
     if (touches.length === 2) {
+      beginManual();
       isZooming.current = true;
       stage.draggable(false); // Disable default drag to avoid conflict
 
       const p1 = { x: touches[0].clientX, y: touches[0].clientY };
       const p2 = { x: touches[1].clientX, y: touches[1].clientY };
-      
+
       const dist = getDistance(p1, p2);
       const center = getCenter(p1, p2);
       const clientRect = stage.container().getBoundingClientRect();
@@ -295,12 +195,13 @@ const WarMap = memo(function WarMap({
     if (!stage) return;
 
     const touches = e.evt.touches;
-    
+
     // Only process if strictly 2 touches (pinch/zoom)
     if (touches.length === 2) {
       e.evt.preventDefault(); // Prevent page scroll
-      
+
       if (!isZooming.current) {
+         beginManual();
          isZooming.current = true;
          stage.draggable(false);
       }
@@ -385,112 +286,108 @@ const WarMap = memo(function WarMap({
     return map;
   }, [fights]);
 
+  const jump = (
+    <NodeJump mapType={mapType} fightsByNode={fightsByNode} selected={selectedNodeId} onJump={number => {
+      if (number === selectedNodeId) {
+        const target = currentNodesData.find(n => n.id === number);
+        if (target) focus(target, true);
+      }
+      onNodeClick(number, fightsByNode.get(number));
+    }}/>
+  );
+  const view = (
+    <>
+      {hasHistoryContext && (
+        <button type="button" aria-pressed={showHistory} onClick={() => setShowHistory(h => !h)}
+          aria-label="Historical counters" title="Historical counters"><History size={17}/><span>History</span></button>
+      )}
+      <button type="button" onClick={handleToggleFullscreen} title={isFull ? "Exit fullscreen" : "Fullscreen"}
+        aria-label={isFull ? "Exit fullscreen" : "Fullscreen"}>
+        {isFull ? <Minimize2 size={17}/> : <Maximize2 size={17}/>}
+      </button>
+    </>
+  );
+
   return (
-    <div
-      className={cn(
-        "relative border rounded-md overflow-hidden bg-slate-950 transition-all duration-300",
-        !onToggleFullscreen && isFull ? "fixed inset-0 z-50 w-screen h-dvh rounded-none" : "w-full h-full"
-      )}
-      ref={containerRef}
-    >
-      {/* Top Left: Player Panel Toggle */}
-      {onTogglePlayerPanel && (
-        <div className="absolute top-4 left-4 z-10">
-          <Button
-            variant={isPlayerPanelOpen ? "default" : "secondary"}
-            size="icon"
-            onClick={onTogglePlayerPanel}
-            title="Toggle Roster"
-            className={cn(
-              "border border-slate-700",
-              isPlayerPanelOpen
-                ? "bg-indigo-600 hover:bg-indigo-700 text-white"
-                : "bg-slate-900/80 hover:bg-slate-800 text-slate-200"
-            )}
-          >
-            <Users className="h-5 w-5" />
-          </Button>
-        </div>
-      )}
-
-      <div className="absolute top-4 right-4 z-10 flex gap-2">
-        {hasHistoryContext && (
-            <Button
-              variant={showHistory ? "default" : "secondary"}
-              size="icon"
-              onClick={() => setShowHistory(!showHistory)}
-              title="Toggle Historical Counters"
-              className={cn(
-                "border border-slate-700",
-                showHistory ? "bg-indigo-600 hover:bg-indigo-700 text-white" : "bg-slate-900/80 hover:bg-slate-800 text-slate-200"
+    <div className={cn("flex h-full w-full flex-col", !onToggleFullscreen && isFull && "fixed inset-0 z-50 h-dvh")}>
+      {renderToolbar?.({ jump, view })}
+      <div ref={containerRef} className={cn(styles.map, "relative min-h-0 flex-1")}>
+        {!renderToolbar && (
+          <div className={styles.top}>
+            <div className={styles.cluster}>
+              {onTogglePlayerPanel && (
+                <button type="button" title="Toggle roster" aria-label="Toggle roster" aria-pressed={isPlayerPanelOpen}
+                  onClick={onTogglePlayerPanel}><Users size={17}/></button>
               )}
-            >
-              <History className="h-5 w-5" />
-            </Button>
+              {jump}
+            </div>
+            <div className={styles.cluster}>{view}</div>
+          </div>
         )}
-        <Button
-          variant="secondary"
-          size="icon"
-          onClick={handleToggleFullscreen}
-          className="bg-slate-900/80 hover:bg-slate-800 border border-slate-700 text-slate-200"
-        >
-          {isFull ? <Minimize2 className="h-5 w-5" /> : <Maximize2 className="h-5 w-5" />}
-        </Button>
+        <div className={cn(styles.cluster, styles.zoom)} role="group" aria-label="Map zoom">
+          <button type="button" onClick={() => zoom(0.8)} title="Zoom out" aria-label="Zoom out"><Minus size={17}/></button>
+          <button type="button" onClick={fit} title="Fit map" aria-label="Fit map"><Scan size={17}/></button>
+          <button type="button" onClick={() => zoom(1.25)} title="Zoom in" aria-label="Zoom in"><Plus size={17}/></button>
+        </div>
+
+        {stageSize.width > 0 && stageSize.height > 0 && (
+          <Stage
+            width={stageSize.width}
+            height={stageSize.height}
+            draggable
+            dragBoundFunc={(pos) => constrainPosition(pos, stageRef.current?.scaleX() ?? 1)}
+            onWheel={handleWheel}
+            onTouchStart={handleMultiTouchStart}
+            onTouchMove={handleMultiTouchMove}
+            onTouchEnd={handleMultiTouchEnd}
+            onTouchCancel={handleMultiTouchEnd}
+            ref={stageRef}
+            style={{ cursor: 'grab', touchAction: 'none' }}
+            onDragStart={() => {
+              beginManual();
+              if (stageRef.current) stageRef.current.container().style.cursor = 'grabbing';
+            }}
+            onDragEnd={() => {
+              if (stageRef.current) stageRef.current.container().style.cursor = 'grab';
+            }}
+          >
+            <PlayerColorContext.Provider value={playerColorContextValue}>
+              {/* Background Layer */}
+              <Layer listening={false}>
+                <WarMapBackground isBigThing={isBigThing} accentColor={accentColor} />
+              </Layer>
+
+              {/* Interactive Nodes Layer */}
+              <Layer>
+                {currentNodesData.map(node => {
+                  const numericId = typeof node.id === 'number' ? node.id : parseInt(node.id as string);
+                  const fight = fightsByNode.get(numericId);
+                  const cached = historyData.get(numericId);
+                  const history = showHistory && cached && cached.battlegroup === battlegroup &&
+                    cached.defender === fight?.defenderId ? cached.counters : null;
+                  const isSelected = selectedNodeId === numericId;
+
+                  return (
+                    <CanvasNode
+                      key={node.id}
+                      node={node}
+                      fight={fight}
+                      isSelected={isSelected}
+                      onNodeClick={onNodeClick}
+                      showHistory={showHistory}
+                      history={history}
+                      activeTactic={activeTactic}
+                      activeTag={activeTag}
+                      highlightedPlayerId={highlightedPlayerId}
+                      accentColor={accentColor}
+                    />
+                  );
+                })}
+              </Layer>
+            </PlayerColorContext.Provider>
+          </Stage>
+        )}
       </div>
-
-      {stageSize.width > 0 && stageSize.height > 0 && (
-      <Stage
-        width={stageSize.width}
-        height={stageSize.height}
-        draggable
-        dragBoundFunc={(pos) => constrainPosition(pos, stageRef.current?.scaleX() ?? 1)}
-        onWheel={handleWheel}
-        onTouchStart={handleMultiTouchStart}
-        onTouchMove={handleMultiTouchMove}
-        onTouchEnd={handleMultiTouchEnd}
-        ref={stageRef}
-        style={{ cursor: 'grab', touchAction: 'none' }}
-        onDragStart={() => {
-          if (stageRef.current) stageRef.current.container().style.cursor = 'grabbing';
-        }}
-        onDragEnd={() => {
-          if (stageRef.current) stageRef.current.container().style.cursor = 'grab';
-        }}
-      >
-        <PlayerColorContext.Provider value={playerColorContextValue}>
-          {/* Background Layer */}
-          <Layer listening={false}>
-            <WarMapBackground isBigThing={isBigThing} accentColor={accentColor} />
-          </Layer>
-
-          {/* Interactive Nodes Layer */}
-          <Layer>
-            {currentNodesData.map(node => {
-              const numericId = typeof node.id === 'number' ? node.id : parseInt(node.id as string);
-              const fight = fightsByNode.get(numericId);
-              const history = showHistory && fight?.defender ? historyData.get(numericId) : null;
-              const isSelected = selectedNodeId === numericId;
-
-              return (
-                <CanvasNode
-                  key={node.id}
-                  node={node}
-                  fight={fight}
-                  isSelected={isSelected}
-                  onNodeClick={onNodeClick}
-                  showHistory={showHistory}
-                  history={history}
-                  activeTactic={activeTactic}
-                  activeTag={activeTag} // Pass activeTag to CanvasNode
-                  highlightedPlayerId={highlightedPlayerId}
-                  accentColor={accentColor}
-                />
-              );
-            })}
-          </Layer>
-        </PlayerColorContext.Provider>
-      </Stage>
-      )}
     </div>
   );
 });

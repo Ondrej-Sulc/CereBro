@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 import { PlayerWithRoster, SeasonBanWithChampion, WarBanWithChampion } from "@cerebro/core/data/war-planning/types";
 import type { ActiveDefensePlan } from "@cerebro/core/data/war-planning/types";
 import { useWarPlanning } from "./hooks/use-war-planning";
+import { MapToolbar } from "./details/map-toolbar";
 import { WarHeader } from "./details/war-header";
 import { PublishMyWarDialog, type PublishTarget } from "./details/publish-my-war-dialog";
 import { DefenderImportDialog } from "./details/defender-import-dialog";
@@ -16,6 +17,7 @@ import { DefenderImportUnlockDialog } from "./details/defender-import-unlock-dia
 import { WarTabs } from "./details/war-tabs";
 import { DesktopSidebar } from "./details/desktop-sidebar";
 import { PlayerListPanel } from "./details/player-list-panel";
+import layout from "./details/mobile-sheet.module.css";
 import { MobileSheet } from "./details/mobile-sheet";
 import { CloseWarDialog } from "./close-war-dialog";
 import { PlayerBriefingModal } from "./details/player-briefing-modal";
@@ -72,7 +74,6 @@ export default function WarDetailsClient(props: WarDetailsClientProps) {
     isUpdatingStatus,
     isCloseDialogOpen,
     setIsCloseDialogOpen,
-    loadingFights,
     fightsReady,
     activeTactic,
     historyFilters,
@@ -106,12 +107,21 @@ export default function WarDetailsClient(props: WarDetailsClientProps) {
   // A missing fight can only be treated as a new placement after this BG loads.
   const panelReadOnly = isReadOnly || (rightPanelState === "editor" && !selectedFight && !fightsReady);
 
+  const assignedChampions = useMemo(() => [
+    ...extraChampions,
+    ...currentFights.flatMap(fight => [
+      ...(fight.player && fight.attackerId ? [{ playerId: fight.player.id, championId: fight.attackerId }] : []),
+      ...(fight.prefightChampions ?? []).flatMap(pf => pf.player ? [{ playerId: pf.player.id, championId: pf.id }] : []),
+    ]),
+  ], [currentFights, extraChampions]);
   const deathSummaries = useMemo(() => summarizeWarDeaths([{ ...props.war, fights: currentFights.flatMap(f => [f, ...(f.attempts ?? [])]) }]), [props.war, currentFights]);
 
   const [isDesktop, setIsDesktop] = useState(true);
   const [publishTarget, setPublishTarget] = useState<PublishTarget | null>(null);
   const [isPlayerPanelOpen, setIsPlayerPanelOpen] = useState(true); // Default open
-  const [highlightedPlayerId, setHighlightedPlayerId] = useState<string | null>(null);
+  const [pinnedPlayerId, setPinnedPlayerId] = useState<string | null>(null);
+  const highlightedPlayerId = props.players.some(p => p.id === pinnedPlayerId && p.battlegroup === currentBattlegroup)
+    ? pinnedPlayerId : null;
   const [missingDiscordConfig, setMissingDiscordConfig] = useState<{
     missingBattlegroups: number[];
     context: "attack-plan";
@@ -273,7 +283,7 @@ export default function WarDetailsClient(props: WarDetailsClientProps) {
     }
   }, [props.warId, toast]);
 
-  const handleAddExtraWithToast = useCallback((playerId: string, championId: number, starLevel?: number) => {
+  const handleAddExtraWithToast = useCallback((playerId: string, championId: number) => {
       handleAddExtra(playerId, championId);
       
       const champ = props.champions.find(c => c.id === championId);
@@ -301,11 +311,9 @@ export default function WarDetailsClient(props: WarDetailsClientProps) {
   return (
     <PlayerColorProvider players={props.players} paletteStyle={props.paletteStyle}>
       <div className={cn(
-          "war-planner flex w-full overflow-hidden bg-slate-950",
-          isFullscreen ? "fixed inset-0 z-[100] h-dvh" : "h-[calc(100dvh-var(--site-header-height))]",
-          isDesktop ? "flex-row" : "flex-col"
+          "war-planner flex w-full flex-col overflow-hidden bg-slate-950",
+          isFullscreen ? "fixed inset-0 z-[100] h-dvh" : "h-[calc(100dvh-var(--site-header-height))]"
       )}>
-        {/* Briefing Modal */}
         <MissingDiscordConfigDialog
           open={!!missingDiscordConfig}
           onOpenChange={(open) => {
@@ -351,85 +359,86 @@ export default function WarDetailsClient(props: WarDetailsClientProps) {
           onSuccess={handleCloseSuccess}
         />
 
-        {/* Left Panel (Player Roster) - Desktop Only for now */}
-        <PlayerListPanel 
-          isOpen={isPlayerPanelOpen}
-          onToggle={handleTogglePlayerPanel}
-          players={props.players}
-          currentFights={currentFights}
-          extraChampions={extraChampions} 
-          onAddExtra={handleAddExtraWithToast} 
-          onRemoveExtra={handleRemoveExtra} 
-          champions={props.champions} 
-          highlightedPlayerId={highlightedPlayerId}
-          onHighlightPlayer={setHighlightedPlayerId}
-          onSelectPlayer={setSelectedPlayerId}
-          isDesktop={isDesktop}
-          currentBattlegroup={currentBattlegroup}
-          war={props.war}
-          isReadOnly={isReadOnly}
-          activeDefensePlan={props.activeDefensePlan}
-        />
+        <div hidden={isFullscreen}>
+          <WarHeader
+            war={props.war}
+            status={status}
+            isUpdatingStatus={isUpdatingStatus}
+            onToggleStatus={handleToggleStatus}
+            currentBattlegroup={currentBattlegroup}
+            onTabChange={setActiveTab}
+            onDistribute={handleDistribute}
+            onPublish={() => setPublishTarget({ battlegroup: currentBattlegroup })}
+            isReadOnly={isReadOnly}
+            bgColors={props.bgColors}
+            warProgress={warProgress}
+            fightsReady={fightsReady}
+            onCopyBgText={handleCopyBgText}
+            onCopyBgMarkdown={handleCopyBgMarkdown}
+            defenderImportTrigger={!isReadOnly && status === "PLANNING" && props.war.mapType === "STANDARD" && props.defenderImportAccess && (
+              props.defenderImportAccess.mode !== "locked"
+                ? <DefenderImportDialog
+                    key={`${props.warId}-${currentBattlegroup}`}
+                    warId={props.warId}
+                    battlegroup={currentBattlegroup}
+                    accessMode={props.defenderImportAccess.mode}
+                    champions={props.champions}
+                    onSaved={refreshFights}
+                  />
+                : <DefenderImportUnlockDialog allianceId={props.war.allianceId} support={props.defenderImportAccess.support} />
+            )}
+          />
+        </div>
 
-        {/* Main Content Area (WarHeader + WarTabs/WarMap) */}
-        <div className={cn(
-            "flex-1 flex flex-col min-w-0 min-h-0",
-        )}>
-          <div className={cn(
-              "flex-1 flex flex-col min-h-0",
-              !isFullscreen && "p-3 sm:px-4 border-b border-slate-800"
-          )}>
-            <WarHeader 
-              war={props.war}
-              status={status}
-              isUpdatingStatus={isUpdatingStatus}
-              onToggleStatus={handleToggleStatus}
-              rightPanelState={rightPanelState}
-              onToggleTools={toggleTools}
-              players={props.players}
-              champions={props.champions}
-              currentBattlegroup={currentBattlegroup}
-              activeTab={activeTab}
-              onTabChange={setActiveTab}
-              isFullscreen={isFullscreen}
-              seasonBans={seasonBans}
-              warBans={warBans}
-              onAddWarBan={handleAddWarBan}
-              onRemoveWarBan={handleRemoveWarBan}
-              onAddExtra={handleAddExtraWithToast}
-              onDistribute={handleDistribute}
-              onPublish={() => setPublishTarget({ battlegroup: currentBattlegroup })}
-              assignedChampions={currentFights
-                  .filter(f => f.player?.id && f.attackerId)
-                  .map(f => ({ playerId: f.player!.id, championId: f.attackerId! }))
-              }
-              activeTag={activeTactic?.attackTag}
-              activeDefensePlan={props.activeDefensePlan}
-              isReadOnly={isReadOnly}
-              bgColors={props.bgColors}
-              warProgress={warProgress}
-              onCopyBgText={handleCopyBgText}
-              onCopyBgMarkdown={handleCopyBgMarkdown}
-              deathSummaryTrigger={<WarDeathSummaryDialog summary={deathSummaries[0]} battlegroup={currentBattlegroup} loading={deathSummaryLoading} error={deathSummaryError} onSelectNode={handleNodeClick} />}
-              defenderImportTrigger={!isReadOnly && status === "PLANNING" && props.war.mapType === "STANDARD" && props.defenderImportAccess && (
-                props.defenderImportAccess.mode !== "locked"
-                  ? <DefenderImportDialog
-                      key={`${props.warId}-${currentBattlegroup}`}
-                      warId={props.warId}
-                      battlegroup={currentBattlegroup}
-                      accessMode={props.defenderImportAccess.mode}
-                      champions={props.champions}
-                      onSaved={refreshFights}
-                    />
-                  : <DefenderImportUnlockDialog allianceId={props.war.allianceId} support={props.defenderImportAccess.support} />
+        <div className={cn(layout.workspace, "flex min-h-0 flex-1 flex-col overflow-hidden lg:flex-row")}>
+          <PlayerListPanel
+            isOpen={isPlayerPanelOpen}
+            onToggle={handleTogglePlayerPanel}
+            players={props.players}
+            currentFights={currentFights}
+            extraChampions={extraChampions}
+            onAddExtra={handleAddExtraWithToast}
+            onRemoveExtra={handleRemoveExtra}
+            champions={props.champions}
+            highlightedPlayerId={highlightedPlayerId}
+            onHighlightPlayer={setPinnedPlayerId}
+            onSelectPlayer={setSelectedPlayerId}
+            isDesktop={isDesktop}
+            currentBattlegroup={currentBattlegroup}
+            war={props.war}
+            isReadOnly={isReadOnly}
+            activeDefensePlan={props.activeDefensePlan}
+          />
+
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+            <WarTabs
+              renderToolbar={isFullscreen ? undefined : actions => (
+                <MapToolbar
+                  actions={actions}
+                  toolsOpen={rightPanelState === "tools"}
+                  onToggleTools={toggleTools}
+                  rosterVisible={isRosterVisible}
+                  onToggleRoster={handleTogglePlayerPanel}
+                  players={props.players}
+                  champions={props.champions}
+                  allianceId={props.war.allianceId}
+                  currentBattlegroup={currentBattlegroup}
+                  seasonBans={seasonBans}
+                  warBans={warBans}
+                  onAddWarBan={handleAddWarBan}
+                  onRemoveWarBan={handleRemoveWarBan}
+                  onAddExtra={handleAddExtraWithToast}
+                  assignedChampions={assignedChampions}
+                  activeTag={activeTactic?.attackTag}
+                  activeDefensePlan={props.activeDefensePlan}
+                  isReadOnly={isReadOnly}
+                  deathSummary={<WarDeathSummaryDialog summary={deathSummaries[0]} battlegroup={currentBattlegroup}
+                    loading={deathSummaryLoading} error={deathSummaryError} onSelectNode={handleNodeClick} />}
+                />
               )}
-            />
-            
-            <WarTabs 
               activeTab={activeTab}
-              onTabChange={setActiveTab}
               isFullscreen={isFullscreen}
-              loadingFights={loadingFights}
+              loadingFights={deathSummaryLoading}
               currentFights={currentFights}
               warId={props.warId}
               war={props.war}
@@ -439,81 +448,76 @@ export default function WarDetailsClient(props: WarDetailsClientProps) {
               activeTactic={activeTactic}
               onNodeClick={handleNodeClick}
               onToggleFullscreen={handleToggleFullscreen}
-              rightPanelState={rightPanelState}
               highlightedPlayerId={highlightedPlayerId}
-              onTogglePlayerPanel={handleTogglePlayerPanel}
+              onTogglePlayerPanel={isFullscreen ? handleTogglePlayerPanel : undefined}
               isPlayerPanelOpen={isRosterVisible}
-              hideTabsList={true}
               bgColors={props.bgColors}
-              warProgress={warProgress}
             />
           </div>
-        </div>
 
-        {/* Conditional Sidebar / MobileSheet rendering */}
-        {isDesktop ? (
-          <DesktopSidebar 
-            rightPanelState={rightPanelState}
-            players={props.players}
-            champions={props.champions}
-            war={props.war}
-            warId={props.warId}
-            currentBattlegroup={currentBattlegroup}
-            selectedNodeId={selectedNodeId}
-            selectedFight={selectedFight}
-            activeTactic={activeTactic}
-            historyFilters={historyFilters}
-            onHistoryFiltersChange={setHistoryFilters}
-            historyCache={historyCache}
-            onClose={handleEditorClose}
-            onNavigate={handleNavigateNode}
-            onSave={handleSaveFight}
-            onAttemptsSaved={refreshFights}
-            seasonBans={seasonBans}
-            warBans={warBans}
-            onAddExtra={handleAddExtraWithToast}
-            currentFights={currentFights}
-            extraChampions={extraChampions}
-            isReadOnly={panelReadOnly}
-            activeDefensePlan={props.activeDefensePlan}
-            error={validationError || fightsError}
-          />
-        ) : (
-          // MobileSheet now rendered directly within the flex-col layout
-          <MobileSheet 
-            isDesktop={isDesktop} 
-            rightPanelState={rightPanelState}
-            selectedNodeId={selectedNodeId}
-            selectedFight={selectedFight}
-            warId={props.warId}
-            war={props.war}
-            champions={props.champions}
-            players={props.players}
-            activeTactic={activeTactic}
-            historyFilters={historyFilters}
-            onHistoryFiltersChange={setHistoryFilters}
-            historyCache={historyCache}
-            onClose={handleEditorClose}
-            onNavigate={handleNavigateNode}
-            onSave={handleSaveFight}
-            onAttemptsSaved={refreshFights}
-            seasonBans={seasonBans}
-            warBans={warBans}
-            // Roster props
-            currentFights={currentFights}
-            highlightedPlayerId={highlightedPlayerId}
-            onHighlightPlayer={setHighlightedPlayerId}
-            selectedPlayerId={selectedPlayerId}
-            onSelectPlayer={setSelectedPlayerId}
-            currentBattlegroup={currentBattlegroup}
-            extraChampions={extraChampions}
-            onAddExtra={handleAddExtraWithToast}
-            onRemoveExtra={handleRemoveExtra}
-            isReadOnly={panelReadOnly}
-            activeDefensePlan={props.activeDefensePlan}
-            error={validationError || fightsError}
-          />
-        )}
+          {/* Conditional Sidebar / MobileSheet rendering */}
+          {isDesktop ? (
+            <DesktopSidebar
+              assignedChampions={assignedChampions}
+              rightPanelState={rightPanelState}
+              players={props.players}
+              champions={props.champions}
+              war={props.war}
+              warId={props.warId}
+              currentBattlegroup={currentBattlegroup}
+              selectedNodeId={selectedNodeId}
+              selectedFight={selectedFight}
+              activeTactic={activeTactic}
+              historyFilters={historyFilters}
+              onHistoryFiltersChange={setHistoryFilters}
+              historyCache={historyCache}
+              onClose={handleEditorClose}
+              onNavigate={handleNavigateNode}
+              onSave={handleSaveFight}
+              onAttemptsSaved={refreshFights}
+              seasonBans={seasonBans}
+              warBans={warBans}
+              onAddExtra={handleAddExtraWithToast}
+              currentFights={currentFights}
+              extraChampions={extraChampions}
+              isReadOnly={panelReadOnly}
+              activeDefensePlan={props.activeDefensePlan}
+              error={validationError || fightsError}
+            />
+          ) : (
+            <MobileSheet
+              rightPanelState={rightPanelState}
+              selectedNodeId={selectedNodeId}
+              selectedFight={selectedFight}
+              warId={props.warId}
+              war={props.war}
+              champions={props.champions}
+              players={props.players}
+              activeTactic={activeTactic}
+              historyFilters={historyFilters}
+              onHistoryFiltersChange={setHistoryFilters}
+              historyCache={historyCache}
+              onClose={handleEditorClose}
+              onNavigate={handleNavigateNode}
+              onSave={handleSaveFight}
+              onAttemptsSaved={refreshFights}
+              seasonBans={seasonBans}
+              warBans={warBans}
+              // Roster props
+              currentFights={currentFights}
+              highlightedPlayerId={highlightedPlayerId}
+              onHighlightPlayer={setPinnedPlayerId}
+              onSelectPlayer={setSelectedPlayerId}
+              currentBattlegroup={currentBattlegroup}
+              extraChampions={extraChampions}
+              onAddExtra={handleAddExtraWithToast}
+              onRemoveExtra={handleRemoveExtra}
+              isReadOnly={panelReadOnly}
+              activeDefensePlan={props.activeDefensePlan}
+              error={validationError || fightsError}
+            />
+          )}
+        </div>
       </div>
     </PlayerColorProvider>
   );

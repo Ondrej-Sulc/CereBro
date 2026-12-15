@@ -1,5 +1,6 @@
 "use client";
 
+import { useNodeNavigation } from "./use-node-navigation";
 import { useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef } from "react";
 import { WarFight, War } from "@prisma/client";
 import { Champion } from "@/types/champion";
@@ -156,36 +157,11 @@ function FightEditor({
         setPrefights(newPrefights);
     }
     
-    if (currentFight && !currentFight.defenderId) {
-        setIsDefenderOpen(true);
-    } else {
-        setIsDefenderOpen(false);
-    }
+    // A BG load or poll should never steal focus from the planner or an open picker.
+    if (newDefenderId !== prevFight?.defenderId && newDefenderId) setIsDefenderOpen(false);
   }
 
-  // Keyboard Navigation
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-        if (e.defaultPrevented || (e.target instanceof Element && e.target.closest('[data-attempt-editor], [data-picker-panel], [role="listbox"]'))) return;
-        if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) {
-            return;
-        }
-
-        if (e.key === 'ArrowRight') {
-            onNavigate?.('right');
-        } else if (e.key === 'ArrowLeft') {
-            onNavigate?.('left');
-        } else if (e.key === 'ArrowUp') {
-            onNavigate?.('up');
-        } else if (e.key === 'ArrowDown') {
-            onNavigate?.('down');
-        }
-
-    };
-
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [onNavigate]);
+  useNodeNavigation(onNavigate);
 
   // --- DERIVED STATE FOR "SMART INPUTS" ---
 
@@ -365,6 +341,7 @@ function FightEditor({
   const handleDefenderChange = useCallback((idStr: string) => {
     const val = idStr ? parseInt(idStr) : undefined;
     setDefenderId(val);
+    setIsDefenderOpen(val === undefined);
     triggerSave({ defenderId: val === undefined ? null : val });
   }, [triggerSave]);
 

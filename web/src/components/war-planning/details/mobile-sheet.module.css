@@ -1,0 +1,14 @@
+.sheet {
+  width: 100%; height: var(--sheet-height, min(40dvh, 60%)); max-height: calc(100% - 52px);
+  border-top: 1px solid #304966;
+}
+.handle { display: flex; }
+/* A bottom sheet leaves almost no visible map on a landscape phone. */
+@media (min-width: 650px) and (max-width: 1023px) and (max-height: 530px) {
+  .workspace { flex-direction: row; }
+  .sheet {
+    width: min(360px, 44vw); height: 100%; max-height: none;
+    border-top: none; border-left: 1px solid #304966;
+  }
+  .handle { display: none; }
+}

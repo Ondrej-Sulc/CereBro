@@ -1,0 +1,71 @@
+.bar { flex: none; container: toolbar / inline-size; }
+.row {
+  display: flex; padding: 6px 12px; align-items: center; gap: 7px;
+  min-height: 52px; border-bottom: 1px solid #223551; background: #0a1426;
+}
+.row > button, .mobileTools > button, .view button, .addBan {
+  display: inline-flex; height: 38px; padding: 0 11px; align-items: center; justify-content: center;
+  font-size: 13px; font-weight: 600; gap: 7px; color: #d7e6fb; border: 1px solid #293d5a;
+  border-radius: 9px; background: #101f36; white-space: nowrap;
+}
+.row button:hover, .addBan:hover, .row button[data-state=open] { border-color: #476284; background: #192f4c; color: white; }
+.row button:focus-visible, .banList button:focus-visible { outline: 2px solid #85daff; outline-offset: 1px; }
+.row svg { color: #96c5ef; flex: none; }
+.row .bans svg:first-child, .row [data-deaths] svg { color: #ff9aab; }
+.row .bans svg:last-child { color: #9eb4d1; }
+.row button[aria-pressed=true] { border-color: #4283ab; background: #123954; color: #a1e8ff; }
+.view { margin-left: auto; display: flex; align-items: center; gap: 1px; }
+.view button { min-width: 38px; padding-inline: 8px; background: transparent; border-color: transparent; }
+.row .desktopTools, .mobileTools > button { color: #b7e7ff; background: #102d46; border-color: #2a587b; }
+.mobileTools { display: none; }
+.faces { display: flex; align-items: center; padding-left: 6px; }
+.faces img { margin-left: -6px; width: 26px; height: 26px; border: 2px solid #182a44; border-radius: 50%; }
+.faces small { padding-left: 4px; }
+.count { display: none; }
+.banList { padding: 4px 14px 14px; }
+.banList p { color: #b6c8df; font-size: 13px; margin-block: 4px 12px; }
+.banList h4, .banList > div { display: flex; gap: 9px; align-items: center; }
+.banList h4 {
+  font-size: 11px; color: #b8cdea; font-weight: 700; text-transform: uppercase; letter-spacing: .075em;
+  padding: 10px 0 6px;
+}
+.banList h4 span { color: #fbb0ba; }
+.banList > div { min-height: 44px; font-size: 14px; font-weight: 600; }
+.banList img { width: 32px; height: 32px; border-radius: 50%; }
+.banList > div button { display: grid; place-items: center; width: 38px; height: 38px; margin-left: auto; border-radius: 8px; color: #b2c7df; }
+.banList > div button:hover { color: #ffbec6; background: #532334; }
+.addBan { width: 100%; color: #9cdeff; margin-top: 6px; height: 42px; }
+@media (min-width: 1024px) {
+  .row .players[aria-pressed=true] { display: none; }
+}
+@media (max-width: 1023px) {
+  .row .desktopTools { display: none; }
+  .mobileTools { display: flex; }
+  .row > button, .mobileTools > button, .view button { height: 42px; }
+}
+@container toolbar (max-width: 730px) {
+  .row { padding: 5px 8px; gap: 6px; }
+  .row > button, .mobileTools > button { padding-inline: 8px; font-size: 12px; gap: 5px; }
+  .faces { display: none; }
+  .count { display: inline; }
+  .view span { display: none; }
+}
+@container toolbar (max-width: 545px) {
+  .row { gap: 4px; padding-inline: 6px; }
+  .row .players span, .row .bans svg:last-child, .row [data-deaths] > span { display: none; }
+  .row > button, .mobileTools > button { min-width: 40px; padding-inline: 7px; gap: 4px; }
+  .row [data-deaths] { min-width: 46px; }
+}
+@container toolbar (max-width: 440px) {
+  .row button[aria-label="Go to node"] svg:last-child,
+  .banLabel, .row .desktopTools span, .mobileTools button span { display: none; }
+  .view button { padding-inline: 5px; }
+  .row > button, .mobileTools > button { padding-inline: 6px; }
+}
+@container toolbar (max-width: 355px) {
+  .row { gap: 3px; padding-inline: 4px; }
+  .row button { min-width: 37px; padding-inline: 5px; }
+  .row [data-deaths] { min-width: 40px; }
+  .row button[aria-label="Go to node"] :is(svg:last-child, span) { display: none; }
+  .row button[aria-label="Go to node"] { flex-shrink: 0; gap: 2px; padding-inline: 3px; }
+}

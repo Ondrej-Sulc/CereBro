@@ -1124,7 +1124,6 @@ export default function DefenseDetailsClient(props: DefenseDetailsClientProps) {
           {viewMode === 'map' ? (
               <WarTabs 
                   activeTab={activeTab}
-                  onTabChange={setActiveTab}
                   isFullscreen={isFullscreen}
                   loadingFights={loadingPlacements}
                   currentFights={currentPlacements}
@@ -1135,11 +1134,9 @@ export default function DefenseDetailsClient(props: DefenseDetailsClientProps) {
                   activeTag={activeTag || null} // Pass activeTag
                   onNodeClick={handleNodeClick}
                   onToggleFullscreen={handleToggleFullscreen}
-                  rightPanelState={rightPanelState}
                   highlightedPlayerId={selectedPlayerId}
                   onTogglePlayerPanel={handleTogglePlayerPanel}
                   isPlayerPanelOpen={isPlayerPanelOpen}
-                  hideTabsList={true}
                   bgColors={props.bgColors}
               />
           ) : (

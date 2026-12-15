@@ -12,11 +12,13 @@ vi.mock("./active-modifiers", () => ({ ActiveModifiers: () => null }));
 
 let root: Root;
 const save = vi.fn();
+const navigate = vi.fn();
 
 beforeEach(() => {
   vi.useFakeTimers();
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   save.mockReset();
+  navigate.mockReset();
   root = createRoot(document.body.appendChild(document.createElement("div")));
 });
 
@@ -30,7 +32,7 @@ afterEach(() => {
 function render(id: string | null = "fight", notes = "Original", death = 0, assignment?: Partial<FightWithNode>, readOnly = false) {
   const fight = id ? { id, notes, death, defenderId: 1, battlegroup: 1, ...assignment } as FightWithNode : null;
   act(() => root.render(<NodeEditor warId="war" nodeId={id === "other" ? 5 : 4}
-    isReadOnly={readOnly}
+    isReadOnly={readOnly} onNavigate={navigate}
     battlegroup={1} currentFight={fight} onSave={payload => save(payload)} onClose={vi.fn()}
     historyFilters={{ onlyCurrentTier: false, onlyAlliance: false, minSeason: undefined }}
     onHistoryFiltersChange={vi.fn()} historyCache={{ current: new Map() }}
@@ -158,4 +160,28 @@ it("flushes pending notes and deaths to the original fight when switching nodes"
   act(() => vi.advanceTimersByTime(1500));
   expect(save).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: "fight", notes: "", death: 2 }));
   expect(document.querySelector("textarea")?.value).toBe("Other note");
+});
+
+
+it("leaves arrow keys to menus and dialogs while the node stays open", () => {
+  render();
+  const menu = document.body.appendChild(document.createElement("div"));
+  const button = menu.appendChild(document.createElement("button"));
+  const arrow = () => button.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }));
+  for (const role of ["menu", "dialog", "alertdialog", "listbox", "tablist"]) {
+    menu.setAttribute("role", role);
+    arrow();
+  }
+  menu.removeAttribute("role");
+  button.setAttribute("aria-haspopup", "menu");
+  arrow();
+  expect(navigate).not.toHaveBeenCalled();
+  window.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft" }));
+  expect(navigate).toHaveBeenCalledWith("left");
+});
+
+it("does not open a picker when an empty node arrives after switching BG", () => {
+  render(null);
+  render("empty", "", 0, { defenderId: null });
+  expect(document.querySelector("[data-picker-panel]")).toBeNull();
 });

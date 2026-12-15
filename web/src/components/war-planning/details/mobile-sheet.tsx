@@ -1,5 +1,6 @@
-import { useEffect, useState, useRef, useCallback } from "react";
-import { motion, AnimatePresence, useAnimation, useMotionValue } from "framer-motion";
+import { useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { ChevronDown, ChevronUp } from "lucide-react";
+import styles from "./mobile-sheet.module.css";
 import NodeEditor from "../node-editor";
 import { PlayerWithRoster, FightWithNode, SeasonBanWithChampion, WarBanWithChampion } from "@cerebro/core/data/war-planning/types";
 import { Champion } from "@/types/champion";
@@ -15,7 +16,6 @@ interface HistoryFilters {
 }
 
 interface MobileSheetProps {
-  isDesktop: boolean;
   rightPanelState: RightPanelState;
   selectedNodeId: number | null;
   selectedFight: FightWithNode | null;
@@ -25,7 +25,7 @@ interface MobileSheetProps {
   players: PlayerWithRoster[];
   activeTactic: WarTactic | null;
   historyFilters: HistoryFilters;
-  onHistoryFiltersChange: React.Dispatch<React.SetStateAction<HistoryFilters>>; 
+  onHistoryFiltersChange: React.Dispatch<React.SetStateAction<HistoryFilters>>;
   historyCache: React.MutableRefObject<Map<string, HistoricalFightStat[]>>;
   onClose: () => void;
   onNavigate: (direction: 'up' | 'down' | 'left' | 'right') => void;
@@ -37,7 +37,6 @@ interface MobileSheetProps {
   currentFights: FightWithNode[];
   highlightedPlayerId: string | null;
   onHighlightPlayer: (id: string | null) => void;
-  selectedPlayerId: string | null;
   onSelectPlayer: (id: string | null) => void;
   currentBattlegroup: number;
   extraChampions: ExtraChampion[];
@@ -49,7 +48,6 @@ interface MobileSheetProps {
 }
 
 export function MobileSheet({
-  isDesktop,
   rightPanelState,
   selectedNodeId,
   selectedFight,
@@ -79,186 +77,113 @@ export function MobileSheet({
   activeDefensePlan,
   error,
 }: MobileSheetProps) {
-  const controls = useAnimation();
-  const sheetRef = useRef<HTMLDivElement>(null);
-  const sheetHeight = useMotionValue(0); // Tracks current height
-
-  // Refs for drag state
-  const isDragging = useRef(false);
-  const startY = useRef(0);
-  const startHeight = useRef(0);
-
-  // Snap points for height (in pixels)
-  // These need to be responsive to actual screen height.
-  const [minDragHeight, setMinDragHeight] = useState(0);
-  const [collapsedHeight, setCollapsedHeight] = useState(0);
-  const [expandedHeight, setExpandedHeight] = useState(0);
-  
-  // Recalculate heights on mount and resize
-  useEffect(() => {
-    const calculateHeights = () => {
-      if (typeof window !== 'undefined') {
-        const totalHeight = window.innerHeight;
-        // Handle height around 40px for handle
-        setMinDragHeight(40); 
-        setCollapsedHeight(Math.max(40, totalHeight * 0.4)); // 40% of viewport height
-        setExpandedHeight(Math.max(40, totalHeight * 0.85)); // 85% of viewport height
-      }
-    };
-
-    calculateHeights();
-    window.addEventListener('resize', calculateHeights);
-    return () => window.removeEventListener('resize', calculateHeights);
-  }, []);
-
-  const isOpen = rightPanelState === 'editor' || rightPanelState === 'roster';
-
-  useEffect(() => {
-      if (isOpen) {
-          // If opening, start at collapsed height. If already open, maintain current height.
-          const target = sheetHeight.get() > 0 ? sheetHeight.get() : collapsedHeight;
-          if (target > 0) {
-              controls.start({ height: target });
-          }
-      } else {
-          controls.start({ height: 0 }); // When closed, fully collapse
-          sheetHeight.set(0);
-      }
-  }, [isOpen, controls, collapsedHeight, sheetHeight]);
-
-  // Pointer Event Handlers for Resizing
-  const handlePointerMove = useCallback((e: PointerEvent) => {
-      if (!isDragging.current) return;
-
-      const deltaY = startY.current - e.clientY; // Dragging UP (negative clientY delta) increases height
-      let newHeight = startHeight.current + deltaY;
-
-      // Clamp height between min_drag_height (handle only) and expanded height
-      newHeight = Math.max(minDragHeight, Math.min(newHeight, expandedHeight));
-      sheetHeight.set(newHeight);
-  }, [minDragHeight, expandedHeight, sheetHeight]);
-
-  const handlePointerUpRef = useRef<() => void>(() => {});
-
-  const handlePointerUp = useCallback(() => {
-      if (!isDragging.current) return;
-      isDragging.current = false;
-
-      // Clean up listeners
-      window.removeEventListener('pointermove', handlePointerMove);
-      window.removeEventListener('pointerup', handlePointerUpRef.current);
-
-      const currentHeight = sheetHeight.get();
-      
-      // If dragged very low (near handle), close
-      if (currentHeight < minDragHeight + 20) {
-          onClose();
-          controls.start({ height: 0 });
-          sheetHeight.set(0);
-          return;
-      }
-      // When released, animate to the current height (no snapping).
-      controls.start({ height: currentHeight });
-  }, [sheetHeight, minDragHeight, controls, onClose, handlePointerMove]);
-
-  // Keep ref synced
-  useEffect(() => {
-    handlePointerUpRef.current = handlePointerUp;
-  }, [handlePointerUp]);
-
-  const handlePointerDown = useCallback((e: React.PointerEvent) => {
-      e.preventDefault(); // Prevent text selection
-      isDragging.current = true;
-      startY.current = e.clientY;
-      startHeight.current = sheetHeight.get();
-
-      // Attach window listeners to track drag outside the handle
-      window.addEventListener('pointermove', handlePointerMove, { passive: false });
-      window.addEventListener('pointerup', handlePointerUp);
-  }, [sheetHeight, handlePointerMove, handlePointerUp]);
-
-  // Cleanup on unmount
-  useEffect(() => {
-      return () => {
-          window.removeEventListener('pointermove', handlePointerMove);
-          // Use the ref for cleanup as well to be safe, though handlePointerUp is stable enough in dependency
-          window.removeEventListener('pointerup', handlePointerUpRef.current);
-      };
-  }, [handlePointerMove]);
-
-
-  if (isDesktop) return null; // Hide mobile sheet on desktop
+  if (rightPanelState !== "editor" && rightPanelState !== "roster") return null;
 
   return (
-    <AnimatePresence>
-      {/* We only render the sheet if it's in open state, otherwise its height is 0 */}
-      {isOpen && (
-        <motion.div
-            key="mobile-sheet"
-            ref={sheetRef}
-            initial={{ height: 0 }}
-            animate={controls}
-            exit={{ height: 0 }}
-            transition={{ type: "spring", damping: 25, stiffness: 300 }}
-            className="w-full bg-slate-950 border-t border-slate-800 shadow-2xl flex flex-col shrink-0"
-            style={{ height: sheetHeight, willChange: "height" }} // Use motion value for height
-        >
-            {/* Drag Handle */}
-            <div 
-                onPointerDown={handlePointerDown}
-                className="w-full h-6 flex items-center justify-center cursor-grab active:cursor-grabbing bg-slate-900 hover:bg-slate-800 transition-colors shrink-0 touch-none"
-            >
-                <div className="w-12 h-1.5 bg-slate-600 rounded-full" />
-            </div>
-
-            {/* Content */}
-            <div className="flex-1 overflow-hidden relative bg-slate-950">
-               {rightPanelState === 'editor' ? (
-                 <NodeEditor
-                    onClose={onClose}
-                    warId={warId}
-                    battlegroup={currentBattlegroup}
-                    nodeId={selectedNodeId}
-                    currentFight={selectedFight}
-                    onSave={onSave}
-                    onAttemptsSaved={onAttemptsSaved}
-                    champions={champions}
-                    players={players}
-                    onNavigate={onNavigate}
-                    currentWar={war}
-                    historyFilters={historyFilters}
-                    onHistoryFiltersChange={onHistoryFiltersChange}
-                    historyCache={historyCache}
-                    activeTactic={activeTactic}
-                    seasonBans={seasonBans}
-                    warBans={warBans}
-                    currentFights={currentFights}
-                    extraChampions={extraChampions}
-                    isReadOnly={isReadOnly}
-                    activeDefensePlan={activeDefensePlan}
-                    error={error}
-                />
-               ) : (
-                 <PlayerListContent
-                    players={players}
-                    currentFights={currentFights}
-                    highlightedPlayerId={highlightedPlayerId}
-                    onHighlightPlayer={onHighlightPlayer}
-                    onSelectPlayer={onSelectPlayer}
-                    currentBattlegroup={currentBattlegroup}
-                    extraChampions={extraChampions}
-                    onAddExtra={onAddExtra}
-                    onRemoveExtra={onRemoveExtra}
-                    champions={champions}
-                    onClose={onClose}
-                    war={war}
-                    isReadOnly={isReadOnly}
-                    activeDefensePlan={activeDefensePlan}
-                 />
-               )}
-            </div>
-        </motion.div>
+    <ResizableSheet onClose={onClose}>
+      {rightPanelState === 'editor' ? (
+        <NodeEditor
+          onClose={onClose}
+          warId={warId}
+          battlegroup={currentBattlegroup}
+          nodeId={selectedNodeId}
+          currentFight={selectedFight}
+          onSave={onSave}
+          onAttemptsSaved={onAttemptsSaved}
+          champions={champions}
+          players={players}
+          onNavigate={onNavigate}
+          currentWar={war}
+          historyFilters={historyFilters}
+          onHistoryFiltersChange={onHistoryFiltersChange}
+          historyCache={historyCache}
+          activeTactic={activeTactic}
+          seasonBans={seasonBans}
+          warBans={warBans}
+          currentFights={currentFights}
+          extraChampions={extraChampions}
+          isReadOnly={isReadOnly}
+          activeDefensePlan={activeDefensePlan}
+          error={error}
+        />
+      ) : (
+        <PlayerListContent
+          players={players}
+          currentFights={currentFights}
+          highlightedPlayerId={highlightedPlayerId}
+          onHighlightPlayer={onHighlightPlayer}
+          onSelectPlayer={onSelectPlayer}
+          currentBattlegroup={currentBattlegroup}
+          extraChampions={extraChampions}
+          onAddExtra={onAddExtra}
+          onRemoveExtra={onRemoveExtra}
+          champions={champions}
+          onClose={onClose}
+          war={war}
+          isReadOnly={isReadOnly}
+          activeDefensePlan={activeDefensePlan}
+        />
       )}
-    </AnimatePresence>
+    </ResizableSheet>
+  );
+}
+
+// Keep the height relative to the space below the BG switcher, including on rotation.
+function ResizableSheet({ onClose, children }: { onClose: () => void; children: ReactNode }) {
+  const [height, setHeight] = useState<number | null>(null);
+  const drag = useRef<{ id: number; y: number; height: number; available: number } | null>(null);
+  const moved = useRef(false);
+  const expanded = height !== null && height > 0.7;
+  const Chevron = expanded ? ChevronDown : ChevronUp;
+
+  return (
+    <div className={`${styles.sheet} flex min-h-0 shrink-0 flex-col overflow-hidden bg-slate-950 shadow-2xl`}
+      style={{ "--sheet-height": height === null ? undefined : height * 100 + "%" } as CSSProperties}>
+      <button type="button" aria-label={expanded ? "Collapse panel" : "Expand panel"}
+        className={`${styles.handle} h-7 shrink-0 touch-none select-none items-center justify-center gap-1.5 bg-[#0f1d33] text-sky-200 hover:bg-[#172b48] focus-visible:ring-inset focus-visible:ring-2 focus-visible:ring-sky-300 cursor-grab active:cursor-grabbing`}
+        onClick={event => {
+          if (!event.detail || !moved.current) setHeight(expanded ? null : 1);
+        }}
+        onKeyDown={event => {
+          if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+          event.preventDefault();
+          event.stopPropagation();
+          setHeight(event.key === "ArrowUp" ? 1 : null);
+        }}
+        onPointerDown={event => {
+          if (!event.isPrimary || event.button !== 0) return;
+          const panel = event.currentTarget.parentElement;
+          const available = panel?.parentElement?.clientHeight;
+          if (!panel || !available) return;
+          moved.current = false;
+          drag.current = { id: event.pointerId, y: event.clientY, height: panel.offsetHeight, available };
+          event.currentTarget.setPointerCapture(event.pointerId);
+        }}
+        onPointerMove={event => {
+          const start = drag.current;
+          if (!start || start.id !== event.pointerId) return;
+          const distance = start.y - event.clientY;
+          if (!moved.current && Math.abs(distance) < 5) return;
+          moved.current = true;
+          setHeight(Math.min(1, Math.max(32, start.height + distance) / start.available));
+        }}
+        onPointerUp={event => {
+          const start = drag.current;
+          if (!start || start.id !== event.pointerId) return;
+          if (moved.current && start.height + start.y - event.clientY < 60) onClose();
+          drag.current = null;
+        }}
+        onLostPointerCapture={event => {
+          if (drag.current?.id === event.pointerId) {
+            drag.current = null;
+            setHeight(null);
+          }
+        }}
+      >
+        <span className="h-1 w-10 rounded-full bg-[#7093b4]" />
+        <Chevron size={15} />
+      </button>
+      <div className="relative min-h-0 flex-1 overflow-hidden">{children}</div>
+    </div>
   );
 }

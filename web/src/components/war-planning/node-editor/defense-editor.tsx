@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useNodeNavigation } from "./use-node-navigation";
+import { useState, useCallback, useMemo } from "react";
 import { WarDefensePlacement, WarMapType, WarNodeAllocation, NodeModifier } from "@prisma/client";
 import { Champion } from "@/types/champion";
 import { Button } from "@/components/ui/button";
@@ -208,28 +209,7 @@ export default function DefenseEditor({
     }
   }
 
-  // Keyboard Navigation
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-        if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) {
-            return;
-        }
-
-        if (e.key === 'ArrowRight') {
-            onNavigate?.('right');
-        } else if (e.key === 'ArrowLeft') {
-            onNavigate?.('left');
-        } else if (e.key === 'ArrowUp') {
-            onNavigate?.('up');
-        } else if (e.key === 'ArrowDown') {
-            onNavigate?.('down');
-        }
-
-    };
-
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [onNavigate]);
+  useNodeNavigation(onNavigate);
 
   // Sort Players: Alphabetical, filtered by BG
   const availablePlayers = useMemo(() => {

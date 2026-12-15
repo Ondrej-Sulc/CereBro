@@ -21,7 +21,7 @@ import { Virtuoso } from "react-virtuoso";
 import { AttackPreferenceBadge } from "@/components/war-planning/attack-preference-badge";
 
 interface PlayerComboboxProps {
-  players: PlayerWithRoster[];
+  players: (Pick<PlayerWithRoster, "id" | "ingameName" | "avatar" | "attackPreferences"> & Partial<Pick<PlayerWithRoster, "roster">>)[];
   value: PlayerWithRoster["id"] | undefined;
   onSelect: (value: PlayerWithRoster["id"] | undefined) => void;
   panel?: PickerHeading;
@@ -167,7 +167,7 @@ export const PlayerCombobox = React.memo(function PlayerCombobox({
             itemContent={(index) => {
               const p = filteredPlayers[index];
               const rank = attackerId == null ? undefined
-                : p.roster.filter(r => r.championId === attackerId).sort(compareRosterEntries)[0];
+                : p.roster?.filter(r => r.championId === attackerId).sort(compareRosterEntries)[0];
               const markers = <>
                 {showAttackReservationMarker && rank?.reservedForAttack && (
                   <span className="text-xs text-amber-400 ml-1" aria-label="Reserved for attack">⚔️</span>

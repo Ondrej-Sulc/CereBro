@@ -1,0 +1,66 @@
+.dialog[role=dialog] {
+  width: min(442px, calc(100vw - 20px)); max-height: calc(100dvh - 24px); padding: 0;
+  display: flex; flex-direction: column; gap: 0; overflow: hidden;
+  color: #eef6ff; background: #0a1325; border: 1px solid #334d6b; border-radius: 17px;
+}
+.header > button:last-child {
+  display: grid; position: absolute; margin: 0; place-items: center; top: 10px; right: 10px; width: 36px; height: 36px;
+  opacity: 1; background: #0b1b34cf; border-radius: 50%; color: #c1d9f3;
+}
+.header > button:last-child:hover { background: #1c3656; color: white; }
+.dialog .header {
+  padding: 19px 48px 17px 20px; flex: none; position: relative; isolation: isolate; overflow: hidden;
+  text-align: left; background: linear-gradient(110deg, #102645, #193868); border-bottom: 1px solid #2e4666;
+}
+.dialog .header > svg { position: absolute; z-index: -1; inset: auto -15px 0 auto; height: 100%; width: auto; opacity: .46; }
+.header h2 { font-size: 22px; font-weight: 780; letter-spacing: -.025em; color: white; }
+.header p { color: #c3def9; font-size: 13px; overflow-wrap: anywhere; }
+.form { display: flex; min-height: 0; flex-direction: column; }
+.fields {
+  display: grid; gap: 16px; padding: 18px 20px; overflow-y: auto; overscroll-behavior: contain;
+  min-height: 0; scrollbar-color: #3a526e transparent; scrollbar-width: thin;
+}
+.fields label, .fields legend { font-size: 13px; font-weight: 620; color: #d3e4f8; }
+.fields input:not([type=radio]):not([aria-label]), .fields [role=combobox] {
+  height: 42px; background: #101f36; border-radius: 10px; border: 1px solid #304764;
+  color: white; font-size: 16px; box-shadow: none;
+}
+.fields input:not([type=radio]):not([aria-label]):focus, .fields [role=combobox]:focus { border-color: #63cbff; outline: 1px solid #63cbff; }
+.fields input::placeholder { color: #879fbd; }
+.fields [role=alert] { font-size: 13px; color: #ffabb7; }
+.fields [role=checkbox] { width: 19px; height: 19px; border: 1px solid #577699; border-radius: 5px; }
+.fields [role=checkbox][data-state=checked] { background: #65d0ff; color: #071930; }
+.maps { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; margin-top: 8px; }
+.maps label {
+  display: flex; gap: 9px; align-items: center; padding: 12px; border-radius: 12px; cursor: pointer;
+  background: #101e34; border: 1px solid #304766; color: #e6effc;
+}
+.maps small { display: block; color: #afc5de; font-size: 12px; font-weight: 500; }
+.maps label > svg:last-child { visibility: hidden; margin-left: auto; }
+.maps label:has(:checked) { background: #123553; border-color: #57c7ff; color: #95e0ff; }
+.maps label:has(:checked) > svg { visibility: visible; }
+.maps label:has(:focus-visible) { outline: 2px solid #a9e3ff; outline-offset: 2px; }
+.dialog .footer {
+  display: flex; justify-content: flex-end; flex-direction: row; gap: 9px; flex: none;
+  padding: 14px 20px; background: #0d1a2e; border-top: 1px solid #253b58;
+}
+.footer > button { height: 44px; margin: 0; border-radius: 10px; font-weight: 660; }
+.footer > button:first-child:not(:only-child) { background: transparent; color: #bed4ee; border: none; }
+.footer > button:first-child:not(:only-child):hover { background: #1b2e49; color: white; }
+.footer > button:last-child { flex: 1; }
+button.primary {
+  height: 44px; display: inline-flex; gap: 7px; background: #65d0ff; border: 1px solid #8adfff;
+  padding-inline: 16px; color: #04152a; font-weight: 700; font-size: 14px; border-radius: 11px;
+}
+button.primary:hover { background: #96e1ff; }
+@media (max-width: 470px) {
+  .fields { padding: 14px; gap: 13px; }
+  .header { padding: 16px 45px 14px 15px; }
+  .footer { padding: 12px 14px; }
+  .maps label { padding: 9px; gap: 6px; }
+  button.primary { padding-inline: 10px; font-size: 13px; gap: 4px; }
+}
+@media (max-width: 370px) {
+  .maps label > svg:first-of-type { display: none; }
+  button.primary { padding-inline: 7px; }
+}

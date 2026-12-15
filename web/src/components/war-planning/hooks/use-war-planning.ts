@@ -81,7 +81,7 @@ export function useWarPlanning({
   const [selectedPlayerId, setSelectedPlayerId] = useState<string | null>(null);
 
   // Data State
-  const [currentFights, setCurrentFights] = useState<FightWithNode[]>([]);
+  const [fightRows, setCurrentFights] = useState<FightWithNode[]>([]);
   // Bind death-summary availability to the response, including a successfully loaded empty BG.
   const [loadedFightsContext, setLoadedFightsContext] = useState<{ warId: string; battlegroup: number } | null>(null);
   const [nodesMap, setNodesMap] = useState<Map<number, WarNodeWithAllocations>>(new Map());
@@ -91,12 +91,21 @@ export function useWarPlanning({
   
   // Derived Selection
   const currentBattlegroup = parseInt(activeTab.replace("bg", ""));
+  // A snapshot can outlive its BG while the next request or an optimistic save is in flight.
+  const currentFights = useMemo(
+    () => fightRows.filter(f => f.warId === warId && f.battlegroup === currentBattlegroup),
+    [fightRows, warId, currentBattlegroup]
+  );
   const selectedFight = useMemo(() => {
     if (!selectedNodeId) return null;
-    return currentFights.find(f => f.warId === warId && f.battlegroup === currentBattlegroup && f.node.nodeNumber === selectedNodeId) || null;
-  }, [currentFights, selectedNodeId, warId, currentBattlegroup]);
+    return currentFights.find(f => f.node.nodeNumber === selectedNodeId) || null;
+  }, [currentFights, selectedNodeId]);
 
-  const [extraChampions, setExtraChampions] = useState<ExtraChampion[]>([]);
+  const [extras, setExtraChampions] = useState<ExtraChampion[]>([]);
+  const extraChampions = useMemo(
+    () => extras.filter(e => e.battlegroup === currentBattlegroup && e.warId === warId),
+    [extras, currentBattlegroup, warId]
+  );
   const [warBans, setWarBans] = useState<WarBanWithChampion[]>(initialWarBans);
   const [status, setStatus] = useState<WarStatus>(war.status);
   const [isUpdatingStatus, setIsUpdatingStatus] = useState(false);

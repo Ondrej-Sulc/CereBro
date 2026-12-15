@@ -1,5 +1,4 @@
-import { motion } from "framer-motion";
-import { cn } from "@/lib/utils";
+import styles from "./players.module.css";
 import { PlayerWithRoster, FightWithNode } from "@cerebro/core/data/war-planning/types";
 import { War } from "@prisma/client";
 import { ExtraChampion } from "../hooks/use-war-planning";
@@ -20,7 +19,7 @@ interface PlayerListPanelProps {
   onAddExtra: (playerId: string, championId: number) => void;
   onRemoveExtra: (extraId: string) => void;
   champions: Champion[];
-  war: War; // Add war prop
+  war: War;
   isReadOnly?: boolean;
   activeDefensePlan?: { placements: { defenderId: number | null; playerId: string | null }[] } | null;
 }
@@ -39,44 +38,32 @@ export const PlayerListPanel = ({
   onAddExtra,
   onRemoveExtra,
   champions,
-  war, // Destructure war prop
+  war,
   isReadOnly = false,
   activeDefensePlan,
 }: PlayerListPanelProps) => {
 
-  if (!isDesktop) return null; // Desktop only sidebar wrapper
+  if (!isDesktop) return null;
 
   return (
-    <motion.div
-      initial={{ width: isOpen ? 300 : 0, opacity: isOpen ? 1 : 0 }}
-      animate={{ width: isOpen ? 300 : 0, opacity: isOpen ? 1 : 0 }}
-      transition={{ duration: 0.3, ease: "easeInOut" }}
-      className={cn(
-        "flex flex-col border-r border-slate-800 bg-slate-950 h-full overflow-hidden relative shrink-0",
-        !isOpen && "w-0 border-none"
-      )}
-    >
-      <div className="h-full flex flex-col">
-          <div className="flex-1 overflow-hidden">
-             <PlayerListContent
-                players={players}
-                currentFights={currentFights}
-                highlightedPlayerId={highlightedPlayerId}
-                onHighlightPlayer={onHighlightPlayer}
-                onSelectPlayer={onSelectPlayer}
-                currentBattlegroup={currentBattlegroup}
-                extraChampions={extraChampions}
-                onAddExtra={onAddExtra}
-                onRemoveExtra={onRemoveExtra}
-                champions={champions}
-                onClose={onToggle}
-                war={war} // Pass war prop
-                isReadOnly={isReadOnly}
-                activeDefensePlan={activeDefensePlan}
-             />
-          </div>
-      </div>
-    </motion.div>
+    <aside className={styles.rail} data-open={isOpen} inert={!isOpen}>
+      <PlayerListContent
+        players={players}
+        currentFights={currentFights}
+        highlightedPlayerId={highlightedPlayerId}
+        onHighlightPlayer={onHighlightPlayer}
+        onSelectPlayer={onSelectPlayer}
+        currentBattlegroup={currentBattlegroup}
+        extraChampions={extraChampions}
+        onAddExtra={onAddExtra}
+        onRemoveExtra={onRemoveExtra}
+        champions={champions}
+        onClose={onToggle}
+        war={war}
+        isReadOnly={isReadOnly}
+        activeDefensePlan={activeDefensePlan}
+      />
+    </aside>
   );
 };
 

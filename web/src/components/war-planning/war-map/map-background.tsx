@@ -74,9 +74,9 @@ export const WarMapBackground = React.memo(function WarMapBackground({ isBigThin
         // === 2. Draw Paths ===
         ctx.save();
         ctx.strokeStyle = accentColor || "#22d3ee";
-        ctx.lineWidth = 2;
+        ctx.lineWidth = 2.5;
         ctx.setLineDash([10, 10]);
-        ctx.globalAlpha = 0.6;
+        ctx.globalAlpha = 0.72;
         ctx.shadowColor = accentColor || "#0891b2";
         ctx.shadowBlur = 15;
 
@@ -95,14 +95,20 @@ export const WarMapBackground = React.memo(function WarMapBackground({ isBigThin
 
         // === 3. Draw Stars (only within content bounds + fade zone) ===
         const starPadding = 400; // Stars extend a bit past content
-        const starCount = 300;
+        // Changing BG recolors the paths without shifting the star field.
+        let seed = 314;
+        const random = () => {
+            seed = (seed * 16807) % 2147483647;
+            return seed / 2147483647;
+        };
+        const starCount = 270;
         ctx.fillStyle = "white";
 
         for (let i = 0; i < starCount; i++) {
-            const x = contentBounds.minX - starPadding + Math.random() * (contentBounds.width + starPadding * 2);
-            const y = contentBounds.minY - starPadding + Math.random() * (contentBounds.height + starPadding * 2);
-            const r = Math.random() * 1.5 + 0.5;
-            const opacity = Math.random() * 0.7 + 0.3;
+            const x = contentBounds.minX - starPadding + random() * (contentBounds.width + starPadding * 2);
+            const y = contentBounds.minY - starPadding + random() * (contentBounds.height + starPadding * 2);
+            const r = random() * 1.5 + 0.5;
+            const opacity = random() * 0.5 + 0.2;
 
             ctx.globalAlpha = opacity;
             ctx.beginPath();

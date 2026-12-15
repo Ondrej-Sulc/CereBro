@@ -27,7 +27,7 @@ function fight(id: string, battlegroup: number): FightWithNode {
   return { id, warId: "war-1", battlegroup, nodeId: node.id, node, death: 3, player: null, attacker: null, defender: null } as FightWithNode;
 }
 function extras(battlegroup: number): ExtraChampion[] {
-  return [{ id: `extra-${battlegroup}`, battlegroup }] as ExtraChampion[];
+  return [{ id: `extra-${battlegroup}`, warId: "war-1", battlegroup }] as ExtraChampion[];
 }
 function progress(marker: number): WarProgress {
   return { marker } as unknown as WarProgress;
@@ -478,8 +478,12 @@ describe("war planning fight availability", () => {
     expect(current.selectedFight?.id).toBe("first");
     await switchBg(2);
     expect(current.selectedFight).toBeNull();
+    expect(current.selectedNodeId).toBe(4);
+    expect(current.currentFights).toEqual([]);
+    expect(current.extraChampions).toEqual([]);
     await settle(requests.at(-1)!, [fight("second", 2)]);
     expect(current.selectedFight?.id).toBe("second");
+    expect(current.extraChampions).toEqual(extras(2));
   });
 
   it.each([

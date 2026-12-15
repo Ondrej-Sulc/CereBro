@@ -1,14 +1,14 @@
 "use client";
 
+import { WarDialogHeader } from "./war-dialog-header";
+import styles from "./planner-dialog.module.css";
+
 import { useState } from "react";
-import { War, WarMapType, WarResult } from "@prisma/client";
+import { War, WarResult } from "@prisma/client";
 import {
     Dialog,
     DialogContent,
-    DialogDescription,
     DialogFooter,
-    DialogHeader,
-    DialogTitle,
     DialogTrigger,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -35,16 +35,16 @@ interface EditWarDialogProps {
   isFinished?: boolean;
 }
 
-export function EditWarDialog({ 
-  war, 
-  trigger, 
-  open: controlledOpen, 
+export function EditWarDialog({
+  war,
+  trigger,
+  open: controlledOpen,
   onOpenChange: setControlledOpen,
   isFinished = false
 }: EditWarDialogProps) {
   const { toast } = useToast();
   const [internalOpen, setInternalOpen] = useState(false);
-  
+
   const isControlled = controlledOpen !== undefined;
   const isOpen = isControlled ? controlledOpen : internalOpen;
   const onOpenChange = isControlled ? setControlledOpen : setInternalOpen;
@@ -91,16 +91,13 @@ export function EditWarDialog({
   return (
     <Dialog open={isOpen} onOpenChange={onOpenChange}>
         {trigger && <DialogTrigger asChild>{trigger}</DialogTrigger>}
-        <DialogContent className="sm:max-w-[425px] bg-slate-950 border-slate-800">
-            <DialogHeader>
-                <DialogTitle>Edit War Details</DialogTitle>
-                <DialogDescription>
-                    Update the war name, opponent, and metadata.
-                </DialogDescription>
-            </DialogHeader>
-            <div className="grid gap-4 py-4">
+        <DialogContent className={styles.dialog}>
+            <WarDialogHeader title="Edit war details">
+                Season {war.season} · {war.warNumber ? `War ${war.warNumber}` : "Offseason"} · {war.enemyAlliance || war.name}
+            </WarDialogHeader>
+            <div className={styles.fields}>
                 <div className="space-y-2">
-                    <Label htmlFor="edit-name">War Name (Optional)</Label>
+                    <Label htmlFor="edit-name">War name (optional)</Label>
                     <Input
                         id="edit-name"
                         value={editData.name}
@@ -110,7 +107,7 @@ export function EditWarDialog({
                     />
                 </div>
                 <div className="space-y-2">
-                    <Label htmlFor="edit-opponent">Opponent Alliance</Label>
+                    <Label htmlFor="edit-opponent">Opponent alliance</Label>
                     <Input
                         id="edit-opponent"
                         value={editData.enemyAlliance}
@@ -121,20 +118,20 @@ export function EditWarDialog({
                 </div>
 
                 <div className="flex items-center space-x-2 py-1">
-                    <Checkbox 
-                        id="edit-isOffSeason" 
+                    <Checkbox
+                        id="edit-isOffSeason"
                         checked={isOffSeasonEdit}
                         onCheckedChange={(checked) => setIsOffSeasonEdit(checked as boolean)}
                     />
-                    <Label 
-                        htmlFor="edit-isOffSeason" 
+                    <Label
+                        htmlFor="edit-isOffSeason"
                         className="text-sm font-medium leading-none cursor-pointer"
                     >
-                        Off Season War
+                        Offseason war
                     </Label>
                 </div>
 
-                <div className="grid grid-cols-2 gap-4">
+                <div className="grid grid-cols-3 gap-3">
                     <div className="space-y-2">
                         <Label htmlFor="edit-season">Season</Label>
                         <Input
@@ -153,16 +150,17 @@ export function EditWarDialog({
                         <Label htmlFor="edit-warNumber">War #</Label>
                         {isOffSeasonEdit ? (
                              <Input
+                                id="edit-warNumber"
                                 disabled
                                 value="Off-Season"
                                 className="bg-slate-900 border-slate-800 opacity-50"
                              />
                         ) : (
-                            <Select 
-                                value={String(editData.warNumber)} 
+                            <Select
+                                value={String(editData.warNumber)}
                                 onValueChange={(val) => setEditData({ ...editData, warNumber: parseInt(val) })}
                             >
-                                <SelectTrigger className="bg-slate-900 border-slate-800">
+                                <SelectTrigger id="edit-warNumber" className="bg-slate-900 border-slate-800">
                                     <SelectValue />
                                 </SelectTrigger>
                                 <SelectContent className="bg-slate-950 border-slate-800">
@@ -173,15 +171,13 @@ export function EditWarDialog({
                             </Select>
                         )}
                     </div>
-                </div>
-                <div className="grid grid-cols-2 gap-4">
                     <div className="space-y-2">
                         <Label htmlFor="edit-tier">Tier</Label>
-                        <Select 
-                            value={String(editData.warTier)} 
+                        <Select
+                            value={String(editData.warTier)}
                             onValueChange={(val) => setEditData({ ...editData, warTier: parseInt(val) })}
                         >
-                            <SelectTrigger className="bg-slate-900 border-slate-800">
+                            <SelectTrigger id="edit-tier" className="bg-slate-900 border-slate-800">
                                 <SelectValue />
                             </SelectTrigger>
                             <SelectContent className="bg-slate-950 border-slate-800">
@@ -192,33 +188,33 @@ export function EditWarDialog({
                         </Select>
                     </div>
                 </div>
-                <div className="grid grid-cols-1 gap-6 pt-2">
+                <div className="grid grid-cols-1 gap-4">
                     <div className="space-y-3">
-                        <Label htmlFor="edit-enemyDeaths" className="text-sm font-semibold text-slate-400 uppercase tracking-wider">Enemy Deaths</Label>
-                        <DeathCounter 
+                        <Label htmlFor="edit-enemyDeaths" className="text-sm font-semibold text-slate-400 uppercase tracking-wider">Enemy deaths</Label>
+                        <DeathCounter
                             id="edit-enemyDeaths"
-                            value={typeof editData.enemyDeaths === 'number' ? editData.enemyDeaths : 0} 
-                            onChange={(val) => setEditData({ ...editData, enemyDeaths: val })} 
+                            value={typeof editData.enemyDeaths === 'number' ? editData.enemyDeaths : 0}
+                            onChange={(val) => setEditData({ ...editData, enemyDeaths: val })}
                         />
                     </div>
                     {isFinished && (
                         <div className="space-y-3">
-                            <Label htmlFor="edit-result" className="text-sm font-semibold text-slate-400 uppercase tracking-wider">War Result</Label>
-                            <ResultSwitch 
+                            <Label htmlFor="edit-result" className="text-sm font-semibold text-slate-400 uppercase tracking-wider">War result</Label>
+                            <ResultSwitch
                                 id="edit-result"
-                                value={editData.result} 
-                                onChange={(val) => setEditData({ ...editData, result: val })} 
+                                value={editData.result}
+                                onChange={(val) => setEditData({ ...editData, result: val })}
                             />
                         </div>
                     )}
                 </div>
             </div>
-            <DialogFooter>
+            <DialogFooter className={styles.footer}>
                 <Button variant="outline" onClick={() => onOpenChange && onOpenChange(false)} className="bg-slate-900 border-slate-800 hover:bg-slate-800 hover:text-white">
                     Cancel
                 </Button>
-                <Button onClick={handleUpdateWar} disabled={isEditing} className="bg-sky-600 hover:bg-sky-500 text-white">
-                    {isEditing ? "Updating..." : "Save Changes"}
+                <Button onClick={handleUpdateWar} disabled={isEditing} className={styles.primary}>
+                    {isEditing ? "Updating..." : "Save changes"}
                 </Button>
             </DialogFooter>
         </DialogContent>

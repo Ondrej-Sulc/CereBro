@@ -1,0 +1,48 @@
+.map {
+  container: war-map / size; overflow: hidden; isolation: isolate;
+  background: radial-gradient(ellipse at 60% 45%, #0b1c34, #050d1e 67%, #040a18);
+}
+.top {
+  position: absolute; inset: 12px 12px auto; z-index: 1;
+  display: flex; justify-content: space-between; gap: 6px; pointer-events: none;
+}
+.cluster {
+  display: flex; align-items: center; padding: 2px; gap: 1px; border-radius: 11px; pointer-events: auto;
+  background: #0c192fee; border: 1px solid #354c6c; box-shadow: 0 3px 12px #02061750;
+}
+.cluster button, .legend, .numbers button { display: flex; align-items: center; justify-content: center; }
+.cluster button {
+  min-width: 34px; min-height: 34px; gap: 6px; font-size: 13px; font-weight: 580;
+  color: #d3e2f5; border-radius: 8px; padding-inline: 8px;
+}
+.cluster .jump { gap: 4px; padding-inline: 9px; }
+.cluster .jump svg:first-child { color: #73d5ff; }
+.cluster button:hover { color: white; background: #203554; }
+.cluster button[aria-pressed=true], .cluster button[data-state=open] { color: #9de2ff; background: #174561; }
+.cluster button:focus-visible, .numbers button:focus-visible { outline: 2px solid #80dcff; outline-offset: -2px; }
+.zoom { position: absolute; bottom: max(12px, env(safe-area-inset-bottom)); right: 12px; z-index: 1; }
+.legend { justify-content: flex-start; gap: 5px; font-size: 11px; color: #c2d4eb; margin: 12px; }
+.legend i { width: 7px; height: 7px; border-radius: 50%; flex: none; background: #66d8b8; }
+.legend i + i { margin-left: auto; background: #f9c776; }
+.legend i:last-of-type { background: #8096b5; }
+.numbers { display: grid; grid-template-columns: repeat(6,minmax(0,1fr)); gap: 5px; padding: 0 12px 14px; }
+.numbers button {
+  height: 40px; font-size: 14px; font-weight: 650; color: #bed0ea; background: #122139;
+  border: 1px solid #2f4564; border-radius: 9px; font-variant-numeric: tabular-nums;
+}
+.numbers [data-assignment="Assigned"] { background: #10323a; border-color: #216058; color: #97f0d7; }
+.numbers [data-assignment="Needs assignment"] { background: #302734; border-color: #58413a; color: #ffda92; }
+.numbers button[aria-current=true], .numbers button:hover { background: #64ccff; border-color: #abe9ff; color: #061327; }
+@container war-map (max-width: 620px) {
+  .cluster button span { display: none; }
+  .top { inset: 8px 8px auto; }
+  .zoom { bottom: max(8px, env(safe-area-inset-bottom)); right: 8px; }
+}
+@media (pointer: coarse), (max-width: 768px) {
+  .cluster button { min-width: 40px; min-height: 40px; }
+}
+@container war-map (max-height: 180px) {
+  .top { top: 4px; }
+  .cluster button { min-width: 31px; min-height: 30px; }
+  .zoom { bottom: 4px; }
+}
