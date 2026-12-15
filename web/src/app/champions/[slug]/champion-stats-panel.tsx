@@ -73,7 +73,7 @@ function PrestigeChartAction({ view }: { view: ChampionDetailsView }) {
   if (!stat || !isRecordedValue(view.prestige)) return null
   const endpoints = view.champion.prestigeData.filter(point => point.rarity === stat.rarity && point.rank === stat.rank && isRecordedValue(point.prestige))
   if (endpoints.length < 2) return null
-  const points = expandMcocPrestigeCurve({ prestigeData: endpoints, stat }).map(point => ({
+  const points = expandMcocPrestigeCurve({ gameId: view.champion.gameId, prestigeData: endpoints, stat }).map(point => ({
     ...point,
     prestige: applyAscensionToPrestige(point.prestige, stat.rarity, view.ascensionLevel)!,
   }))

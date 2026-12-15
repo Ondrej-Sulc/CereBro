@@ -1,3 +1,4 @@
+import { prestigeProjectionSelect, prestigeProjectionSigs } from "@/lib/mcoc-prestige";
 import { NextRequest, NextResponse } from "next/server";
 import { getUserPlayerWithAlliance } from "@/lib/auth-helpers";
 import { buildGlobalPrestigeList, normalizeGlobalPrestigeListOptions } from "@/lib/global-prestige-list";
@@ -63,8 +64,8 @@ export const GET = withRouteContext(async (req: NextRequest) => {
         },
       }),
       prisma.championPrestige.findMany({
-        where: { sig: { in: [0, 1, 99, 200] } },
-        select: { championId: true, rarity: true, rank: true, sig: true, prestige: true },
+        where: { sig: { in: prestigeProjectionSigs } },
+        select: prestigeProjectionSelect,
       }),
     ]);
 

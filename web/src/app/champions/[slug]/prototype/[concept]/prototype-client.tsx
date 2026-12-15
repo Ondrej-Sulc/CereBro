@@ -33,7 +33,7 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { getChampionClassColors } from "@/lib/championClassHelper"
 import { getChampionImageUrlOrPlaceholder } from "@/lib/championHelper"
-import { applyAscensionToStatValue, maxSigForRarity, projectMcocPrestige } from "@/lib/mcoc-prestige"
+import { applyAscensionToStatValue, expandMcocPrestigeCurve, maxSigForRarity, projectMcocPrestige } from "@/lib/mcoc-prestige"
 import { clampRecordedAscensionLevel, getAscensionEffects } from "@cerebro/core/domain/champion-ascension"
 import {
   formatGameText,
@@ -163,6 +163,7 @@ export function ChampionPrototype(props: PrototypeProps) {
     ascensionLevel: effectiveAscension,
     ascensionOptions: Array.from({ length: (ascensionRules?.maxLevel ?? 0) + 1 }, (_, level) => level),
     prestige: projectMcocPrestige({
+      gameId: champion.gameId,
       prestigeData: champion.prestigeData,
       stat: selectedStat,
       sigLevel: cappedSig,
@@ -1567,11 +1568,11 @@ function DossierMetric({ label, value }: { label: string; value: string }) {
 }
 
 function DossierPrestigeMetric({ view }: { view: PrototypeView }) {
-  const points = view.champion.prestigeData
-    .filter(point => String(point.rarity) === view.selectedRarity && String(point.rank) === view.selectedRank)
-    .map(point => ({ sig: point.sig, value: point.prestige }))
-    .filter(point => Number.isFinite(point.sig) && Number.isFinite(point.value))
-    .sort((a, b) => a.sig - b.sig)
+  const points = view.selectedStat ? expandMcocPrestigeCurve({
+    gameId: view.champion.gameId,
+    prestigeData: view.champion.prestigeData,
+    stat: view.selectedStat,
+  }).map(point => ({ sig: point.sig, value: point.prestige })) : []
 
   if (points.length < 2) {
     return <DossierMetric label="Prestige" value={format(view.prestige)} />

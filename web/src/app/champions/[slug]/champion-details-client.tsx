@@ -94,6 +94,7 @@ export function ChampionDetailsClient(props: ChampionDetailsProps) {
     ascensionRules,
     ascensionOptions: Array.from({ length: (champion.ascensionRules === undefined ? maxAscensionLevelForRarity(selectedStat?.rarity) : ascensionRules?.maxLevel ?? 0) + 1 }, (_, level) => level),
     prestige: projectMcocPrestige({
+      gameId: champion.gameId,
       prestigeData: champion.prestigeData,
       stat: selectedStat,
       sigLevel: cappedSig,

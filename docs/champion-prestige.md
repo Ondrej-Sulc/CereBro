@@ -12,11 +12,10 @@ other rarities              = round10(basePrestige(sig))
 round10(x)                  = Math.round(x / 10) × 10 for positive x, else 0
 ```
 
-Signature 0, 1 and maximum signature use their stored endpoints. Intermediate
-signatures use the existing rarity curve and round the interpolated base to an
-integer **before** ascension. Signature bounds, rank lookup and fallback behavior
-are unchanged. Rank endpoints describe the standard maximum champion level at
-that rank; this API does not project arbitrary champion levels.
+Signature 0, 1 and maximum signature use their stored endpoints when available.
+Intermediate signatures use the champion's rating curve at that rarity and round
+the interpolated base to an integer **before** ascension. Rank endpoints describe
+the standard maximum champion level at that rank.
 
 There is no rounding between ascension steps. Do not multiply the **displayed**
 A1 value to obtain A2. Keep the base endpoint/curve and apply the whole power,
@@ -27,6 +26,40 @@ contract, rather than claiming universal server integer parity. For example,
 the synthetic base 11,030 produces 12,870 with final-only rounding versus
 12,860 with intermediate integer rounding. This is a contract test, not another
 observed game build.
+
+## Champion curves and the December 2026 audit
+
+Use the champion's stable game ID in every projection. For indexed roster
+lookups and the curve API, include the related champion via
+`prestigeProjectionSelect`. A missing identity falls back to the rarity curve.
+The table in `mcoc-prestige.ts` records exceptions for the December game build.
+
+To refresh this list, follow each tier's signature ability IDs through panel
+components to the secondary rating curve (ability field 20) and its exponent
+(curve field 5). Inspect the 99-sig and 200-sig tiers separately. Some components
+only have a secondary curve, so a display-only ability export can miss them.
+Compare against several observed intermediate signatures before assigning a
+shape. With maximum signature M, the fraction of progress from sig 1 to M for
+a power curve is `(sig^e - 1) / (M^e - 1)`.
+
+- The 200-sig split curve uses e = 0.535. Domino and Iron Man (Infinity War)
+  use 0.65. Juggernaut, Iron Fist and New Xavier School Cyclops follow
+  `ln(sig) / ln(M)`. At 7-star R5, Juggernaut has sig 1 and 200 values of
+  28,520 and 38,330. Sig 100 displays 37,050, up from the generic 34,620.
+- Some 99-sig tiers use the 0.66 power curve. Kitty Pryde's low-rarity
+  interpolation is an empirical fit of 89.2% power and 10.8% logarithmic
+  progress to the nine intermediate 4-star R5 samples, including 4,605
+  at sig 50. Rounded source endpoints can produce a difference of one
+  display increment.
+- When sig 1 is missing, estimate it from sig 20 and maximum only if the
+  sample lies strictly between sig 0 and maximum. Preserve a valid maximum
+  even without sig 1. Reject mixed 99/200-sig data when the lower tier has
+  no valid maximum. Historical samples can cross tiers or drop with
+  increasing signatures, so never substitute the whole stored series.
+- Conflicting duplicate signature imports must be resolved at source before
+  retrying. Thor (Ragnarok)'s July capture assigned different builds to the
+  same rank. Match the captured health and attack to the rank and check the
+  resulting endpoints independently before correcting a record.
 
 ## Gameplay reproduction and cause
 

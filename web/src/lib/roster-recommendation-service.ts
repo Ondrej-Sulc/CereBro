@@ -1,3 +1,4 @@
+import { prestigeProjectionSelect, prestigeProjectionSigs } from "@/lib/mcoc-prestige";
 import { prisma } from "@/lib/prisma";
 import { ChampionClass } from "@prisma/client";
 import type { ChampionImages } from "@/types/champion";
@@ -82,8 +83,8 @@ export async function loadRosterPrestigeInsights(
     }
 
     const prestigeRows = await prisma.championPrestige.findMany({
-        where: { sig: { in: [0, 1, 99, 200] } },
-        select: { championId: true, rarity: true, rank: true, sig: true, prestige: true },
+        where: { sig: { in: prestigeProjectionSigs } },
+        select: prestigeProjectionSelect,
     });
 
     return calculateRosterPrestigeInsights(roster, prestigeRows, options);

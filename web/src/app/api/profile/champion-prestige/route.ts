@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import logger from "@/lib/logger";
 import { withRouteContext } from "@/lib/with-request-context";
-import { expandMcocPrestigeCurve } from "@/lib/mcoc-prestige";
+import { expandMcocPrestigeCurve, prestigeProjectionSelect } from "@/lib/mcoc-prestige";
 
 const querySchema = z.object({
   championId: z.coerce.number(),
@@ -29,7 +29,7 @@ export const GET = withRouteContext(async (req: Request) => {
         rank,
       },
       orderBy: { sig: 'asc' },
-      select: { championId: true, rarity: true, rank: true, sig: true, prestige: true },
+      select: prestigeProjectionSelect,
     });
 
     if (prestige.length === 0) {

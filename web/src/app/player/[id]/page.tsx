@@ -342,6 +342,7 @@ export default async function PlayerProfilePage({ params, searchParams }: Player
                         <TopChampionsGallery count={roster.length} className={!recentFights.length ? "lg:grid-cols-10" : undefined}>
                             {roster.map(r => {
                                 const prestige = projectMcocPrestige({
+                                    gameId: r.champion.gameId,
                                     prestigeData: r.champion.prestigeData,
                                     stat: { rarity: r.stars, rank: r.rank, prestige: null },
                                     sigLevel: r.sigLevel,

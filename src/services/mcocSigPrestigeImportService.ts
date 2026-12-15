@@ -246,6 +246,9 @@ export async function importMcocSigPrestige(
   let baselineRows = 0;
   let maxSigRows = 0;
   let skippedRows = 0;
+  // Match the database unique key. A bad capture can label two different
+  // ranks identically, making the result depend on upsert order.
+  const values = new Map<string, number>();
 
   for (const gameChampion of data.champions) {
     const champion = matched.get(gameChampion.gameId);
@@ -259,6 +262,12 @@ export async function importMcocSigPrestige(
             skippedRows++;
             continue;
           }
+          const key = [champion.id, tier.rarity, rank.rank, rank.sigLevel].join(':');
+          const previous = values.get(key);
+          if (previous != null && previous !== rank.prestige) {
+            conflicts.push(`${gameChampion.gameId} ${tier.rarity}* R${rank.rank} sig ${rank.sigLevel}: ${previous} vs ${rank.prestige}`);
+          }
+          values.set(key, rank.prestige);
           maxSigRows++;
           ranksSeen.add(rank.rank);
         }
@@ -287,7 +296,7 @@ export async function importMcocSigPrestige(
 
   if (!options.write) return report;
   if (!report.canWrite) {
-    throw new Error('Refusing to write while ambiguous or conflicting champions remain.');
+    throw new Error('Refusing to write while ambiguous champions or conflicting prestige data remain.');
   }
 
   report.written = await writeImport(prisma, data, matched, baselineLookup);

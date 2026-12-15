@@ -3,6 +3,7 @@ import { maxRecordedAscensionForRarity, recordedAscensionStatBonus } from "@cere
 import { getAscensionEffects, type ChampionAscensionRules } from "@cerebro/core/domain/champion-ascension";
 
 export type McocPrestigeEndpoint = {
+  champion?: { gameId: string | null };
   rarity: number;
   rank: number;
   sig: number;
@@ -86,46 +87,114 @@ export function applyAscensionToStatValue(
   return Math.round(value * multiplier);
 }
 
+// The secondary rating curve on the signature panel is distinct from its
+// displayed ability curve. Keys are stable game IDs, never database IDs.
+const log200 = new Set(["cyclops", "ironfist", "juggernaut"]);
+const split200 = new Set([
+  "captainamerica_movie", "daredevil_netflix", "doc_ock", "gambit", "hulk_ragnarok",
+  "karlmordo", "moonknight", "morningstar", "scarletwitch", "shehulk", "spiderman_movie",
+  "ultron", "venomtheduck", "doombot_cosmic", "doombot_mutant", "doombot_mystic",
+  "doombot_science", "doombot_skill", "doombot_tech",
+]);
+const power99 = new Set([
+  "annihilus", "beast", "blackpanther_cw", "blackwidow_timely", "cable", "captainmarvel_movie",
+  "darkhawk", "doctordoom", "guillotine_2099", "jeangrey_current", "maestro_trophy",
+  "mistersinister", "nicominoru", "nightthrasher", "nova", "omegared", "punisher", "ronin",
+  "maker", "thor_ragnarok", "spiderman_pavitr", "jjj_spiderslayer", "starlord_stellar", "mbaku",
+  "wave", "hobgoblin_philurich", "spiderman_noir", "green_goblin_stellar", "colossus_aoa",
+  "ghostrider_reyes", "humantorch_victorious", "invisiblewoman_victorious",
+  "mrfantastic_victorious", "thing_victorious",
+]);
+
+function powerCurve(max: number, exponent: number) {
+  return Array.from({ length: max }, (_, i) =>
+    (Math.pow(i + 1, exponent) - 1) / (Math.pow(max, exponent) - 1));
+}
+
+const logarithmic200 = Array.from({ length: 200 }, (_, i) => Math.log(i + 1) / Math.log(200));
+const splitCurve = powerCurve(200, 0.535);
+const power65Curve = powerCurve(200, 0.65);
+const shortCurve = powerCurve(99, 0.66);
+// Kitty's measured low-rarity progression blends both shapes (see docs/champion-prestige.md).
+const kittyCurve = shortCurve.map((factor, i) => 0.892 * factor + 0.108 * Math.log(i + 1) / Math.log(99));
+
+function signatureCurve(rarity: number, gameId?: string | null): readonly number[] | undefined {
+  if (gameId && rarity >= 5 && rarity <= 7) {
+    if (log200.has(gameId)) return logarithmic200;
+    if (split200.has(gameId)) return splitCurve;
+    if (gameId === "domino" || gameId === "ironman_movie") return power65Curve;
+  }
+  if (gameId && rarity >= 2 && rarity <= 4) {
+    if (gameId === "kittypryde") return kittyCurve;
+    if (power99.has(gameId)) return shortCurve;
+  }
+  return MCOC_PRESTIGE_RARITY_CURVES[rarity as keyof typeof MCOC_PRESTIGE_RARITY_CURVES];
+}
+
+// Older imports can lack sig 1. Only use the sig 20 anchor when it is
+// bracketed by this rank's unawakened and max values. Other historical
+// intermediate rows can be stale or even belong to a different tier.
+export const prestigeProjectionSigs = [0, 1, 20, 99, 200];
+export const prestigeProjectionSelect = {
+  championId: true, rarity: true, rank: true, sig: true, prestige: true,
+  champion: { select: { gameId: true } },
+} as const;
+
+function baseProjection(data: McocPrestigeEndpoint[], stat: McocPrestigeStat, gameId?: string | null) {
+  const maxSig = maxSigForRarity(stat.rarity);
+  const rows = data.filter(row => row.rarity === stat.rarity && row.rank === stat.rank);
+  const at = (sig: number) => rows.find(row => row.sig === sig)?.prestige;
+  const base = at(0) ?? stat.prestige ?? null;
+  const max = at(maxSig);
+  // Some legacy 2-star rows contain a complete 7-star build instead.
+  // Never publish that value for a 99-sig tier.
+  if (maxSig === 99 && at(200) != null && (max == null || (base != null && max < base))) {
+    return () => null;
+  }
+  const curve = signatureCurve(stat.rarity ?? 0, gameId ?? rows[0]?.champion?.gameId);
+  let first = at(1);
+  if (first == null && base != null && max != null && max > base) {
+    const sample = at(20);
+    const weight = curve?.[19];
+    if (sample != null && sample > base && sample < max && weight != null && weight < 1) {
+      first = Math.max(base, Math.round((sample - max * weight) / (1 - weight)));
+    }
+  }
+
+  return (sig: number) => {
+    if (base == null || sig === 0) return base;
+    if (sig === maxSig && max != null && max >= (first ?? base)) return max;
+    if (first == null) return base;
+    if (sig === 1 || max == null || max <= first) return first;
+    const factor = curve?.[sig - 1];
+    return factor == null ? first : Math.round(first + (max - first) * factor);
+  };
+}
+
 export function calculateMcocPrestige(
   prestigeData: McocPrestigeEndpoint[],
   stat: McocPrestigeStat | undefined,
-  sigLevel: number
+  sigLevel: number,
+  gameId?: string | null
 ) {
   if (!stat?.rarity) return stat?.prestige ?? null;
-
-  const maxSig = maxSigForRarity(stat.rarity);
-  const clampedSig = Math.max(0, Math.min(maxSig, Math.round(sigLevel)));
-  const rows = prestigeData.filter(row => row.rarity === stat.rarity && row.rank === stat.rank);
-  const prestige0 = rows.find(row => row.sig === 0)?.prestige ?? stat.prestige ?? null;
-  const prestige1 = rows.find(row => row.sig === 1)?.prestige ?? null;
-  const prestigeMax = rows.find(row => row.sig === maxSig)?.prestige ?? null;
-
-  if (prestige0 == null) return null;
-  if (clampedSig === 0) return prestige0;
-  if (prestige1 == null) return prestige0;
-  if (clampedSig === 1) return prestige1;
-  if (prestigeMax == null || prestigeMax <= prestige1) return prestige1;
-  if (clampedSig >= maxSig) return prestigeMax;
-
-  const curve = MCOC_PRESTIGE_RARITY_CURVES[stat.rarity as keyof typeof MCOC_PRESTIGE_RARITY_CURVES];
-  const factor = curve?.[clampedSig - 1];
-  if (factor == null) return prestige1;
-
-  return Math.round(prestige1 + (prestigeMax - prestige1) * factor);
+  return baseProjection(prestigeData, stat, gameId)(clampSigForRarity(sigLevel, stat.rarity));
 }
 
 export function projectMcocPrestige({
+  gameId,
   prestigeData,
   stat,
   sigLevel,
   ascensionLevel = 0,
 }: {
+  gameId?: string | null;
   prestigeData: McocPrestigeEndpoint[];
   stat: McocPrestigeStat | undefined;
   sigLevel: number;
   ascensionLevel?: number;
 }) {
-  const basePrestige = calculateMcocPrestige(prestigeData, stat, sigLevel);
+  const basePrestige = calculateMcocPrestige(prestigeData, stat, sigLevel, gameId);
   return applyAscensionToPrestige(basePrestige, stat?.rarity, ascensionLevel);
 }
 
@@ -167,44 +236,19 @@ function prestigeLookupKey(championId: number, rarity: number, rank: number) {
  * ascensionLevel=0 values; apply ascension with projectMcocPrestigeFromCurve.
  */
 export function expandMcocPrestigeCurve({
+  gameId,
   prestigeData,
   stat,
 }: {
+  gameId?: string | null;
   prestigeData: McocPrestigeEndpoint[];
   stat: McocPrestigeStat;
 }): McocPrestigePoint[] {
   const maxSig = maxSigForRarity(stat.rarity);
   const points: McocPrestigePoint[] = [];
-  const rows = prestigeData.filter(row => row.rarity === stat.rarity && row.rank === stat.rank);
-  const prestige0 = rows.find(row => row.sig === 0)?.prestige ?? stat.prestige ?? null;
-  const prestige1 = rows.find(row => row.sig === 1)?.prestige ?? null;
-  const prestigeMax = rows.find(row => row.sig === maxSig)?.prestige ?? null;
-  const curve = stat.rarity
-    ? MCOC_PRESTIGE_RARITY_CURVES[stat.rarity as keyof typeof MCOC_PRESTIGE_RARITY_CURVES]
-    : undefined;
-  const prestigeBySig = new Map<number, number>();
-
-  if (prestige0 == null) return points;
-
+  const project = baseProjection(prestigeData, stat, gameId);
   for (let sig = 0; sig <= maxSig; sig++) {
-    if (sig === 0) {
-      prestigeBySig.set(sig, prestige0);
-    } else if (prestige1 == null) {
-      prestigeBySig.set(sig, prestige0);
-    } else if (sig === 1) {
-      prestigeBySig.set(sig, prestige1);
-    } else if (prestigeMax == null || prestigeMax <= prestige1) {
-      prestigeBySig.set(sig, prestige1);
-    } else if (sig >= maxSig) {
-      prestigeBySig.set(sig, prestigeMax);
-    } else {
-      const factor = curve?.[sig - 1];
-      prestigeBySig.set(sig, factor == null ? prestige1 : Math.round(prestige1 + (prestigeMax - prestige1) * factor));
-    }
-  }
-
-  for (let sig = 0; sig <= maxSig; sig++) {
-    const prestige = prestigeBySig.get(sig);
+    const prestige = project(sig);
     if (prestige != null) points.push({ sig, prestige });
   }
 
