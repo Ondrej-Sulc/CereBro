@@ -492,6 +492,7 @@ model Player {
   defensePlacements  WarDefensePlacement[]
   extraChampions     WarExtraChampion[]
   playedInFights     WarFight[]                  @relation("PlayerInFight")
+  warBriefings       WarBriefing[]
   rosterUploadsAsActor  RosterUploadEvent[]         @relation("RosterUploadActor")
   rosterUploadsAsTarget RosterUploadEvent[]         @relation("RosterUploadTarget")
   sharedRosterScreenshots RosterDiagnostic[]
@@ -760,9 +761,25 @@ model War {
   bans           WarBan[]
   extraChampions WarExtraChampion[]
   fights         WarFight[]
+  briefings      WarBriefing[]
 
   @@unique([allianceId, season, warNumber])
   @@index([allianceId])
+}
+
+model WarBriefing {
+  warId        String
+  battlegroup  Int
+  playerId     String
+  snapshot     Json
+  fingerprint  String
+  capturedAt   DateTime @db.Timestamptz(3)
+  publishedAt  DateTime @default(now()) @db.Timestamptz(3)
+  war          War    @relation(fields: [warId], references: [id], onDelete: Cascade)
+  player       Player @relation(fields: [playerId], references: [id], onDelete: Cascade)
+
+  @@id([warId, battlegroup, playerId])
+  @@index([playerId])
 }
 
 model WarDefenseImportTrial {

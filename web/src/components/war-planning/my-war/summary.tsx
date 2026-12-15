@@ -47,6 +47,7 @@ export function WarSummary({ war, home = false }: { war: MyWar; home?: boolean }
         <p className={styles.kicker}><Swords size={15} />Season {war.season} · {war.warNumber ? `War ${war.warNumber}` : "Offseason"}</p>
         <h1>My War</h1>
         <p>{war.enemy && <>vs <strong>{war.enemy}</strong> · </>}{group}</p>
+        <p className="mt-1 text-xs text-sky-200">Shared <time dateTime={war.publishedAt.toISOString()}>{war.publishedAt.toLocaleString("en-GB", { timeZone: "UTC", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })} UTC</time></p>
       </div>
       {(war.team.length > 0 || home) && (
         <div className={styles.team}>

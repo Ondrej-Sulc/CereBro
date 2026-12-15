@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({ profile: vi.fn(), plan: vi.fn(), history: vi.f
 vi.mock("@/lib/auth-helpers", () => ({ getUserPlayerWithAlliance: mocks.profile }));
 vi.mock("@/lib/prisma", () => ({ prisma: {
   war: { findFirst: mocks.plan }, warFight: { findMany: mocks.history },
+  champion: { findMany: async () => [silk, dragon, warlock] },
 } }));
 vi.mock("next/navigation", () => ({ redirect: (url: string) => { throw Error(url); } }));
 
@@ -17,13 +18,16 @@ const silk = { id: 1, name: "Silk", class: "SCIENCE", images: {} };
 const dragon = { id: 2, name: "Dragon Man", class: "MYSTIC", images: {} };
 const warlock = { id: 3, name: "Warlock", class: "TECH", images: {} };
 const fight = {
-  id: "first", node: { nodeNumber: 4 }, nodeId: 104, playerId: "p", battlegroup: 2,
-  attacker: silk, defender: dragon, notes: "Wait for the link", prefightChampions: [],
+  id: "first", node: 4, nodeId: 104, attackerId: silk.id, defenderId: dragon.id,
+  notes: "Wait for the link", prefights: [],
 };
+const snapshot = {
+  tier: 1, mapType: "STANDARD", season: 64, warNumber: 7, enemy: "Opponent",
+  fights: [fight, { ...fight, id: "second", node: 50, nodeId: 150 }], tasks: [], extras: [],
+};
+const published = { battlegroup: 2, publishedAt: new Date(), snapshot };
 const plan = {
-  id: "war", warTier: 1, mapType: "STANDARD", season: 64, warNumber: 7, enemyAlliance: "Opponent",
-  fights: [fight, { ...fight, id: "second", node: { nodeNumber: 50 }, nodeId: 150 }],
-  alliance: { activeDefensePlan: null }, extraChampions: [],
+  id: "war", briefings: [published], alliance: { activeDefensePlan: null },
 };
 
 async function render(fight?: string) {
@@ -49,22 +53,21 @@ it("requires sign-in and never uses an administrator bypass for a personal brief
   expect((await render("first")).body.textContent).not.toContain("Opponent");
   expect(mocks.plan).toHaveBeenCalledWith(expect.objectContaining({
     where: { id: "war", status: "PLANNING", allianceId: "ours" },
-    select: expect.objectContaining({ fights: expect.objectContaining({
-      where: { OR: [{ playerId: "p" }, { prefightChampions: { some: { playerId: "p" } } }] },
+    select: expect.objectContaining({ briefings: expect.objectContaining({
+      where: { playerId: "p" },
     }) }),
   }));
   expect(mocks.history).not.toHaveBeenCalled();
 });
 
 it("suppresses an empty current plan and keeps support tasks separate from attacks", async () => {
-  mocks.plan.mockResolvedValueOnce({ ...plan, fights: [] });
+  mocks.plan.mockResolvedValueOnce({ ...plan, briefings: [], fights: [fight] });
   expect(await getMyWar(player)).toBeNull();
   expect(mocks.plan.mock.calls[0][0].orderBy[0]).toEqual({ createdAt: "desc" });
   mocks.plan.mockResolvedValueOnce({
-    ...plan, fights: [{ ...fight, playerId: "other", player: { ingameName: "Nova" },
-      prefightChampions: [{ playerId: "p", champion: warlock }] }],
+    ...plan, briefings: [{ ...published, snapshot: { ...snapshot, fights: [],
+      tasks: [{ championId: warlock.id, node: 4, target: "Nova" }], extras: [warlock.id] } }],
     alliance: { activeDefensePlan: { placements: [{ defenderId: warlock.id }] } },
-    extraChampions: [{ champion: warlock, battlegroup: 2 }],
   });
   const doc = await render("first");
   expect(doc.body.textContent).toContain("Warlock for Nova");
@@ -105,7 +108,9 @@ it("uses node IDs and tier for history and removes hidden siblings and duplicate
 });
 
 it("handles an incomplete Big Thing assignment without suggesting a standard path or videos", async () => {
-  mocks.plan.mockResolvedValueOnce({ ...plan, mapType: "BIG_THING", fights: [{ ...fight, attacker: null }] });
+  mocks.plan.mockResolvedValueOnce({ ...plan, briefings: [{ ...published, snapshot: {
+    ...snapshot, mapType: "BIG_THING", fights: [{ ...fight, attackerId: null }],
+  } }] });
   const doc = await render("first");
   expect(doc.body.textContent).toContain("Big Thing");
   expect(doc.body.textContent).not.toContain("Path 4");

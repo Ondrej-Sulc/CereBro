@@ -1,6 +1,7 @@
 'use server';
 
 import { getFightRecordings, fightHasVisibleRecording, canViewFightRecording } from '@cerebro/core/domain/war-recordings';
+import { buildBriefings, publicationState } from '@cerebro/core/domain/war-briefing';
 
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
@@ -212,15 +213,18 @@ export const getActiveTactic = withActionContext('getActiveTactic', async (seaso
     return tactic;
 });
 
-export type WarProgress = Record<number, { total: number; planned: number; missingNodes: number[] }>;
+export type WarProgress = Record<number, {
+  total: number; planned: number; missingNodes: number[];
+  publication?: ReturnType<typeof publicationState>;
+}>;
 
-export const getWarProgress = withActionContext('getWarProgress', async (warId: string): Promise<WarProgress | null> => {
+export const getWarProgress = withActionContext('getWarProgress', async (warId: string, currentBg: number): Promise<WarProgress | null> => {
   const player = await getUserPlayerWithAlliance();
   if (!player) return null;
 
   const war = await prisma.war.findUnique({
     where: { id: warId },
-    select: { mapType: true, allianceId: true }
+    select: { mapType: true, allianceId: true, status: true }
   });
 
   if (!war) return null;
@@ -260,6 +264,32 @@ export const getWarProgress = withActionContext('getWarProgress', async (warId: 
     }
   });
 
+  if (progress[currentBg] && war.status === "PLANNING" && canPlanAllianceWar(player, player.isBotAdmin)) {
+    const published = await prisma.warBriefing.findMany({
+      where: { warId, battlegroup: currentBg },
+      select: { playerId: true, fingerprint: true },
+    });
+    progress[currentBg].publication = "Draft";
+    if (published.length) {
+      const current = await prisma.war.findUnique({
+        where: { id: warId },
+        select: {
+          season: true, warNumber: true, warTier: true, mapType: true, enemyAlliance: true,
+          extraChampions: { where: { battlegroup: currentBg }, select: { playerId: true, battlegroup: true, championId: true } },
+          fights: {
+            where: { battlegroup: currentBg },
+            select: {
+              id: true, battlegroup: true, nodeId: true, node: { select: { nodeNumber: true } },
+              playerId: true, player: { select: { ingameName: true } },
+              attackerId: true, defenderId: true, notes: true,
+              prefightChampions: { select: { playerId: true, championId: true, player: { select: { ingameName: true } } } },
+            },
+          },
+        },
+      });
+      if (current) progress[currentBg].publication = publicationState(buildBriefings(current, currentBg), published);
+    }
+  }
   return progress;
 });
 

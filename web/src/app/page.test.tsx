@@ -222,8 +222,11 @@ it("prioritizes the active profile's briefing and keeps the planner and catalogs
   boundary.auth.mockResolvedValue({ user: { id: "user-1" } });
   boundary.player.mockResolvedValue({ id: "p", ingameName: "Sol", allianceId: "a", permissions: [] });
   boundary.plan.mockResolvedValueOnce({
-    id: "active", alliance: { activeDefensePlan: null }, season: 64, warNumber: 7, extraChampions: [],
-    fights: [{ playerId: "p", node: { nodeNumber: 4 }, battlegroup: 2, prefightChampions: [] }],
+    id: "active", alliance: { activeDefensePlan: null },
+    briefings: [{ battlegroup: 2, publishedAt: new Date(), snapshot: {
+      season: 64, warNumber: 7, tier: 1, enemy: null, mapType: "STANDARD", tasks: [], extras: [],
+      fights: [{ id: "f", node: 4, nodeId: 104, attackerId: null, defenderId: null, notes: null, prefights: [] }],
+    } }],
   });
   const document = await renderHome();
   expect(document.querySelector("main h1")?.textContent).toBe("My War");

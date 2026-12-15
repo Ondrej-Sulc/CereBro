@@ -10,6 +10,7 @@ import logger from '../loggerService';
 import { getChampionImageUrl } from '../../utils/championHelper';
 import { stripEmojis } from '../../utils/emojiHelper';
 import { config } from '../../config';
+import { publishWarBriefings } from './publishWarBriefings';
 
 function chunkArray<T>(arr: T[], size: number): T[][] {
     if (size <= 0) throw new RangeError(`chunkArray: size must be greater than 0, got ${size}`);
@@ -41,6 +42,7 @@ export async function distributeWarPlan(
         return result;
     }
 
+    const capturedAt = new Date();
     const war = await prisma.war.findUnique({
         where: { id: warId },
         include: {
@@ -69,7 +71,7 @@ export async function distributeWarPlan(
         }
     });
 
-    if (!war) {
+    if (!war || war.allianceId !== allianceId) {
         result.errors.push("War not found");
         return result;
     }
@@ -274,29 +276,39 @@ export async function distributeWarPlan(
         }
     }
 
-    // Group fights by Player
-    const playerFights = new Map<string, any[]>();
+    // Keep an individual delivery scoped to one profile and one battlegroup.
+    type Recipient = {
+        player: NonNullable<(typeof war.fights)[number]["player"]>;
+        bg: number;
+        fights: typeof war.fights;
+    };
+    const recipients = new Map<string, Recipient>();
+    const key = (bg: number, id: string) => `${bg}:${id}`;
+    function recipient(bg: number, player: Recipient["player"]) {
+        const id = key(bg, player.id);
+        const value = recipients.get(id) ?? { player, bg, fights: [] };
+        recipients.set(id, value);
+        return value;
+    }
     for (const fight of war.fights) {
-        if (!fight.playerId || !fight.player) continue;
-        if (targetPlayerId && fight.playerId !== targetPlayerId) continue;
-
-        const name = fight.player.ingameName.toLowerCase();
-        if (!playerFights.has(name)) playerFights.set(name, []);
-        playerFights.get(name)!.push(fight);
+        if (fight.player && (!targetPlayerId || fight.player.id === targetPlayerId)) {
+            recipient(fight.battlegroup, fight.player).fights.push(fight);
+        }
+        // A planner can explicitly send a support-only briefing.
+        if (targetPlayerId) {
+            for (const pf of fight.prefightChampions) {
+                if (pf.player?.id === targetPlayerId) recipient(fight.battlegroup, pf.player);
+            }
+        }
     }
-
-    // Group Extra Champions by Player
-    const playerExtras = new Map<string, any[]>();
-    for (const extra of war.extraChampions) {
-        if (!extra.playerId || !extra.player) continue;
-        if (targetPlayerId && extra.playerId !== targetPlayerId) continue;
-
-        const name = extra.player.ingameName.toLowerCase();
-        if (!playerExtras.has(name)) playerExtras.set(name, []);
-        playerExtras.get(name)!.push(extra);
+    if (targetPlayerId) {
+        for (const extra of war.extraChampions) {
+            if (extra.playerId === targetPlayerId) recipient(extra.battlegroup, extra.player);
+        }
     }
-
-    if (playerFights.size === 0) {
+    if (!recipients.size && (targetPlayerId || targetChannelId || !await prisma.warBriefing.count({
+        where: { warId, battlegroup: targetBattlegroup },
+    }))) {
         result.noData.push("No fights found for this war/battlegroup");
         return result;
     }
@@ -358,7 +370,7 @@ export async function distributeWarPlan(
         if (fight.prefightChampions && fight.prefightChampions.length > 0) {
             for (const pf of fight.prefightChampions) {
                 if (pf.playerId) {
-                    const placerId = pf.playerId;
+                    const placerId = key(fight.battlegroup, pf.playerId);
                     let championImage: string | undefined;
                     if (pf.champion?.images) {
                         championImage = getChampionImageUrl(pf.champion.images, '64', 'primary');
@@ -469,6 +481,19 @@ export async function distributeWarPlan(
         1: alliance.battlegroup1Color || "#ef4444",
         2: alliance.battlegroup2Color || "#22c55e",
         3: alliance.battlegroup3Color || "#3b82f6"
+    };
+
+    // A custom channel is often used for review. Only official deliveries publish.
+    const publishedGroups = new Set<number>();
+    const publish = async (bg: number, playerId?: string) => {
+        if (targetChannelId || war.status !== "PLANNING") return;
+        try {
+            await publishWarBriefings(war, bg, capturedAt, playerId);
+            if (!playerId) publishedGroups.add(bg);
+        } catch (error) {
+            logger.error({ err: error, warId, bg, playerId }, "Failed to publish My War");
+            result.errors.push(`Discord sent for BG ${bg}, but My War could not be updated.`);
+        }
     };
 
     // --- Overview Map Distribution ---
@@ -652,9 +677,11 @@ export async function distributeWarPlan(
 
                 logger.info(`Sent overview map to BG ${bg} channel`);
                 result.sent.push(`BG ${bg} Map`);
+                await publish(bg);
 
             } catch (e) {
                 logger.error({ err: e, bg }, "Failed to distribute overview map");
+                result.errors.push(`Failed to send the BG ${bg} overview map.`);
             }
         }
     }
@@ -664,14 +691,13 @@ export async function distributeWarPlan(
     if (targetChannelId) return result;
 
     // Process each player
-    for (const [playerName, fights] of playerFights) {
-        const bg = fights[0].battlegroup;
-        const playerObj = fights[0].player; // For capitalization and ID
+    for (const [recipientId, { player: playerObj, bg, fights }] of recipients) {
+        const playerName = playerObj.ingameName.toLowerCase();
 
         const thread = await getThread(bg, playerName);
 
-        const myPrefights = playerPrefightTasks.get(playerObj.id) || [];
-        const myExtras = playerExtras.get(playerName) || [];
+        const myPrefights = playerPrefightTasks.get(recipientId) || [];
+        const myExtras = war.extraChampions.filter(e => e.playerId === playerObj.id && e.battlegroup === bg);
 
         // --- Generate Map Image ---
         const bgMap = bgNodeMaps.get(bg);
@@ -724,7 +750,8 @@ export async function distributeWarPlan(
             new TextDisplayBuilder().setContent(
                 `## AW Plan for ${playerObj.ingameName}\n` +
                 `**${matchInfo}**\n` +
-                `${seasonInfo} (🗺️ ${mapName}) | [View Full Plan on Web](${planLink})`
+                `${seasonInfo} (🗺️ ${mapName}) | [View Full Plan on Web](${planLink})` +
+                (war.status === "PLANNING" ? `\n[Open My War](${planLink}/my-war)` : "")
             )
         );
         container.addSeparatorComponents(new SeparatorBuilder());
@@ -873,6 +900,7 @@ export async function distributeWarPlan(
             }
 
             result.sent.push(playerObj.ingameName);
+            if (!publishedGroups.has(bg)) await publish(bg, playerObj.id);
         } catch (e) {
             result.errors.push(`Failed to send to ${playerName}: ${e instanceof Error ? e.message : String(e)}`);
         }
