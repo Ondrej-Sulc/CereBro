@@ -1,5 +1,6 @@
 'use server';
 
+import { attemptLabel, creditLabel, isSolo } from '@cerebro/core/domain/war-attempts';
 import { getFightRecordings, canViewFightRecording } from '@cerebro/core/domain/war-recordings';
 import { getUserPlayerWithAlliance } from '@/lib/auth-helpers';
 
@@ -25,6 +26,7 @@ export type HistoricalFightStat = {
     avatar: string | null;
     battlegroup: number | null;
     death: number;
+    attempt?: string;
     videoId?: string;
     videoIds?: string[];
     prefightChampions: { name: string; images: ChampionImages }[];
@@ -194,7 +196,6 @@ export const getHistoricalNodeDefenseStats = withActionContext('getHistoricalNod
   if (!session?.user?.id) return [];
 
   const { minSeason, maxTier, minTier, seasons, allianceId, mapType } = options;
-  const viewer = await getUserPlayerWithAlliance();
 
   const fights = await prisma.warFight.findMany({
     where: {
@@ -320,7 +321,7 @@ export const getHistoricalCounters = withActionContext('getHistoricalCounters', 
     const stat = statsMap.get(attackerId)!;
     stat.totalFights++;
     stat.deaths += fight.death;
-    if (fight.death === 0 && !(fight.attemptCount > 1)) stat.solos++;
+    if (isSolo(fight)) stat.solos++;
     const videos = getFightRecordings(fight).filter(video => canViewFightRecording(video, fight.war.allianceId, viewer));
     if (videos.length) {
         stat.videoCount += videos.length;
@@ -342,6 +343,7 @@ export const getHistoricalCounters = withActionContext('getHistoricalCounters', 
         avatar: fight.player.avatar,
         battlegroup: fight.battlegroup,
         death: fight.death,
+        ...(fight.attemptCount > 1 && { attempt: attemptLabel(fight) + " · " + creditLabel(fight) }),
         videoId: videos[0]?.id,
         videoIds: videos.map(video => video.id),
         prefightChampions: prefights.map(p => ({ name: p.name, images: p.images as unknown as ChampionImages }))

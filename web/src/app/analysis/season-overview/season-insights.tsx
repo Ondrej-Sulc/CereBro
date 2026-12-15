@@ -192,7 +192,7 @@ export function SeasonInsights({ topDefenders, topAttackers, hardestNodes, onSel
                                                     {champ.name}
                                                 </span>
                                                 <div className="flex items-center gap-2 mt-0.5">
-                                                    <span className="text-[9px] text-slate-500 font-black uppercase tracking-tighter">{champ.fights} FIGHTS</span>
+                                                    <span className="text-[9px] text-slate-500 font-black uppercase tracking-tighter">{champ.fights} {champ.fights === 1 ? "FIGHT" : "FIGHTS"}</span>
                                                 </div>
                                             </div>
                                         </div>
@@ -288,7 +288,7 @@ export function SeasonInsights({ topDefenders, topAttackers, hardestNodes, onSel
                                                 <span className="font-black uppercase italic tracking-tight text-sm text-slate-200 truncate pr-2">Node {node.nodeNumber}</span>
                                                 <div className="flex items-center gap-1.5 mt-0.5">
                                                     <TrendingUp className="w-3 h-3 text-red-400 opacity-50" />
-                                                    <span className="text-[9px] text-slate-500 font-black uppercase tracking-tighter">{node.fights} FIGHTS</span>
+                                                    <span className="text-[9px] text-slate-500 font-black uppercase tracking-tighter">{node.fights} {node.fights === 1 ? "FIGHT" : "FIGHTS"}</span>
                                                 </div>
                                             </div>
                                         </div>

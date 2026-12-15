@@ -42,8 +42,8 @@ export function CombatHistoryDialog({ player, onClose }: CombatHistoryDialogProp
         <DialogContent className="bg-slate-950/95 border-slate-800 text-slate-200 max-w-2xl max-h-[90vh] flex flex-col backdrop-blur-xl shadow-[0_0_50px_rgba(0,0,0,0.5)] p-0 gap-0 overflow-hidden">
           <div className="absolute top-0 left-0 w-full h-32 bg-gradient-to-b from-slate-900/50 via-transparent to-transparent pointer-events-none" />
           
-          <DialogHeader className="p-6 pb-4 border-b border-slate-800/60 relative z-10 bg-slate-900/40 shrink-0">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <DialogHeader className="p-3 sm:p-6 sm:pb-4 border-b border-slate-800/60 relative z-10 bg-slate-900/40 shrink-0">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="flex items-center gap-4">
                     <>
                     <div className="relative">
@@ -57,8 +57,8 @@ export function CombatHistoryDialog({ player, onClose }: CombatHistoryDialogProp
                             <TrendingUp className="w-4 h-4 text-emerald-400" />
                         </div>
                     </div>
-                    <div className="flex flex-col">
-                        <DialogTitle className="text-3xl font-black uppercase italic tracking-tighter text-white">
+                    <div className="flex min-w-0 flex-col">
+                        <DialogTitle className="truncate text-2xl sm:text-3xl font-black uppercase italic tracking-tighter text-white">
                             <Link href={`/player/${player.playerId}`} onClick={onClose} className="hover:text-sky-400 hover:underline underline-offset-4 transition-colors">
                                 {player.playerName}
                             </Link>
@@ -72,9 +72,9 @@ export function CombatHistoryDialog({ player, onClose }: CombatHistoryDialogProp
                     </>
                 </div>
                 
-                <div className="flex items-center gap-4">
+                <div className="grid grid-cols-3 items-stretch gap-2 sm:flex sm:items-center sm:gap-4">
                     <div className={cn(
-                        "text-center border rounded-lg px-4 py-2 min-w-[80px]",
+                        "text-center border rounded-lg px-1 sm:px-4 py-2 min-w-0 sm:min-w-[80px]",
                         player.grade === 'S' ? "bg-yellow-950/30 border-yellow-500/40" : player.grade === 'A' ? "bg-emerald-950/30 border-emerald-500/40" : player.grade === 'B' ? "bg-sky-950/30 border-sky-500/40" : "bg-slate-950/50 border-slate-800/60"
                     )}>
                         <div className="text-xs font-black text-slate-500 uppercase mb-0.5">Rating</div>
@@ -85,13 +85,13 @@ export function CombatHistoryDialog({ player, onClose }: CombatHistoryDialogProp
                             {player.grade} {player.normalizedRating.toFixed(0)}
                         </div>
                     </div>
-                    <div className="text-center bg-slate-950/50 border border-slate-800/60 rounded-lg px-4 py-2 min-w-[100px]">
+                    <div className="text-center bg-slate-950/50 border border-slate-800/60 rounded-lg px-1 sm:px-4 py-2 min-w-0 sm:min-w-[100px]">
                         <div className="text-xs font-black text-slate-500 uppercase mb-0.5">Solo rate</div>
                         <div className="text-lg font-black italic text-emerald-400 font-mono">
                             {Math.max(0, ((player.fights - (player.nonSolos ?? player.deaths)) / (player.fights || 1)) * 100).toFixed(0)}%
                         </div>
                     </div>
-                    <div className="text-center bg-slate-950/50 border border-slate-800/60 rounded-lg px-4 py-2 min-w-[100px]">
+                    <div className="text-center bg-slate-950/50 border border-slate-800/60 rounded-lg px-1 sm:px-4 py-2 min-w-0 sm:min-w-[100px]">
                         <div className="text-xs font-black text-slate-500 uppercase mb-0.5">Fights / Deaths</div>
                         <div className="text-lg font-black italic font-mono">
                             <span className="text-slate-200">{player.fights}</span>
@@ -103,9 +103,9 @@ export function CombatHistoryDialog({ player, onClose }: CombatHistoryDialogProp
             </div>
           </DialogHeader>
 
-          <div className="p-6 relative z-10 overflow-y-auto flex-1 custom-scrollbar">
+          <div className="p-3 sm:p-6 relative z-10 min-h-0 overflow-y-auto flex-1 custom-scrollbar">
             {!!player.sharedFights && <div className="mb-4 rounded-lg border border-sky-900 bg-sky-950/30 p-3 text-sm text-sky-100">
-              <strong>{!!player.estimatedFights && "≈"}{Number((player.fightCredit ?? 0).toFixed(2))} fight credit</strong> · {player.sharedFights} shared · {player.cleanups ?? 0} cleanups
+              <strong>{!!player.estimatedFights && "≈"}{Number((player.fightCredit ?? 0).toFixed(2))} fight credit</strong> · {player.sharedFights} shared · {player.cleanups ?? 0} {player.cleanups === 1 ? 'cleanup' : 'cleanups'}
               {!!player.estimatedFights && <p className="mt-1 text-xs text-slate-300">≈ includes estimated equal splits</p>}
             </div>}
             <div className="space-y-4">
@@ -122,20 +122,20 @@ export function CombatHistoryDialog({ player, onClose }: CombatHistoryDialogProp
                                 className="py-3 px-4 border-b border-slate-800/40 bg-slate-900/40 group-hover/war:bg-slate-900/60 transition-colors cursor-pointer"
                                 onClick={() => toggleWar(war.warId)}
                             >
-                            <div className="flex items-center justify-between">
-                                <div className="flex items-center gap-3">
-                                    <div className="w-10 h-10 rounded bg-slate-950 border border-slate-800 flex items-center justify-center font-mono font-black text-sm text-amber-500">
+                            <div className="flex items-center justify-between gap-2">
+                                <div className="flex min-w-0 items-center gap-2 text-left">
+                                    <div className="size-8 sm:size-10 shrink-0 rounded bg-slate-950 border border-slate-800 flex items-center justify-center font-mono font-black text-sm text-amber-500">
                                         {war.warNumber}
                                     </div>
-                                    <div className="flex flex-col">
-                                        <span className="text-xs font-black text-slate-500 uppercase tracking-widest">Target Alliance</span>
-                                        <span className="text-base font-black uppercase italic text-slate-200 tracking-tight">
+                                    <div className="flex min-w-0 flex-col">
+                                        <span className="text-xs font-bold text-slate-400 uppercase">Opponent</span>
+                                        <span className="truncate text-sm sm:text-base font-black uppercase italic text-slate-200 tracking-tight">
                                             {war.opponent || "Unknown"}
                                         </span>
                                     </div>
                                 </div>
-                                <div className="flex items-center gap-6">
-                                    <div className="flex flex-col items-end">
+                                <div className="flex shrink-0 items-center gap-2 sm:gap-6">
+                                    <div className="hidden sm:flex flex-col items-end">
                                         <span className="text-xs font-black text-slate-500 uppercase">Fights</span>
                                         <span className="text-base font-mono font-black italic text-slate-300">
                                             {war.fights}
@@ -144,7 +144,7 @@ export function CombatHistoryDialog({ player, onClose }: CombatHistoryDialogProp
                                     <div className="flex flex-col items-end">
                                         <span className="text-xs font-black text-slate-500 uppercase">War Result</span>
                                         <div className={cn(
-                                            "text-base font-mono font-black italic flex items-center gap-1.5",
+                                            "text-sm sm:text-base font-mono font-black italic flex items-center gap-1.5",
                                             war.deaths === 0 ? "text-emerald-400" : "text-red-400"
                                         )}>
                                             {war.deaths > 0 && <Skull className="w-4 h-4" />}
@@ -161,15 +161,15 @@ export function CombatHistoryDialog({ player, onClose }: CombatHistoryDialogProp
                                         {war.fightDetails.map((fight, idx) => (
                                         <div
                                             key={idx}
-                                            className="flex items-center justify-between py-2 px-4 hover:bg-slate-800/20 transition-colors"
+                                            className="flex flex-wrap items-center justify-between gap-2 py-3 px-3 sm:px-4 hover:bg-slate-800/20 transition-colors"
                                         >
-                                            <div className="flex items-center gap-5">
-                                            <div className="w-11 h-11 rounded-lg bg-slate-950 border border-slate-800 flex items-center justify-center font-mono font-black text-base text-slate-500 shrink-0">
+                                            <div className="flex min-w-0 max-w-full items-center gap-2 sm:gap-5">
+                                            <div className="size-9 sm:size-11 rounded-lg bg-slate-950 border border-slate-800 flex items-center justify-center font-mono font-black text-base text-slate-500 shrink-0">
                                                 {fight.nodeNumber}
                                             </div>
 
-                                            <div className="flex items-center gap-4">
-                                                <div className="flex items-center bg-slate-900/80 rounded-full pl-1.5 pr-5 py-1.5 border border-slate-800 shadow-inner group/pill">
+                                            <div className="flex min-w-0 items-center gap-4">
+                                                <div className="flex min-w-0 items-center bg-slate-900/80 rounded-full pl-1.5 pr-3 sm:pr-5 py-1.5 border border-slate-800 shadow-inner group/pill">
                                                     <div className="relative shrink-0">
                                                         <div className={cn("absolute inset-0 rounded-full blur-sm opacity-40", getChampionClassColors(fight.attackerClass).bg)} />
                                                         <Avatar className={cn("h-10 w-10 border-none bg-slate-950 shadow-md relative", getChampionClassColors(fight.attackerClass).border)}>
@@ -205,7 +205,7 @@ export function CombatHistoryDialog({ player, onClose }: CombatHistoryDialogProp
                                                             )}
                                                         </div>
                                                         <span className={cn(
-                                                            "text-sm font-black uppercase italic tracking-tighter pr-2",
+                                                            "min-w-0 break-words text-sm font-black uppercase italic tracking-tighter pr-1",
                                                             getChampionClassColors(fight.defenderClass).text
                                                         )}>
                                                             {fight.defenderName}
@@ -215,8 +215,8 @@ export function CombatHistoryDialog({ player, onClose }: CombatHistoryDialogProp
                                             </div>
                                             </div>
                                             
-                                            <div className="flex items-center gap-4">
-                                                <div className="flex items-center gap-3">
+                                            <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:gap-4">
+                                                <div className="flex flex-wrap items-center gap-3">
                                                     <span className={cn(
                                                         "text-xs font-mono font-black min-w-[40px] text-right",
                                                         fight.fightScore > 0 ? "text-emerald-500" : fight.fightScore < 0 ? "text-red-400" : "text-slate-500"
@@ -261,10 +261,10 @@ export function CombatHistoryDialog({ player, onClose }: CombatHistoryDialogProp
             </div>
           </div>
           
-          <div className="px-6 py-3 border-t border-slate-800/60 bg-slate-900/30 relative z-10 shrink-0">
-            <div className="flex items-center justify-between text-xs font-mono">
-                <div className="flex items-center gap-4">
-                    <span className="text-slate-500 font-black uppercase tracking-wider">Breakdown</span>
+          <div className="px-3 sm:px-6 py-3 border-t border-slate-800/60 bg-slate-900/30 relative z-10 shrink-0">
+            <div className="flex flex-wrap items-center justify-between gap-1 text-xs font-mono">
+                <div className="flex flex-wrap items-center gap-2 sm:gap-4">
+                    <span className="hidden sm:inline text-slate-500 font-black uppercase tracking-wider">Breakdown</span>
                     <span className="text-slate-400">Fights: <span className="text-slate-300 font-black">{player.ratingBreakdown.baseFightScore.toFixed(2)}</span></span>
                     <span className="text-slate-400">Solo Bonus: <span className={cn("font-black", player.ratingBreakdown.soloBonus >= 0 ? "text-emerald-400" : "text-red-400")}>{player.ratingBreakdown.soloBonus >= 0 ? '+' : ''}{player.ratingBreakdown.soloBonus.toFixed(2)}</span></span>
                 </div>
@@ -272,7 +272,7 @@ export function CombatHistoryDialog({ player, onClose }: CombatHistoryDialogProp
             </div>
           </div>
 
-          <div className="p-4 border-t border-slate-800/60 bg-slate-950 relative z-50 shrink-0 flex justify-end">
+          <div className="p-2 sm:p-4 border-t border-slate-800/60 bg-slate-950 relative z-50 shrink-0 flex justify-end">
             <DialogClose asChild>
                 <button 
                     className="bg-slate-900 hover:bg-slate-800 border border-slate-800 px-6 py-2 rounded-lg text-sm font-black uppercase tracking-[0.2em] text-slate-400 transition-all hover:text-white"

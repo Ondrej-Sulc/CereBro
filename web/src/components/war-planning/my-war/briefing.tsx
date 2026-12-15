@@ -116,7 +116,7 @@ function VideoLinks({ clips }: { clips: MatchVideo[] }) {
   const links = clips.map(v => (
     <a key={v.id} href={warVideoHref(v.id, v.fightId)} target="_blank" rel="noopener noreferrer">
       <b><Play size={12} fill="currentColor" />Watch fight</b>
-      <span>{v.player && <strong>{v.player} · </strong>}S{v.season} · {v.warNumber ? `War ${v.warNumber}` : "Offseason"}</span>
+      <span>{v.attempt && <strong>{v.attempt} · </strong>}{v.player && <strong>{v.player} · </strong>}S{v.season} · {v.warNumber ? `War ${v.warNumber}` : "Offseason"}</span>
     </a>
   ));
   return (

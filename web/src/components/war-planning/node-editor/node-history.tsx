@@ -18,6 +18,7 @@ import Image from "next/image";
 import { cn } from "@/lib/utils";
 
 interface NodeHistoryProps {
+  revision?: number;
   nodeId: number | null;
   defenderId?: number;
   currentWar?: War;
@@ -69,6 +70,7 @@ export function NodeHistory({
   filters,
   onFiltersChange,
   cache,
+  revision,
   tierFilterLabel = "Current Tier Only",
 }: NodeHistoryProps) {
   const [history, setHistory] = useState<HistoricalFightStat[]>([]);
@@ -86,7 +88,7 @@ export function NodeHistory({
     }
 
     const filtersKey = JSON.stringify(filters);
-    const contextKey = JSON.stringify({ warTier, allianceId, mapType });
+    const contextKey = JSON.stringify({ warTier, allianceId, mapType, revision });
     const cacheKey = `${nodeId}-${defenderId}-${filtersKey}`;
     const scopedCacheKey = `${cacheKey}-${contextKey}`;
 
@@ -117,7 +119,7 @@ export function NodeHistory({
     return () => {
       clearTimeout(timer);
     };
-  }, [nodeId, defenderId, filters, cache, warTier, allianceId, mapType]);
+  }, [nodeId, defenderId, filters, cache, warTier, allianceId, mapType, revision]);
 
   if (!defenderId) return null;
 
@@ -374,7 +376,7 @@ const HistoricalRow = memo(function HistoricalRow({ stat }: { stat: HistoricalFi
           </div>
           <div className="truncate">
             <div className="font-bold truncate text-xs">{stat.attackerName}</div>
-            <div className="text-[10px] text-muted-foreground">{stat.totalFights} Fights</div>
+            <div className="text-[10px] text-muted-foreground">{stat.totalFights} {stat.totalFights === 1 ? "Fight" : "Fights"}</div>
             {/* Display Prefights */}
             {stat.prefightChampions && stat.prefightChampions.length > 0 && (
               <div className="flex -space-x-1 mt-1">
@@ -467,10 +469,11 @@ const HistoricalRow = memo(function HistoricalRow({ stat }: { stat: HistoricalFi
                     ))}
                   </div>
                 )}
-                <div className="flex items-center gap-1 w-12 justify-end">
-                  <span className={cn("font-medium", player.death === 0 ? "text-emerald-500" : "text-red-500")}>
-                    {player.death === 0 ? "Solo" : `${player.death} Deaths`}
-                  </span>
+                <div className="flex min-w-12 flex-col items-end font-medium">
+                  {player.attempt && <span className="text-sky-300">{player.attempt}</span>}
+                  {player.death > 0
+                    ? <span className="text-red-400">{player.death} {player.death === 1 ? "Death" : "Deaths"}</span>
+                    : !player.attempt && <span className="text-emerald-500">Solo</span>}
                 </div>
                 {(player.videoIds || (player.videoId ? [player.videoId] : [])).map((id, index, videos) => (
                   <a

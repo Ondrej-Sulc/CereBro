@@ -100,10 +100,11 @@ export function AttemptEditor({ fight, champions, players, readOnly, pendingDeat
     </Button>}
     <Dialog open={!!draft} onOpenChange={val => { if (!val && !busy) setDraft(null); }}>
       <DialogContent data-attempt-editor="" className="flex max-h-[92dvh] w-[calc(100%-1rem)] max-w-lg flex-col gap-0 overflow-hidden rounded-xl border-slate-700 bg-slate-950 p-0 text-slate-100"
+        onOpenAutoFocus={event => { event.preventDefault(); (event.target as HTMLElement).focus(); }}
         onPointerDownOutside={event => event.preventDefault()}>
         <div className="border-b border-slate-800 px-4 py-4 pr-10">
           <DialogTitle>Node {fight.node.nodeNumber} · {fight.defender?.name}</DialogTitle>
-          <DialogDescription className="mt-1 text-slate-300">Record who fought. The published plan stays the same.</DialogDescription>
+          <DialogDescription className="mt-1 text-slate-300">Log results without changing the published plan.</DialogDescription>
         </div>
         <div className="min-h-0 space-y-3 overflow-y-auto p-4">
           {rows.length > 1 && <div>
@@ -131,15 +132,15 @@ export function AttemptEditor({ fight, champions, players, readOnly, pendingDeat
                 <div className="min-w-0"><ChampionCombobox champions={champions} value={String(row.attackerId || "")} placeholder="Select attacker"
                   onSelect={value => update(i, { attackerId: Number(value) || 0 })} /></div>
               </div>}
-            <div className="flex items-end gap-3">
-              <label className="w-20 shrink-0 space-y-1 text-xs text-slate-300">Deaths
+            <div className="flex items-end gap-2 sm:gap-3">
+              <label className="w-16 shrink-0 space-y-1 text-xs text-slate-300 sm:w-20">Deaths
                 <Input type="number" min={0} max={999} inputMode="numeric" value={Number.isNaN(row.death) ? "" : row.death}
                   onFocus={e => e.target.select()} onChange={e => update(i, { death: e.currentTarget.valueAsNumber })} className="h-10 bg-slate-950 text-base text-white"/>
               </label>
               {rows.length > 1 && <div className="min-w-0 flex-1 space-y-1">
-                <span className="text-xs text-slate-300">Contribution</span>
+                <span className="block text-xs text-slate-300">Contribution</span>
                 <div className="flex items-center gap-2">
-                  <input aria-label={"Attempt " + (i+1) + " credit slider"} type="range" min={0} max={100} className="h-10 min-w-0 flex-1 accent-sky-400"
+                  <input aria-label={"Attempt " + (i+1) + " credit slider"} type="range" min={0} max={100} className="h-10 w-0 min-w-0 flex-1 accent-sky-400"
                     value={row.contribution ?? Math.round(100 / rows.length)} onChange={e => change(setContribution(rows, i, e.currentTarget.valueAsNumber))}/>
                   <Input type="number" min={0} max={100} inputMode="numeric" aria-label={"Attempt " + (i+1) + " percentage"}
                     value={row.contribution ?? ""} placeholder={String(Number((100 / rows.length).toFixed(1)))} onFocus={e => e.target.select()}

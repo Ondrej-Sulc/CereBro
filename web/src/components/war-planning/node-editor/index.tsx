@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef } from "react";
-import { WarFight, War, WarMapType } from "@prisma/client";
+import { WarFight, War } from "@prisma/client";
 import { Champion } from "@/types/champion";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -578,7 +578,8 @@ function FightEditor({
           </div>
 
           {/* Historical Matchups Section */}
-          <NodeHistory 
+          <NodeHistory
+            revision={currentFight?.attemptRevision}
             nodeId={nodeId}
             defenderId={defenderId}
             currentWar={currentWar}

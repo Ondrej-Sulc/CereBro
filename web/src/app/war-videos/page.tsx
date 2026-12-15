@@ -86,6 +86,7 @@ export default async function WarVideosPage({ searchParams }: WarVideosPageProps
     };
   });
 
+  const resultUnit = fights.some(f => f.attemptCount > 1) ? "attempt" : "fight";
   const frames = new Map<number, Champion>();
   for (const fight of fights) {
     for (const champion of [fight.attacker, fight.defender]) {
@@ -107,7 +108,7 @@ export default async function WarVideosPage({ searchParams }: WarVideosPageProps
       <SearchFilters filters={filters} resultCount={fights.length} champions={champions}
         availableSeasons={availableSeasons} playerName={currentUser?.ingameName} allianceName={currentUser?.alliance?.name} />
       <div className={styles.heading}>
-        <h2 aria-live="polite">{fights.length === ARCHIVE_LIMIT ? `Latest ${ARCHIVE_LIMIT} fights` : `${fights.length} ${fights.length === 1 ? "fight" : "fights"}`}</h2>
+        <h2 aria-live="polite">{fights.length === ARCHIVE_LIMIT ? `Latest ${ARCHIVE_LIMIT} ${resultUnit}s` : `${fights.length} ${resultUnit}${fights.length === 1 ? "" : "s"}`}</h2>
         <span>Newest first</span>
       </div>
       {fights.length ? (

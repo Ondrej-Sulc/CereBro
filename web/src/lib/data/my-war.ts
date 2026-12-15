@@ -1,3 +1,4 @@
+import { attemptLabel, creditLabel } from "@cerebro/core/domain/war-attempts";
 import type { Player } from "@prisma/client";
 import { briefingTeam, fightRoute, type Matchup } from "@/lib/war-briefing";
 import { getActiveModifiers } from "@/lib/node-modifier-utils";
@@ -97,7 +98,7 @@ export async function getBriefingDetails(viewer: Viewer, war: MyWar) {
   return { fights, roster, videos };
 }
 
-export type MatchVideo = { id: string; fightId?: string; season: number; warNumber: number | null; player: string | undefined };
+export type MatchVideo = { id: string; attempt?: string; fightId?: string; season: number; warNumber: number | null; player: string | undefined };
 const video = { select: { id: true, status: true, visibility: true, submittedById: true } } as const;
 
 // Match all visible assignments together. A historical fight can also have private sibling recordings.
@@ -112,6 +113,7 @@ export async function getMatchupVideos(viewer: Viewer, tier: number, fights: Mat
     },
     select: {
       id: true, nodeId: true, defenderId: true, attackerId: true, video,
+      attemptCount: true, attemptNumber: true, contribution: true,
       recordings: { select: { position: true, startSeconds: true, video } },
       war: { select: { allianceId: true, season: true, warNumber: true } },
       player: { select: { ingameName: true } },
@@ -125,7 +127,9 @@ export async function getMatchupVideos(viewer: Viewer, tier: number, fights: Mat
       for (const clip of getFightRecordings(row)) {
         if (!canViewFightRecording(clip, row.war.allianceId, viewer) || clips.has(clip.id)) continue;
         const timed = row.recordings.some(link => link.video.id === clip.id && link.startSeconds != null);
-        clips.set(clip.id, { id: clip.id, ...(timed && { fightId: row.id }), season: row.war.season, warNumber: row.war.warNumber, player: row.player?.ingameName });
+        clips.set(clip.id, { id: clip.id,
+          ...(row.attemptCount > 1 && { attempt: attemptLabel(row) + " · " + creditLabel(row) }),
+          ...(timed && { fightId: row.id }), season: row.war.season, warNumber: row.war.warNumber, player: row.player?.ingameName });
       }
     }
     results.set(fight.id, [...clips.values()]);

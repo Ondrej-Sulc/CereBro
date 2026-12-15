@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getSeasonData } from "./season-data";
 import { clearCache } from "../../../lib/cache";
 
-const db = vi.hoisted(() => ({ war: { findMany: vi.fn(), groupBy: vi.fn() }, warTactic: { findMany: vi.fn() } }));
+const db = vi.hoisted(() => ({ warFight: { aggregate: vi.fn() }, war: { findMany: vi.fn(), groupBy: vi.fn() }, warTactic: { findMany: vi.fn() } }));
 const viewer = vi.hoisted(() => ({ getUserPlayerWithAlliance: vi.fn() }));
 vi.mock("@/lib/prisma", () => ({ prisma: db }));
 vi.mock("@/lib/auth-helpers", () => viewer);
@@ -16,6 +16,7 @@ const fight = (id: string, death: number, assigned = true) => ({
 beforeEach(() => {
   vi.clearAllMocks();
   clearCache("", true);
+  db.warFight.aggregate.mockResolvedValue({ _sum: { attemptRevision: null } });
   db.war.groupBy.mockResolvedValue([]);
   db.warTactic.findMany.mockResolvedValue([]);
   viewer.getUserPlayerWithAlliance.mockResolvedValue({ allianceId: "my-alliance" });
@@ -83,6 +84,17 @@ describe("season death statistics", () => {
     expect(result.hardestNodes).toEqual([]);
     expect(result.warDeathSummaries[0].battlegroups.map(bg => bg.deaths)).toEqual([0, 0, 0]);
     expect(result.warDeathSummaries[0].battlegroups.flatMap(bg => bg.players)).toEqual([]);
+  });
+
+  it("refreshes a finished war after a correction in a different worker", async () => {
+    const war = { id: "war", season: 60, warNumber: 1, warTier: 1, mapType: "STANDARD" };
+    db.war.findMany.mockResolvedValueOnce([{ ...war, fights: [fight("first", 1)] }]);
+    expect((await getSeasonData("my-alliance", 60)).globalDeaths).toBe(1);
+    db.warFight.aggregate.mockResolvedValue({ _sum: { attemptRevision: 2 } });
+    db.war.findMany.mockResolvedValueOnce([{ ...war, fights: [{ ...fight("first", 3), attemptRevision: 2 }] }]);
+    expect((await getSeasonData("my-alliance", 60)).globalDeaths).toBe(3);
+    expect((await getSeasonData("my-alliance", 60)).globalDeaths).toBe(3);
+    expect(db.war.findMany).toHaveBeenCalledTimes(2);
   });
 
   it("does not return cached alliance statistics after the viewer changes alliance", async () => {

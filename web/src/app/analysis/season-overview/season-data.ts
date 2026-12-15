@@ -1,7 +1,7 @@
 import { getFightRecordings, canViewFightRecording } from '@cerebro/core/domain/war-recordings';
 import { attemptLabel, creditLabel, fightCredit, isSolo } from '@cerebro/core/domain/war-attempts';
 import { prisma } from "@/lib/prisma";
-import { getFromCache } from "@/lib/cache";
+import { clearCache, getFromCache } from "@/lib/cache";
 import { getChampionImageUrl } from "@/lib/championHelper";
 import { getNodeCategory, getNodeTypeMultiplier } from "@cerebro/core/data/war-planning/path-logic";
 import { ChampionImages } from "@/types/champion";
@@ -33,16 +33,13 @@ export async function getSeasonData(allianceId: string, selectedSeason: number):
     const viewer = await getUserPlayerWithAlliance();
     if (!viewer?.allianceId || viewer.allianceId !== allianceId) throw new Error("Alliance membership required");
 
-    // Fetch War Data (Cached for 5 minutes per alliance/season)
-    const [rawWars, allTactics] = await Promise.all([
-        getFromCache(`season-wars-${selectedSeason}-${allianceId}`, 300, () => 
+    // Planner writes and report reads can run in separate Next.js workers. Check the
+    // original rows' revisions before reusing the larger five-minute report cache.
+    const where = { season: selectedSeason, allianceId, status: { not: 'PLANNING' as const }, warNumber: { not: null } };
+    const cacheKey = `season-wars-${selectedSeason}-${allianceId}`;
+    const readWars = () => getFromCache(cacheKey, 300, () =>
             prisma.war.findMany({
-                where: { 
-                    season: selectedSeason,
-                    allianceId,
-                    status: { not: 'PLANNING' },
-                    warNumber: { not: null } // Exclude Offseason wars
-                },
+                where,
                 include: {
                     fights: {
                         include: {
@@ -56,7 +53,13 @@ export async function getSeasonData(allianceId: string, selectedSeason: number):
                     }
                 }
             })
-        ),
+    );
+    const [cachedWars, revision, allTactics] = await Promise.all([
+        readWars(),
+        prisma.warFight.aggregate({
+            where: { war: where, attemptOfId: null, attemptRevision: { gt: 0 } },
+            _sum: { attemptRevision: true },
+        }),
         getFromCache(`season-tactics-${selectedSeason}`, 3600, () => 
             prisma.warTactic.findMany({
                 where: { season: selectedSeason },
@@ -65,6 +68,11 @@ export async function getSeasonData(allianceId: string, selectedSeason: number):
         )
     ]);
 
+    const cachedRevision = cachedWars.reduce((total, war) => total + war.fights.reduce(
+      (sum, fight) => sum + (fight.attemptOfId ? 0 : (fight.attemptRevision ?? 0)), 0), 0);
+    const stale = cachedRevision !== (revision._sum.attemptRevision ?? 0);
+    if (stale) clearCache(cacheKey);
+    const rawWars = stale ? await readWars() : cachedWars;
     const wars = rawWars.map(war => ({ ...war, fights: war.fights.map(fight => {
       const videos = getFightRecordings(fight).filter(video => canViewFightRecording(video, allianceId, viewer));
       return { ...fight, video: videos[0] || null, videoId: videos[0]?.id || null, videoIds: videos.map(video => video.id) };
