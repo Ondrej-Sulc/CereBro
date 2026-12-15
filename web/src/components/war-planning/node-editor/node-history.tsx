@@ -1,4 +1,4 @@
-import { useState, useEffect, memo } from "react";
+import { useState, useEffect, useId, memo } from "react";
 import { War } from "@prisma/client";
 import type { WarMapType } from "@prisma/client";
 import {
@@ -11,6 +11,8 @@ import { getChampionImageUrlOrPlaceholder } from '@/lib/championHelper';
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { PickerPanel } from "@/components/comboboxes/picker-panel";
+import styles from "./node-editor.module.css";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { ChevronRight, History, PlayCircle, Settings2, Users } from "lucide-react";
@@ -73,6 +75,7 @@ export function NodeHistory({
   revision,
   tierFilterLabel = "Current Tier Only",
 }: NodeHistoryProps) {
+  const filterId = useId();
   const [history, setHistory] = useState<HistoricalFightStat[]>([]);
   const [isLoading, setIsLoading] = useState(false);
 
@@ -136,45 +139,29 @@ export function NodeHistory({
                 <Settings2 className="h-4 w-4 text-slate-300" />
               </Button>
             </PopoverTrigger>
-            <PopoverContent className="w-64 bg-slate-950 border-slate-800 p-4" align="end">
-              <h5 className="font-semibold mb-3 text-sm">History Filters</h5>
-              <div className="space-y-3">
-                <div className="flex items-center space-x-2">
-                  <Checkbox
-                    id="tier-filter"
-                    checked={filters.onlyCurrentTier}
-                    onCheckedChange={(c) => onFiltersChange(prev => ({ ...prev, onlyCurrentTier: !!c }))}
-                  />
-                  <Label htmlFor="tier-filter" className="text-sm font-normal cursor-pointer">
-                    {tierFilterLabel} {warTier ? `(T${warTier})` : ''}
-                  </Label>
-                </div>
-                <div className="flex items-center space-x-2">
-                  <Checkbox
-                    id="alliance-filter"
-                    checked={filters.onlyAlliance}
-                    onCheckedChange={(c) => onFiltersChange(prev => ({ ...prev, onlyAlliance: !!c }))}
-                  />
-                  <Label htmlFor="alliance-filter" className="text-sm font-normal cursor-pointer">
-                    My Alliance Only
-                  </Label>
-                </div>
-                <div className="space-y-1">
-                  <Label htmlFor="min-season" className="text-xs text-muted-foreground">Min Season</Label>
-                  <Input
-                    id="min-season"
-                    type="number"
-                    placeholder="All time"
-                    className="h-8 bg-slate-900 border-slate-800 text-xs no-spin-buttons"
-                    value={filters.minSeason || ''}
-                    onChange={(e) => {
-                      const val = e.target.value ? parseInt(e.target.value) : undefined;
-                      onFiltersChange(prev => ({ ...prev, minSeason: val }));
-                    }}
-                  />
-                </div>
+            <PickerPanel title="History filters" icon={<Settings2 size={17}/>} align="end">
+              <div className={styles.filters}>
+                <Label htmlFor={filterId + "-tier"}>
+                  {tierFilterLabel} {warTier ? `(T${warTier})` : ""}
+                  <Checkbox id={filterId + "-tier"} checked={filters.onlyCurrentTier}
+                    onCheckedChange={c => onFiltersChange(prev => ({ ...prev, onlyCurrentTier: !!c }))}/>
+                </Label>
+                <Label htmlFor={filterId + "-alliance"}>
+                  My alliance only
+                  <Checkbox id={filterId + "-alliance"} checked={filters.onlyAlliance}
+                    onCheckedChange={c => onFiltersChange(prev => ({ ...prev, onlyAlliance: !!c }))}/>
+                </Label>
+                <Label htmlFor={filterId + "-season"}>
+                  From season
+                  <Input id={filterId + "-season"} type="number" placeholder="All time" inputMode="numeric"
+                    className="no-spin-buttons" value={filters.minSeason ?? ""}
+                    onChange={event => {
+                      const value = parseInt(event.target.value, 10);
+                      onFiltersChange(prev => ({ ...prev, minSeason: Number.isNaN(value) ? undefined : value }));
+                    }}/>
+                </Label>
               </div>
-            </PopoverContent>
+            </PickerPanel>
           </Popover>
         </div>
       </div>

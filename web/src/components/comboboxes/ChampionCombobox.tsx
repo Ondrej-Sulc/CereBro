@@ -2,20 +2,19 @@
 import * as React from "react";
 import { ChevronsUpDown, X } from "lucide-react";
 import Image from "next/image";
+import { PickerGroup, PickerOption, SearchPanel, type PickerHeading } from "./picker-panel";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 
 import {
-  Command,
   CommandEmpty,
   CommandGroup,
-  CommandInput,
   CommandItem,
-  CommandList,
 } from "@/components/ui/command";
 
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Popover, PopoverTrigger } from "@/components/ui/popover";
 
+import type { RosterInfo } from "@/lib/war-briefing";
 import type { ChampionClass } from "@prisma/client";
 import type { ChampionImages } from "@/types/champion";
 import { getChampionImageUrlOrPlaceholder } from '@/lib/championHelper';
@@ -31,12 +30,14 @@ export interface ChampionComboboxOption {
   portraitUrl?: string | null;
   group?: string;
   indicator?: React.ReactNode;
+  rankData?: RosterInfo;
 }
 
 interface ChampionComboboxProps {
   champions: ChampionComboboxOption[];
   value: string;
   onSelect: (value: string) => void;
+  panel?: PickerHeading;
   placeholder?: string;
   className?: string;
   id?: string;
@@ -54,6 +55,7 @@ export const ChampionCombobox = React.memo(function ChampionCombobox({
   champions,
   value,
   onSelect,
+  panel,
   placeholder = "Select a champion...",
   className,
   id,
@@ -153,6 +155,8 @@ export const ChampionCombobox = React.memo(function ChampionCombobox({
     [value, champions]
   );
 
+  const listHeight = Math.min(flatItems.length * (panel ? 56 : 52) + groupNames.length * 28, panel ? 332 : 300);
+
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild disabled={disabled}>
@@ -161,6 +165,7 @@ export const ChampionCombobox = React.memo(function ChampionCombobox({
           id={id}
           variant="outline"
           role="combobox"
+          aria-label={panel && [panel.title, selectedChampion?.name].filter(Boolean).join(", ")}
           aria-expanded={open}
           className={cn(
             "w-full justify-between pr-2 pl-0 rounded-full h-auto min-h-[44px] py-1",
@@ -231,115 +236,98 @@ export const ChampionCombobox = React.memo(function ChampionCombobox({
         </Button>
         )}
       </PopoverTrigger>
-
-      <PopoverContent
-        sideOffset={4}
-        className={cn("p-0", trigger ? "w-[min(21rem,calc(100vw-2rem))]" : "w-[--radix-popover-trigger-width]")}
-        onWheel={(e) => e.stopPropagation()}
-        onTouchStart={(e) => e.stopPropagation()}
-        onTouchMove={(e) => e.stopPropagation()}
+      <SearchPanel
+        panel={panel} placeholder={panel ? "Search champions" : "Search champion..."} search={search} onSearch={setSearch}
+        defaultClassName={cn("p-0", trigger ? "w-[min(21rem,calc(100vw-2rem))]" : "w-[--radix-popover-trigger-width]")}
+        empty={flatItems.length === 0} emptyLabel={search ? "No matching champions" : "No champions available"}
       >
-        <Command shouldFilter={false} className="h-auto">
-          <CommandInput
-            placeholder="Search champion..."
-            value={search}
-            onValueChange={setSearch}
-          />
+        {activeChampionIds && activeChampionIds.size > 0 && (
+          <div className="px-2 py-2 border-b border-slate-800 bg-slate-950/50 flex items-center justify-between">
+            <span className="text-[10px] text-slate-500 font-medium uppercase tracking-wider">
+              Filter
+            </span>
 
-          <CommandList className="max-h-none overflow-visible">
-            {activeChampionIds && activeChampionIds.size > 0 && (
-              <div className="px-2 py-2 border-b border-slate-800 bg-slate-950/50 flex items-center justify-between">
-                <span className="text-[10px] text-slate-500 font-medium uppercase tracking-wider">
-                  Filter
-                </span>
+            <Button
+              variant={showOnlyActive ? "secondary" : "ghost"}
+              size="sm"
+              onClick={() => setShowOnlyActive(!showOnlyActive)}
+              className="h-6 text-[10px] px-2"
+            >
+              {showOnlyActive ? "All Champions" : "Active Only"}
+            </Button>
+          </div>
+        )}
 
-                <Button
-                  variant={showOnlyActive ? "secondary" : "ghost"}
-                  size="sm"
-                  onClick={() => setShowOnlyActive(!showOnlyActive)}
-                  className="h-6 text-[10px] px-2"
-                >
-                  {showOnlyActive ? "All Champions" : "Active Only"}
-                </Button>
-              </div>
-            )}
+        {flatItems.length === 0 && (
+          <CommandEmpty>No champion found.</CommandEmpty>
+        )}
 
-            {flatItems.length === 0 && (
-              <CommandEmpty>No champion found.</CommandEmpty>
-            )}
-
-            <CommandGroup className="overflow-visible">
-              <div
-                style={{
-                  height: Math.min(
-                    flatItems.length * 52 + groupNames.length * 28,
-                    300
-                  ),
-                }}
-              >
-                {!mounted ? (
-                  <div className="p-4 text-center text-xs text-muted-foreground">Loading...</div>
+        <CommandGroup className="overflow-visible">
+          <div style={{ height: listHeight }}>
+            {!mounted ? (
+              <div className="p-4 text-center text-xs text-muted-foreground">Loading...</div>
+            ) : (
+              <GroupedVirtuoso
+                key={panel ? search : undefined}
+                style={{ height: listHeight }}
+                groupCounts={groupCounts}
+                groupContent={(index: number) => panel ? (
+                  <PickerGroup name={groupNames[index]} count={groupCounts[index]} />
                 ) : (
-                  <GroupedVirtuoso
-                    style={{
-                      height: Math.min(
-                        flatItems.length * 52 + groupNames.length * 28,
-                        300
-                      ),
-                    }}
-                    groupCounts={groupCounts}
-                    groupContent={(index: number) => (
-                      <div className="bg-slate-950/95 backdrop-blur text-[10px] font-bold text-slate-500 uppercase tracking-wider px-3 py-1.5 border-b border-slate-800 sticky top-0 z-10">
-                        {groupNames[index]}
-                      </div>
-                    )}
-                    itemContent={(index: number) => {
-                      const item = flatItems[index];
-
-                      const colors = getChampionClassColors(
-                        item.class
-                      );
-
-                      return (
-                        <CommandItem
-                          key={item.id}
-                          value={item.name}
-                          onSelect={() => handleSelect(String(item.id))}
-                          className="flex items-center gap-2 cursor-pointer h-auto py-2"
-                        >
-                          <div
-                            className={cn(
-                              "relative h-8 w-8 rounded-full overflow-hidden flex-shrink-0 bg-slate-800 border-2",
-                              colors.border
-                            )}
-                          >
-                            <Image
-                              src={item.portraitUrl ?? getChampionImageUrlOrPlaceholder(item.images, "64")}
-                              alt={item.name}
-                              fill
-                              className="object-cover"
-                            />
-                          </div>
-
-                          <span
-                            className={cn(
-                              "font-medium text-sm leading-tight whitespace-normal",
-                              colors.text
-                            )}
-                          >
-                            {item.name}
-                          </span>
-                          {item.indicator}
-                        </CommandItem>
-                      );
-                    }}
-                  />
+                  <div className="bg-slate-950/95 backdrop-blur text-[10px] font-bold text-slate-500 uppercase tracking-wider px-3 py-1.5 border-b border-slate-800 sticky top-0 z-10">
+                    {groupNames[index]}
+                  </div>
                 )}
-              </div>
-            </CommandGroup>
-          </CommandList>
-        </Command>
-      </PopoverContent>
+                itemContent={(index: number) => {
+                  const item = flatItems[index];
+
+                  const colors = getChampionClassColors(item.class);
+                  const portrait = item.portraitUrl ?? getChampionImageUrlOrPlaceholder(item.images, "64");
+
+                  if (panel) return (
+                    <PickerOption key={item.id} id={String(item.id)} name={item.name} color={colors.color}
+                      image={portrait} picked={String(item.id) === value} onSelect={() => handleSelect(String(item.id))}
+                      rank={item.rankData} indicator={item.indicator} />
+                  );
+
+                  return (
+                    <CommandItem
+                      key={item.id}
+                      value={item.name}
+                      onSelect={() => handleSelect(String(item.id))}
+                      className="flex items-center gap-2 cursor-pointer h-auto py-2"
+                    >
+                      <div
+                        className={cn(
+                          "relative h-8 w-8 rounded-full overflow-hidden flex-shrink-0 bg-slate-800 border-2",
+                          colors.border
+                        )}
+                      >
+                        <Image
+                          src={portrait}
+                          alt={item.name}
+                          fill
+                          className="object-cover"
+                        />
+                      </div>
+
+                      <span
+                        className={cn(
+                          "font-medium text-sm leading-tight whitespace-normal",
+                          colors.text
+                        )}
+                      >
+                        {item.name}
+                      </span>
+                      {item.indicator}
+                    </CommandItem>
+                  );
+                }}
+              />
+            )}
+          </div>
+        </CommandGroup>
+      </SearchPanel>
     </Popover>
   );
 });

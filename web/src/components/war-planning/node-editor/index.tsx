@@ -8,7 +8,7 @@ import { PlayerCombobox } from "@/components/comboboxes/PlayerCombobox";
 import { AttemptEditor, DeathCounter } from "./attempt-editor";
 import { PrefightSelector } from "./prefight-selector";
 import { HistoricalFightStat } from "@/app/planning/history-actions";
-import { Route, Skull, Star, StickyNote, TriangleAlert, X } from "lucide-react";
+import { Route, Skull, Star, StickyNote, TriangleAlert, UserRound, X } from "lucide-react";
 import { AttackPreferenceBadge } from "../attack-preference-badge";
 import { PlayerWithRoster, FightWithNode, SeasonBanWithChampion, WarBanWithChampion } from "@cerebro/core/data/war-planning/types";
 import { ActiveModifiers } from "./active-modifiers";
@@ -166,7 +166,7 @@ function FightEditor({
   // Keyboard Navigation
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-        if (e.defaultPrevented || (e.target instanceof Element && e.target.closest('[data-attempt-editor], [role="listbox"]'))) return;
+        if (e.defaultPrevented || (e.target instanceof Element && e.target.closest('[data-attempt-editor], [data-picker-panel], [role="listbox"]'))) return;
         if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) {
             return;
         }
@@ -293,7 +293,7 @@ function FightEditor({
         if (ex.playerId === playerId && ex.battlegroup === battlegroup) warTeamIds.add(ex.championId);
     });
 
-    type AttackerOption = Champion & { group: string; originalName: string; rankData?: RosterEntry; indicator?: React.ReactNode };
+    type AttackerOption = Champion & { group: string; rankData?: RosterEntry; indicator?: React.ReactNode };
     const warTeam: AttackerOption[] = [];
     const roster: AttackerOption[] = [];
     const others: AttackerOption[] = [];
@@ -301,11 +301,8 @@ function FightEditor({
 
     allowedChampions.forEach(c => {
         const r = rosterMap.get(c.id);
-        const rankStr = r ? `(${r.stars}* R${r.rank}${r.isAscended ? '+' : ''}${r.isAwakened && r.sigLevel > 0 ? ` S${r.sigLevel}` : ''})` : "";
-        const displayName = `${c.name} ${rankStr}`.trim();
-        
         const indicator = avoidedChampions.has(c.id) ? <AttackPreferenceBadge /> : undefined;
-        const item = { ...c, name: displayName, originalName: c.name, rankData: r, indicator };
+        const item = { ...c, rankData: r, indicator };
 
         if (warTeamIds.has(c.id)) {
             warTeam.push({ ...item, group: "War Team" });
@@ -318,17 +315,17 @@ function FightEditor({
 
     // Sort Roster by Rank Desc
     roster.sort((a, b) => {
-        if (!a.rankData || !b.rankData) return a.originalName.localeCompare(b.originalName);
+        if (!a.rankData || !b.rankData) return a.name.localeCompare(b.name);
         if (a.rankData.stars !== b.rankData.stars) return b.rankData.stars - a.rankData.stars;
         if (a.rankData.rank !== b.rankData.rank) return b.rankData.rank - a.rankData.rank;
-        return a.originalName.localeCompare(b.originalName);
+        return a.name.localeCompare(b.name);
     });
 
     // Sort Others A-Z
-    others.sort((a, b) => a.originalName.localeCompare(b.originalName));
+    others.sort((a, b) => a.name.localeCompare(b.name));
 
     // War Team should ideally be sorted by rank too or just kept at top
-    warTeam.sort((a, b) => a.originalName.localeCompare(b.originalName));
+    warTeam.sort((a, b) => a.name.localeCompare(b.name));
 
     return [...warTeam, ...roster, ...others];
   }, [champions, players, playerId, seasonBans, warBans, currentFights, extraChampions, battlegroup]);
@@ -459,7 +456,7 @@ function FightEditor({
           <div className={shared ? styles.single : styles.duel}>
             {!shared && <>
               <MatchupPicker role="Attacker" options={displayChampions} selected={attacker} value={attackerId}
-                disabled={isReadOnly} onSelect={handleAttackerChange}>
+                playerName={player?.ingameName} disabled={isReadOnly} onSelect={handleAttackerChange}>
                 {rank && <span className={styles.rank}>
                   <span>{rank.stars}<Star size={11} fill="currentColor"/></span>
                   R{rank.rank}{rank.isAscended ? "+" : ""}
@@ -479,6 +476,7 @@ function FightEditor({
             <div className={styles.player}>
               <span>Player</span>
               <PlayerCombobox players={availablePlayers} value={playerId} onSelect={handlePlayerChange} label="Player"
+                panel={{ title: "Choose player", icon: <UserRound size={17}/>, detail: attacker?.name }}
                 attackerId={attackerId} showAttackPreferenceMarker disabled={isReadOnly}
                 placeholder={isReadOnly ? "Unassigned" : "Select player"} className={styles.playerPicker}/>
             </div>

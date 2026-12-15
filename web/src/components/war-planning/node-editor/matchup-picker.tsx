@@ -12,6 +12,7 @@ type Props = {
   selected?: ChampionComboboxOption | null;
   value?: number;
   disabled: boolean;
+  playerName?: string;
   onSelect: (id: string) => void;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
@@ -19,13 +20,16 @@ type Props = {
 };
 
 // Keep the roster details in search results, but give the name and rank separate lines on the map.
-export function MatchupPicker({ role, selected, options, value, disabled, onSelect, open, onOpenChange, children }: Props) {
+export function MatchupPicker({ role, selected, options, value, disabled, playerName, onSelect, open, onOpenChange, children }: Props) {
   const attacking = role === "Attacker";
   const color = getChampionClassColors(selected?.class).color;
   const name = selected?.name ?? (value ? "Unavailable" : disabled ? "Unassigned" : "Choose " + role.toLowerCase());
   return (
     <div className={attacking ? styles.attacker : styles.defender}>
       <ChampionCombobox
+        panel={attacking
+          ? { title: "Choose attacker", icon: <Swords size={17}/>, detail: playerName }
+          : { title: "Choose defender", icon: <Shield size={17}/>, tone: "rose", align: "end" }}
         champions={options} value={value ? String(value) : ""} onSelect={onSelect}
         open={open} onOpenChange={onOpenChange} disabled={disabled}
         trigger={

@@ -232,12 +232,14 @@ export function AttemptEditor({ fight, champions, players, readOnly, pendingDeat
                   <div>
                     {!row.playerId && <UserRound size={17} />}
                     <PlayerCombobox players={players} value={row.playerId || undefined} placeholder="Select player"
+                      panel={{ title: "Choose player", icon: <UserRound size={17}/>, tone: "violet", detail: role(i), align: "center" }}
                       className={styles.picker} attackerId={row.attackerId || undefined}
                       onSelect={value => update(i, { playerId: value || "" })} />
                   </div>
                   <div>
                     {!row.attackerId && <Swords size={17} />}
                     <ChampionCombobox champions={champions} value={String(row.attackerId || "")} placeholder="Select attacker"
+                      panel={{ title: "Choose attacker", icon: <Swords size={17}/>, tone: "violet", detail: player?.ingameName ?? role(i), align: "center" }}
                       className={styles.picker}
                       onSelect={value => update(i, { attackerId: Number(value) || 0 })} />
                   </div>

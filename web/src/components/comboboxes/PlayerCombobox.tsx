@@ -4,19 +4,16 @@ import * as React from "react"
 import { ChevronsUpDown, X, Users } from "lucide-react"
 import Image from "next/image";
 
+import { PickerOption, SearchPanel, type PickerHeading } from "./picker-panel";
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import {
-  Command,
   CommandEmpty,
   CommandGroup,
-  CommandInput,
   CommandItem,
-  CommandList,
 } from "@/components/ui/command"
 import {
   Popover,
-  PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover"
 import { PlayerWithRoster } from "@cerebro/core/data/war-planning/types"; // Or import from @prisma/client if simpler, but we need the type with roster
@@ -27,6 +24,7 @@ interface PlayerComboboxProps {
   players: PlayerWithRoster[];
   value: PlayerWithRoster["id"] | undefined;
   onSelect: (value: PlayerWithRoster["id"] | undefined) => void;
+  panel?: PickerHeading;
   placeholder?: string;
   label?: string;
   className?: string;
@@ -52,6 +50,7 @@ export const PlayerCombobox = React.memo(function PlayerCombobox({
   players,
   value,
   onSelect,
+  panel,
   placeholder = "Select player...",
   label,
   className,
@@ -80,33 +79,16 @@ export const PlayerCombobox = React.memo(function PlayerCombobox({
     onSelect(undefined);
   }, [onSelect]);
 
-    const filteredPlayers = React.useMemo(() => {
+  const filteredPlayers = React.useMemo(() => {
+    const searchLower = search.toLowerCase();
+    return players.filter(player => player.ingameName.toLowerCase().includes(searchLower));
+  }, [players, search]);
 
-      const searchLower = search.toLowerCase();
-
-      return players.filter((player) =>
-
-        player.ingameName.toLowerCase().includes(searchLower),
-
-      );
-
-    }, [players, search]);
-
-  
-
-      const selectedPlayer = React.useMemo(
-
-  
-
-        () => (value != null ? players.find((p) => p.id === value) : null),
-
-  
-
-        [value, players],
-
-  
-
-      );
+  const selectedPlayer = React.useMemo(
+    () => value != null ? players.find(p => p.id === value) : null,
+    [value, players]
+  );
+  const listHeight = Math.min(filteredPlayers.length * (panel ? 56 : 46), panel ? 332 : 300);
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -114,10 +96,10 @@ export const PlayerCombobox = React.memo(function PlayerCombobox({
         <Button
           variant="outline"
           role="combobox"
-          aria-label={label ? [label, selectedPlayer?.ingameName].filter(Boolean).join(", ") : undefined}
+          aria-label={label || panel ? [label ?? panel?.title, selectedPlayer?.ingameName].filter(Boolean).join(", ") : undefined}
           aria-expanded={open}
           className={cn(
-              "w-full justify-between pr-2 pl-0 rounded-full", 
+              "w-full justify-between pr-2 pl-0 rounded-full",
               compact ? "h-8 text-xs" : "",
               className
           )}
@@ -128,7 +110,7 @@ export const PlayerCombobox = React.memo(function PlayerCombobox({
                 <>
                     {selectedPlayer.avatar ? (
                         <div className={cn("relative rounded-full overflow-hidden flex-shrink-0 bg-slate-800 ml-1", compact ? "h-5 w-5" : "h-6 w-6")}>
-                            <Image 
+                            <Image
                                 src={selectedPlayer.avatar}
                                 alt={selectedPlayer.ingameName}
                                 fill
@@ -149,7 +131,7 @@ export const PlayerCombobox = React.memo(function PlayerCombobox({
 
           {!disabled && <div className="flex items-center ml-2">
             {value ? (
-              <div 
+              <div
                 role="button"
                 aria-label="Clear player"
                 tabIndex={0}
@@ -171,85 +153,60 @@ export const PlayerCombobox = React.memo(function PlayerCombobox({
           </div>}
         </Button>
       </PopoverTrigger>
-            <PopoverContent
-              sideOffset={4}
-              className="w-[--radix-popover-trigger-width] p-0"
-              onWheel={(e) => e.stopPropagation()}        onTouchStart={(e) => e.stopPropagation()}
-        onTouchMove={(e) => e.stopPropagation()}
+      <SearchPanel
+        panel={panel} placeholder={panel ? "Search players" : "Search player..."} search={search} onSearch={setSearch}
+        defaultClassName="w-[--radix-popover-trigger-width] p-0"
+        empty={filteredPlayers.length === 0} emptyLabel={search ? "No matching players" : "No players available"}
       >
-        <Command shouldFilter={false} className="h-auto">
-          <CommandInput
-            placeholder="Search player..."
-            value={search}
-            onValueChange={setSearch}
-          />
-          <CommandList className="max-h-none overflow-visible">
-            {filteredPlayers.length === 0 && <CommandEmpty>No players found.</CommandEmpty>}
-            <CommandGroup className="overflow-visible">
-                {(() => {
-                  const listHeight = Math.min(filteredPlayers.length * 46, 300);
-                  return (
-                    <div style={{ height: listHeight }}>
-                      <Virtuoso
-                        style={{ height: listHeight }}
-                             totalCount={filteredPlayers.length}
-                             itemContent={(index) => {
-                               const p = filteredPlayers[index];
-                               let rosterInfo = "";
-                               let isReservedForAttack = false;
-                               if (attackerId != null) { // Changed to nullish check
-                                   const matchingEntries = p.roster.filter((r: PlayerWithRoster['roster'][number]) => r.championId === attackerId);
-                                   if (matchingEntries.length > 0) {
-                                       const r = matchingEntries.sort(compareRosterEntries)[0];
-                                       isReservedForAttack = Boolean(r.reservedForAttack);
-                                       rosterInfo = `(${r.stars}* R${r.rank}${r.isAscended && r.ascensionLevel > 0 ? ` A${r.ascensionLevel}` : ''}${r.isAwakened && r.sigLevel > 0 ? ` S${r.sigLevel}` : ''})`;
-                                   }
-                               }
+        {filteredPlayers.length === 0 && <CommandEmpty>No players found.</CommandEmpty>}
+        <CommandGroup className="overflow-visible">
+          <Virtuoso
+            key={panel ? search : undefined}
+            style={{ height: listHeight }}
+            totalCount={filteredPlayers.length}
+            itemContent={(index) => {
+              const p = filteredPlayers[index];
+              const rank = attackerId == null ? undefined
+                : p.roster.filter(r => r.championId === attackerId).sort(compareRosterEntries)[0];
+              const markers = <>
+                {showAttackReservationMarker && rank?.reservedForAttack && (
+                  <span className="text-xs text-amber-400 ml-1" aria-label="Reserved for attack">⚔️</span>
+                )}
+                {showAttackPreferenceMarker && p.attackPreferences?.some(pref => pref.championId === attackerId) && (
+                  <AttackPreferenceBadge />
+                )}
+              </>;
 
-                               return (
-                                 <CommandItem
-                                   key={p.id}
-                                   value={p.ingameName}
-                                   onSelect={() => handleSelect(p.id)}
-                                   className="flex items-center gap-2 cursor-pointer"
-                                 >
-                                   <div className="relative h-6 w-6 rounded-full overflow-hidden flex-shrink-0 bg-slate-800">
-                                       {p.avatar ? (
-                                           <Image 
-                                               src={p.avatar}
-                                               alt={p.ingameName}
-                                               fill
-                                               unoptimized
-                                               sizes="24px"
-                                               className="object-cover"
-                                           />
-                                       ) : (
-                                           <Users className="h-4 w-4 m-1 text-slate-400" />
-                                       )}
-                                   </div>
-                                   <span className="truncate">
-                                       {p.ingameName}
-                                       {rosterInfo && ( // Conditionally render span
-                                         <span className="text-xs text-muted-foreground ml-1">{rosterInfo}</span>
-                                       )}
-                                       {showAttackReservationMarker && isReservedForAttack && (
-                                         <span className="text-xs text-amber-400 ml-1">⚔️</span>
-                                       )}
-                                   </span>
-                                   {showAttackPreferenceMarker && p.attackPreferences?.some(preference => preference.championId === attackerId) && (
-                                     <AttackPreferenceBadge />
-                                   )}
-                                 </CommandItem>
-                               );
-                           }}
-                         />
-                       </div>
-                     );
-                   })()}
-            </CommandGroup>
-          </CommandList>
-        </Command>
-      </PopoverContent>
+              if (panel) return (
+                <PickerOption key={p.id} id={p.id} name={p.ingameName} image={p.avatar}
+                  rank={rank} picked={p.id === value} onSelect={() => handleSelect(p.id)} indicator={markers} />
+              );
+
+              return (
+                <CommandItem key={p.id} value={p.ingameName} onSelect={() => handleSelect(p.id)}
+                  className="flex items-center gap-2 cursor-pointer">
+                  <div className="relative h-6 w-6 rounded-full overflow-hidden flex-shrink-0 bg-slate-800">
+                    {p.avatar ? (
+                      <Image src={p.avatar} alt={p.ingameName} fill unoptimized sizes="24px" className="object-cover" />
+                    ) : (
+                      <Users className="h-4 w-4 m-1 text-slate-400" />
+                    )}
+                  </div>
+                  <span className="truncate">
+                    {p.ingameName}
+                    {rank && (
+                      <span className="text-xs text-muted-foreground ml-1">
+                        ({rank.stars}* R{rank.rank}{rank.isAscended && rank.ascensionLevel > 0 && ` A${rank.ascensionLevel}`}{rank.isAwakened && rank.sigLevel > 0 && ` S${rank.sigLevel}`})
+                      </span>
+                    )}
+                  </span>
+                  {markers}
+                </CommandItem>
+              );
+            }}
+          />
+        </CommandGroup>
+      </SearchPanel>
     </Popover>
-  )
+  );
 });

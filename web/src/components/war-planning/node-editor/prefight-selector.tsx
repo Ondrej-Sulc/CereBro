@@ -60,6 +60,7 @@ export function PrefightSelector({
       <div className={styles.prefightHeading}>
         <h4><Zap size={16}/>Prefights</h4>
         {!disabled && <ChampionCombobox
+          panel={{ title: "Add prefight", icon: <Zap size={17}/>, tone: "gold", align: "end" }}
           champions={availableChampions.filter(c => !prefights.some(p => p.championId === c.id))}
           value="" onSelect={handleAdd}
           trigger={<button type="button" aria-label="Add prefight"><Plus size={16}/>Add</button>}
@@ -92,6 +93,7 @@ export function PrefightSelector({
             <div>
               <strong style={{ color: `color-mix(in srgb, ${color} 62%, white)` }}>{champ.name}</strong>
               <PlayerCombobox players={sortedPlayers} value={p.playerId || undefined}
+                panel={{ title: "Choose provider", icon: <Zap size={17}/>, tone: "gold", detail: champ.name }}
                 onSelect={val => handlePlayerChange(p.championId, val)}
                 label={"Prefight provider for " + champ.name} placeholder={disabled ? "Unassigned" : "Choose provider"}
                 compact attackerId={p.championId} disabled={disabled} className={styles.provider}/>
