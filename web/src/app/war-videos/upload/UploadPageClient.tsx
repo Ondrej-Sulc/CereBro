@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import Link from "next/link";
 import { useSearchParams } from 'next/navigation';
-import { AlertTriangle, ArrowLeft, Loader } from 'lucide-react';
+import { AlertTriangle, Loader } from 'lucide-react';
 import styles from "./upload.module.css";
 import { WarVideoForm } from './WarVideoForm';
 import { Champion } from '@/types/champion';
@@ -147,10 +147,9 @@ export default function UploadWarVideoPage() {
 
   return (
     <div className={styles.page}>
-      {myWar && <Link className={styles.back} href={`/planning/${encodeURIComponent(myWar)}/my-war`}><ArrowLeft size={16} />My War</Link>}
-      <h1>Add war videos</h1>
       {initialFormData && token && (
         <WarVideoForm
+          myWarId={myWar}
           token={token}
           initialChampions={initialFormData.champions}
           initialNodes={initialFormData.nodes}

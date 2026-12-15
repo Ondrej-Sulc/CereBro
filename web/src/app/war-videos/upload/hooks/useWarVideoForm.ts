@@ -95,6 +95,7 @@ export function useWarVideoForm({
   // Keep unchecked drafts intact, but leave them out of validation and submission.
   const fights = useMemo(() => allFights.filter(fight => !excluded.includes(fight.id)), [allFights, excluded]);
   const toggleFight = (id: string) => setExcluded(ids => ids.includes(id) ? ids.filter(item => item !== id) : [...ids, id]);
+  const selectAllFights = (include: boolean) => setExcluded(include ? [] : allFights.map(fight => fight.id));
   const [season, setSeason] = useState<string>(() => preFilledFights?.[0]?.war?.season?.toString() || "");
   const [warNumber, setWarNumber] = useState<string>(() => preFilledFights?.[0]?.war?.warNumber?.toString() || "");
   const [warTier, setWarTier] = useState<string>(() => preFilledFights?.[0]?.war?.warTier?.toString() || "");
@@ -617,8 +618,9 @@ export function useWarVideoForm({
   );
 
   const videos = uploadMode === 'single' ? recordings : fights.flatMap(fight => fight.recordings || []);
-  const missingVideo = videos.some(recording => !savedRecordingIds.includes(recording.id)
+  const missingVideos = videos.filter(recording => !savedRecordingIds.includes(recording.id)
     && (sourceMode === 'upload' ? !recording.file : !recording.url.trim()));
+  const missingVideo = missingVideos.length > 0;
   const isSubmitDisabled = isSubmitting || !token || !fights.length || !videos.length || missingVideo;
 
   return {
@@ -636,6 +638,7 @@ export function useWarVideoForm({
     allFights,
     excluded,
     toggleFight,
+    selectAllFights,
     setFights,
     season,
     setSeason,
@@ -672,7 +675,7 @@ export function useWarVideoForm({
     battlegroupOptions,
     playerOptions,
     videoCount: videos.length,
-    missingVideo,
+    missingVideos,
     isSubmitDisabled,
     isSolo, // Export for UI checks
 

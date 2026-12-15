@@ -127,12 +127,13 @@ function VideoLinks({ clips }: { clips: MatchVideo[] }) {
   );
 }
 
-export function FightMatchup({ attacker, defender, children }: Pick<Fight, "attacker" | "defender"> & { children?: ReactNode }) {
+export function FightMatchup({ attacker, defender, children, heading }: Pick<Fight, "attacker" | "defender"> & { children?: ReactNode; heading?: ReactNode }) {
   return (
-    <div className={styles.matchup}>
+    <div className={heading ? `${styles.matchup} ${styles.withHeading}` : styles.matchup}>
       <div className={styles.pair} aria-hidden="true">
         <Portrait champion={attacker} size={48} /><b>VS</b><Portrait champion={defender} size={48} />
       </div>
+      {heading}
       <div className={styles.names}>
         <Name champion={attacker} fallback="Attacker pending" />
         <span>vs</span>

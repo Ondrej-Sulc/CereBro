@@ -7,6 +7,7 @@ import styles from "../upload.module.css";
 interface FightsListProps {
   excluded: string[];
   onToggle?: (id: string) => void;
+  selectAllFights: (include: boolean) => void;
   fights: FightData[];
   onFightChange: (fight: FightData) => void;
   onRemoveFight: (id: string) => void;
@@ -20,13 +21,17 @@ interface FightsListProps {
   errors: Record<string, string>;
 }
 
-export function FightsList({ fights, excluded, onToggle, onAddFight, onRemoveFight, ...props }: FightsListProps) {
+export function FightsList({ fights, excluded, onToggle, selectAllFights, onAddFight, onRemoveFight, ...props }: FightsListProps) {
+  const multipleGroups = new Set(fights.map(fight => fight.battlegroup)).size > 1;
   return (
     <section className={styles.fights}>
-      <h2><Swords size={20} />Fights <span>{onToggle ? `${fights.length - excluded.length} of ${fights.length}` : fights.length}</span></h2>
-      <p className={styles.hint}>{onToggle
-        ? "Select only the fights in your videos."
-        : "Check the matchup, deaths and prefights for each fight."}</p>
+      <div className={styles.fightHeading}>
+        <h2><Swords size={20} />{onToggle ? "Select fights" : "Fights"} <span aria-live="polite">{onToggle ? `${fights.length - excluded.length} of ${fights.length}` : fights.length}</span></h2>
+        {onToggle && fights.length > 1 && <button type="button" disabled={!!props.savedRecordingIds.length}
+          onClick={() => selectAllFights(excluded.length > 0)}>
+          {excluded.length ? "Select all" : "Clear all"}
+        </button>}
+      </div>
       {fights.map((fight, index) => (
         <FightBlock
           {...props}
@@ -34,6 +39,7 @@ export function FightsList({ fights, excluded, onToggle, onAddFight, onRemoveFig
           index={index}
           fight={fight}
           included={!excluded.includes(fight.id)}
+          multipleGroups={multipleGroups}
           onToggle={onToggle}
           onRemove={onRemoveFight}
           canRemove={!onToggle && fights.length > 1 && props.savedRecordingIds.length === 0}

@@ -28,6 +28,7 @@ export interface FightData {
 interface FightBlockProps {
   index: number;
   included: boolean;
+  multipleGroups: boolean;
   onToggle?: (id: string) => void;
   fight: FightData;
   onFightChange: (fight: FightData) => void;
@@ -43,7 +44,7 @@ interface FightBlockProps {
 }
 
 export function FightBlock({
-  index, included, onToggle, fight,
+  index, included, multipleGroups, onToggle, fight,
   onFightChange,
   onRemove,
   canRemove,
@@ -67,26 +68,21 @@ export function FightBlock({
   const locked = !!savedRecordingIds?.length;
   const error = (key: string) => errors?.[`${key}-${fight.id}`];
   const prefights = fight.prefightChampionIds.map(id => champion(id)?.name).filter(Boolean);
+  const selectionId = `include-${fight.id}`;
+  const nodeLabel = <div className={styles.node}>
+    {onToggle ? <label htmlFor={selectionId}>{title}</label> : <strong>{title}</strong>}
+    {multipleGroups && fight.battlegroup && <span>BG {fight.battlegroup}</span>}
+    {!included && <span>Skipped</span>}
+  </div>;
 
   return (
-    <article id={`fight-block-${fight.id}`} className={styles.fight} data-included={included} aria-label={title}>
+    <article id={`fight-block-${fight.id}`} className={styles.fight} data-included={included} data-selectable={!!onToggle} aria-label={title}>
       <fieldset disabled={locked} className={expanded ? undefined : styles.compact}>
-        <div className={styles.row}>
-          {onToggle ? (
-            <label className={styles.include}>
-              <input type="checkbox" checked={included} onChange={() => onToggle(fight.id)} />
-              {title}
-            </label>
-          ) : <strong>{title}</strong>}
-          {included && <div className={styles.tools}>
-            {complete && <button type="button" aria-expanded={expanded} aria-label={`${editing ? "Finish editing" : "Edit"} ${title}`}
-              onClick={() => setEditing(!editing)}>
-              {editing ? <Check /> : <Pencil />}{editing ? "Done" : "Edit"}
-            </button>}
-            {canRemove && <button type="button" aria-label={`Remove fight ${index + 1}`} onClick={() => onRemove(fight.id)}><X /></button>}
-          </div>}
-          {!included && <span>Skipped</span>}
-        </div>
+        {onToggle && <div className={styles.include}>
+          <input type="checkbox" id={selectionId} checked={included} onChange={() => onToggle(fight.id)} />
+          <span><Check size={18} strokeWidth={3} /></span>
+        </div>}
+        {expanded && nodeLabel}
         {included && expanded ? (
           <div className={styles.edit}>
             <div>
@@ -112,7 +108,7 @@ export function FightBlock({
                 placeholder="Select prefights (optional)" />
             </div>
           </div>
-        ) : complete && <FightMatchup attacker={attacker} defender={defender} />}
+        ) : !expanded && complete && <FightMatchup attacker={attacker} defender={defender} heading={nodeLabel} />}
         {included && <div className={styles.outcome}>
           <div className={styles.counter}>
             <button type="button" aria-label={`Decrease deaths for ${title}`} disabled={!fight.death}
@@ -122,9 +118,16 @@ export function FightBlock({
               : <><Trophy size={16} aria-label="Solo" />0 deaths</>}</span>
             <button type="button" aria-label={`Increase deaths for ${title}`} onClick={() => updateFight({ death: fight.death + 1 })}><Plus /></button>
           </div>
-          {!expanded && !!prefights.length && <span><Zap size={15} />{prefights.join(", ")}</span>}
+          <div className={styles.tools}>
+            {complete && <button type="button" aria-expanded={expanded} aria-label={`${editing ? "Finish editing" : "Edit"} ${title}`}
+              onClick={() => setEditing(!editing)}>
+              {editing ? <Check /> : <Pencil />}<span>{editing ? "Done" : "Edit"}</span>
+            </button>}
+            {canRemove && <button type="button" aria-label={`Remove fight ${index + 1}`} onClick={() => onRemove(fight.id)}><X /></button>}
+          </div>
         </div>}
       </fieldset>
+      {included && !expanded && !!prefights.length && <p className={styles.boost}><Zap size={15} />{prefights.join(", ")}</p>}
       {included && !!fight.existingRecordings?.length && <div className={styles.attached}>
         Already attached
         {fight.existingRecordings.map((video, i) => <a key={video.id} href={`/war-videos/${video.id}`} target="_blank" rel="noopener noreferrer">Video {i + 1}</a>)}

@@ -114,7 +114,43 @@ it("only offers file upload when permitted, with alliance visibility by default"
   act(() => root.render(<WarVideoForm {...props} canUploadFilesOverride={false} />));
   expect(inputs()).toHaveLength(1);
   expect(el.querySelector('input[type="file"]')).toBeNull();
-  expect(el.textContent).toContain("eligible alliances");
+  expect(el.querySelector('button[aria-label="About file uploads"]')).toBeTruthy();
+  expect([...el.querySelectorAll("button")].some(button => button.textContent === "File")).toBe(false);
+});
+
+it("clears and restores the entire selection without losing clips or death counts", () => {
+  act(() => root.render(<WarVideoForm {...props} />));
+  click("Per fight");
+  paste(inputs()[0], "https://youtu.be/first");
+  click("Increase deaths for Node 7");
+  click("Clear all");
+  expect(checks().every(box => !box.checked)).toBe(true);
+  expect(submit().disabled).toBe(true);
+  expect(inputs()).toHaveLength(0);
+  click("Select all");
+  expect(inputs()[0].value).toBe("https://youtu.be/first");
+  expect(el.textContent).toContain("1 death");
+  expect(checks().every(box => box.checked)).toBe(true);
+});
+
+it("jumps to the missing recording on a node and shows progress for the selected fights", () => {
+  act(() => root.render(<WarVideoForm {...props} />));
+  click("Per fight");
+  paste(inputs()[0], "https://youtu.be/first");
+  click("Another video");
+  expect(el.textContent).toContain("Videos added for 0 of 2 fights");
+  const target = inputs()[1];
+  target.scrollIntoView = vi.fn();
+  click("Node 7, missing video");
+  expect(document.activeElement).toBe(target);
+  paste(target, "https://youtu.be/second");
+  expect(el.textContent).toContain("Videos added for 1 of 2 fights");
+  inputs()[2].scrollIntoView = vi.fn();
+  click("Go to missing link");
+  expect(document.activeElement).toBe(inputs()[2]);
+  act(() => checks()[1].click());
+  expect(el.textContent).toContain("Videos added for 1 of 1 fight");
+  expect(submit().disabled).toBe(false);
 });
 
 it("retains a chosen file when switching between link and file", () => {

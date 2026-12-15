@@ -82,7 +82,6 @@ export default async function EditWarVideoPage({ params }: PageProps) {
 
   return (
     <div className={styles.page}>
-      <h1>Edit war video</h1>
       <WarVideoForm
         token="edit"
         initialChampions={champions}
