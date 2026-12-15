@@ -1,12 +1,13 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it, vi } from "vitest";
 import Archive from "./page";
+import { GET as previewCount } from "../api/war-videos/count/route";
 
-const mocks = vi.hoisted(() => ({ fights: vi.fn(), viewer: vi.fn() }));
+const mocks = vi.hoisted(() => ({ fights: vi.fn(), viewer: vi.fn(), count: vi.fn() }));
 vi.mock("@/lib/prisma", () => ({ prisma: {
   war: { findMany: async () => [{ season: 65 }] },
   warTactic: { findMany: async () => [] },
-  warFight: { findMany: mocks.fights },
+  warFight: { findMany: mocks.fights, count: mocks.count },
 } }));
 vi.mock("@/lib/auth-helpers", () => ({ getUserPlayerWithAlliance: mocks.viewer }));
 vi.mock("@/lib/data/champions", () => ({ getCachedChampionOptions: async () => [] }));
@@ -55,4 +56,28 @@ it("shows one actionable row per fight, including authorized uploads for fights 
 it("provides an archive reset when nothing matches", async () => {
   mocks.fights.mockResolvedValue([]);
   expect(await search()).toContain("View all fights");
+});
+
+it("uses identical viewer restrictions, filters and display limit for the draft count and results", async () => {
+  const filters = { map: "BIG_THING", season: ["69", "67"], war: "0", tier: "1", battlegroup: "0", outcome: "deaths" };
+  mocks.viewer.mockResolvedValue({ id: "owner", allianceId: "team" });
+  mocks.count.mockResolvedValue(17);
+  mocks.fights.mockResolvedValue([]);
+  await Archive({ searchParams: Promise.resolve(filters) });
+  const url = "https://example.test/api/war-videos/count?map=BIG_THING&season=69&season=67&war=0&tier=1&battlegroup=0&outcome=deaths";
+  const response = await previewCount(new Request(url));
+  expect(response.headers.get("cache-control")).toContain("no-store");
+  expect(await response.json()).toEqual({ count: 17 });
+  const { where, take } = mocks.fights.mock.lastCall![0];
+  expect(mocks.count).toHaveBeenLastCalledWith({ where, take });
+  expect(where.AND).toEqual(expect.arrayContaining([
+    { war: { status: "FINISHED", mapType: "BIG_THING" } }, { war: { season: { in: [69, 67] } } },
+    { war: { warNumber: null } }, { battlegroup: 0 }, { death: { gt: 0 } },
+    { OR: expect.arrayContaining([{ war: { allianceId: "team" } }]) },
+  ]));
+  mocks.viewer.mockResolvedValue(null);
+  await previewCount(new Request(url));
+  const publicQuery = JSON.stringify(mocks.count.mock.lastCall![0]);
+  expect(publicQuery).toContain('"visibility":"public"');
+  expect(publicQuery).not.toContain("team");
 });

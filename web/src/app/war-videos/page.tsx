@@ -1,12 +1,13 @@
 import { warVideoHref } from "@/lib/war-video-time";
-import { getFightRecordings, fightHasVisibleRecording, canViewFightRecording } from '@cerebro/core/domain/war-recordings';
+import { getFightRecordings, canViewFightRecording } from '@cerebro/core/domain/war-recordings';
 import type { Metadata } from "next";
 import { prisma } from "@/lib/prisma";
 import Link from "next/link";
 import { ArrowRight, Film, Play, Plus, VideoOff } from "lucide-react";
-import { isChampionImages } from "@/lib/championHelper";
-import { ChampionImages } from "@/types/champion";
-import type { Champion, WarMapType } from "@prisma/client";
+import { getChampionImageUrl, isChampionImages } from "@/lib/championHelper";
+import { ARCHIVE_LIMIT, parseArchiveFilters } from "@/lib/war-archive-filters";
+import { archiveWhere } from "@/lib/war-archive-query";
+import type { Champion } from "@prisma/client";
 import { ChampionFilmstrip } from "./ChampionFilmstrip";
 import { Matchup, Outcome } from "./Matchup";
 import { warDate } from "./labels";
@@ -30,42 +31,12 @@ interface WarVideosPageProps {
 }
 
 export default async function WarVideosPage({ searchParams }: WarVideosPageProps) {
-  const resolvedSearchParams = await searchParams;
-  
-  // Helper to safely get a single string value from searchParams
-  const getSingleParam = (key: string) => {
-    const value = resolvedSearchParams[key];
-    return Array.isArray(value) ? value[0] : value;
-  };
-
-  const query = getSingleParam("q") || "";
-  const attacker = getSingleParam("attacker") || "";
-  const defender = getSingleParam("defender") || "";
-  const node = getSingleParam("node") ? parseInt(getSingleParam("node") as string) : undefined;
-  const warNumber = getSingleParam("war") ? parseInt(getSingleParam("war") as string) : undefined;
-  const mapTypeParam = getSingleParam("map");
-  const mapType: WarMapType = mapTypeParam === "BIG_THING" ? "BIG_THING" : "STANDARD";
-  
-  const seasonParam = resolvedSearchParams.season;
-  const selectedSeasons = (Array.isArray(seasonParam) ? seasonParam : [seasonParam])
-    .filter((s): s is string => !!s)
-    .map(s => parseInt(s));
-
-  const tier = getSingleParam("tier") ? parseInt(getSingleParam("tier") as string) : undefined;
-  const player = getSingleParam("player");
-  const alliance = getSingleParam("alliance");
-  const battlegroup = getSingleParam("battlegroup") ? parseInt(getSingleParam("battlegroup") as string) : undefined;
-  const hasVideo = getSingleParam("hasVideo") === 'true';
-  const outcomeParam = getSingleParam("outcome");
-  const outcome = outcomeParam === "solo" || outcomeParam === "deaths" ? outcomeParam : undefined;
-
-  // Fetch champions for filters
+  const filters = parseArchiveFilters(await searchParams);
   const rawChampions = await getCachedChampionOptions();
   const champions = rawChampions.map(c => ({
-    ...c,
-    images: c.images as unknown as ChampionImages
+    id: c.id, name: c.name, class: c.class, portraitUrl: getChampionImageUrl(c.images, "64"),
   }));
-  
+
   // Fetch available seasons
   const rawSeasons = await prisma.war.findMany({
     distinct: ['season'],
@@ -88,45 +59,7 @@ export default async function WarVideosPage({ searchParams }: WarVideosPageProps
 
   const recordingFields = { id: true, submittedById: true, status: true, visibility: true } as const;
   const rawFights = await prisma.warFight.findMany({
-    where: {
-      AND: [
-        { war: { status: 'FINISHED' } },
-        { war: { mapType: mapType } },
-        { attacker: { isNot: null } },
-        { defender: { isNot: null } },
-        { player: { isNot: null } },
-        {
-            OR: [
-                {
-                    ...fightHasVisibleRecording(currentUser)
-                },
-                ...(currentUser?.allianceId ? [{
-                    war: { allianceId: currentUser.allianceId }
-                }] : [])
-            ]
-        },
-        query ? {
-          OR: [
-            fightHasVisibleRecording(currentUser, { description: { contains: query, mode: 'insensitive' } }),
-            { player: { ingameName: { contains: query, mode: "insensitive" } } },
-            { attacker: { name: { contains: query, mode: "insensitive" } } },
-            { defender: { name: { contains: query, mode: "insensitive" } } },
-          ]
-        } : {},
-        attacker ? { attacker: { name: { contains: attacker, mode: "insensitive" } } } : {},
-        defender ? { defender: { name: { contains: defender, mode: "insensitive" } } } : {},
-        node ? { node: { nodeNumber: node } } : {},
-        warNumber !== undefined ? { war: { warNumber: warNumber === 0 ? null : warNumber } } : {},
-        selectedSeasons.length > 0 ? { war: { season: { in: selectedSeasons } } } : {},
-        tier ? { war: { warTier: tier } } : {},
-        player ? { player: { ingameName: { contains: player, mode: "insensitive" } } } : {},
-        alliance ? { war: { alliance: { name: { contains: alliance, mode: "insensitive" } } } } : {},
-        battlegroup !== undefined ? { battlegroup: battlegroup } : {},
-        hasVideo ? fightHasVisibleRecording(currentUser) : {},
-        outcome === "solo" ? { death: 0 } : {},
-        outcome === "deaths" ? { death: { gt: 0 } } : {},
-      ]
-    },
+    where: archiveWhere(filters, currentUser),
     include: {
       attacker: { include: { tags: true } },
       defender: { include: { tags: true } },
@@ -142,7 +75,7 @@ export default async function WarVideosPage({ searchParams }: WarVideosPageProps
       recordings: { select: { position: true, video: { select: recordingFields } } }
     },
     orderBy: { createdAt: 'desc' },
-    take: 50,
+    take: ARCHIVE_LIMIT,
   });
 
   const fights = rawFights.map(fight => {
@@ -171,9 +104,10 @@ export default async function WarVideosPage({ searchParams }: WarVideosPageProps
           <Plus size={18} />{currentUser?.alliance?.canUploadFiles ? "Upload video" : "Add video"}
         </Link>
       </header>
-      <SearchFilters champions={champions} availableSeasons={availableSeasons} currentUser={currentUser} />
+      <SearchFilters filters={filters} resultCount={fights.length} champions={champions}
+        availableSeasons={availableSeasons} playerName={currentUser?.ingameName} allianceName={currentUser?.alliance?.name} />
       <div className={styles.heading}>
-        <h2>{fights.length === 50 ? "Latest 50 fights" : `${fights.length} ${fights.length === 1 ? "fight" : "fights"}`}</h2>
+        <h2 aria-live="polite">{fights.length === ARCHIVE_LIMIT ? `Latest ${ARCHIVE_LIMIT} fights` : `${fights.length} ${fights.length === 1 ? "fight" : "fights"}`}</h2>
         <span>Newest first</span>
       </div>
       {fights.length ? (
@@ -223,7 +157,7 @@ export default async function WarVideosPage({ searchParams }: WarVideosPageProps
           <Link href="/war-videos">View all fights <ArrowRight size={16} /></Link>
         </div>
       )}
-      {fights.length === 50 && <p className={styles.limit}>Narrow your search to see older fights.</p>}
+      {fights.length === ARCHIVE_LIMIT && <p className={styles.limit}>Narrow your search to see older fights.</p>}
     </main>
   );
 }

@@ -108,16 +108,17 @@ export function AsyncPlayerCombobox({
   }, [onSelect]);
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover modal open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <div
           role="combobox"
+          aria-label={value ? `Player: ${value}` : "Select player"}
           aria-expanded={open}
           aria-controls={listboxId}
           aria-haspopup="listbox"
           tabIndex={0}
           onKeyDown={(e) => {
-            if (e.key === "Enter" || e.key === " ") {
+            if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
               e.preventDefault();
               setOpen((v) => !v);
             }
@@ -155,7 +156,7 @@ export function AsyncPlayerCombobox({
       <PopoverContent
         id={listboxId}
         sideOffset={4}
-        className="w-[var(--radix-popover-trigger-width)] min-w-[200px] p-0"
+        className="z-[130] w-[var(--radix-popover-trigger-width)] min-w-[200px] p-0"
         onWheel={(e) => e.stopPropagation()}
         onTouchStart={(e) => e.stopPropagation()}
         onTouchMove={(e) => e.stopPropagation()}
@@ -163,11 +164,12 @@ export function AsyncPlayerCombobox({
       >
         <Command shouldFilter={false} className="h-auto">
           <CommandInput
+            className="text-base"
             placeholder="Search player..."
             value={search}
             onValueChange={setSearch}
           />
-          <CommandList>
+          <CommandList className="max-h-[min(300px,calc(var(--radix-popover-content-available-height)-42px))]">
             {loading && <div className="py-6 flex justify-center"><Loader2 className="h-4 w-4 animate-spin text-slate-500"/></div>}
             {!loading && results.length === 0 && search.length >= 2 && <CommandEmpty>No players found.</CommandEmpty>}
             {!loading && search.length < 2 && <div className="py-4 text-center text-xs text-slate-500">Type at least 2 characters</div>}
