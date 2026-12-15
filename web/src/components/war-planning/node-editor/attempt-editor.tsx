@@ -1,17 +1,20 @@
 "use client";
 
-import { useState } from "react";
-import { Plus, Skull, Users, X } from "lucide-react";
+import { useState, type CSSProperties } from "react";
+import Image from "next/image";
+import { Check, Minus, Pencil, Plus, RotateCcw, ShieldCheck, Skull, Swords, Trash2, UserRound, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { Dialog, DialogClose, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { ChampionCombobox } from "@/components/comboboxes/ChampionCombobox";
 import { PlayerCombobox } from "@/components/comboboxes/PlayerCombobox";
 import type { Champion } from "@/types/champion";
 import type { FightWithNode, PlayerWithRoster } from "@cerebro/core/data/war-planning/types";
 import { attemptLabel, creditLabel, setContribution, type AttemptInput } from "@cerebro/core/domain/war-attempts";
 import { saveWarAttempts } from "@/app/planning/attempt-actions";
+import { getChampionImageUrl } from "@/lib/championHelper";
+import { getChampionClassColors } from "@/lib/championClassHelper";
 import { useToast } from "@/hooks/use-toast";
+import styles from "./attempt-editor.module.css";
 
 const colors = ["#56ccff", "#a78bfa", "#34d399", "#fbbf24"];
 
@@ -31,10 +34,109 @@ function append(rows: AttemptInput[]) {
   return setContribution([...rows, next], rows.length, Math.floor(prior.contribution / 2));
 }
 
+function identityColor(index: number) {
+  return { "--accent-color": colors[index % colors.length] } as CSSProperties;
+}
+
+function Fighter({ name, attacker }: { name: string; attacker: Pick<Champion, "name" | "class" | "images"> | null }) {
+  const color = getChampionClassColors(attacker?.class).color;
+  return <div className={styles.fighter}>
+    {attacker && <Image width={46} height={46} alt="" unoptimized src={getChampionImageUrl(attacker.images, "64")}
+      style={{ borderColor: color }} />}
+    <div><strong>{name}</strong>
+      <span style={{ color: `color-mix(in srgb, ${color} 60%, white)` }}>{attacker?.name}</span>
+    </div>
+  </div>;
+}
+
+function DeathCount({ index, death, onChange }: { index: number; death: number; onChange: (value: number) => void }) {
+  const label = "Attempt " + (index + 1);
+  const count = Number.isNaN(death) ? 0 : death;
+  return <div className={styles.deaths}>
+    <span><Skull size={14} /><span>Deaths</span></span>
+    <div className={styles.counter}>
+      <button type="button" aria-label={label + " remove death"} disabled={count <= 0}
+        onClick={() => onChange(count - 1)}><Minus size={16} /></button>
+      <input type="number" aria-label={label + " deaths"} min={0} max={999} inputMode="numeric"
+        value={Number.isNaN(death) ? "" : death} onFocus={e => e.target.select()}
+        onBlur={() => { if (Number.isNaN(death)) onChange(0); }}
+        onChange={e => onChange(e.currentTarget.valueAsNumber)} />
+      <button type="button" aria-label={label + " add death"} disabled={count >= 999}
+        onClick={() => onChange(count + 1)}><Plus size={16} /></button>
+    </div>
+  </div>;
+}
+
+function CreditSplit({ rows, names, change }: {
+  rows: AttemptInput[];
+  names: string[];
+  change: (rows: AttemptInput[]) => void;
+}) {
+  // Deleting digits while typing a new share must not reset other players' shares.
+  const [cleared, setCleared] = useState<number | null>(null);
+  const estimated = rows[0].contribution == null;
+  const estimate = Number((100 / rows.length).toFixed(1));
+  const reset = () => change(rows.map(row => ({ ...row, contribution: null })));
+  const pair = rows.length === 2;
+  return <section className={styles.credit} aria-label="Fight credit">
+    <div className={styles.creditHeading}>
+      <h3>Fight credit</h3>
+      {estimated ? <span>Equal split · Estimated</span> :
+        <button type="button" onClick={reset}><RotateCcw size={14} />Reset to equal</button>}
+    </div>
+    <div className={pair ? styles.pair : styles.shares}>
+      {rows.map((row, i) => <label key={row.id ?? i} style={identityColor(i)}>
+        <span title={names[i]}>{names[i]}</span>
+        <span className={styles.percentage}>
+          <input type="number" min={0} max={100} inputMode="numeric" aria-label={"Attempt " + (i+1) + " percentage"}
+            value={cleared === i ? "" : row.contribution ?? ""} placeholder={estimated ? String(estimate) : undefined}
+            onFocus={e => e.target.select()} onBlur={() => setCleared(null)}
+            onChange={e => {
+              if (e.target.value === "") { setCleared(i); return; }
+              setCleared(null);
+              change(setContribution(rows, i, Math.min(100, Math.max(0, Math.round(e.currentTarget.valueAsNumber)))));
+            }} />%
+        </span>
+      </label>)}
+    </div>
+    {pair ? <input type="range" min={0} max={100} className={styles.range} aria-label="First attempt share"
+      value={rows[0].contribution ?? 50}
+      aria-valuetext={names[0] + " " + (rows[0].contribution ?? 50) + "%, " + names[1] + " " + (rows[1].contribution ?? 50) + "%"}
+      style={{ "--share": (rows[0].contribution ?? 50) + "%" } as CSSProperties}
+      onChange={e => change(setContribution(rows, 0, e.currentTarget.valueAsNumber))} /> : <CreditBar rows={rows} />}
+  </section>;
+}
+
+function CreditBar({ rows }: { rows: { contribution?: number | null }[] }) {
+  return <div className={styles.bar} aria-hidden>
+    {rows.map((row, i) => <span key={i} style={{ width: (row.contribution ?? 100 / rows.length) + "%", backgroundColor: colors[i % colors.length] }} />)}
+  </div>;
+}
+
+function SharedFight({ saved }: { saved: FightWithNode[] }) {
+  const total = saved.reduce((sum, f) => sum + f.death, 0);
+  return <section className={styles.summary}>
+    <div className={styles.summaryHeading}>
+      <strong><Swords size={16} />Shared fight</strong>
+      <span><Skull size={14} />{total} {total === 1 ? "death" : "deaths"}</span>
+    </div>
+    <CreditBar rows={saved} />
+    {saved.map((f, i) => <div key={f.id} className={styles.summaryRow} style={identityColor(i)}>
+      <Fighter name={f.player?.ingameName ?? "Former player"} attacker={f.attacker} />
+      <div>
+        <b>{creditLabel(f)}</b>
+        <small>{attemptLabel(f)} · {f.death} {f.death === 1 ? "death" : "deaths"}</small>
+      </div>
+    </div>)}
+    {saved[0].contribution == null && <p>Estimated equal split</p>}
+  </section>;
+}
+
 export function AttemptEditor({ fight, champions, players, readOnly, pendingDeath, onSaved }: Props) {
   const { toast } = useToast();
   // Keep the original revision while the planner polls in the background.
   const [draft, setDraft] = useState<Parameters<typeof saveWarAttempts>[0] | null>(null);
+  const [editing, setEditing] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const saved = [fight, ...(fight.attempts ?? [])];
@@ -45,6 +147,7 @@ export function AttemptEditor({ fight, champions, players, readOnly, pendingDeat
   if (!shared && (readOnly || !fight.attackerId || !fight.playerId || !fight.defenderId)) return null;
 
   function open() {
+    setEditing(null);
     const attempts = saved.map(row => ({
       id: row.id, playerId: row.playerId ?? "", attackerId: row.attackerId ?? 0,
       death: row.death, contribution: row.contribution ?? null,
@@ -61,6 +164,7 @@ export function AttemptEditor({ fight, champions, players, readOnly, pendingDeat
     change(rows.map((row, j) => i === j ? { ...row, ...patch } : row));
   }
   function removeLast() {
+    setEditing(null);
     const remaining = rows.slice(0, -1);
     if (remaining.length === 1) remaining[0] = { ...remaining[0], contribution: null };
     else if (!estimated) {
@@ -82,84 +186,84 @@ export function AttemptEditor({ fight, champions, players, readOnly, pendingDeat
       setError("Could not save attempts. Check your connection and try again.");
     } finally { setBusy(false); }
   }
+  function role(index: number) {
+    if (index === 0) return "First attempt";
+    return index === rows.length - 1 ? "Cleanup" : "Attempt " + (index + 1);
+  }
+  const participants = rows.map((row, i) => {
+    const current = saved[i];
+    return {
+      player: current?.playerId === row.playerId ? current.player : players.find(p => p.id === row.playerId),
+      attacker: current?.attackerId === row.attackerId ? current.attacker : champions.find(c => c.id === row.attackerId),
+    };
+  });
+
   return <>
-    {shared && <section className="space-y-2 rounded-xl border border-sky-900 bg-sky-950/25 p-3 text-sm">
-      <div className="flex items-center justify-between font-semibold text-sky-200">
-        <span className="flex items-center gap-2"><Users size={16}/>Shared fight</span>
-        <span className="flex items-center gap-1 text-red-300"><Skull size={15}/>{saved.reduce((sum, f) => sum + f.death, 0)}</span>
-      </div>
-      {saved.map(f => <div key={f.id} className="flex items-center justify-between gap-2 border-t border-sky-900/70 pt-2">
-        <div className="min-w-0"><p className="truncate font-medium">{f.player?.ingameName ?? "Former player"} · {f.attacker?.name}</p>
-          <p className="text-xs text-slate-300">{attemptLabel(f)} · {f.death} {f.death === 1 ? "death" : "deaths"}</p></div>
-        <span className="font-semibold tabular-nums text-sky-200">{creditLabel(f)}</span>
-      </div>)}
-      {fight.contribution == null && <p className="text-xs text-slate-300">Estimated equal split</p>}
-    </section>}
+    {shared && <SharedFight saved={saved} />}
     {!readOnly && <Button type="button" variant="outline" className="min-h-10 border-sky-900 text-sky-200" onClick={open} disabled={pendingDeath}>
       {shared ? "Edit attempts" : <><Plus className="mr-1 h-4 w-4"/>Add attempt</>}
     </Button>}
     <Dialog open={!!draft} onOpenChange={val => { if (!val && !busy) setDraft(null); }}>
-      <DialogContent data-attempt-editor="" className="flex max-h-[92dvh] w-[calc(100%-1rem)] max-w-lg flex-col gap-0 overflow-hidden rounded-xl border-slate-700 bg-slate-950 p-0 text-slate-100"
+      <DialogContent data-attempt-editor="" className="flex max-h-[94dvh] w-[calc(100%-1rem)] max-w-xl flex-col gap-0 overflow-hidden rounded-2xl border-[#304665] bg-[#0b1425] p-0 text-slate-100 focus:outline-none sm:rounded-2xl"
         onOpenAutoFocus={event => { event.preventDefault(); (event.target as HTMLElement).focus(); }}
         onPointerDownOutside={event => event.preventDefault()}>
-        <div className="border-b border-slate-800 px-4 py-4 pr-10">
-          <DialogTitle>Node {fight.node.nodeNumber} · {fight.defender?.name}</DialogTitle>
-          <DialogDescription className="mt-1 text-slate-300">Log results without changing the published plan.</DialogDescription>
-        </div>
-        <div className="min-h-0 space-y-3 overflow-y-auto p-4">
-          {rows.length > 1 && <div>
-            <div className="flex flex-wrap items-center justify-between gap-1 text-sm">
-              <strong>Fight credit</strong>
-              {estimated ? <span className="text-sky-200">Estimated equal split</span> :
-                <button type="button" onClick={() => change(rows.map(row => ({ ...row, contribution: null })))} className="min-h-8 text-sky-300 underline">Reset to equal</button>}
-            </div>
-            <div className="my-2 flex h-2 gap-0.5 overflow-hidden rounded-full bg-slate-800" aria-hidden>
-              {rows.map((row, i) => <span key={i} style={{ width: (row.contribution ?? 100 / rows.length) + "%", backgroundColor: colors[i % colors.length] }} />)}
-            </div>
-            <p className="text-xs leading-relaxed text-slate-300">Adjust any share to split 100%. Each death stays with the player who died.</p>
-          </div>}
-          {rows.map((row, i) => <section key={row.id ?? i} className="space-y-3 rounded-xl border border-slate-700 bg-slate-900 p-3">
-            <div className="flex items-center justify-between gap-2 text-sm font-semibold">
-              <span className="flex items-center gap-2"><span className="size-2.5 rounded-full" style={{ backgroundColor: colors[i % colors.length] }}/>
-                {i === 0 ? "Original assignment" : i === rows.length - 1 ? "Cleanup" : "Attempt " + (i + 1)}
-              </span>
-              {i > 0 && i === rows.length - 1 && <button type="button" aria-label="Remove last attempt" onClick={removeLast} className="flex h-8 items-center gap-1 text-xs text-slate-300 hover:text-rose-300"><X size={15}/>Remove</button>}
-            </div>
-            {i === 0 ? <p className="break-words font-medium text-sky-100">{fight.player?.ingameName ?? "Former player"} · {fight.attacker?.name}</p> :
-              <div className="grid min-w-0 gap-2 sm:grid-cols-2">
-                <div className="min-w-0"><PlayerCombobox players={players} value={row.playerId || undefined} placeholder="Select player"
-                  onSelect={value => update(i, { playerId: value || "" })} /></div>
-                <div className="min-w-0"><ChampionCombobox champions={champions} value={String(row.attackerId || "")} placeholder="Select attacker"
-                  onSelect={value => update(i, { attackerId: Number(value) || 0 })} /></div>
-              </div>}
-            <div className="flex items-end gap-2 sm:gap-3">
-              <label className="w-16 shrink-0 space-y-1 text-xs text-slate-300 sm:w-20">Deaths
-                <Input type="number" min={0} max={999} inputMode="numeric" value={Number.isNaN(row.death) ? "" : row.death}
-                  onFocus={e => e.target.select()} onChange={e => update(i, { death: e.currentTarget.valueAsNumber })} className="h-10 bg-slate-950 text-base text-white"/>
-              </label>
-              {rows.length > 1 && <div className="min-w-0 flex-1 space-y-1">
-                <span className="block text-xs text-slate-300">Contribution</span>
-                <div className="flex items-center gap-2">
-                  <input aria-label={"Attempt " + (i+1) + " credit slider"} type="range" min={0} max={100} className="h-10 w-0 min-w-0 flex-1 accent-sky-400"
-                    value={row.contribution ?? Math.round(100 / rows.length)} onChange={e => change(setContribution(rows, i, e.currentTarget.valueAsNumber))}/>
-                  <Input type="number" min={0} max={100} inputMode="numeric" aria-label={"Attempt " + (i+1) + " percentage"}
-                    value={row.contribution ?? ""} placeholder={String(Number((100 / rows.length).toFixed(1)))} onFocus={e => e.target.select()}
-                    onChange={e => {
-                      if (e.target.value === "") change(rows.map(r => ({ ...r, contribution: null })));
-                      else change(setContribution(rows, i, Math.min(100, Math.max(0, Math.round(e.currentTarget.valueAsNumber)))));
-                    }} className="h-10 w-[4.25rem] bg-slate-950 px-2 text-center text-base text-white placeholder:text-slate-300 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none"/>
-                  <span className="text-sm">%</span>
+        <header className={styles.banner}>
+          {fight.defender && <Image src={getChampionImageUrl(fight.defender.images, "128")} width={128} height={128} alt="" unoptimized />}
+          <DialogTitle className="text-2xl font-bold leading-tight">
+            <span className={styles.eyebrow}><Swords size={16}/>Node {fight.node.nodeNumber}<i/>Fight attempts</span>
+            {fight.defender?.name}
+          </DialogTitle>
+          <DialogDescription className="sr-only">Record each attack and its deaths without changing the original assignment. Enter percentages to adjust the estimated split.</DialogDescription>
+          <DialogClose aria-label="Close attempts" className={styles.close} disabled={busy}><X size={19}/></DialogClose>
+        </header>
+        <div className={styles.scroll}>
+          <div className={styles.timeline}>
+            {rows.map((row, i) => {
+              const { player, attacker } = participants[i];
+              const selecting = i > 0 && (i === editing || !row.playerId || !row.attackerId);
+              return <section key={row.id ?? i} className={styles.attempt} style={identityColor(i)} aria-label={role(i)}>
+                <span className={styles.number} aria-hidden>{i + 1}</span>
+                <div className={styles.role}>
+                  <h3>{role(i)}</h3>
+                  {i === editing && player && attacker &&
+                    <button type="button" aria-label="Done editing attacker" onClick={() => setEditing(null)}><Check size={16}/></button>}
+                  {i > 0 && i === rows.length - 1 &&
+                    <button type="button" className={styles.remove} aria-label="Remove last attempt" title="Remove last attempt" onClick={removeLast}><Trash2 size={15}/></button>}
                 </div>
-              </div>}
-            </div>
-          </section>)}
-          {rows.length < 30 && <Button type="button" variant="outline" className="h-10 w-full border-dashed border-sky-800 text-sky-200" onClick={() => change(append(rows))}><Plus size={16}/>Add attempt</Button>}
+                {selecting ? <div className={styles.choices}>
+                  <div>
+                    {!row.playerId && <UserRound size={17} />}
+                    <PlayerCombobox players={players} value={row.playerId || undefined} placeholder="Select player"
+                      className={styles.picker} attackerId={row.attackerId || undefined}
+                      onSelect={value => update(i, { playerId: value || "" })} />
+                  </div>
+                  <div>
+                    {!row.attackerId && <Swords size={17} />}
+                    <ChampionCombobox champions={champions} value={String(row.attackerId || "")} placeholder="Select attacker"
+                      className={styles.picker}
+                      onSelect={value => update(i, { attackerId: Number(value) || 0 })} />
+                  </div>
+                </div> : <div className={styles.identity}>
+                  <Fighter name={player?.ingameName ?? "Former player"} attacker={attacker ?? null} />
+                  {i > 0 && <button type="button" aria-label={"Change player or attacker for attempt " + (i+1)}
+                    title="Change player or attacker" onClick={() => setEditing(i)}><Pencil size={15}/></button>}
+                </div>}
+                <DeathCount index={i} death={row.death} onChange={death => update(i, { death })} />
+              </section>;
+            })}
+            {rows.length < 30 && <button type="button" className={styles.add} onClick={() => change(append(rows))}>
+              <Plus size={17}/>Add attempt
+            </button>}
+          </div>
+          {rows.length > 1 && <CreditSplit rows={rows} names={participants.map(({ player }, i) => player?.ingameName ?? role(i))} change={change} />}
         </div>
-        <footer className="space-y-2 border-t border-slate-700 p-3">
+        <footer className={styles.footer}>
           {error && <p role="alert" className="text-sm text-rose-300">{error}</p>}
-          <div className="flex gap-2"><Button variant="ghost" disabled={busy} onClick={() => setDraft(null)}>Cancel</Button>
-            <Button className="h-11 flex-1 bg-sky-300 font-bold text-slate-950 hover:bg-sky-200" onClick={save} disabled={busy || !ready}>
-              {busy ? "Saving…" : rows.length === 1 ? "Restore single fight" : "Save attempts"}
+          <div>
+            <span><ShieldCheck size={16}/>Plan stays unchanged</span>
+            <Button type="button" variant="ghost" disabled={busy} onClick={() => setDraft(null)}>Cancel</Button>
+            <Button type="button" className="h-11 rounded-lg bg-sky-300 px-5 font-bold text-slate-950 hover:bg-sky-200 disabled:bg-[#243f60] disabled:text-[#aac5df] disabled:opacity-100" onClick={save} disabled={busy || !ready}>
+              <Check size={17} />{busy ? "Saving…" : rows.length === 1 ? "Restore single fight" : "Save attempts"}
             </Button>
           </div>
         </footer>

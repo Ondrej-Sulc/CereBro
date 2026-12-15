@@ -23,14 +23,21 @@ function render(fight = original, readOnly = false) {
   act(() => root.render(<AttemptEditor fight={fight} champions={[]} players={[]} pendingDeath={false} readOnly={readOnly} onSaved={refresh} />));
 }
 function button(label: string) {
-  return Array.from(document.querySelectorAll("button")).find(el => el.textContent === label)!;
+  const scope = document.querySelector('[role="dialog"]') ?? document;
+  return Array.from(scope.querySelectorAll("button")).find(el => el.textContent === label)!;
 }
 function click(label: string) { act(() => button(label).click()); }
+function clickControl(label: string) {
+  act(() => document.querySelector<HTMLButtonElement>('button[aria-label="' + label + '"]')!.click());
+}
 function percent(n: number) { return document.querySelector<HTMLInputElement>('[aria-label="Attempt ' + n + ' percentage"]')!; }
 function type(n: number, value: string) {
+  input(percent(n), value);
+}
+function input(field: HTMLInputElement, value: string) {
   act(() => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(percent(n), value);
-    percent(n).dispatchEvent(new Event("input", { bubbles: true }));
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field, value);
+    field.dispatchEvent(new Event("input", { bubbles: true }));
   });
 }
 beforeEach(() => {
@@ -82,4 +89,44 @@ it("shows a read-only summary to members without edit permission", () => {
   expect(document.body.textContent).toContain("Cleanup");
   expect(document.body.textContent).toContain("70%");
   expect(button("Edit attempts")).toBeUndefined();
+});
+
+it("uses one divider for two attempts and records only the deaths changed by the officer", async () => {
+  render();
+  click("Add attempt");
+  click("Helper");
+  click("Kushala");
+  const sliders = document.querySelectorAll<HTMLInputElement>('input[type="range"]');
+  expect(sliders).toHaveLength(1);
+  input(sliders[0], "25");
+  expect(percent(2).value).toBe("75");
+  type(2, "70");
+  expect(sliders[0].value).toBe("30");
+  clickControl("Attempt 1 add death");
+  clickControl("Attempt 2 remove death");
+  clickControl("Attempt 2 add death");
+  clickControl("Attempt 2 remove death");
+  save.mockResolvedValueOnce({ success: true });
+  await act(async () => button("Save attempts").click());
+  expect(save.mock.lastCall?.[0].attempts).toEqual([
+    expect.objectContaining({ playerId: "owner", contribution: 30, death: 2 }),
+    expect.objectContaining({ playerId: "helper", contribution: 70, death: 0 }),
+  ]);
+});
+
+it("preserves other shares while retyping a percentage and rebalances after removing attempts", () => {
+  render();
+  click("Add attempt");
+  type(1, "20");
+  click("Add attempt");
+  expect(document.querySelector('input[type="range"]')).toBeNull();
+  expect([1, 2, 3].map(n => percent(n).value)).toEqual(["20", "40", "40"]);
+  type(2, "");
+  type(2, "10");
+  expect([1, 2, 3].map(n => percent(n).value)).toEqual(["20", "10", "70"]);
+  clickControl("Remove last attempt");
+  expect([1, 2].map(n => percent(n).value)).toEqual(["20", "80"]);
+  clickControl("Remove last attempt");
+  expect(percent(1)).toBeNull();
+  expect(button("Restore single fight").disabled).toBe(false);
 });
