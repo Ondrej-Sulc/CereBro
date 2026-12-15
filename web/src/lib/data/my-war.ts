@@ -1,12 +1,12 @@
-import type { Player, Prisma } from "@prisma/client";
-import { getPathInfo, getNodeCategory } from "@cerebro/core/data/war-planning/path-logic";
+import type { Player } from "@prisma/client";
+import { briefingTeam, fightRoute, type Matchup } from "@/lib/war-briefing";
+import { getActiveModifiers } from "@/lib/node-modifier-utils";
 import { canViewFightRecording, fightHasVisibleRecording, getFightRecordings } from "@cerebro/core/domain/war-recordings";
 import { prisma } from "@/lib/prisma";
 import { briefingSchema } from "@cerebro/core/domain/war-briefing";
 
 type Viewer = Pick<Player, "id" | "allianceId" | "isBotAdmin">;
 const champion = { select: { id: true, name: true, class: true, images: true } } as const;
-export type WarChampion = Prisma.ChampionGetPayload<typeof champion>;
 
 export async function getMyWar(viewer: Viewer, warId?: string) {
   if (!viewer.allianceId) return null;
@@ -43,17 +43,14 @@ export async function getMyWar(viewer: Viewer, warId?: string) {
   }
   const champions = await prisma.champion.findMany({ where: { id: { in: [...ids] } }, ...champion });
   const byId = new Map(champions.map(c => [c.id, c]));
-  const team = new Map<number, WarChampion>();
   const onDefense = new Set(war.alliance.activeDefensePlan?.placements.map(p => p.defenderId));
   published.sort((a, b) => a.battlegroup - b.battlegroup);
   const fights = published.flatMap(({ battlegroup, plan }) => plan.fights.map(f => {
-    const path = plan.mapType === "STANDARD" ? getPathInfo(f.node) : null;
-    const route = path ? `Section ${path.section} · Path ${path.path}`
-      : plan.mapType === "BIG_THING" ? "Big Thing" : getNodeCategory(f.node) === "boss" ? "Boss" : "Mini-boss";
+    const route = fightRoute(f.node, plan.mapType);
     const attacker = f.attackerId ? byId.get(f.attackerId) ?? null : null;
-    if (attacker) team.set(attacker.id, attacker);
     return {
-      id: f.id, battlegroup, node: f.node, nodeId: f.nodeId, route, attacker, notes: f.notes,
+      id: f.id, battlegroup, season: plan.season, mapType: plan.mapType, warTier: plan.tier,
+      node: f.node, nodeId: f.nodeId, route, attacker, notes: f.notes,
       defender: f.defenderId ? byId.get(f.defenderId) ?? null : null,
       prefights: f.prefights.map(p => ({
         name: byId.get(p.championId)?.name ?? "Unknown", provider: p.playerId === playerId ? "You" : p.provider,
@@ -63,34 +60,50 @@ export async function getMyWar(viewer: Viewer, warId?: string) {
   const prefights = published.flatMap(({ battlegroup, plan }) => plan.tasks.flatMap(t => {
     const c = byId.get(t.championId);
     if (!c) return [];
-    team.set(c.id, c);
     return [{ champion: c, node: t.node, battlegroup, target: t.target }];
   }));
-  for (const { plan } of published) {
-    for (const id of plan.extras) {
-      const c = byId.get(id);
-      if (c) team.set(id, c);
-    }
-  }
+  const extras = published.flatMap(({ plan }) => plan.extras.flatMap(id => {
+    const champion = byId.get(id);
+    return champion ? [{ champion }] : [];
+  }));
+  const team = briefingTeam(fights, prefights, extras);
 
   return {
     id: war.id, season: latest.season, warNumber: latest.warNumber, tier: latest.tier, enemy: latest.enemy,
-    publishedAt, groups: published.map(row => row.battlegroup), team: [...team.values()], prefights,
-    conflicts: [...team.values()].filter(c => onDefense.has(c.id)), fights,
+    publishedAt, groups: published.map(row => row.battlegroup), team, prefights, mapType: latest.mapType,
+    conflicts: team.filter(c => onDefense.has(c.id)), fights,
   };
 }
 
 export type MyWar = NonNullable<Awaited<ReturnType<typeof getMyWar>>>;
-export type MyFight = MyWar["fights"][number];
+// Enrich only the full briefing. The homepage doesn't need roster, map or history queries.
+export async function getBriefingDetails(viewer: Viewer, war: MyWar) {
+  const matchups = war.fights.flatMap(f => f.attacker && f.defender
+    ? [{ id: f.id, nodeId: f.nodeId, attackerId: f.attacker.id, defenderId: f.defender.id }]
+    : []);
+  const [roster, nodes, videos] = await Promise.all([
+    war.team.length ? prisma.roster.findMany({
+      where: { playerId: viewer.id, championId: { in: war.team.map(c => c.id) } },
+      select: { championId: true, stars: true, rank: true, isAwakened: true, sigLevel: true, isAscended: true, ascensionLevel: true },
+    }) : [],
+    war.fights.length ? prisma.warNode.findMany({
+      where: { id: { in: war.fights.map(f => f.nodeId) } },
+      select: { id: true, allocations: { include: { nodeModifier: true } } },
+    }) : [],
+    getMatchupVideos(viewer, war.tier, matchups),
+  ]);
+  const allocations = new Map(nodes.map(n => [n.id, n.allocations]));
+  const fights = war.fights.map(f => ({ ...f, modifiers: getActiveModifiers(allocations.get(f.nodeId) ?? [], f) }));
+  return { fights, roster, videos };
+}
+
 export type MatchVideo = { id: string; season: number; warNumber: number | null; player: string | undefined };
 const video = { select: { id: true, status: true, visibility: true, submittedById: true } } as const;
 
 // Match all visible assignments together. A historical fight can also have private sibling recordings.
-export async function getMyWarVideos(viewer: Viewer, tier: number, fights: MyFight[]) {
+export async function getMatchupVideos(viewer: Viewer, tier: number, fights: Matchup[]) {
   const results = new Map<string, MatchVideo[]>();
-  const matches = fights.flatMap(f => f.attacker && f.defender
-    ? [{ nodeId: f.nodeId, attackerId: f.attacker.id, defenderId: f.defender.id }]
-    : []);
+  const matches = fights.map(({ nodeId, attackerId, defenderId }) => ({ nodeId, attackerId, defenderId }));
   if (!matches.length) return results;
   const history = await prisma.warFight.findMany({
     where: {
@@ -108,7 +121,7 @@ export async function getMyWarVideos(viewer: Viewer, tier: number, fights: MyFig
   for (const fight of fights) {
     const clips = new Map<string, MatchVideo>();
     for (const row of history) {
-      if (row.nodeId !== fight.nodeId || row.defenderId !== fight.defender?.id || row.attackerId !== fight.attacker?.id) continue;
+      if (row.nodeId !== fight.nodeId || row.defenderId !== fight.defenderId || row.attackerId !== fight.attackerId) continue;
       for (const clip of getFightRecordings(row)) {
         if (!canViewFightRecording(clip, row.war.allianceId, viewer) || clips.has(clip.id)) continue;
         clips.set(clip.id, { id: clip.id, season: row.war.season, warNumber: row.war.warNumber, player: row.player?.ingameName });

@@ -2,10 +2,11 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { JSDOM } from "jsdom";
 import { beforeEach, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ profile: vi.fn(), plan: vi.fn(), history: vi.fn() }));
+const mocks = vi.hoisted(() => ({ profile: vi.fn(), plan: vi.fn(), history: vi.fn(), roster: vi.fn(), nodes: vi.fn() }));
 vi.mock("@/lib/auth-helpers", () => ({ getUserPlayerWithAlliance: mocks.profile }));
 vi.mock("@/lib/prisma", () => ({ prisma: {
   war: { findFirst: mocks.plan }, warFight: { findMany: mocks.history },
+  roster: { findMany: mocks.roster }, warNode: { findMany: mocks.nodes },
   champion: { findMany: async () => [silk, dragon, warlock] },
 } }));
 vi.mock("next/navigation", () => ({ redirect: (url: string) => { throw Error(url); } }));
@@ -40,6 +41,8 @@ beforeEach(() => {
   mocks.profile.mockResolvedValue(player);
   mocks.plan.mockResolvedValue(plan);
   mocks.history.mockResolvedValue([]);
+  mocks.roster.mockResolvedValue([]);
+  mocks.nodes.mockResolvedValue([]);
 });
 
 it("requires sign-in and never uses an administrator bypass for a personal briefing", async () => {
@@ -83,23 +86,50 @@ it("deduplicates attackers, shows routes and only links assigned nodes", async (
   expect(doc.body.textContent).toContain("Section 1 · Path 4");
   expect(doc.body.textContent).toContain("Boss");
   expect(doc.body.textContent).toContain("no longer assigned");
-  expect(doc.querySelectorAll('a[id^="fight-"]')).toHaveLength(2);
+  expect(doc.querySelectorAll('article[id^="fight-"]')).toHaveLength(2);
   expect(mocks.history).toHaveBeenCalledTimes(1);
 });
 
-it("pairs the route with its first matchup and preserves the list on direct fight links", async () => {
-  const overview = await render();
-  expect(overview.querySelector('[data-detail="false"] #matchup-title')?.textContent).toBe("Node 4");
-  expect(overview.querySelector('[aria-current="true"]')?.id).toBe("fight-first");
-  expect(overview.querySelector('nav a[aria-label="Next fight, node 50"]')?.getAttribute("href"))
-    .toBe("/planning/war/my-war?fight=second#matchup");
-
+it("shows every matchup and note inline and keeps old deep links on the requested fight", async () => {
+  mocks.plan.mockResolvedValue({ ...plan, briefings: [{ ...published, snapshot: { ...snapshot,
+    fights: [fight, { ...snapshot.fights[1], notes: "Save the boost", prefights: [
+      { championId: 3, playerId: "other", provider: "Nova" },
+    ] }],
+  } }] });
+  const doc = await render();
+  expect(doc.querySelectorAll('nav[aria-label="Jump to node"] a')).toHaveLength(2);
+  expect(doc.querySelector('a[href="#fight-second"]')).not.toBeNull();
+  for (const card of doc.querySelectorAll("article")) {
+    expect(card.textContent).toContain("VS");
+    expect(card.textContent).toContain("Silk");
+    expect(card.textContent).toContain("Dragon Man");
+    expect(card.textContent).toContain("No videos");
+  }
+  expect(doc.querySelector("#fight-first")?.textContent).toContain("Wait for the link");
+  expect(doc.querySelector("#fight-second")?.textContent).toContain("Save the boost");
+  expect(doc.querySelector("#fight-second")?.textContent).toContain("Warlock · Nova");
   const detail = await render("second");
-  expect(detail.querySelector('[data-detail="true"] #matchup-title')?.textContent).toBe("Node 50");
-  expect(detail.querySelector('[aria-current="true"]')?.id).toBe("fight-second");
-  expect(detail.querySelectorAll('a[id^="fight-"]')).toHaveLength(2);
-  expect(detail.querySelector('a[href="/planning/war/my-war#fight-second"]')).not.toBeNull();
-  expect(detail.querySelector('nav a[aria-label="Previous fight, node 4"]')).not.toBeNull();
+  expect(detail.querySelector("#matchup")?.closest("article")?.id).toBe("fight-second");
+  expect(detail.querySelectorAll("article")).toHaveLength(2);
+});
+
+it("uses the signed-in roster and published map settings without exposing live edits", async () => {
+  const rank = { championId: 1, stars: 7, rank: 4, isAwakened: true, sigLevel: 90, isAscended: true, ascensionLevel: 1 };
+  mocks.roster.mockResolvedValue([ { ...rank, stars: 6, rank: 5 }, rank ]);
+  const allocation = { minTier: 1, maxTier: 2, season: 64, mapType: "STANDARD", nodeModifier: { id: "m", name: "Second Wind", description: "Test" } };
+  const hidden = { ...allocation, nodeModifier: { id: "h", name: "Wrong effect" } };
+  mocks.nodes.mockResolvedValue([{ id: 104, allocations: [
+    allocation, allocation, { ...hidden, season: 65 }, { ...hidden, minTier: 2 }, { ...hidden, mapType: "BIG_THING" },
+  ] }]);
+  mocks.plan.mockResolvedValueOnce({ ...plan, fights: [{ ...fight, notes: "Unpublished edit" }] });
+  const doc = await render();
+  expect(mocks.roster.mock.calls[0][0].where).toEqual({ playerId: "p", championId: { in: [1] } });
+  expect(mocks.nodes.mock.calls[0][0].where).toEqual({ id: { in: [104, 150] } });
+  expect(doc.querySelector("aside")?.textContent).toContain("7R4S90A1");
+  expect(doc.querySelectorAll("#fight-first button")).toHaveLength(1);
+  expect(doc.querySelector("#fight-first button")?.textContent).toBe("Second Wind");
+  expect(doc.querySelector("#fight-second button")).toBeNull();
+  expect(doc.body.textContent).not.toContain("Unpublished edit");
 });
 
 it("uses node IDs and tier for history and removes hidden siblings and duplicate recordings", async () => {
@@ -121,7 +151,7 @@ it("uses node IDs and tier for history and removes hidden siblings and duplicate
   expect(doc.body.textContent).toContain(fight.notes);
   expect(doc.querySelectorAll('a[href^="/war-videos/"]')).toHaveLength(1);
   expect(doc.querySelector('a[href="/war-videos/visible"]')).not.toBeNull();
-  expect(doc.querySelector('a[href*="?fight=second"]')).not.toBeNull();
+  expect(doc.querySelector('#fight-first a[href="/war-videos/visible"]')).not.toBeNull();
 });
 
 it("handles an incomplete Big Thing assignment without suggesting a standard path or videos", async () => {
@@ -131,6 +161,6 @@ it("handles an incomplete Big Thing assignment without suggesting a standard pat
   const doc = await render("first");
   expect(doc.body.textContent).toContain("Big Thing");
   expect(doc.body.textContent).not.toContain("Path 4");
-  expect(doc.body.textContent).toContain("Waiting for both champions");
+  expect(doc.body.textContent).toContain("Attacker pending");
   expect(mocks.history).not.toHaveBeenCalled();
 });
