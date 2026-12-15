@@ -69,3 +69,9 @@
   .row button[aria-label="Go to node"] :is(svg:last-child, span) { display: none; }
   .row button[aria-label="Go to node"] { flex-shrink: 0; gap: 2px; padding-inline: 3px; }
 }
+
+
+@container toolbar (max-width: 310px) {
+  .row button, .mobileTools > button, .view button { min-width: 33px; padding-inline: 3px; }
+  .row .bans, .row [data-deaths] { gap: 2px; min-width: 35px; }
+}

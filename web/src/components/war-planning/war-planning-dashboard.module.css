@@ -11,7 +11,7 @@
 }
 .hero > svg { position: absolute; z-index: -1; height: 110%; width: auto; right: 21%; bottom: -5%; opacity: .8; }
 .hero span { gap: 7px; color: #81daff; font-size: 12px; font-weight: 750; text-transform: uppercase; letter-spacing: .1em; }
-.hero h1 { margin-top: 6px; font-size: 34px; font-weight: 800; letter-spacing: -.045em; line-height: 1.1; }
+.hero h1 { white-space: nowrap; margin-top: 6px; font-size: 34px; font-weight: 800; letter-spacing: -.045em; line-height: 1.1; }
 .actions { gap: 8px; }
 .dashboard h2 { gap: 9px; font-size: 19px; font-weight: 720; letter-spacing: -.025em; margin: 0 0 12px 3px; }
 .dashboard h2 svg, .summary > strong { color: #76d6ff; }
@@ -90,7 +90,7 @@
   .summary h3 { font-size: 20px; }
 }
 @media (max-width: 590px) {
-  .dashboard { gap: 22px; width: calc(100% - 22px); }
+  .dashboard { gap: 22px; width: calc(100% - 22px); grid-template-columns: minmax(0, 1fr); }
   .hero { padding: 14px; min-height: 86px; }
   .hero > svg { right: -2%; opacity: .46; }
   .hero h1 { font-size: 23px; }
@@ -128,4 +128,5 @@
   .shortcuts a:not(:last-child)::before { width: 5px; height: 5px; }
   .meta { gap: 5px; }
   .record .meta svg { display: none; }
+  .record .meta span + span::before { content: "·"; color: #7695b5; margin-right: 1px; }
 }

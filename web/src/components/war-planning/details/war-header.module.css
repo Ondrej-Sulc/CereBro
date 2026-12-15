@@ -134,7 +134,7 @@
   .share { min-width: 75px; padding-inline: 4px; }
   .identity h1 { font-size: 18px; }
 }
-@media (orientation: landscape) and (max-height: 530px) and (min-width: 650px) {
+@media (orientation: landscape) and (max-height: 640px) and (min-width: 540px) {
   .header { grid-template-columns: minmax(0,1fr) min(39vw, 350px) auto; gap: 10px; padding: 5px 8px; min-height: 52px; }
   .groups { grid-area: auto; gap: 4px; padding: 0; border: none; }
   .groups button { padding-inline: 5px; font-size: 12px; }
@@ -146,4 +146,16 @@
   .identity h1 { font-size: 16px; }
   .share span { gap: 3px; }
   .back { width: 30px; }
+}
+
+@media (orientation: landscape) and (min-width: 540px) and (max-width: 649px) {
+  .header { gap: 6px; padding-inline: 5px; }
+  .meta { font-size: 9px; gap: 3px; }
+  .meta > span + span::before { margin-right: 3px; }
+  .groups button { padding-inline: 4px; font-size: 11px; }
+  .groups button span + span { font-size: 10px; }
+  .groups button span svg { display: none; }
+  .options, .import > button { width: 38px; }
+  .share { min-width: 74px; }
+  .share svg:first-child { display: none; }
 }

@@ -148,7 +148,7 @@
   .result:has(> button) label svg { display: none; }
   .result > button { font-size: 12px; }
 }
-@media (max-width: 370px) {
+@container node-panel (max-width: 370px) {
   .body { padding-inline: 10px; gap: 12px; }
   .champion { padding-inline: 8px; }
   .clear { width: 30px; }
@@ -164,4 +164,16 @@
   .portrait, .emptyPortrait { width: 44px; height: 44px; }
   .versus { top: 50px; }
   .player { padding-block: 2px; }
+}
+
+
+@container node-panel (max-width: 300px) and (max-height: 410px) {
+  .header { padding: 11px 43px 11px 9px; gap: 6px; }
+  .header h3 { font-size: 17px; }
+  .route { letter-spacing: 0; }
+  .route svg { display: none; }
+  .champion { padding-inline: 5px; }
+  .role { letter-spacing: .05em; }
+  .clear { width: 26px; }
+  .champName { font-size: 14px; }
 }

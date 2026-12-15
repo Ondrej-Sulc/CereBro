@@ -60,7 +60,7 @@ export default async function WarPlanningPage() {
   };
 
   return (
-    <div className="container mx-auto py-8 min-h-screen">
+    <div className="min-h-[calc(100dvh-var(--site-header-height))] py-4 sm:py-8">
       <WarPlanningDashboard 
         wars={wars}
         defaultSeason={defaultSeason}
