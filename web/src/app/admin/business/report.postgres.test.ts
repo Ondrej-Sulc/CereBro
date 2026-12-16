@@ -68,7 +68,47 @@ it.skipIf(!url)("aggregates only eligible payments and mature cohorts without le
         failures: [{ label: "Uncategorized", batches: 2 }, { label: "Low resolution", batches: 1 }],
       })
       expect(result.history[1]).toMatchObject({ start: day(6), once: 1000, recurring: 3000 })
+      expect(result.periods).toHaveLength(14)
+      expect(result.periods[0]).toMatchObject({
+        kind: "current", start: day(1), end: now, once: 1500, recurring: 3000,
+        eurReceipts: 6, otherReceipts: 1, productive: 1, batches: 5,
+      })
+      expect(result.periods[1]).toMatchObject({
+        kind: "month", start: new Date("2026-02-01T00:00:00Z"), end: day(1),
+        once: 0, recurring: 1000, eurReceipts: 1, otherReceipts: 0, productive: 0,
+      })
+      expect(result.periods[12]).toMatchObject({ kind: "month", start: new Date("2025-03-01T00:00:00Z"), eurReceipts: 0 })
+      expect(result.periods[13]).toMatchObject({
+        kind: "rolling", start: result.start, end: result.end, once: result.once, recurring: result.recurring,
+        eurReceipts: 5, otherReceipts: 1, productive: result.productive,
+      })
       expect(JSON.stringify(result)).not.toMatch(/sensitive text|private-name/)
+
+      // Local midnight differs from UTC. February also has a leap day in this fixture.
+      const febStart = new Date("2024-02-01T00:00:00.000Z")
+      const marchStart = new Date("2024-03-01T00:00:00.000Z")
+      const feb = { ...payment, currency: "EUR", createdAt: febStart }
+      const recurring = { ...feb, stripeSubscriptionId: "private-payment-plan" }
+      await tx.supportDonation.createMany({ data: [
+        { ...feb, stripeCheckoutSessionId: "jan-last", createdAt: new Date(febStart.getTime() - 1) },
+        { ...recurring, stripeCheckoutSessionId: "feb-first" },
+        { ...recurring, stripeCheckoutSessionId: "feb-last", amountMinor: 777, createdAt: new Date(marchStart.getTime() - 1) },
+        { ...feb, stripeCheckoutSessionId: "feb-once", amountMinor: 1 },
+        { ...feb, stripeCheckoutSessionId: "mar-first", createdAt: marchStart },
+        { ...feb, stripeCheckoutSessionId: "missing", deletedAt: marchStart },
+        { ...feb, stripeCheckoutSessionId: "anonymous", anonymizedAt: marchStart },
+        { ...feb, stripeCheckoutSessionId: "failed", status: "failed" },
+        { ...feb, stripeCheckoutSessionId: "other-currency", amountMinor: 95000, currency: "jpy" },
+      ] })
+      const atMidnight = await readBusinessReport(tx, marchStart)
+      expect(atMidnight.periods[0]).toMatchObject({ start: marchStart, end: marchStart, eurReceipts: 0 })
+      expect(atMidnight.periods[1]).toMatchObject({
+        start: febStart, end: marchStart, eurReceipts: 3, otherReceipts: 1, recurring: 1277, once: 1,
+      })
+      expect(atMidnight.periods[2]).toMatchObject({ eurReceipts: 1, once: 500 })
+      expect(JSON.stringify(atMidnight)).not.toContain("private-payment-plan")
+      const afterMidnight = await readBusinessReport(tx, new Date(marchStart.getTime() + 1))
+      expect(afterMidnight.periods[0]).toMatchObject({ eurReceipts: 1, once: 500 })
       throw rollback
     }, { timeout: 15_000 })
   } catch (error) {

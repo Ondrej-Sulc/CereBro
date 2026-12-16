@@ -70,11 +70,11 @@ export default async function BusinessPage() {
   const empty = batches - productive
   return (
     <div className="ph-no-capture ph-mask space-y-6">
-      <AdminHeader id="business" description={`30 complete days · ${fullDate.formatRange(start, new Date(end.getTime() - 1))} UTC`}>
+      <AdminHeader id="business" description={`Trends · 30 complete days · ${fullDate.formatRange(start, new Date(end.getTime() - 1))} UTC`}>
         <Link href="/admin/support" className="text-sm text-cyan-300 hover:underline">Manage support</Link>
         <Refresh />
       </AdminHeader>
-      <SectionLinks sections={{ trends: "Trends", costs: "Costs", conversion: "Conversion", recognition: "Recognition" }} />
+      <SectionLinks sections={{ trends: "Trends", costs: "Monthly profitability", conversion: "Conversion", recognition: "Recognition" }} />
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <Metric name="Active MRR now" value={euro(subscriptions.mrr)} detail={`${n(subscriptions.active)} active monthly plans`} />
         <Metric name="Gross receipts" value={euro(gross)} detail={`${euro(recurring)} from subscriptions`} />
@@ -97,7 +97,7 @@ export default async function BusinessPage() {
           </p>
         </CardContent>
       </Card>
-      <CostEstimate target={target} gross={gross} productive={productive} key={end.toISOString()} />
+      <CostEstimate target={target} periods={report.periods} key={end.toISOString()} />
       <div id="conversion" className="grid gap-4 xl:grid-cols-2">
         <Card>
           <CardHeader>

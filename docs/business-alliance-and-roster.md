@@ -5,7 +5,7 @@
 - **Roster uploads** check images in the browser and on the server. An invalid selection fails before recognition or a quota reservation. A completed free web roster batch that returns no champions earns one screenshot back, at most once per uploader per calendar month. Files in a successful or partially successful batch still count. The credit applies to web champion rosters only. Existing personal and alliance benefits stay in place.
 - **Alliance funding** is available from the alliance overview and the locked defender importer. Members can copy a link for Discord. Only an active profile in that alliance can see its funding page or use the dedicated checkout. The existing €25 monthly tier can cover the goal. The one-time option covers the shortfall subject to the configured minimum. The funding page shows when access is projected to end if membership and payment status stay the same.
 - **Free war follow-up** shows the actual saved count and pooled monthly shortfall to an officer in that alliance after a positive trial save. The shortfall can be below the checkout minimum. Officers can open or copy the existing member link and keep planning. Dismissal lasts across battlegroups for that planner visit. The first detected node still starts the free war.
-- **Admin → Business** requires `MANAGE_SYSTEM`. Reports contain aggregate figures only. Costs are local estimates and reset on reload. The funding target can be used as an explicit estimate. Enter actual costs for the same 30 days, including payment fees and refunds, before drawing conclusions about profit. Roster costs are a subset of total costs.
+- **Admin → Business** requires `MANAGE_SYSTEM`. Reports contain aggregate figures only. Monthly profitability uses a local expense scenario. Inputs reset when changing the period or reloading the page.
 
 ## Interpreting results
 
@@ -29,6 +29,18 @@ Filter **all** events to `deployment_tier = production`. Apply checkout source f
 For seven- and 30-day outcomes include only alliances with that much follow-up. Count the first confirmed top-up or sponsorship after the save even if it precedes the next plan. For recurring retention, start at a confirmed sponsorship and allow a full second billing cycle. A renewal alone cannot establish a new sponsorship. Avoid attributing later payments causally to a copy.
 
 The server derives a pseudonymous target from verified alliance membership at dedicated checkout. Signed checkout and subscription metadata carry it forward. The first active settlement emits a separate alliance event without a payer identity, amount or payment ID. Exclude these group events from user counts. Duplicate webhooks and prorations do not count again. Legacy checkouts without a target, general support and roster purchases cannot be assigned to an alliance from today's membership. The dashboard shows current eligibility separately, which can change after a profile moves or support expires. Analytics is best effort. Use the receipt ledger for money.
+
+## Monthly reconciliation
+
+Open **Admin → Business → Monthly profitability**. The default is the last full UTC calendar month. The selector offers 12 completed months, the current month through the report timestamp and the last 30 complete days. The last option uses exactly the six five-day trend buckets.
+
+1. Reconcile gross to successful EUR `SupportDonation` rows by `createdAt` from the start inclusive to the next boundary exclusive. The record date may precede settlement. Exclude anonymized, deleted and consent-revoked rows. Count each recorded payment once, including each renewal. Gross equals one-time receipts plus subscription receipts. MRR and the support progress bar use different rules and cannot be added to receipts.
+2. Compare the count and total to processor records privately. Check delayed settlements, missing records and refunds. Other currencies are counted separately and excluded from EUR totals. Reconcile those externally using actual exchange amounts before drawing conclusions about the whole project.
+3. Enter EUR payment fees and refunds or dispute losses for that period from the processor. Account for each deduction once and avoid subtracting amounts already removed from gross. Net receipts equal gross less these two entries. There are no recorded fee, refund, payout or processor net fields here.
+4. Add CereBro’s allocated hosting, storage, recognition, API and other operating charges for the same period. For Railway, isolate the CereBro project and services and use only their share after credits. Exclude unrelated projects and the account-wide USD total. Use the actual EUR charge or record the exchange rate and date privately. Enter the combined EUR operating cost once. The configured funding target is an optional budget estimate and provides no evidence of incurred costs.
+5. Estimated operating profit or loss equals net receipts less operating costs. Leave unknown amounts blank and enter zero only for a confirmed zero. The optional roster import share is already part of operating costs. It only supplies the cost per productive batch for the selected period.
+
+Keep receipts, customer details and cost worksheets outside source control. The calculator does not save inputs or send them to a server. It models the selected EUR activity and cannot establish audited profit or a bank payout.
 
 ## Verification and release
 

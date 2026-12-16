@@ -22,7 +22,9 @@ const causes = {
   unknown: "Uncategorized",
 }
 
-type Bucket = { start: Date; recurring: number; once: number; batches: number; productive: number }
+type Totals = { recurring: number; once: number; eurReceipts: number; otherReceipts: number; batches: number; productive: number }
+type Bucket = Totals & { start: Date; end: Date; monthly: boolean }
+export type ReceiptPeriod = Totals & { start: Date; end: Date; kind: "month" | "current" | "rolling" }
 type Subscriptions = { active: number; mrr: number; pastDue: number; canceled: number; trialing: number }
 type Cohort = { eligible: number; paid: number }
 type Alliances = { repeat: number; funded: number; partial: number; trials: number; unlocked: number; returned: number; returnedLocked: number }
@@ -32,23 +34,30 @@ export async function readBusinessReport(db: Pick<Prisma.TransactionClient, "$qu
   const end = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()))
   const start = new Date(end.getTime() - 30 * DAY)
   const matureEnd = new Date(end.getTime() - 7 * DAY)
-  const history = await db.$queryRaw<Bucket[]>`
+  const firstMonth = new Date(Date.UTC(now.getUTCFullYear() - 1, now.getUTCMonth(), 1))
+  // Use the same eligibility, currency and period boundaries for receipts and unit costs.
+  const buckets = await db.$queryRaw<Bucket[]>`
     WITH periods AS (
-      SELECT generate_series(${timestamp(start)}, ${timestamp(end)} - interval '1 day', interval '5 days') AS start
+      SELECT start, start + interval '5 days' AS "end", false AS monthly
+      FROM generate_series(${timestamp(start)}, ${timestamp(end)} - interval '1 day', interval '5 days') days(start)
+      UNION ALL
+      SELECT start, LEAST(start + interval '1 month', ${timestamp(now)}), true
+      FROM generate_series(${timestamp(firstMonth)}, ${timestamp(now)}, interval '1 month') months(start)
     )
-    SELECT periods.start, payments.*, uploads.*
+    SELECT periods.*, payments.*, uploads.*
     FROM periods
     CROSS JOIN LATERAL (
-      SELECT COALESCE(SUM("amountMinor") FILTER (WHERE "stripeSubscriptionId" IS NULL), 0)::float8 AS once,
-             COALESCE(SUM("amountMinor") FILTER (WHERE "stripeSubscriptionId" IS NOT NULL), 0)::float8 AS recurring
+      SELECT COALESCE(SUM("amountMinor") FILTER (WHERE lower(currency) = 'eur' AND "stripeSubscriptionId" IS NULL), 0)::float8 AS once,
+             COALESCE(SUM("amountMinor") FILTER (WHERE lower(currency) = 'eur' AND "stripeSubscriptionId" IS NOT NULL), 0)::float8 AS recurring,
+             COUNT(*) FILTER (WHERE lower(currency) = 'eur')::int AS "eurReceipts",
+             COUNT(*) FILTER (WHERE lower(currency) <> 'eur')::int AS "otherReceipts"
       FROM "SupportDonation"
-      WHERE ${validPayment} AND lower(currency) = 'eur'
-        AND "createdAt" >= periods.start AND "createdAt" < periods.start + interval '5 days'
+      WHERE ${validPayment} AND "createdAt" >= periods.start AND "createdAt" < periods."end"
     ) payments
     CROSS JOIN LATERAL (
       SELECT COUNT(*)::int AS batches, COUNT(*) FILTER (WHERE "processedChampionCount" > 0)::int AS productive
       FROM "RosterUploadEvent"
-      WHERE ${roster} AND "createdAt" >= periods.start AND "createdAt" < periods.start + interval '5 days'
+      WHERE ${roster} AND "createdAt" >= periods.start AND "createdAt" < periods."end"
     ) uploads
     ORDER BY periods.start`
 
@@ -124,11 +133,19 @@ export async function readBusinessReport(db: Pick<Prisma.TransactionClient, "$qu
     WHERE ${roster} AND "createdAt" >= ${timestamp(start)} AND "createdAt" < ${timestamp(end)} AND "processedChampionCount" = 0
     GROUP BY 1 ORDER BY 2 DESC, 1`
 
-  const sum = (field: Exclude<keyof Bucket, "start">) => history.reduce((n, bucket) => n + bucket[field], 0)
+  const history = buckets.filter(bucket => !bucket.monthly)
+  const sum = (field: keyof Totals) => history.reduce((n, bucket) => n + bucket[field], 0)
+  const rolling: ReceiptPeriod = {
+    kind: "rolling", start, end, once: sum("once"), recurring: sum("recurring"),
+    eurReceipts: sum("eurReceipts"), otherReceipts: sum("otherReceipts"), batches: sum("batches"), productive: sum("productive"),
+  }
+  const periods: ReceiptPeriod[] = buckets.filter(bucket => bucket.monthly).reverse()
+    .map((bucket, index) => ({ ...bucket, kind: index === 0 ? "current" : "month" }))
+  periods.push(rolling)
   return {
-    start, end, history, subscriptions, conversion, alliances,
+    start, end, history, periods, subscriptions, conversion, alliances,
     failures: failures.map(({ cause, batches }) => ({ label: causes[cause], batches })),
-    gross: sum("recurring") + sum("once"), once: sum("once"), recurring: sum("recurring"),
-    batches: sum("batches"), productive: sum("productive"),
+    gross: rolling.recurring + rolling.once, once: rolling.once, recurring: rolling.recurring,
+    batches: rolling.batches, productive: rolling.productive,
   }
 }
