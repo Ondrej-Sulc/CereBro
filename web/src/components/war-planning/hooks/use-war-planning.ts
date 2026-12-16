@@ -620,13 +620,12 @@ export function useWarPlanning({
       succeeded = result?.success !== false;
       if (!succeeded) setFightsError(result?.error || "Failed to save changes.");
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : String(err);
       reportClientError("war_planning_save_fight", err, {
         war_id: warId,
         fight_id: updatedFight.id,
         node_id: updatedFight.nodeId,
       });
-      setFightsError(message || "Failed to save changes. Please try again.");
+      setFightsError("We couldn't confirm the save. Check the latest fight details before trying again.");
     } finally {
       if (save) {
         edit.pending = false;

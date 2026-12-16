@@ -323,6 +323,26 @@ describe("war planning fight availability", () => {
     expect(current.currentFights.map(f => f.id)).toEqual(["bg1-refreshed"]);
   });
 
+  it.each(["before writing", "after writing"])("keeps a fight save unconfirmed when the call throws %s", async when => {
+    await render();
+    const original = { ...fight("bg1", 1), notes: "Original" };
+    await settle(requests[0], [original]);
+    const error = new Error("Load failed");
+    vi.mocked(props.updateWarFight).mockRejectedValueOnce(error);
+    await act(async () => current.handleSaveFight({ id: original.id, notes: "Changed" }));
+
+    const message = "We couldn't confirm the save. Check the latest fight details before trying again.";
+    expect(current.fightsError).toBe(message);
+    expect(current.currentFights[0].notes).toBe("Original");
+    expect(reportClientError).toHaveBeenCalledWith("war_planning_save_fight", error, expect.any(Object));
+
+    const notes = when === "after writing" ? "Changed" : "Original";
+    await settle(await poll(), [{ ...original, notes }]);
+    expect(current.currentFights[0].notes).toBe(notes);
+    expect(current.fightsError).toBe(message);
+    expect(props.updateWarFight).toHaveBeenCalledTimes(1);
+  });
+
   it.each(["initial", "poll"])("invalidates a %s response while its JSON body is still pending", async source => {
     await render();
     let obsolete = requests[0];
