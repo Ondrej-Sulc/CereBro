@@ -187,7 +187,8 @@ export default async function WarDetailsPage({ params, searchParams }: WarDetail
       }))}
       seasonBans={seasonBans}
       warBans={warBans}
-      defenderImportAccess={defenderImportAccess}
+      defenderImportAccess={defenderImportAccess?.mode === "locked" && !isMember ? null : defenderImportAccess}
+      canShareTrialFunding={isMember && player.isOfficer}
       isOfficer={canPlan}
       canConfigureDiscord={player.isOfficer || isBotAdmin}
       bgColors={bgColors}

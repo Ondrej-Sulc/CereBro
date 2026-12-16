@@ -163,7 +163,8 @@ export const PUT = withImportMetrics(ProductEvents.warDefenderImportSaveFinished
   if (profileId !== actor.id) return json({ error: "Your active profile changed. Scan again before saving." }, 409);
   metrics.selected_node_count = selections.length;
 
-  const result = await saveWarDefenseImport(actor, target, selections);
+  const { mode, ...result } = await saveWarDefenseImport(actor, target, selections);
+  metrics.access_mode = mode;
   metrics.changed_node_count = result.changed;
   revalidatePath(`/planning/${target.warId}`);
   return json(result);

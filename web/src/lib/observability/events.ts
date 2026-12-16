@@ -20,6 +20,7 @@ export const ProductEvents = {
   supportWebhookCompleted: "support_webhook_completed",
   warDefenderImportScanFinished: "war_defender_import_scan_finished",
   warDefenderImportSaveFinished: "war_defender_import_save_finished",
+  warDefenderImportTrialFundingShown: "war_defender_import_trial_funding_shown",
   warDefenderImportUnlockOpened: "war_defender_import_unlock_opened",
   warDefenderImportSupportClicked: "war_defender_import_support_clicked",
   warFightUpdated: "war_fight_updated",
