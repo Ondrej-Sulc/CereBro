@@ -33,6 +33,7 @@ import { RosterImportResult, type ImportResult } from "./roster-import-result";
 import type { RosterUploadReview, RosterApiItem } from "@/lib/roster-review";
 import type { DiagnosticOffer } from "@/lib/roster-diagnostics";
 import { ShareRosterDiagnostic } from "./roster-diagnostics";
+import { LocalDate } from "./LocalDate";
 
 export interface RosterScreenshotQuotaSummary {
     limit: number;
@@ -360,7 +361,7 @@ export function RosterUpdateForm({ targetPlayerId, compact = false, quota: initi
                             You have used {quota.used}/{quota.limit} screenshots this month, with {quota.remaining} remaining.
                         </p>
                         <p>
-                            Resets{quota.resetAt ? ` on ${new Date(quota.resetAt).toLocaleDateString()}` : ""}.
+                            Resets{quota.resetAt && <> on <LocalDate value={quota.resetAt} /></>}.
                             {quota.checkoutPreviewOnly ? " Live screenshot checkout is disabled on beta." : (
                                 <>
                                     {" "}
