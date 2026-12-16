@@ -25,7 +25,7 @@ const causes = {
 type Bucket = { start: Date; recurring: number; once: number; batches: number; productive: number }
 type Subscriptions = { active: number; mrr: number; pastDue: number; canceled: number; trialing: number }
 type Cohort = { eligible: number; paid: number }
-type Alliances = { repeat: number; funded: number; partial: number; trials: number; unlocked: number; returnedLocked: number }
+type Alliances = { repeat: number; funded: number; partial: number; trials: number; unlocked: number; returned: number; returnedLocked: number }
 
 // Only counts and amounts leave PostgreSQL. Identity joins, raw metadata and payment IDs stay inside.
 export async function readBusinessReport(db: Pick<Prisma.TransactionClient, "$queryRaw">, now: Date) {
@@ -108,6 +108,7 @@ export async function readBusinessReport(db: Pick<Prisma.TransactionClient, "$qu
            COUNT(*) FILTER (WHERE wars >= 2 AND amount > 0 AND amount < ${ALLIANCE_UNLOCK_THRESHOLD_MINOR})::int AS partial,
            COUNT(t."warId")::int AS trials,
            COUNT(t."warId") FILTER (WHERE amount >= ${ALLIANCE_UNLOCK_THRESHOLD_MINOR})::int AS unlocked,
+           COUNT(*) FILTER (WHERE latest > t."createdAt")::int AS returned,
            COUNT(*) FILTER (WHERE latest > t."createdAt" AND COALESCE(amount, 0) < ${ALLIANCE_UNLOCK_THRESHOLD_MINOR})::int AS "returnedLocked"
     FROM plans FULL JOIN "WarDefenseImportTrial" t USING ("allianceId")
     LEFT JOIN funding USING ("allianceId")`

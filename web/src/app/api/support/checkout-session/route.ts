@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import Stripe from "stripe";
 import { auth } from "@/auth";
+import { allianceFundingCohort } from "@/lib/alliance-funding-metrics";
 import { getUserPlayerWithAlliance } from "@/lib/auth-helpers";
 import { isSameRequestOrigin } from "@/lib/bounded-request";
 import logger from "@/lib/logger";
@@ -133,6 +134,7 @@ export const POST = withRouteContext(async (request: NextRequest): Promise<NextR
   const session = await auth();
   const checkoutUserId = source ? session?.user?.id : null;
   let playerId: string | null = null;
+  let allianceCohort: string | undefined;
   let botUserId: string | null = null;
   const discordId: string | null = session?.user?.discordId || null;
   let supporterName: string | null = session?.user?.name || null;
@@ -179,6 +181,9 @@ export const POST = withRouteContext(async (request: NextRequest): Promise<NextR
           : "You already have a monthly plan. Manage it in your profile or make a one-time contribution." }, { status: 409 });
       }
       playerId = player.id;
+      // Preserve the verified target for attribution, even if the player moves.
+      // Access continues to follow the player's current alliance.
+      allianceCohort = allianceFundingCohort(player.allianceId);
       botUserId = player.botUserId;
       supporterName = player.ingameName || supporterName;
     } catch {
@@ -266,6 +271,7 @@ export const POST = withRouteContext(async (request: NextRequest): Promise<NextR
 
   const sharedMetadata = {
     source: source ?? "cerebro_support_page",
+    ...(allianceCohort ? { allianceCohort } : {}),
     playerId: playerId ?? "",
     botUserId: botUserId ?? "",
     discordId: discordId ?? "",

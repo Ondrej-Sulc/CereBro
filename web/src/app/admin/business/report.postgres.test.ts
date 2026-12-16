@@ -64,7 +64,7 @@ it.skipIf(!url)("aggregates only eligible payments and mature cohorts without le
         start: day(1), end: day(31), gross: 4000, recurring: 3000, once: 1000, batches: 4, productive: 1,
         subscriptions: { active: 1, mrr: 2000, pastDue: 1, canceled: 1, trialing: 0 },
         conversion: { eligible: 2, paid: 1 },
-        alliances: { repeat: 2, trials: 2, funded: 1, partial: 0, unlocked: 1, returnedLocked: 1 },
+        alliances: { repeat: 2, trials: 2, funded: 1, partial: 0, unlocked: 1, returned: 2, returnedLocked: 1 },
         failures: [{ label: "Uncategorized", batches: 2 }, { label: "Low resolution", batches: 1 }],
       })
       expect(result.history[1]).toMatchObject({ start: day(6), once: 1000, recurring: 3000 })

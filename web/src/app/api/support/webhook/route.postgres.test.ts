@@ -3,6 +3,7 @@ import { NextRequest } from "next/server";
 import Stripe from "stripe";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { prisma } from "@/lib/prisma";
+import { allianceFundingCohort } from "@/lib/alliance-funding-metrics";
 import { getAllianceScreenshotUnlockStatus } from "@/lib/support-status";
 import { GET as readQuota } from "../../profile/roster/quota/route";
 import { POST as webhook } from "./route";
@@ -34,6 +35,7 @@ describe.skipIf(!process.env.SUPPORT_TEST_DATABASE_URL)("signed roster payments 
   const secret = `whsec_${id}`;
   const stripe = new Stripe("sk_test_synthetic");
   const where = { stripeCheckoutSessionId: session.id };
+  const renewalId = `in_test_${id}`;
 
   beforeAll(async () => {
     vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_synthetic");
@@ -43,10 +45,10 @@ describe.skipIf(!process.env.SUPPORT_TEST_DATABASE_URL)("signed roster payments 
   });
   afterEach(async () => {
     capture.mockClear();
-    const donation = await prisma.supportDonation.findUnique({ where });
-    if (donation) {
+    const fixtures = { stripeCheckoutSessionId: { in: [session.id, renewalId] } };
+    for (const donation of await prisma.supportDonation.findMany({ where: fixtures, select: { id: true } })) {
       await prisma.botJob.deleteMany({ where: { type: "ASSIGN_SUPPORTER_ROLE", referenceId: donation.id } });
-      await prisma.supportDonation.delete({ where });
+      await prisma.supportDonation.delete({ where: { id: donation.id } });
     }
   });
   afterAll(async () => {
@@ -156,6 +158,42 @@ describe.skipIf(!process.env.SUPPORT_TEST_DATABASE_URL)("signed roster payments 
     } finally {
       await prisma.player.update({ where: { id }, data: { allianceId: null } });
       await prisma.alliance.delete({ where: { id: group.id } });
+    }
+  });
+
+  it("keeps the original sponsorship cohort across a move and records each settled cycle once", async () => {
+    const original = await prisma.alliance.create({ data: { name: "Original fixture" } });
+    const current = await prisma.alliance.create({ data: { name: "New fixture" } });
+    const subscription = `sub_${id}`;
+    const cohort = allianceFundingCohort(original.id);
+    const metadata = { source: "alliance_support", playerId: id, discordId: actor.discordId, allianceCohort: cohort };
+    const checkout = {
+      ...session, payment_status: "paid", mode: "subscription", amount_total: 2500, subscription,
+      metadata: { ...metadata, userId: session.metadata.userId },
+    };
+    const renewal = {
+      id: renewalId, status: "paid", billing_reason: "subscription_cycle", currency: "eur", amount_paid: 2500,
+      parent: { subscription_details: { subscription, metadata } },
+    };
+    try {
+      await prisma.player.update({ where: { id }, data: { allianceId: original.id } });
+      expect((await deliver("checkout.session.completed", checkout)).status).toBe(200);
+      await prisma.player.update({ where: { id }, data: { allianceId: current.id } });
+      expect((await deliver("checkout.session.completed", checkout)).status).toBe(200);
+      const retries = await Promise.all([deliver("invoice.payment_succeeded", renewal), deliver("invoice.payment_succeeded", renewal)]);
+      expect(retries.map(response => response.status)).toEqual([200, 200]);
+      expect((await getAllianceScreenshotUnlockStatus(original.id)).unlocked).toBe(false);
+      expect(await getAllianceScreenshotUnlockStatus(current.id)).toMatchObject({ unlocked: true, currentMonthMinor: 2500 });
+      const payments = capture.mock.calls.filter(([event]) => event === "alliance_funding_confirmed");
+      expect(payments).toEqual(["sponsorship", "renewal"].map(funding_kind => [
+        "alliance_funding_confirmed",
+        { source: "alliance_support", alliance_cohort: cohort, funding_kind, $process_person_profile: false },
+        { distinctId: `alliance-funding:${cohort}` },
+      ]));
+      expect(capture.mock.calls.filter(([event]) => event === "support_webhook_completed")).toHaveLength(1);
+    } finally {
+      await prisma.player.update({ where: { id }, data: { allianceId: null } });
+      await prisma.alliance.deleteMany({ where: { id: { in: [original.id, current.id] } } });
     }
   });
 });

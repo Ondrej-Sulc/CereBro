@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import sharp from "sharp";
 import { z } from "zod";
 import { WarDefenseScreenshotReadError } from "@cerebro/core/services/warDefenseScreenshotService";
+import { allianceFundingCohort } from "@/lib/alliance-funding-metrics";
 import { getUserPlayerWithAlliance } from "@/lib/auth-helpers";
 import { isSameRequestOrigin, readBoundedBody } from "@/lib/bounded-request";
 import logger from "@/lib/logger";
@@ -52,6 +53,7 @@ type ImportMetrics = {
   unavailable_portrait_count?: number;
   selected_node_count?: number;
   changed_node_count?: number;
+  trial_funding_eligible?: boolean;
 };
 
 function withImportMetrics(
@@ -72,6 +74,8 @@ function withImportMetrics(
       try {
         captureServerEvent(event, {
           ...metrics,
+          ...(response.ok && metrics.changed_node_count && metrics.alliance_id
+            ? { alliance_cohort: allianceFundingCohort(metrics.alliance_id) } : {}),
           status: response.status,
           outcome: response.ok ? "success" : "failure",
           duration_ms: Date.now() - started,
@@ -166,6 +170,7 @@ export const PUT = withImportMetrics(ProductEvents.warDefenderImportSaveFinished
   const { mode, ...result } = await saveWarDefenseImport(actor, target, selections);
   metrics.access_mode = mode;
   metrics.changed_node_count = result.changed;
+  if (mode === "trial_active" && result.changed > 0) metrics.trial_funding_eligible = !!result.trialFunding;
   revalidatePath(`/planning/${target.warId}`);
   return json(result);
 });

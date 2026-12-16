@@ -262,6 +262,7 @@ it("saves the reviewed selection to the targeted battlegroup", async () => {
   expect(mocks.capture).toHaveBeenCalledExactlyOnceWith(ProductEvents.warDefenderImportSaveFinished, {
     alliance_id: allianceId,
     access_mode: "paid",
+    alliance_cohort: expect.stringMatching(/^[a-f0-9]{64}$/),
     selected_node_count: 1,
     changed_node_count: 1,
     outcome: "success",
@@ -280,9 +281,11 @@ it("returns only the pooled progress at commit for an officer's useful free-war 
   expect(await result.json()).toEqual({
     changed: 1, trialFunding: { currentMonthMinor: 2475, thresholdMinor: 2500 },
   });
-  expect(mocks.capture).toHaveBeenCalledWith(ProductEvents.warDefenderImportSaveFinished, expect.objectContaining({
+  expect(mocks.capture).toHaveBeenCalledExactlyOnceWith(ProductEvents.warDefenderImportSaveFinished, {
     alliance_id: allianceId, access_mode: "trial_active", changed_node_count: 1, outcome: "success",
-  }));
+    alliance_cohort: expect.stringMatching(/^[a-f0-9]{64}$/), trial_funding_eligible: true,
+    selected_node_count: 1, status: 200, duration_ms: expect.any(Number),
+  });
 });
 
 it("uses paid access if the goal is met between review and commit", async () => {

@@ -39,7 +39,7 @@ it("shows missing denominators as unavailable and separates historical cancellat
     start: new Date("2026-03-01T00:00:00Z"), end: new Date("2026-03-31T00:00:00Z"),
     history: [], gross: 0, recurring: 0, once: 0, batches: 0, productive: 0, failures: [],
     subscriptions: { mrr: 500, active: 1, canceled: 7, pastDue: 0, trialing: 0 },
-    alliances: { repeat: 0, trials: 0, funded: 0, partial: 0, unlocked: 0, returnedLocked: 0 },
+    alliances: { repeat: 0, trials: 0, funded: 0, partial: 0, unlocked: 0, returned: 0, returnedLocked: 0 },
     conversion: { paid: 0, eligible: 0 },
   })
   stubs.target.mockResolvedValueOnce(null)
@@ -47,6 +47,8 @@ it("shows missing denominators as unavailable and separates historical cancellat
   expect(parent.textContent).toContain("€5.00")
   expect(parent.textContent).toContain("monthly churn cannot be calculated")
   expect(parent.textContent).toContain("No roster batches")
+  expect(parent.textContent).toContain("Historical sponsorship attribution")
+  expect(parent.textContent).toContain("Unknown")
   expect(parent.textContent).not.toMatch(/NaN|Infinity|0\.0%|Use monthly funding target/)
 })
 

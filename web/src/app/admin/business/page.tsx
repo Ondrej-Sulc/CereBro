@@ -137,11 +137,14 @@ export default async function BusinessPage() {
               <Row label="Alliances with at least two standard wars" value={alliances.repeat} />
               <Row label="Of those, fully funded" value={alliances.funded} />
               <Row label="Of those, partially funded" value={alliances.partial} />
-              <Row label="All-time trials now unlocked" value={`${n(alliances.unlocked)} / ${n(alliances.trials)} · ${percent(alliances.unlocked, alliances.trials)}`} />
-              <Row label="Planned a later war and currently locked" value={alliances.returnedLocked} />
+              <Row label="Trial alliances currently funded" value={`${n(alliances.unlocked)} of ${n(alliances.trials)} all-time`} />
+              <Row label="Trial alliances with a later standard war in the period" value={alliances.returned} />
+              <Row label="Of those, currently locked" value={alliances.returnedLocked} />
+              <Row label="Historical sponsorship attribution" value="Unknown" />
             </dl>
             <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
-              Wars count when created in the period with at least one defender. Trial unlocks reflect current member funding. Past unlocks may have expired.
+              Wars count when created in the period with at least one defender. A trial starts on detection, before a save.
+              Access follows current members and can expire. Only verified checkout events identify new alliance sponsorships.
             </p>
           </CardContent>
         </Card>
