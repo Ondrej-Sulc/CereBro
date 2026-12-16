@@ -202,6 +202,22 @@ it("uses ordinary confirmations for unchanged or already funded imports", async 
   expect(captureClientEvent).not.toHaveBeenCalled();
 });
 
+it("rechecks access when returning to an open receipt and stops once the alliance is funded", async () => {
+  const focus = () => window.dispatchEvent(new Event("focus"));
+  await act(async () => root.render(<TrialPlanner />));
+  focus();
+  expect(refresh).not.toHaveBeenCalled();
+  await saveTrialBatch({ changed: 1, trialFunding: { currentMonthMinor: 500, thresholdMinor: 2500 } });
+  focus();
+  expect(refresh).toHaveBeenCalledOnce();
+  expect(container.textContent).toContain("pooled at save");
+  await act(async () => root.render(<TrialPlanner eligible={false} />));
+  expect(container.querySelector('[aria-label="Free war import"]')).toBeNull();
+  focus();
+  expect(refresh).toHaveBeenCalledOnce();
+  expect(captureClientEvent).toHaveBeenCalledOnce();
+});
+
 it("explains how to show node numbers before uploading and when none are found", async () => {
   vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(Response.json({ ...preview, rows: [], missingCount: 50 })));
   await openImport();
