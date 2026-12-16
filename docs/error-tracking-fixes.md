@@ -1,5 +1,7 @@
 # Error tracking investigation, 31 October 2026
 
+For a fresh read-only review, use the [daily production triage runbook](posthog-daily-triage.md).
+
 The read-only PostHog review covered production exceptions in project 97072 during
 the 24 hours ending 12:33 UTC. It found 365 exception events in 27 active issue
 groups. These are reports, not unique incidents. Existing issue groups predate
