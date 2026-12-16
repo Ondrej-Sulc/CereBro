@@ -41,7 +41,9 @@ WITH
                 ''
             ) AS mutation,
             multiIf(
-                startsWith(route, '/planning/quests/'), 'Quest planner',
+                -- The appended slash also covers a bare root. Match only a full path segment.
+                match(route, '^/quests[/?#]'), 'Quest Explorer',
+                match(route, '^/planning/quests[/?#]'), 'Quest planner',
                 startsWith(route, '/planning/defense/'), 'Defense',
                 startsWith(route, '/planning/'), 'War planner',
                 startsWith(route, '/auth/'), 'Sign-in',

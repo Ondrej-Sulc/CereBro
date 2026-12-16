@@ -29,6 +29,10 @@ or missing deployment tier (older builds). Server, bot and beta events are exclu
 - Review by reach, then inspect one-session bursts, opaque scripts and network
   hints. `kinds` and `areas` show the top two labels. `groups_24h` uses merged
   issue IDs. Client reporting can throttle repeated errors per source.
+- In `areas`, public `/quests` and its descendants map to **Quest Explorer**.
+  `/planning/quests` and its descendants remain **Quest planner**. For example,
+  `/quests?view=map` matches the explorer, while `/quests-preview` stays **Other**.
+  The report omits route IDs, query strings and fragments.
 - **New group** uses creation time. **First in 7d** has no earlier scoped report.
   **Returned** had an earlier report and a quiet prior day. **Spike candidate**
   requires at least twice the prior users and three additional users. Check
