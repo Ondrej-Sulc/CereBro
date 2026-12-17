@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
 import type { QuestGateTagGroups } from "@cerebro/core/domain/game-quests/gate-tag-layout";
@@ -27,11 +27,36 @@ type MarkerProps = {
 
 const rewardAmount = (reward: QuestRewardView) => reward.placeholder ? "" : reward.amount ?? `×${reward.quantity.toLocaleString("en")}`;
 
+// SVG image errors can occur before hydration, when React cannot observe them.
+// Start with the gem and let the browser confirm the original URL after mount.
+// Coalesce repeated pickups without permanently caching an offline result.
+const pendingPickups = new Map<string, Promise<boolean>>();
+function loadPickup(url: string) {
+  const pending = pendingPickups.get(url);
+  if (pending) return pending;
+  const request = new Promise<boolean>(resolve => {
+    const artwork = new Image();
+    artwork.onload = () => resolve(artwork.naturalWidth > 0);
+    artwork.onerror = () => resolve(false);
+    artwork.src = url;
+    if (artwork.complete) resolve(artwork.naturalWidth > 0);
+  }).catch(() => false);
+  pendingPickups.set(url,request);
+  void request.then(() => pendingPickups.delete(url));
+  return request;
+}
+
 function PickupGraphic({imageUrl}:{imageUrl:QuestRewardView["imageUrl"]}) {
-  const [unavailable,setUnavailable] = useState(false);
-  return imageUrl && !unavailable
+  const [loaded,setLoaded] = useState(false);
+  useEffect(() => {
+    if (!imageUrl) return;
+    let active = true;
+    void loadPickup(imageUrl).then(ok => { if (active && ok) setLoaded(true); });
+    return () => {active = false;};
+  },[imageUrl]);
+  return imageUrl && loaded
     ? <image href={imageUrl} x="-19" y="-21" width="38" height="38" preserveAspectRatio="xMidYMid meet"
-        onError={() => setUnavailable(true)}/>
+        onError={() => setLoaded(false)}/>
     : <path data-pickup-fallback className={styles.pickupFallback} d="M0-14 13-4 0 10-13-4ZM-13-4h26M0-14-5-4 0 10 5-4Z"/>;
 }
 

@@ -1,17 +1,33 @@
 // @vitest-environment jsdom
 import { act, type ReactNode } from "react";
-import { createRoot, type Root } from "react-dom/client";
-import { afterEach, expect, it, vi } from "vitest";
+import { createRoot, hydrateRoot, type Root } from "react-dom/client";
+import { renderToString } from "react-dom/server";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { QuestMapFeatureLocation } from "@/lib/game-quests/map-features";
 import type { QuestRewardView } from "@/lib/game-quests/presentation";
 import { QuestMapFeatureDetails, QuestMapFeatureMarker } from "./quest-map-features";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 let root: Root | undefined;
+function mockArtwork(cache: "loaded" | "broken" | "cold") {
+  const requests:Artwork[] = [];
+  class Artwork {
+    complete = cache !== "cold";
+    naturalWidth = cache === "loaded" ? 38 : 0;
+    url = "";
+    onload?: () => void;
+    onerror?: () => void;
+    set src(url:string) { this.url = url; requests.push(this); }
+  }
+  vi.stubGlobal("Image",Artwork);
+  return requests;
+}
+beforeEach(() => { mockArtwork("loaded"); });
 afterEach(async () => {
   if (root) await act(async () => root?.unmount());
   root = undefined;
   document.body.innerHTML = "";
+  vi.unstubAllGlobals();
 });
 async function render(element: ReactNode, svg = true) {
   const host = document.createElement("div");
@@ -97,7 +113,47 @@ it("makes a visible gate selectable by pointer and keyboard using its human name
   expect(onChoose).toHaveBeenCalledTimes(3);
 });
 
-it("keeps the reward name and amount when a pickup image is unavailable",async () => {
+it("hydrates all four Gold markers after a cached failure without relying on an SVG error event",async () => {
+  const requests = mockArtwork("broken");
+  const gold = reward({name:"Gold",quantity:90000,amount:"×90,000",imageUrl:"/cached-broken.webp"});
+  const scene = <svg>{[1,2,3,4].map(index => <QuestMapFeatureMarker key={index} location={pickupLocation([gold])}
+    x={index*50} y={120} selected={false} active onChoose={vi.fn()}/>)}</svg>;
+  const host = document.createElement("div");
+  host.innerHTML = renderToString(scene);
+  document.body.append(host);
+  expect(requests).toHaveLength(0);
+  expect(host.querySelectorAll("[data-pickup-fallback]")).toHaveLength(4);
+  expect(host.querySelector("image")).toBeNull();
+  const onRecoverableError = vi.fn();
+  await act(async () => { root = hydrateRoot(host,scene,{onRecoverableError}); });
+  expect(onRecoverableError).not.toHaveBeenCalled();
+  expect(requests.map(request => request.url)).toEqual(["/cached-broken.webp"]);
+  expect(host.querySelectorAll("[data-pickup-fallback]")).toHaveLength(4);
+  expect(host.querySelector("image")).toBeNull();
+  expect(host.querySelectorAll('[aria-label*="Gold"][aria-label*="90,000"]')).toHaveLength(4);
+});
+
+it("keeps a single visible fallback through a cold failure and allows a subsequent successful load",async () => {
+  const requests = mockArtwork("cold");
+  const gold = reward({name:"Gold",quantity:90000,amount:"×90,000",imageUrl:"/cold-gold.png"});
+  const marker = (id:number) => <QuestMapFeatureMarker key={id} location={pickupLocation([gold])}
+    x={100} y={120} selected={false} active onChoose={vi.fn()}/>;
+  const host = await render(marker(0));
+  expect(host.querySelectorAll("[data-pickup-fallback]")).toHaveLength(1);
+  await act(async () => {requests[0].onerror!();});
+  expect(host.querySelectorAll("[data-pickup-fallback]")).toHaveLength(1);
+  expect(host.querySelector("image")).toBeNull();
+  await act(async () => {root!.render(<svg>{marker(1)}</svg>);});
+  expect(requests).toHaveLength(2);
+  expect(host.querySelectorAll("[data-pickup-fallback]")).toHaveLength(1);
+  await act(async () => {requests[1].naturalWidth = 38; requests[1].onload!();});
+  expect(host.querySelector("[data-pickup-fallback]")).toBeNull();
+  expect(host.querySelectorAll("image")).toHaveLength(1);
+  expect(host.querySelector("image")?.getAttribute("href")).toBe("/cold-gold.png");
+  expect(host.querySelector("[data-pickup-amount]")?.textContent).toContain("90,000");
+});
+
+it("restores the gem if the SVG itself fails after a successful warm-cache check",async () => {
   const gold = reward({name:"Gold",quantity:90000,amount:"×90,000",imageUrl:"/offline-gold.png"});
   const host = await render(<QuestMapFeatureMarker location={pickupLocation([gold])} x={100} y={120}
     selected={false} active onChoose={vi.fn()}/>);
