@@ -1,14 +1,40 @@
-# Public quest explorer
+# Quest Explorer
 
-The current public explorer contains **234 permanent Story/Special variants and 218 captured layouts**: all 168 captured Story quests in Acts 1–9 and all 50 Special variants. Sixteen Act 10 summaries remain without layouts. Saved-layout coverage does not promise complete defender inventories: the Abyss preview establishes only its final-boss placement. All 234 public variants have verified native menu artwork; compact chapter cards preserve native image order with a consistent bounded crop, quest cards show explicit boss previews, and six permanent Class Towers have their native art. See [progressed-quest-coverage.md](progressed-quest-coverage.md) for current coverage, exact remaining gaps and reproduction. [permanent-quest-explorer.md](permanent-quest-explorer.md) documents the preceding supplement and approved shared dependencies. The original 274-variant/51-map archive remains unchanged; its two transient maps are excluded from public discovery. Earlier counts below describe that original archive.
+## Plan a run
 
-This increment adds public read-only `/quests`, `/quests/[id]` and `/quests/encounters?gameId=<exact-game-id>`. It has no game connection, endpoint collector, import action, database writes or planner persistence. One read-only, cached champion query per distinct gameId batch supplies existing public portraits and classes through the existing artwork/class helpers. NPC/legacy identities never use name joins. Exact native BCG-to-pack portraits support boss previews; unresolved artwork retains a neutral fallback. Champion Overview links to the opponent lookup through a small isolated component; How to obtain is untouched.
+Open any of the **234 quest maps** (184 Story, 50 Special) at `/quests` and choose **Plan a run**. Guests can start immediately. At `/quests/towers`, use **Plan block** on any of the **900 recorded blocks**. Floors follow a fixed order.
+
+1. Tap a path or fight on the map, or open **Route choices** from the fork count. Changing branches keeps compatible choices and remembers picks when you switch back. Try `/quests/me_necropolis_quest?plan=1&path=2` for Titania and Silver Surfer or `/quests/towers/class_mutant?block=1&plan=1` for a tower.
+2. Assign counters, pre-fights where allowed, synergies and revives. Published guides can add tips, recommended counters and videos. Every map works without a guide.
+3. Name or duplicate runs in **My runs**. **New run** starts another team for the same objective. Choose **Sign in to save** and finish Discord sign-in in the same tab. Browser storage can preserve drafts for two hours during sign-in. Select **Save run** for each draft you want on your active profile.
+4. If a save was uncertain, check **My Plans** at `/planning/quests` before retrying. **View saved details** shows a private, read-only record even if the map changes.
+5. After saving, choose **Share this run**, **Create link**, then **Copy link**. Anyone with this read-only link sees the run name, active route and picks. Other branches and your roster stay private. Later saves update the same link until you choose **Stop sharing**.
+
+### Necropolis objectives
+
+Open **Base Quest** to switch between independent drafts. Six built-in Carina presets depend on the verified layout and required champion tags.
+
+- **Masterful Mutants** and **Worthy Gods** require specific paths to Psycho-Man.
+- **Chosen Challengers** and **Out of This World** require specific paths to Sunspot.
+- **Deathless Disciple** and **New Challengers Approaching** suggest Titania → Guardian. Other routes to the Nameless Grandmaster remain open.
+
+### Limits and earlier plans
+
+[Captured routes](explorer-route-coverage.md) cannot confirm live event availability, gate access, random portal outcomes or exact defenders in spawn regions. Check uncertain entry and swap rules in-game.
+
+My Plans lists eligible classic saves under **Earlier plans**. Choose **Browse classic quest guides** to see published guides. Nothing migrates automatically. Reusing advice or copying progress requires a [reviewed match](explorer-plan-migration.md) to the exact map, paths and fights. The originals stay intact.
+
+## Explorer data
+
+[Act 10 coverage](act10-quest-coverage.md) adds the last 16 Story layouts to the [earlier 218](progressed-quest-coverage.md). All 234 variants have verified native menu artwork. The [permanent supplement](permanent-quest-explorer.md) records the first expansion. The original 274-variant archive and its 51 maps remain unchanged. Two transient maps in that archive are excluded from public discovery.
+
+Browsing `/quests`, `/quests/[id]` and `/quests/encounters?gameId=<exact-game-id>` is read-only. Plan mode loads the selected map or block and resolves available guidance separately. Only an explicit save writes a new run. The Explorer reads captured game data without a game connection. Existing portrait and class lookups use exact game IDs, including for NPCs. Missing artwork keeps a neutral fallback.
 
 The current reward/control iteration adds independent Quest, Chapter and Act scopes, exact item quantities/artwork, source-bound modifier icons and measured wheel/touch navigation. Single-choice Special wrappers are bypassed and Special posters match Story Act proportions. See [quest-rewards-controls.md](quest-rewards-controls.md) for the current contracts, source identities, icon coverage, regression checks and limits. Earlier implementation notes below remain historical where superseded.
 
 The subsequent [native icon v2 integration](quest-native-icons-v2.md) adds 98,280 exact assignment bindings from frozen build-only proofs, bringing current icon coverage to 149,998 / 212,720. The previous ledgers remain immutable; unsupported native shapes stay text-only.
 
-## Snapshot and evidence
+## Original snapshot and evidence
 
 `src/data/game-quests/` contains an allowlisted, versioned projection of the accepted **game-only** November 5, 2026 captures (59.1.0 / CL 1456141). There are 274 exact quest variants, 51 complete maps, 223 summaries, 286 authored paths, 1,083 placements and 9,186 coordinates. This is capture coverage, not a live availability/release catalog. All 48 captured Story quests in Acts 1–4 have maps; Fair Play, November Crossed Wires and Weekly Supply Run are the other three.
 
@@ -39,7 +65,7 @@ pnpm --dir web exec eslint src/app/quests src/components/game-quests src/lib/gam
 
 The exporter also accepts `--output <review-directory>` for byte comparison without changing the tracked projection. It requires the schema beside the saved `champions.json`; its hash is pinned. A separate run reproduced all 55 projection files byte-for-byte. No source artifact is modified.
 
-New CI suites, intentionally **not registered** in shared CI:
+The quest suite in shared CI includes these original checks.
 
 - `src/tests/game-quests/catalog.test.ts`
 - `src/tests/game-quests/snapshot.test.ts`
@@ -55,7 +81,9 @@ New CI suites, intentionally **not registered** in shared CI:
 - `src/tests/game-quests/application-icons.test.ts`
 - `src/tests/game-quests/progressed.test.ts`
 
-The scoped Vitest config supplies `@cerebro/core` and web `@` aliases. Use its command above when registering, or add those aliases to the parent runner. The scoped TypeScript project includes only this feature, its data, tests and the pure planner helper used by the bridge check. It does not run a full web typecheck/build. Supplement Python suites are `scripts/game-quests/test_capture_source_art.py` and `scripts/game-quests/test_source_art_projection.py`; the historical audit suite is `scripts/game-quests/test_menu_art_audit.py`. Run these eight checks with `python -m unittest discover -s scripts/game-quests -p 'test_*art*.py'`.
+The scoped Vitest config supplies the `@cerebro/core` and web `@` aliases. The [verification instructions](explorer-route-coverage.md#offline-verification) also cover the opt-in PostgreSQL suites. The scoped TypeScript project checks the original feature, its data, tests and the classic planner helper. Run the web type check separately.
+
+Supplement Python suites are `scripts/game-quests/test_capture_source_art.py` and `scripts/game-quests/test_source_art_projection.py`. The historical audit suite is `scripts/game-quests/test_menu_art_audit.py`. Run these eight checks with `python -m unittest discover -s scripts/game-quests -p 'test_*art*.py'`.
 
 ## Delivery and map interaction
 
@@ -110,19 +138,19 @@ Use `effectOccurrences(map, exactGameEffectId)` from `src/domain/game-quests/ind
 }
 ```
 
-Source path indices are zero-based; “Path 1” in the UI means source index 0. `applicationId` is a source-hash-bound destination assignment identity, not a reusable effect definition ID. Ordinals preserve collection order and never merge applications with equal names/text. `parameters.valueStr` retains exact modifier references, alongside original values/types/stat-modifier fields. The node track can join its exact effect definitions against `effectId`; source/application parameters and conditional state must remain distinct. This increment supplies a per-map pure projection, not a second node catalog or a global eager map index.
+Recorded routes use zero-based source indices. In Explore, **Route 1** has index 0. In Plan mode, **Path 1** describes a choice at one fork. Several recorded routes can share that choice.
 
-## Smallest exact planner bridge
+`applicationId` identifies a destination assignment for one source hash. Ordinals preserve collection order and keep identical names and text separate. `parameters.valueStr` retains exact modifier references, values, types and stat fields. The node track can join definitions by `effectId` while preserving source parameters and conditions. This projection loads one map at a time.
 
-The existing `web/src/lib/quest-planning-route-progress.ts` accepts encounters `{id, sequence, routePathId}` and route sections `{id, parentPathId, paths:[{id}]}`. Its `createInitialQuestRouteChoices`, `projectQuestRouteProgress` and `orderQuestEncounterIdsByRoute` handle the existing planning model. `quest-planning-projection.ts` adds player/objective/selection semantics; those are outside the public source catalog.
+## Classic plans and Explorer runs
 
-The prior saved offline `continuation/planner-preview.json` factors Surrender, Fair Play and Weekly Supply Run into common encounters and nested choices. The allowlisted test fixture `src/tests/game-quests/fixtures/planner-bridge.json` pins that preview's hash and retains only route structure, placement references and expected choices. The bridge suite runs the **real current helper**, then compares all seven projected fight sequences to this catalog's independent ordered coordinate routes. Shared Falcon/Kang/Kingpin remain single placements. It also checks the editor's order round-trip.
+Explorer follows directed connections in the selected map and identifies each encounter by its placement, region or tower floor. A recorded path can initialize a run. Players can also combine connected paths beyond those examples. The [route engine](explorer-route-coverage.md) validates the active choices again on save.
 
-The smallest future bridge is an explicitly reviewed mapping `(questId, mapId, sourceHash, sourcePathIndex) → (persisted QuestPlan.id, verified routeChoices, placement-to-QuestEncounter.id mapping)`. For each mapped choice, require helper output to equal the complete source encounter sequence; keep the physical coordinate/portal map as separate evidence. Reconcile every exact defender identity and conditional node application before offering import or calling a saved plan compatible. Ordinary raw maximum zero is the documented five-slot fallback for the three proven samples, not planner Unlimited Swaps. Player slot unlocks remain separate. Arbitrary graph factoring, cross-joins and the other 48 maps are not certified for planner import by the seven-route fixture.
+The classic timeline still uses `quest-planning-route-progress.ts` and `quest-planning-projection.ts` for authored sections, encounters and objectives. The original seven-route fixture in `src/tests/game-quests/fixtures/planner-bridge.json` compares that timeline with captured routes for Surrender, Fair Play and Weekly Supply Run. The test checks placement identity, active encounters and the editor’s ordering. It establishes no link to a saved player plan.
 
-There is no verified persisted QuestPlan identity in these saved artifacts. `/planning/quests` requires authentication and stores unrelated user/editor plans. This browser offers no guessed planner deep link and performs no planner database lookup, import or persistence. It is useful independently while that product integration remains undecided.
+A classic plan ID cannot be inferred from path numbers or defender names. [Reviewed mappings](explorer-plan-migration.md) connect published definitions to a specific Explorer source version. The registry starts empty. A separate local operation can copy validated progress and retain the original rows.
 
-## Local review
+## Original local review
 
 Dev server: `http://localhost:3011/quests`. Representative URLs:
 
@@ -137,7 +165,7 @@ Dev server: `http://localhost:3011/quests`. Representative URLs:
 
 For the current visual iteration, Preview snapshots failed twice with `Preview snapshot failed: Preview automation snapshot timed out after 15000ms.` Those errors were quoted before switching to headless Chromium. No native browser/game window was opened. `scripts/game-quests/capture_review.cjs` captures the running app at 1440px, 768px and 320–390px, checks document overflow and image loading (including SVG portraits), GET drill-down/search/history/pagination, portal destinations, zoom, route selection, keyboard selection/panning, mouse drag, neutral NPC identity and exact reward destinations. It closes its context/browser. Set `PLAYWRIGHT_MODULE` to the existing Playwright installation when it is not directly resolvable. No package installation is required. Owned Preview tabs are closed. The port-3011 server is deliberately retained for parent review.
 
-PNG captures, `review.json`, exact `changed-files.txt` and a minimal absolute-image `preview.html` are in this worktree's ignored `temp/quest-explorer-review/`. They are real app captures. The parent owns final review, CI registration, release actions and any future planner/sibling adapters.
+The original local review stored app captures in the ignored `temp/quest-explorer-review/` directory.
 
 ## Product refinement review - November 9
 

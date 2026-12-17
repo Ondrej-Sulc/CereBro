@@ -101,9 +101,12 @@ A unified suite of tools for managing Alliance War.
     *   **Matchups:** Analyze Attacker success rates and find "Best Counters".
 
 ### Quest Planning & Roster Integration
-A dedicated system for planning fights across complex quests (e.g., Story content, Everest runs).
-*   **Data Model:** `QuestCategory` -> `QuestPlan` -> `QuestEncounter` -> `QuestEncounterNode`.
-*   **Admin Builder (`/admin/quests`):**
+[Plan a run in Quest Explorer](features/quest-explorer.md#plan-a-run) from a quest map at `/quests` or a recorded tower block at `/quests/towers`. Choose a route and team with or without a guide. An active profile can keep several named runs per objective and create revocable read-only links.
+
+**My Plans** at `/planning/quests` lists saved Explorer runs and eligible earlier plans. The classic builder and timeline remain available. [Copying classic progress](features/explorer-plan-migration.md) requires a reviewed mapping and a separate import.
+
+*   **Classic data model** follows `QuestCategory` → `QuestPlan` → `QuestEncounter` → `QuestEncounterNode`.
+*   **Classic admin builder** at `/admin/quests`
     *   **Quest Creation:** Define paths, add sequence steps, and specify defenders via `ChampionCombobox`.
     *   **Visibility System:** Supports `DRAFT` (hidden), `VISIBLE` (alliance-wide), and `ARCHIVED` states.
     *   **Creator Attribution:** Support for multiple creators per quest, displaying real Discord names and avatars via `AsyncBotUserCombobox`.
@@ -111,7 +114,7 @@ A dedicated system for planning fights across complex quests (e.g., Story conten
     *   **Restrictions:** Configure quest-wide or encounter-specific restrictions like Min/Max Star levels, Class, and Tag requirements using interactive UI tools (`MultiTagCombobox`).
     *   **Recommendations & Tips:** Provide Markdown-supported tips, recommend specific champions, and map active `NodeModifier`s to encounters.
     *   **At-a-Glance Metrics:** Admin dashboard overhauls showing encounter counts, team limits, and star requirements per plan.
-*   **Player Timeline (`/planning/quests/[id]`):**
+*   **Classic player timeline** at `/planning/quests/[id]`
     *   **Tactical Path:** A high-end vertical timeline with cinematic "VS" indicators, thematic color-coding (Defender Red vs. Counter Sky), and dedicated "Quest Start" and "Boss" nodes.
     *   **Advanced Roster Filtering:** Integrated Ability, Category, and Immunity filters within the timeline selection grid to find perfect counters.
     *   **Requirement Transparency:** Explicitly displays Quest and Fight requirements as read-only badges in the filter list.

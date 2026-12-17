@@ -106,17 +106,17 @@ Relic inventory screenshots are a separate review-before-import flow. OCR reads 
 
 ## Quest Planning
 
-Quest Planning is the domain rule set for turning quest plans, route choices, fight restrictions, player rosters, selected counters, prefight champions, synergy champions, and revive counts into a player's saved quest plan.
+Quest Planning covers two kinds of saves. An [Explorer run](docs/features/quest-explorer.md#plan-a-run) belongs to one player profile, one quest variant or tower block, and one objective. A profile can keep multiple named runs for the same objective. The classic planner stores a `PlayerQuestPlan` against an authored `QuestPlan`. Copying progress requires a [reviewed mapping](docs/features/explorer-plan-migration.md) and an explicit import.
 
-It owns quest and fight restriction matching, owned and unowned champion availability, team-limit simulation, counter and prefight conflict rules, route-aware progress, and user-facing rejection reasons used by the quest timeline and quest planning server actions.
+The Explorer map supplies connected route choices and encounter identities. A tower supplies an ordered list of floors in the selected block. Recorded routes are examples. A run retains inactive branch choices and assignments privately. The active route determines the ordered fights, team and revive totals. Both planners check quest and fight restrictions, champion availability, counter and prefight conflicts and applicable team limits.
 
-Unlimited Swaps is the Quest Planning mode represented by a quest with no team limit. It allows a player to switch champions after each fight, but a specific champion rarity can only be used once across the active quest route. That uniqueness is based on champion plus star level, not roster row identity, so roster updates keep existing plans attached to the same champion rarity.
+Explorer distinguishes the simultaneous team size from a limit across the entire run. An unknown cap or swap location cannot establish Unlimited Swaps. A classic definition explicitly configured with a null team limit enables this mode where compatible with the map and objective. Each champion and star level can then serve as a counter once on the active route, independent of roster row identity.
 
 In Unlimited Swaps, a prefight champion is not an additional team member. A prefight assignment must use the same champion plus star level as the counter selected for that fight.
 
 Quest Planning Projection is the render-ready view of a player's route-aware plan. It owns visible route sections, active encounters, active assignments, selected team members, route summaries, and revive totals before the quest timeline renders them.
 
-Quest Objectives are preset planning scopes layered over a base quest plan. They add objective-specific roster restrictions, route defaults and locks, optional endpoint filtering, and a separate `PlayerQuestPlan.scopeKey` so base plans and challenge-specific plans do not overwrite each other.
+Quest Objectives separate the base plan from challenge-specific progress. A preset can suggest a route, require particular branches, restrict the team or end the run at an earlier fight. Explorer supports built-in Necropolis presets and optional published guides. Classic objectives use a separate `PlayerQuestPlan.scopeKey`.
 
 ## Website Identity
 

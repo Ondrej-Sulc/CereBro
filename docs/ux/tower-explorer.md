@@ -1,11 +1,12 @@
 ﻿# Tower explorer
 
-The Tower explorer lives under Quest explorer at `/quests/towers`. Native Tower artwork leads the catalog; a compact introduction, collection filter and search keep discovery close to the first screen. Six Class Towers and the Saga Showcase Tower come directly from the shared presentation adapter.
+The Tower explorer lives under Quest Explorer at `/quests/towers`. The catalog includes six Class Towers, the Saga Showcase Tower and two event towers. Search and the collection filter narrow the selection.
 
 ## Navigation
 
 - `/quests/towers?q=Mutant&section=class` preserves the catalog search and collection.
 - `/quests/towers/class_mutant` opens the first recorded block.
+- **Plan block 1** opens `/quests/towers/class_mutant?block=1&plan=1` for that block. Each [saved run](../features/quest-explorer.md#plan-a-run) covers one recorded block and follows its floor order.
 - `/quests/towers/class_mutant?block=100` opens the exact selected block. The single native block selector covers every recorded block, including 147. Previous and next links use the same URL shape.
 - `#floor-20` opens a floor anchor. The floor selector includes each defender's full name. A rewards shortcut and bottom return-to-block link keep long blocks navigable.
 - Catalog links carry a bounded `from` parameter so Change Tower recovers the filtered catalog. Browser Back recovers earlier block selections.
