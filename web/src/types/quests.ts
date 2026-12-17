@@ -1,9 +1,7 @@
 import {
     QuestPlan,
     QuestCategory,
-    Player,
     Tag,
-    QuestPlanStatus,
     Champion,
     QuestEncounter,
     NodeModifier,
@@ -16,7 +14,6 @@ import {
     QuestObjectiveRouteRecommendationChoice,
     QuestObjectiveEncounterRecommendationSet,
     QuestObjectiveEncounterRecommendedChampion,
-    PlayerQuestPlan,
 } from "@prisma/client";
 
 export type CreatorInfo = {
@@ -24,7 +21,6 @@ export type CreatorInfo = {
     name: string;
     image: string | null;
     allianceTag?: string | null;
-    discordId?: string;
 };
 
 export type EncounterWithRelations = QuestEncounter & {
@@ -54,9 +50,8 @@ export type QuestObjectiveWithRelations = QuestObjective & {
     } | null;
 };
 
-export type QuestWithRelations = QuestPlan & {
+export type QuestWithRelations = Omit<QuestPlan, "creatorId"> & {
     category: (QuestCategory & { children?: QuestCategory[] }) | null;
-    creator?: Player | null;
     creators: CreatorInfo[];
     requiredTags: Tag[];
     objectives: QuestObjectiveWithRelations[];
@@ -69,7 +64,6 @@ export type QuestWithRelations = QuestPlan & {
             encounters: { id: string }[];
         })[];
     })[];
-    playerPlans?: (PlayerQuestPlan & { player: Player })[];
     personalProgress?: number;
     _count?: {
         playerPlans: number;
@@ -82,9 +76,9 @@ export type FeaturedPlayerInfo = {
     avatar: string | null;
 };
 
-export type QuestSummary = QuestPlan & {
+export type QuestSummary = Omit<QuestPlan, "creatorId"> & {
     category: (QuestCategory & { children?: QuestCategory[] }) | null;
-    creator?: Player | null;
+    creator: { ingameName: string } | null;
     creators: CreatorInfo[];
     requiredTags: Tag[];
     encounters: { id: string }[];

@@ -1,5 +1,7 @@
 "use client";
 
+import type { LegacyWriteScope } from "@/lib/quest-planning-mutation";
+
 import type { Dispatch, SetStateAction } from "react";
 import { savePlayerQuestCounter, savePlayerQuestPrefightChampion } from "@/app/actions/player-quest-progress";
 import { reportClientError } from "@/lib/observability/client";
@@ -25,7 +27,7 @@ export function useQuestSelectionMutations({
     prefightSelections,
     activeQuestAssignments,
     activeSynergyChampions,
-    objectiveSlug,
+    writeScope,
     setSelections,
     setPrefightSelections,
     closeEncounterAfterSelection,
@@ -38,7 +40,7 @@ export function useQuestSelectionMutations({
     prefightSelections: QuestPlanningSelectionMap;
     activeQuestAssignments: QuestSelectionAssignment[];
     activeSynergyChampions: QuestSelectionSynergy[];
-    objectiveSlug?: string | null;
+    writeScope: LegacyWriteScope | null;
     setSelections: Dispatch<SetStateAction<QuestPlanningSelectionMap>>;
     setPrefightSelections: Dispatch<SetStateAction<QuestPlanningSelectionMap>>;
     closeEncounterAfterSelection: (encounterId: string) => void;
@@ -73,7 +75,7 @@ export function useQuestSelectionMutations({
         }
 
         try {
-            await savePlayerQuestCounter(quest.id, encounterId, decision.nextChampionId, decision.nextChampionStars, objectiveSlug);
+            await savePlayerQuestCounter(quest.id, encounterId, decision.nextChampionId, decision.nextChampionStars, writeScope);
         } catch (error) {
             reportClientError("quest_timeline_save_counter", error, {
                 quest_id: quest.id,
@@ -109,7 +111,7 @@ export function useQuestSelectionMutations({
         setPrefightSelections(prev => ({ ...prev, [encounterId]: decision.nextRosterId }));
 
         try {
-            await savePlayerQuestPrefightChampion(quest.id, encounterId, decision.nextChampionId, decision.nextChampionStars, objectiveSlug);
+            await savePlayerQuestPrefightChampion(quest.id, encounterId, decision.nextChampionId, decision.nextChampionStars, writeScope);
         } catch (error) {
             reportClientError("quest_timeline_save_prefight", error, {
                 quest_id: quest.id,

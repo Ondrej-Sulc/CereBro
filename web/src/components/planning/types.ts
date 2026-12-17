@@ -1,4 +1,5 @@
-import type { QuestPlan, QuestEncounter, Champion as PrismaChampion, Roster, PlayerQuestEncounter, PlayerQuestRouteChoice, Tag, QuestEncounterNode, NodeModifier, ChampionClass, Prisma, PlayerQuestSynergyChampion } from "@prisma/client";
+import type { LegacyWriteScope } from "@/lib/quest-planning-mutation";
+import type { Prisma, Roster, PlayerQuestEncounter, PlayerQuestRouteChoice, PlayerQuestSynergyChampion } from "@prisma/client";
 import { ChampionImages, Champion } from "@/types/champion";
 import type { getQuestPlanById, PopularCountersMap, EnhancedCountersMap } from "@/app/actions/quest-catalog";
 
@@ -6,11 +7,11 @@ export type QuestWithRelations = NonNullable<Prisma.PromiseReturnType<typeof get
 export type EncounterWithRelations = QuestWithRelations["encounters"][0];
 export type EncounterNodeWithRelations = EncounterWithRelations["nodes"][0];
 
-export type SynergyWithChampion = PlayerQuestSynergyChampion & {
+export type SynergyWithChampion = Pick<PlayerQuestSynergyChampion, "championId"> & {
     champion: Champion;
 };
 
-export type RosterWithChampion = Roster & {
+export type RosterWithChampion = Omit<Roster, "playerId" | "createdAt" | "updatedAt" | "reservedForAttack"> & {
     champion: Champion;
     isUnowned?: boolean;
 };
@@ -25,14 +26,13 @@ export interface FilterMetadata {
 export interface QuestTimelineProps {
     quest: QuestWithRelations;
     activeObjective?: QuestWithRelations["objectives"][number] | null;
-    objectiveSlug?: string | null;
+    writeScope?: LegacyWriteScope | null;
     roster?: RosterWithChampion[];
-    savedEncounters?: (PlayerQuestEncounter & {
-        prefightChampionId?: number | null;
-        selectedChampionStars?: number | null;
-        prefightChampionStars?: number | null;
-    })[];
-    savedRouteChoices?: PlayerQuestRouteChoice[];
+    savedEncounters?: Pick<PlayerQuestEncounter,
+        "questEncounterId" | "selectedChampionId" | "selectedChampionStars" |
+        "prefightChampionId" | "prefightChampionStars" | "revivesUsed"
+    >[];
+    savedRouteChoices?: Pick<PlayerQuestRouteChoice, "questRouteSectionId" | "questRoutePathId">[];
     savedSynergies?: SynergyWithChampion[];
     popularCounters?: PopularCountersMap;
     featuredPicks?: EnhancedCountersMap;

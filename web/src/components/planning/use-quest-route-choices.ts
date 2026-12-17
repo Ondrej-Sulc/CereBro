@@ -1,5 +1,7 @@
 "use client";
 
+import type { LegacyWriteScope } from "@/lib/quest-planning-mutation";
+
 import { useState } from "react";
 import { savePlayerQuestRouteChoice } from "@/app/actions/player-quest-progress";
 import { createInitialQuestRouteChoices } from "@/lib/quest-planning-projection";
@@ -20,14 +22,14 @@ export function useQuestRouteChoices({
     quest,
     savedRouteChoices,
     readOnly,
-    objectiveSlug,
+    writeScope,
     activeObjective,
     toast,
 }: {
     quest: QuestTimelineProps["quest"];
     savedRouteChoices: NonNullable<QuestTimelineProps["savedRouteChoices"]>;
     readOnly: boolean;
-    objectiveSlug?: string | null;
+    writeScope: LegacyWriteScope | null;
     activeObjective?: QuestTimelineProps["activeObjective"];
     toast: Toast;
 }) {
@@ -57,7 +59,7 @@ export function useQuestRouteChoices({
         if (readOnly || previous === pathId) return;
         setRouteChoices(prev => ({ ...prev, [sectionId]: pathId }));
         try {
-            await savePlayerQuestRouteChoice(quest.id, sectionId, pathId, objectiveSlug);
+            await savePlayerQuestRouteChoice(quest.id, sectionId, pathId, writeScope);
         } catch (error: unknown) {
             setRouteChoices(prev => ({ ...prev, [sectionId]: previous }));
             const msg = error instanceof Error ? error.message : typeof error === "string" ? error : "Failed to save route choice";

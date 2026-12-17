@@ -3,7 +3,6 @@
 import { NodeModifierIcon } from "@/components/nodes/NodeModifierIcon";
 import Image from "next/image";
 import type React from "react";
-import { useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
@@ -11,7 +10,7 @@ import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { 
     CheckCircle2, ChevronDown, ChevronUp, Crosshair, 
-    Filter, Info, Search, Shield, ShieldAlert, TagIcon, Trash2, 
+    Filter, Search, Shield, ShieldAlert, TagIcon, Trash2,
     X, Youtube, Zap, BookOpen, Users, Star
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
@@ -340,9 +339,11 @@ function EncounterHeader({
                                             {selectedRosterItem.champion.name}
                                         </div>
                                         <div className="flex items-center md:justify-end gap-1.5 mt-1.5 flex-wrap">
-                                            <Badge variant="outline" className="text-[9px] font-black text-slate-300 bg-slate-900 border-slate-700 px-1.5 py-0 h-4 shrink-0">
-                                                {selectedRosterItem.stars}★ R{selectedRosterItem.rank}{selectedRosterItem.ascensionLevel && selectedRosterItem.ascensionLevel > 0 ? <span className="text-amber-400 ml-0.5">A{selectedRosterItem.ascensionLevel}</span> : null}
-                                            </Badge>
+                                            {selectedRosterItem.stars > 0 && (
+                                                <Badge variant="outline" className="text-[9px] font-black text-slate-300 bg-slate-900 border-slate-700 px-1.5 py-0 h-4 shrink-0">
+                                                    {selectedRosterItem.stars}★{!readOnly && <> R{selectedRosterItem.rank}{selectedRosterItem.ascensionLevel && selectedRosterItem.ascensionLevel > 0 ? <span className="text-amber-400 ml-0.5">A{selectedRosterItem.ascensionLevel}</span> : null}</>}
+                                                </Badge>
+                                            )}
                                             {selectedRosterItem.isAwakened && (
                                                 <Badge variant="outline" className="text-[9px] font-black text-sky-400 bg-sky-950/50 border-sky-800 px-1.5 py-0 h-4 shrink-0">
                                                     S{selectedRosterItem.sigLevel}

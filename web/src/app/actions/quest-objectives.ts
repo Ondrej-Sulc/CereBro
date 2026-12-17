@@ -4,9 +4,10 @@ import { requireBotAdmin } from "@/lib/auth-helpers";
 import { deleteFromGcs, uploadToGcs } from "@/lib/gcs";
 import logger from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
+import { withQuestDefinitionDeletion, withQuestDefinitionWrite } from "@/lib/quest-definition-write";
 import { isNecropolisQuestTitle } from "@/lib/quest-objectives";
 import { withActionContext } from "@/lib/with-request-context";
-import { ChampionClass, QuestObjectiveTagMode } from "@prisma/client";
+import { ChampionClass, type Prisma, QuestObjectiveTagMode } from "@prisma/client";
 import { revalidatePath, revalidateTag } from "next/cache";
 
 export type QuestObjectiveRouteChoiceInput = {
@@ -72,7 +73,7 @@ function normalizeSlug(value: string) {
         .replace(/^-+|-+$/g, "");
 }
 
-async function assertObjectiveRefsBelongToQuest({
+async function assertObjectiveRefsBelongToQuest(tx: Prisma.TransactionClient, {
     questPlanId,
     endpointEncounterId,
     routeChoices = [],
@@ -84,7 +85,7 @@ async function assertObjectiveRefsBelongToQuest({
     routeRecommendations?: QuestObjectiveRouteRecommendationInput[];
 }) {
     if (endpointEncounterId) {
-        const endpoint = await prisma.questEncounter.findUnique({
+        const endpoint = await tx.questEncounter.findUnique({
             where: { id: endpointEncounterId },
             select: { questPlanId: true },
         });
@@ -130,11 +131,11 @@ async function assertObjectiveRefsBelongToQuest({
     const sectionIds = [...new Set(allRouteChoices.map(choice => choice.questRouteSectionId))];
     const pathIds = [...new Set(allRouteChoices.map(choice => choice.questRoutePathId))];
     const [sections, paths] = await Promise.all([
-        prisma.questRouteSection.findMany({
+        tx.questRouteSection.findMany({
             where: { id: { in: sectionIds } },
             select: { id: true, questPlanId: true, parentPathId: true },
         }),
-        prisma.questRoutePath.findMany({
+        tx.questRoutePath.findMany({
             where: { id: { in: pathIds } },
             select: { id: true, sectionId: true, section: { select: { questPlanId: true } } },
         }),
@@ -182,17 +183,19 @@ export const upsertQuestObjective = withActionContext('upsertQuestObjective', as
     if (!input.title.trim()) throw new Error("Objective title is required.");
     if (!Number.isInteger(input.order) || input.order < 1) throw new Error("Objective order must be a positive integer.");
 
-    await assertObjectiveRefsBelongToQuest({
-        questPlanId: input.questPlanId,
-        endpointEncounterId: input.endpointEncounterId,
-        routeChoices: input.routeChoices,
-        routeRecommendations: input.routeRecommendations,
-    });
-
-    const objective = await prisma.$transaction(async (tx) => {
+    const objective = await withQuestDefinitionWrite(input.questPlanId, async tx => {
+        if (input.id && !await tx.questObjective.findUnique({
+            where: { id: input.id, questPlanId: input.questPlanId }, select: { id: true },
+        })) throw new Error("Objective not found or does not belong to this quest plan.");
+        await assertObjectiveRefsBelongToQuest(tx, {
+            questPlanId: input.questPlanId,
+            endpointEncounterId: input.endpointEncounterId,
+            routeChoices: input.routeChoices,
+            routeRecommendations: input.routeRecommendations,
+        });
         const saved = await tx.questObjective.upsert({
             where: input.id
-                ? { id: input.id }
+                ? { id: input.id, questPlanId: input.questPlanId }
                 : { questPlanId_slug: { questPlanId: input.questPlanId, slug } },
             create: {
                 questPlanId: input.questPlanId,
@@ -329,15 +332,9 @@ export const uploadQuestObjectiveImage = withActionContext('uploadQuestObjective
 export const deleteQuestObjective = withActionContext('deleteQuestObjective', async (questPlanId: string, objectiveId: string) => {
     await requireBotAdmin("MANAGE_QUESTS");
 
-    const objective = await prisma.questObjective.findUnique({
-        where: { id: objectiveId },
-        select: { questPlanId: true },
+    await withQuestDefinitionDeletion(questPlanId, async tx => {
+        await tx.questObjective.delete({ where: { id: objectiveId, questPlanId } });
     });
-    if (!objective || objective.questPlanId !== questPlanId) {
-        throw new Error("Objective not found or does not belong to this quest plan.");
-    }
-
-    await prisma.questObjective.delete({ where: { id: objectiveId } });
     revalidateQuestObjectivePlan(questPlanId);
     return { success: true };
 });

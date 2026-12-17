@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const txFake = vi.hoisted(() => ({
+  $queryRaw: vi.fn(),
   questObjective: {
+    findUnique: vi.fn(),
     upsert: vi.fn(),
   },
   questObjectiveRouteChoice: {
@@ -100,7 +102,11 @@ describe("quest objective actions", () => {
       { id: "right", sectionId: "root", section: { questPlanId: "quest_1" } },
       { id: "child-path", sectionId: "child", section: { questPlanId: "quest_1" } },
     ]);
-    prismaFake.$transaction.mockImplementation(async (callback: (tx: typeof txFake) => unknown) => callback(txFake));
+    prismaFake.$transaction.mockImplementation(async (callback: (tx: typeof txFake) => unknown) => callback({
+      ...prismaFake, ...txFake,
+    }));
+    txFake.$queryRaw.mockResolvedValue([{ id: "quest_1" }]);
+    txFake.questObjective.findUnique.mockResolvedValue({ id: "objective_1" });
     txFake.questObjective.upsert.mockResolvedValue({ id: "objective_1" });
     txFake.questObjectiveRouteChoice.deleteMany.mockResolvedValue({ count: 0 });
     txFake.questObjectiveRouteChoice.createMany.mockResolvedValue({ count: 0 });
@@ -222,6 +228,18 @@ describe("quest objective actions", () => {
         },
       },
     });
+  });
+
+  it("locks the parent quest and rejects a cross-quest objective before replacing constraints", async () => {
+    txFake.questObjective.findUnique.mockResolvedValueOnce(null);
+    await expect(upsertQuestObjective({
+      id: "wrong", questPlanId: "quest_1", title: "Challenge", slug: "challenge", order: 1,
+    })).rejects.toThrow("does not belong");
+    expect(txFake.$queryRaw).toHaveBeenCalledWith(expect.anything(), "quest_1");
+    expect(txFake.questObjective.findUnique).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: "wrong", questPlanId: "quest_1" },
+    }));
+    expect(txFake.questObjective.upsert).not.toHaveBeenCalled();
   });
 
   it("rejects more than two objective recommended routes", async () => {

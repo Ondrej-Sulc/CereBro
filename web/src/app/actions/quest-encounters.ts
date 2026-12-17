@@ -1,8 +1,9 @@
 'use server'
 
-import { audited, recordBatch } from "@/lib/admin-audit"
+import { audited, recordBatch, recordChange } from "@/lib/admin-audit"
 import { requireBotAdmin } from "@/lib/auth-helpers";
 import { prisma } from "@/lib/prisma";
+import { lockQuestDefinition, withQuestDefinitionDeletion, withQuestDefinitionWrite } from "@/lib/quest-definition-write";
 import { orderQuestEncounterIdsByRoute } from "@/lib/quest-planning-route-progress";
 import { withActionContext } from "@/lib/with-request-context";
 import { revalidatePath, revalidateTag } from "next/cache";
@@ -72,6 +73,7 @@ export const createQuestEncounter = withActionContext('createQuestEncounter', as
     const nodeLinks = normalizeEncounterNodeLinks(data);
 
     const { after: encounter } = await audited(actor, "Encounter", async tx => {
+      await lockQuestDefinition(tx, data.questPlanId);
       const after = await tx.questEncounter.create({
           include: auditRelations,
           data: {
@@ -127,7 +129,7 @@ export const bulkCreateQuestEncounters = withActionContext('bulkCreateQuestEncou
         }
     }
 
-    const encounters = await prisma.$transaction(async tx => {
+    const encounters = await withQuestDefinitionWrite(questPlanId, async tx => {
         const created = await tx.questEncounter.createManyAndReturn({
             data: defenderIds.map((defenderId, i) => ({
                 questPlanId,
@@ -198,7 +200,7 @@ export const bulkImportNodeModifiersFromJson = withActionContext('bulkImportNode
                 select: { id: true }
             });
 
-            encounter = await prisma.questEncounter.create({
+            encounter = await withQuestDefinitionWrite(questPlanId, tx => tx.questEncounter.create({
                 data: {
                     questPlanId,
                     sequence: nextSequence++,
@@ -206,7 +208,7 @@ export const bulkImportNodeModifiersFromJson = withActionContext('bulkImportNode
                     recommendedTags: [],
                 },
                 include: { defender: { select: { id: true, name: true } } },
-            });
+            }));
             existingEncounters.push(encounter);
             encounterCreated = true;
         }
@@ -313,10 +315,11 @@ export const updateQuestEncounter = withActionContext('updateQuestEncounter', as
     const nodeLinks = normalizeEncounterNodeLinks(data);
 
     await audited(actor, "Encounter", async tx => {
-      const before = await tx.questEncounter.findUniqueOrThrow({ where: { id: data.id }, include: auditRelations })
+      await lockQuestDefinition(tx, data.questPlanId);
+      const before = await tx.questEncounter.findUniqueOrThrow({ where: { id: data.id, questPlanId: data.questPlanId }, include: auditRelations })
       const after = await tx.questEncounter.update({
           include: auditRelations,
-          where: { id: data.id },
+          where: { id: data.id, questPlanId: data.questPlanId },
           data: {
               sequence: data.sequence,
               difficulty: data.difficulty,
@@ -358,18 +361,13 @@ export const updateQuestEncounter = withActionContext('updateQuestEncounter', as
 export const deleteQuestEncounter = withActionContext('deleteQuestEncounter', async (questPlanId: string, encounterId: string) => {
     const actor = await requireBotAdmin("MANAGE_QUESTS");
 
-    const existingEncounter = await prisma.questEncounter.findUnique({ where: { id: encounterId } });
-    if (!existingEncounter || existingEncounter.questPlanId !== questPlanId) {
-        throw new Error("Encounter not found or does not belong to this quest plan.");
-    }
-
-    await audited(actor, "Encounter", async tx => {
-      const before = await tx.questEncounter.delete({
-          include: auditRelations,
-          where: { id: encounterId }
-      })
-      return { before }
-    })
+    await withQuestDefinitionDeletion(questPlanId, async tx => {
+        const before = await tx.questEncounter.delete({
+            where: { id: encounterId, questPlanId },
+            include: auditRelations,
+        });
+        await recordChange(tx, actor, "Encounter", { before });
+    });
 
     revalidatePath(`/admin/quests/${questPlanId}`);
     revalidatePath(`/planning/quests/${questPlanId}`);
@@ -392,15 +390,7 @@ export const reorderQuestEncounters = withActionContext('reorderQuestEncounters'
         throw new Error("One or more encounters do not belong to this quest plan.");
     }
 
-    const offset = encounterIds.length + 1000;
-    await prisma.$transaction([
-        ...encounterIds.map((id, index) =>
-            prisma.questEncounter.update({ where: { id }, data: { sequence: offset + index } })
-        ),
-        ...encounterIds.map((id, index) =>
-            prisma.questEncounter.update({ where: { id }, data: { sequence: index + 1 } })
-        ),
-    ]);
+    await writeEncounterOrder(questPlanId, encounterIds);
 
     revalidatePath(`/admin/quests/${questPlanId}`);
     revalidatePath(`/planning/quests/${questPlanId}`);
@@ -409,7 +399,19 @@ export const reorderQuestEncounters = withActionContext('reorderQuestEncounters'
     return { success: true };
 });
 
+async function writeEncounterOrder(questPlanId: string, ids: string[]) {
+    await withQuestDefinitionWrite(questPlanId, async tx => {
+        // Move every row clear of the unique sequence range before assigning the final order.
+        for (const start of [ids.length + 1000, 1]) {
+            for (const [index, id] of ids.entries()) {
+                await tx.questEncounter.update({ where: { id, questPlanId }, data: { sequence: start + index } });
+            }
+        }
+    });
+}
+
 export async function sortQuestEncountersByRoute(questPlanId: string) {
+    await requireBotAdmin("MANAGE_QUESTS");
     const [sections, unassignedEncounters] = await Promise.all([
         prisma.questRouteSection.findMany({
             where: { questPlanId },
@@ -449,15 +451,7 @@ export async function sortQuestEncountersByRoute(questPlanId: string) {
         return 0;
     }
 
-    const offset = orderedEncounterIds.length + 1000;
-    await prisma.$transaction([
-        ...orderedEncounterIds.map((id, index) =>
-            prisma.questEncounter.update({ where: { id }, data: { sequence: offset + index } })
-        ),
-        ...orderedEncounterIds.map((id, index) =>
-            prisma.questEncounter.update({ where: { id }, data: { sequence: index + 1 } })
-        ),
-    ]);
+    await writeEncounterOrder(questPlanId, orderedEncounterIds);
 
     return orderedEncounterIds.length;
 }

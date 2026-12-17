@@ -1,0 +1,225 @@
+import { isValidElement, type ReactNode } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import QuestsPage from "./page";
+import SavedPlanPage from "./saved/[id]/page";
+
+const mocks = vi.hoisted(() => ({
+    archived: vi.fn(), revoke: vi.fn(), revalidate: vi.fn(),
+    auth: vi.fn(), player: vi.fn(), runs: vi.fn(), snapshot: vi.fn(), earlier: vi.fn(), objectives: vi.fn(),
+    quests: vi.fn(), categories: vi.fn(), towers: vi.fn(), findQuest: vi.fn(), loadQuestMap: vi.fn(),
+}));
+vi.mock("@/auth", () => ({ auth: mocks.auth }));
+vi.mock("@/lib/auth-helpers", () => ({ getUserPlayerWithAlliance: mocks.player }));
+vi.mock("@/lib/explorer-quest-runs/server", () => ({
+    listMyExplorerRuns: mocks.runs, listMyArchivedExplorerRuns: mocks.archived, getMyExplorerRunSnapshot: mocks.snapshot,
+}));
+vi.mock("@/app/actions/explorer-quest-runs", () => ({ revokeExplorerRunShare: mocks.revoke }));
+vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidate }));
+vi.mock("@/lib/prisma", () => ({ prisma: {
+    playerQuestPlan: { findMany: mocks.earlier }, questObjective: { findMany: mocks.objectives },
+} }));
+vi.mock("@/app/actions/quest-catalog", () => ({ getQuestPlans: mocks.quests, getQuestCategories: mocks.categories }));
+vi.mock("@/components/planning/quest-list-client", () => ({ default: () => <div>Classic catalog</div> }));
+vi.mock("@cerebro/core/data/game-quests", () => ({ findQuest: mocks.findQuest, loadQuestMap: mocks.loadQuestMap }));
+vi.mock("@/lib/game-towers", () => ({ getTowerCatalog: mocks.towers }));
+
+const older = {
+    playerId: "active-profile", questPlanId: "old", scopeKey: "base", id: "original",
+    questPlan: { title: "Earlier quest" }, questObjective: null, questObjectiveId: null,
+};
+const summary = {
+    id: "first", title: "Left path", scopeKey: "base", ref: { kind: "quest", questId: "variant" },
+    sourceVersion: "private-version", updatedAt: "2026-10-12T08:03:00Z", revision: 1,
+};
+const page = async () => renderToStaticMarkup(await QuestsPage());
+
+function formAction(node: ReactNode): (() => Promise<void>) | undefined {
+    if (Array.isArray(node)) {
+        for (const child of node) {
+            const found = formAction(child);
+            if (found) return found;
+        }
+    }
+    if (!isValidElement<{ children?: ReactNode; action?: () => Promise<void> }>(node)) return;
+    return node.type === "form" ? node.props.action : formAction(node.props.children);
+}
+
+beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.auth.mockResolvedValue({ user: { id: "account" } });
+    mocks.player.mockResolvedValue({ id: "active-profile", ingameName: "Summoner", discordId: "private-account" });
+    mocks.runs.mockResolvedValue([]);
+    mocks.archived.mockResolvedValue([]);
+    mocks.earlier.mockResolvedValue([]);
+    mocks.objectives.mockResolvedValue([{ id: "o", title: "Authored challenge" }]);
+    mocks.towers.mockResolvedValue([{ id: "tower", name: "Rising Tower", blockNumbers: [2, 4], capturedBlockNumbers: [4] }]);
+    mocks.findQuest.mockImplementation((id: string) => id === "variant" ? {
+        id, name: "The test map", section: "Story", actIndex: 9, chapterIndex: 2, questIndex: 4, coverage: "full-map",
+        mapSourceHash: "native-map-hash",
+    } : undefined);
+});
+
+describe("My Plans", () => {
+    it("lets a guest find maps and sign in without querying any saved data", async () => {
+        mocks.auth.mockResolvedValue(null);
+        const html = await page();
+        expect(html).toContain('href="/quests"');
+        expect(html).toContain('action="/api/auth/discord-login"');
+        expect(html).toContain('name="redirectTo" value="/planning/quests"');
+        expect(html).toContain("as a guest");
+        expect(mocks.player).not.toHaveBeenCalled();
+        expect(mocks.runs).not.toHaveBeenCalled();
+        expect(mocks.archived).not.toHaveBeenCalled();
+        expect(mocks.earlier).not.toHaveBeenCalled();
+        expect(mocks.quests).not.toHaveBeenCalled();
+    });
+
+    it("does not fetch another player's saves for a signed-in account without an active profile", async () => {
+        mocks.player.mockResolvedValue(null);
+        expect(await page()).toContain("A player profile is required");
+        expect(mocks.runs).not.toHaveBeenCalled();
+        expect(mocks.archived).not.toHaveBeenCalled();
+        expect(mocks.earlier).not.toHaveBeenCalled();
+    });
+
+    it("links archived matches only to their private saved details and never requests their maps or hidden labels", async () => {
+        mocks.archived.mockResolvedValue([{
+            id: "archive", title: "Keep my team", revision: 3, updatedAt: summary.updatedAt, shareEnabled: true,
+            scopeKey: "objective:hidden", sourceKey: "hidden-map", shareToken: "secret-link",
+        }]);
+        const html = await page();
+        expect(html).toContain("Archived runs");
+        expect(html).toContain("Keep my team");
+        expect(html).toContain("Sharing enabled");
+        expect(html).toContain('href="/planning/quests/saved/archive"');
+        expect(html).not.toMatch(/run=archive|secret-link|hidden-map|objective:hidden|No saved Explorer runs yet/);
+        expect(mocks.objectives).not.toHaveBeenCalled();
+        expect(mocks.findQuest).not.toHaveBeenCalled();
+        expect(mocks.loadQuestMap).not.toHaveBeenCalled();
+        expect(mocks.snapshot).not.toHaveBeenCalled();
+    });
+
+    it("distinguishes identical round and run names across special quest chapters", async () => {
+        mocks.findQuest.mockImplementation((id: string) => ({
+            id, name: "Round 1", section: "Special", coverage: "full-map",
+            hierarchy: [{ actName: "Road to the Labyrinth", chapterName: id === "one" ? "Chapter 1" : "Chapter 4" }],
+        }));
+        mocks.runs.mockResolvedValue(["one", "four"].map(id => ({
+            ...summary, id, title: "Run 1", ref: { kind: "quest", questId: id },
+        })));
+        const html = await page();
+        expect(html).toContain("Road to the Labyrinth · Chapter 1 · Round 1");
+        expect(html).toContain("Road to the Labyrinth · Chapter 4 · Round 1");
+        expect(mocks.loadQuestMap).not.toHaveBeenCalled();
+    });
+
+    it("keeps all named runs for the same challenge distinct, including exact tower block re-entry", async () => {
+        mocks.runs.mockResolvedValue([
+            summary,
+            { ...summary, id: "second", title: "First challenge run", scopeKey: "objective:o" },
+            { ...summary, id: "third", title: "Another challenge run", scopeKey: "objective:o" },
+            { ...summary, id: "preset", title: "Carina attempt", scopeKey: "preset:carinas-challengers" },
+            { ...summary, id: "fourth", title: "Tower run", ref: { kind: "tower", towerId: "tower", blockNumber: 4 } },
+            { ...summary, id: "invalid", title: "Uncaptured", ref: { kind: "tower", towerId: "tower", blockNumber: 2 } },
+            { ...summary, id: "hidden", title: "Invisible objective", scopeKey: "objective:hidden" },
+            { ...summary, id: "removed", title: "Old personal run", ref: { kind: "quest", questId: "archived" } },
+        ]);
+        const html = await page();
+        expect(html).toContain("My Plans");
+        expect(html).toContain("Summoner");
+        expect(html).toContain("9.2.4 · The test map");
+        expect(html).toContain("Rising Tower · Block 4");
+        expect(html).toContain("Chosen Challengers");
+        expect(html.match(/Authored challenge/g)).toHaveLength(2);
+        for (const id of ["first", "second", "third", "preset"]) {
+            expect(html).toContain(`href="/quests/variant?plan=1&amp;run=${id}"`);
+        }
+        expect(html).toContain('href="/quests/towers/tower?block=4&amp;plan=1&amp;run=fourth"');
+        for (const id of ["first", "second", "third", "preset", "fourth", "invalid", "hidden", "removed"]) {
+            expect(html).toContain('href="/planning/quests/saved/' + id + '"');
+        }
+        expect(html).toContain("Old personal run");
+        expect(html.match(/Map unavailable/g)).toHaveLength(3);
+        expect(html).not.toMatch(/run=invalid|run=hidden|run=removed|private-account|private-version|active-profile/);
+        expect(mocks.loadQuestMap).not.toHaveBeenCalled();
+        expect(mocks.quests).not.toHaveBeenCalled();
+    });
+
+    it("keeps exact earlier saves accessible and loads the classic guide browser on request", async () => {
+        const challenge = {
+            ...older, questObjectiveId: "o", scopeKey: "objective:o",
+            questObjective: { id: "o", questPlanId: "old", slug: "odd & exact", isVisible: true, title: "Older challenge" },
+        };
+        mocks.earlier.mockResolvedValue([
+            older, challenge, { ...challenge, scopeKey: "base", questPlan: { title: "Wrong scope" } },
+            { ...older, playerId: "other", questPlan: { title: "Wrong profile" } },
+            { ...challenge, questObjective: { ...challenge.questObjective, isVisible: false, title: "Hidden" } },
+        ]);
+        mocks.quests.mockResolvedValue([{ id: "old", categoryId: null }]);
+        mocks.categories.mockResolvedValue([]);
+        const html = renderToStaticMarkup(await QuestsPage({ searchParams: Promise.resolve({ guides: "1" }) }));
+        expect(html).toContain('href="/planning/quests/old"');
+        expect(html).toContain('href="/planning/quests/old?objective=odd%20%26%20exact"');
+        expect(html).toContain("Older challenge");
+        expect(html).toContain("Classic catalog");
+        expect(html).not.toMatch(/Wrong scope|Wrong profile|Hidden/);
+        expect(mocks.earlier).toHaveBeenCalledWith(expect.objectContaining({
+            where: expect.objectContaining({ playerId: "active-profile", explorerRun: null, questPlan: { status: "VISIBLE" } }),
+        }));
+        expect(mocks.quests).toHaveBeenCalledWith(undefined, "VISIBLE", "active-profile");
+    });
+
+    it("renders only the stored owner's decisions with explicit inactive branches, rarities and no editable shell", async () => {
+        mocks.snapshot.mockResolvedValue({
+            ...summary, shareToken: "secret-link", playerId: "private-profile", sourceDigest: "private-digest",
+            choices: { "15,22": "16,21" }, inactiveChoices: { "23,20": "23,19" },
+            champions: [{ id: 1, name: "Kate Bishop" }, { id: 2, name: "America Chavez" }, { id: 3, name: "Wasp" }],
+            selections: {
+                "encounter-A": { counter: { championId: 1, stars: 7 }, prefight: { championId: 2, stars: 6 }, revivesUsed: 12 },
+                "encounter-B": { counter: { championId: 4, stars: null }, prefight: null, revivesUsed: 0 },
+            },
+            synergyChampionIds: [3], synergyStars: { "3": 5 },
+        });
+        const html = renderToStaticMarkup(await SavedPlanPage({ params: Promise.resolve({ id: summary.id }) }));
+        expect(mocks.snapshot).toHaveBeenCalledWith(summary.id);
+        for (const text of [
+            "Left path", "15,22", "16,21", "Other saved branches", "23,20", "23,19", "encounter-A", "encounter-B",
+            "Kate Bishop · 7★", "America Chavez · 6★", "Champion #4", "Wasp · 5★", "Revives", ">12<", ">0<",
+        ]) expect(html).toContain(text);
+        expect(html).not.toMatch(/secret-link|private-|<button|<form|<input|<textarea|Champion #4 ·/);
+        expect(mocks.loadQuestMap).not.toHaveBeenCalled();
+        expect(mocks.findQuest).not.toHaveBeenCalled();
+        expect(mocks.runs).not.toHaveBeenCalled();
+        expect(mocks.archived).not.toHaveBeenCalled();
+    });
+
+    it("uses the same missing-plan response for an unauthorized or deleted snapshot", async () => {
+        mocks.snapshot.mockResolvedValue(null);
+        await expect(SavedPlanPage({ params: Promise.resolve({ id: "another-profile" }) })).rejects.toMatchObject({
+            digest: expect.stringMatching(/^NEXT_HTTP_ERROR_FALLBACK;404|^NEXT_NOT_FOUND/),
+        });
+    });
+
+    it("lets a snapshot owner only turn sharing off, using the exact saved revision", async () => {
+        mocks.snapshot.mockResolvedValue({
+            ...summary, shareEnabled: true, shareToken: "secret-link", revision: 4, champions: [],
+            selections: {}, choices: {}, inactiveChoices: {}, synergyChampionIds: [],
+        });
+        const params = Promise.resolve({ id: summary.id });
+        const snapshot = await SavedPlanPage({ params });
+        const html = renderToStaticMarkup(snapshot);
+        expect(html).toContain("Stop sharing");
+        expect(html).not.toMatch(/secret-link|Create link|Copy link/);
+        const submit = formAction(snapshot);
+        if (!submit) throw new Error("Missing stop sharing action");
+        mocks.revoke.mockResolvedValueOnce({ ok: false, code: "conflict", error: "conflicting revision" });
+        await expect(submit()).rejects.toMatchObject({ digest: expect.stringContaining("/planning/quests/saved/first?sharing=changed") });
+        expect(mocks.revoke).toHaveBeenCalledWith({ id: "first", revision: 4 });
+        expect(renderToStaticMarkup(await SavedPlanPage({ params, searchParams: Promise.resolve({ sharing: "changed" }) })))
+            .toContain("Sharing is still on");
+        mocks.revoke.mockResolvedValueOnce({ ok: true, revision: 5 });
+        await expect(submit()).rejects.toMatchObject({ digest: expect.stringContaining("/planning/quests/saved/first?sharing=off") });
+        expect(mocks.revalidate).toHaveBeenCalledWith("/planning/quests");
+    });
+});

@@ -2,6 +2,7 @@
 
 import { requireBotAdmin } from "@/lib/auth-helpers";
 import { prisma } from "@/lib/prisma";
+import { withQuestDefinitionDeletion, withQuestDefinitionWrite } from "@/lib/quest-definition-write";
 import { withActionContext } from "@/lib/with-request-context";
 import { revalidatePath, revalidateTag } from "next/cache";
 import { sortQuestEncountersByRoute } from "./quest-encounters";
@@ -18,24 +19,26 @@ export const createQuestRouteSection = withActionContext('createQuestRouteSectio
 ) => {
     await requireBotAdmin("MANAGE_QUESTS");
 
-    const maxSection = await prisma.questRouteSection.aggregate({
-        where: { questPlanId },
-        _max: { order: true }
-    });
+    const section = await withQuestDefinitionWrite(questPlanId, async tx => {
+        const maxSection = await tx.questRouteSection.aggregate({
+            where: { questPlanId },
+            _max: { order: true }
+        });
 
-    const section = await prisma.questRouteSection.create({
-        data: {
-            questPlanId,
-            title: title.trim() || "Section",
-            order: (maxSection._max.order ?? 0) + 1,
-            paths: {
-                create: {
-                    title: "Path A",
-                    order: 1
+        return tx.questRouteSection.create({
+            data: {
+                questPlanId,
+                title: title.trim() || "Section",
+                order: (maxSection._max.order ?? 0) + 1,
+                paths: {
+                    create: {
+                        title: "Path A",
+                        order: 1
+                    }
                 }
-            }
-        },
-        include: { paths: true }
+            },
+            include: { paths: true }
+        });
     });
 
     revalidateQuestRoutePlan(questPlanId);
@@ -49,25 +52,27 @@ export const createQuestRoutePath = withActionContext('createQuestRoutePath', as
 ) => {
     await requireBotAdmin("MANAGE_QUESTS");
 
-    const section = await prisma.questRouteSection.findUnique({
-        where: { id: sectionId },
-        select: { id: true, questPlanId: true }
-    });
-    if (!section || section.questPlanId !== questPlanId) {
-        throw new Error("Section not found or does not belong to this quest plan.");
-    }
-
-    const maxPath = await prisma.questRoutePath.aggregate({
-        where: { sectionId },
-        _max: { order: true }
-    });
-
-    const path = await prisma.questRoutePath.create({
-        data: {
-            sectionId,
-            title: title.trim() || "Path",
-            order: (maxPath._max.order ?? 0) + 1
+    const path = await withQuestDefinitionWrite(questPlanId, async tx => {
+        const section = await tx.questRouteSection.findUnique({
+            where: { id: sectionId },
+            select: { id: true, questPlanId: true }
+        });
+        if (!section || section.questPlanId !== questPlanId) {
+            throw new Error("Section not found or does not belong to this quest plan.");
         }
+
+        const maxPath = await tx.questRoutePath.aggregate({
+            where: { sectionId },
+            _max: { order: true }
+        });
+
+        return tx.questRoutePath.create({
+            data: {
+                sectionId,
+                title: title.trim() || "Path",
+                order: (maxPath._max.order ?? 0) + 1
+            }
+        });
     });
 
     revalidateQuestRoutePlan(questPlanId);
@@ -112,7 +117,7 @@ export const duplicateQuestRoutePathFights = withActionContext('duplicateQuestRo
         _max: { sequence: true }
     });
 
-    const created = await prisma.$transaction(async (tx) => {
+    const created = await withQuestDefinitionWrite(questPlanId, async tx => {
         const insertionOrder = sourcePath.section.order + 1;
         const sectionsToShift = await tx.questRouteSection.findMany({
             where: {
@@ -205,58 +210,60 @@ export const updateQuestRouteSection = withActionContext('updateQuestRouteSectio
 ) => {
     await requireBotAdmin("MANAGE_QUESTS");
 
-    const section = await prisma.questRouteSection.findUnique({
-        where: { id: sectionId },
-        select: { questPlanId: true }
-    });
-    if (!section || section.questPlanId !== questPlanId) {
-        throw new Error("Section not found or does not belong to this quest plan.");
-    }
+    await withQuestDefinitionWrite(questPlanId, async tx => {
+        const section = await tx.questRouteSection.findUnique({
+            where: { id: sectionId },
+            select: { questPlanId: true }
+        });
+        if (!section || section.questPlanId !== questPlanId) {
+            throw new Error("Section not found or does not belong to this quest plan.");
+        }
 
-    if (data.parentPathId) {
-        const parentPath = await prisma.questRoutePath.findUnique({
-            where: { id: data.parentPathId },
-            include: {
-                section: {
-                    include: {
-                        parentPath: {
-                            include: {
-                                section: {
-                                    select: { id: true, parentPathId: true }
+        if (data.parentPathId) {
+            const parentPath = await tx.questRoutePath.findUnique({
+                where: { id: data.parentPathId },
+                include: {
+                    section: {
+                        include: {
+                            parentPath: {
+                                include: {
+                                    section: {
+                                        select: { id: true, parentPathId: true }
+                                    }
                                 }
                             }
                         }
                     }
                 }
+            });
+            if (!parentPath || parentPath.section.questPlanId !== questPlanId) {
+                throw new Error("Parent path not found or does not belong to this quest plan.");
+            }
+            if (parentPath.sectionId === sectionId) {
+                throw new Error("A section cannot be scoped under one of its own paths.");
+            }
+
+            let ancestorParentPathId: string | null = parentPath.section.parentPathId;
+            while (ancestorParentPathId) {
+                const ancestorPath = await tx.questRoutePath.findUnique({
+                    where: { id: ancestorParentPathId },
+                    include: { section: { select: { id: true, parentPathId: true } } }
+                });
+                if (!ancestorPath) break;
+                if (ancestorPath.section.id === sectionId) {
+                    throw new Error("Setting this parent would create a circular route dependency.");
+                }
+                ancestorParentPathId = ancestorPath.section.parentPathId;
+            }
+        }
+
+        await tx.questRouteSection.update({
+            where: { id: sectionId, questPlanId },
+            data: {
+                title: data.title !== undefined ? (data.title.trim() || "Section") : undefined,
+                parentPathId: data.parentPathId === undefined ? undefined : data.parentPathId
             }
         });
-        if (!parentPath || parentPath.section.questPlanId !== questPlanId) {
-            throw new Error("Parent path not found or does not belong to this quest plan.");
-        }
-        if (parentPath.sectionId === sectionId) {
-            throw new Error("A section cannot be scoped under one of its own paths.");
-        }
-
-        let ancestorParentPathId: string | null = parentPath.section.parentPathId;
-        while (ancestorParentPathId) {
-            const ancestorPath = await prisma.questRoutePath.findUnique({
-                where: { id: ancestorParentPathId },
-                include: { section: { select: { id: true, parentPathId: true } } }
-            });
-            if (!ancestorPath) break;
-            if (ancestorPath.section.id === sectionId) {
-                throw new Error("Setting this parent would create a circular route dependency.");
-            }
-            ancestorParentPathId = ancestorPath.section.parentPathId;
-        }
-    }
-
-    await prisma.questRouteSection.update({
-        where: { id: sectionId },
-        data: {
-            title: data.title !== undefined ? (data.title.trim() || "Section") : undefined,
-            parentPathId: data.parentPathId === undefined ? undefined : data.parentPathId
-        }
     });
 
     revalidateQuestRoutePlan(questPlanId);
@@ -303,11 +310,15 @@ export const reorderQuestRouteSections = withActionContext('reorderQuestRouteSec
         throw new Error("One or more sections do not belong to this quest plan.");
     }
 
-    const offset = sectionIds.length + 1000;
-    await prisma.$transaction([
-        ...sectionIds.map((id, index) => prisma.questRouteSection.update({ where: { id }, data: { order: offset + index } })),
-        ...sectionIds.map((id, index) => prisma.questRouteSection.update({ where: { id }, data: { order: index + 1 } })),
-    ]);
+    await withQuestDefinitionWrite(questPlanId, async tx => {
+        for (const start of [sectionIds.length + 1000, 1]) {
+            for (const [index, id] of sectionIds.entries()) {
+                await tx.questRouteSection.update({
+                    where: { id, questPlanId }, data: { order: start + index },
+                });
+            }
+        }
+    });
 
     revalidateQuestRoutePlan(questPlanId);
     return { success: true };
@@ -336,11 +347,15 @@ export const reorderQuestRoutePaths = withActionContext('reorderQuestRoutePaths'
         throw new Error("One or more paths do not belong to this section.");
     }
 
-    const offset = pathIds.length + 1000;
-    await prisma.$transaction([
-        ...pathIds.map((id, index) => prisma.questRoutePath.update({ where: { id }, data: { order: offset + index } })),
-        ...pathIds.map((id, index) => prisma.questRoutePath.update({ where: { id }, data: { order: index + 1 } })),
-    ]);
+    await withQuestDefinitionWrite(questPlanId, async tx => {
+        for (const start of [pathIds.length + 1000, 1]) {
+            for (const [index, id] of pathIds.entries()) {
+                await tx.questRoutePath.update({
+                    where: { id, sectionId, section: { questPlanId } }, data: { order: start + index },
+                });
+            }
+        }
+    });
 
     revalidateQuestRoutePlan(questPlanId);
     return { success: true };
@@ -352,15 +367,9 @@ export const deleteQuestRouteSection = withActionContext('deleteQuestRouteSectio
 ) => {
     await requireBotAdmin("MANAGE_QUESTS");
 
-    const section = await prisma.questRouteSection.findUnique({
-        where: { id: sectionId },
-        select: { questPlanId: true }
+    await withQuestDefinitionDeletion(questPlanId, async tx => {
+        await tx.questRouteSection.delete({ where: { id: sectionId, questPlanId } });
     });
-    if (!section || section.questPlanId !== questPlanId) {
-        throw new Error("Section not found or does not belong to this quest plan.");
-    }
-
-    await prisma.questRouteSection.delete({ where: { id: sectionId } });
 
     revalidateQuestRoutePlan(questPlanId);
     return { success: true };
@@ -372,15 +381,9 @@ export const deleteQuestRoutePath = withActionContext('deleteQuestRoutePath', as
 ) => {
     await requireBotAdmin("MANAGE_QUESTS");
 
-    const path = await prisma.questRoutePath.findUnique({
-        where: { id: pathId },
-        include: { section: { select: { questPlanId: true } } }
+    await withQuestDefinitionDeletion(questPlanId, async tx => {
+        await tx.questRoutePath.delete({ where: { id: pathId, section: { questPlanId } } });
     });
-    if (!path || path.section.questPlanId !== questPlanId) {
-        throw new Error("Path not found or does not belong to this quest plan.");
-    }
-
-    await prisma.questRoutePath.delete({ where: { id: pathId } });
 
     revalidateQuestRoutePlan(questPlanId);
     return { success: true };

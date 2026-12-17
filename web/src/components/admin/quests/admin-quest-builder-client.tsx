@@ -71,12 +71,6 @@ function getEncounterVideos(encounter: EncounterWithRelations): EncounterVideoFo
     }));
 }
 
-function hasPlayer(
-    plan: QuestWithRelations["playerPlans"][number]
-): boolean {
-    return Boolean(plan.player?.id);
-}
-
 function formatSeconds(s: number): string {
     const h = Math.floor(s / 3600);
     const m = Math.floor((s % 3600) / 60);
@@ -762,22 +756,19 @@ export default function AdminQuestBuilderClient({ initialQuest, categories, tags
     const [requiredClasses, setRequiredClasses] = useState<ChampionClass[]>(initialQuest.requiredClasses || []);
     const [requiredTags, setRequiredTags] = useState<number[]>((initialQuest.requiredTags as Tag[])?.map(t => t.id) || []);
     const [creators, setCreators] = useState<SelectedCreator[]>(
-        (initialQuest.creators || []).map(c => ({
+        initialQuest.creators.map(c => ({
             id: c.id,
             name: c.name || `Creator ${c.id.slice(-4)}`,
-            avatar: (c as { image?: string | null; avatar?: string | null }).image || (c as { avatar?: string | null }).avatar || null,
-            discordId: c.discordId || null
+            avatar: c.image
         }))
     );
     const creatorIds = creators.map(c => c.id);
     const [featuredPlayers, setFeaturedPlayers] = useState<{id: string, name: string, avatar: string | null}[]>(
-        (initialQuest?.playerPlans || [])
-            .filter(hasPlayer)
-            .map((p) => ({
-                id: p.player.id,
-                name: p.player.ingameName || "Unknown",
-                avatar: p.player.avatar || null
-            }))
+        initialQuest.featuredPlayers.map(p => ({
+            id: p.id,
+            name: p.ingameName || "Unknown",
+            avatar: p.avatar
+        }))
     );
     const [isSavingSettings, setIsSavingSettings] = useState(false);
     const [isUploading, setIsUploading] = useState(false);

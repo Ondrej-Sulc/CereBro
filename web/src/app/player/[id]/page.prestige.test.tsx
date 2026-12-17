@@ -6,7 +6,7 @@ import PlayerProfilePage from "./page";
 
 const mocks = vi.hoisted(() => ({ roster: vi.fn(), fights: vi.fn(), videos: vi.fn(), questPlans: vi.fn() }));
 vi.mock("@/lib/prisma", () => ({ prisma: {
-  player: { findUnique: async () => ({ id: "player", ingameName: "Prestige fixture", alliance: null }) },
+  player: { findUnique: async () => ({ id: "player", ingameName: "Prestige fixture", avatar: "https://cdn.discordapp.com/avatars/123456789012345678/unsafe.png", alliance: null }) },
   roster: { findMany: mocks.roster, count: async () => 1, groupBy: async () => [] },
   warVideo: { findMany: mocks.videos, count: async () => 0 },
   warFight: { findMany: mocks.fights, aggregate: async () => ({ _count: { id: 0 }, _sum: { death: 0 } }), groupBy: async () => [] },
@@ -92,8 +92,9 @@ it("keeps matchups, links, and quest progress in the compact profile rows", asyn
     teamLimit: 5, minStarLevel: 6, maxStarLevel: 7, requiredClasses: ["TECH"], bannerUrl: null,
   };
   mocks.questPlans.mockResolvedValue([
-    { id: "partial", encounters: [{}], questPlan: { ...quest, id: "horned" } },
-    { id: "finished", encounters: [{}, {}], questPlan: { ...quest, id: "nomad", title: "Nomad and Curse", teamLimit: null } },
+    { id: "partial", picked: 1, fightCount: 2, questPlan: { ...quest, id: "horned" } },
+    { id: "linked", picked: null, fightCount: null, runTitle: "Saved team", questPlan: { ...quest, id: "other-quest" } },
+    { id: "finished", picked: 2, fightCount: 2, questPlan: { ...quest, id: "nomad", title: "Nomad and Curse", teamLimit: null } },
   ]);
 
   const html = renderToStaticMarkup(await PlayerProfilePage({ params: Promise.resolve({ id: "player" }), searchParams: Promise.resolve({}) }));
@@ -101,9 +102,12 @@ it("keeps matchups, links, and quest progress in the compact profile rows", asyn
   expect(html).toContain("Nick Fury +1 → Scorpion");
   expect(html).toContain("Attackers: Nick Fury, Photon. Defenders: Scorpion");
   expect(html).toContain("S65 · W4 · T1 · 2 fights");
-  expect(html).toContain('href="/player/player/quests/horned"');
+  expect(html).toContain('href="/player/player/quests/horned?plan=partial"');
   expect(html).toContain("2 fights · Team of 5 · 6–7★");
   expect(html).toContain("2 fights · Swap · 6–7★");
+  expect(html).toContain('href="/player/player/quests/other-quest?plan=linked"');
+  expect(html).toContain("Saved team");
+  expect(html).not.toMatch(/123456789012345678|null fights|null \/ null picked/);
   expect(html).toContain("1 / 2 picked");
   expect(html.match(/Completed/g)).toHaveLength(1);
 });

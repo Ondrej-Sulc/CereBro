@@ -1,5 +1,7 @@
 "use client";
 
+import type { LegacyWriteScope } from "@/lib/quest-planning-mutation";
+
 import { useState } from "react";
 import { savePlayerQuestEncounterRevives } from "@/app/actions/player-quest-progress";
 import { reportClientError } from "@/lib/observability/client";
@@ -21,13 +23,13 @@ export function useQuestEncounterRevives({
     questId,
     savedEncounters,
     readOnly,
-    objectiveSlug,
+    writeScope,
     toast,
 }: {
     questId: string;
     savedEncounters: NonNullable<QuestTimelineProps["savedEncounters"]>;
     readOnly: boolean;
-    objectiveSlug?: string | null;
+    writeScope: LegacyWriteScope | null;
     toast: Toast;
 }) {
     const [revivesByEncounterId, setRevivesByEncounterId] = useState<Record<string, number>>(() =>
@@ -46,7 +48,7 @@ export function useQuestEncounterRevives({
         setRevivesByEncounterId(decision.nextRevivesByEncounterId);
 
         try {
-            await savePlayerQuestEncounterRevives(questId, encounterId, decision.nextRevives, objectiveSlug);
+            await savePlayerQuestEncounterRevives(questId, encounterId, decision.nextRevives, writeScope);
         } catch (error) {
             reportClientError("quest_timeline_save_revives", error, {
                 quest_id: questId,

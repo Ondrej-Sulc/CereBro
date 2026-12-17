@@ -12,20 +12,22 @@ type Toast = (input: {
 
 export function useQuestPlanSharing({
     quest,
+    writeScope,
     toast,
 }: {
     quest: QuestTimelineProps["quest"];
+    writeScope: NonNullable<QuestTimelineProps["writeScope"]> | null;
     toast: Toast;
 }) {
     const [isSharing, setIsSharing] = useState(false);
     const [shareSuccess, setShareSuccess] = useState(false);
 
     const sharePlan = async () => {
-        if (quest.status !== "VISIBLE") return;
+        if (quest.status !== "VISIBLE" || writeScope?.scopeKey !== "base") return;
         setIsSharing(true);
         try {
-            const planId = await getShareablePlanId(quest.id);
-            const url = `${window.location.origin}/planning/quests/shared/${planId}`;
+            const planId = await getShareablePlanId(quest.id, writeScope);
+            const url = `${window.location.origin}/planning/quests/shared/${encodeURIComponent(planId)}`;
             await navigator.clipboard.writeText(url);
             setShareSuccess(true);
             toast({ title: "Link Copied!", description: "Share link copied to clipboard." });

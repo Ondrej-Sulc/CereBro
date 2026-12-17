@@ -1,5 +1,7 @@
 "use client";
 
+import type { LegacyWriteScope } from "@/lib/quest-planning-mutation";
+
 import type { Dispatch, SetStateAction } from "react";
 import { savePlayerQuestSynergy } from "@/app/actions/player-quest-progress";
 import { reportClientError } from "@/lib/observability/client";
@@ -20,7 +22,7 @@ export function useQuestSynergyMutations({
     synergyIds,
     activeQuestAssignments,
     activeSynergyChampions,
-    objectiveSlug,
+    writeScope,
     setSynergyIds,
     toast,
 }: {
@@ -28,7 +30,7 @@ export function useQuestSynergyMutations({
     synergyIds: number[];
     activeQuestAssignments: QuestSelectionAssignment[];
     activeSynergyChampions: QuestSelectionSynergy[];
-    objectiveSlug?: string | null;
+    writeScope: LegacyWriteScope | null;
     setSynergyIds: Dispatch<SetStateAction<number[]>>;
     toast: Toast;
 }) {
@@ -49,7 +51,7 @@ export function useQuestSynergyMutations({
         setSynergyIds(decision.nextSynergyIds);
 
         try {
-            await savePlayerQuestSynergy(quest.id, championId, decision.isRemoving, objectiveSlug);
+            await savePlayerQuestSynergy(quest.id, championId, decision.isRemoving, writeScope);
         } catch (error) {
             reportClientError("quest_timeline_save_synergy", error, {
                 quest_id: quest.id,

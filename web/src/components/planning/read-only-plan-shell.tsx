@@ -5,7 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { ChevronLeft } from "lucide-react";
 import QuestTimelineClient from "@/components/planning/quest-timeline-client";
 import { ChampionImages } from "@/types/champion";
-import { RosterWithChampion, SynergyWithChampion, type QuestTimelineProps } from "./types";
+import type { SynergyWithChampion, QuestTimelineProps } from "./types";
 
 type ReadOnlyChampionLink = {
     ability: {
@@ -20,10 +20,6 @@ type ReadOnlyChampion = {
     abilities?: ReadOnlyChampionLink[];
 };
 
-type ReadOnlyRosterEntry = {
-    champion: ReadOnlyChampion;
-};
-
 type ReadOnlySynergyChampion = {
     champion: ReadOnlyChampion;
 };
@@ -36,7 +32,6 @@ type ReadOnlyPlan = {
         prefightChampionId: number | null;
         prefightChampionStars?: number | null;
     }[];
-    rosterEntries?: ReadOnlyRosterEntry[];
     synergyChampions?: ReadOnlySynergyChampion[];
     rosterMap?: Record<string, unknown>;
     routeChoices?: unknown[];
@@ -95,24 +90,6 @@ export function ReadOnlyPlanShell({
             </div>
         </>
     );
-
-    // Map roster entries to typed objects for the team summary
-    const roster = (plan.rosterEntries || []).map((entry) => ({
-        ...entry,
-        champion: {
-            ...entry.champion,
-            images: entry.champion.images as unknown as ChampionImages,
-            tags: entry.champion.tags || [],
-            abilities: (entry.champion.abilities || []).map((link) => ({
-                ...link,
-                ability: {
-                    id: link.ability.id,
-                    name: link.ability.name,
-                    categories: []
-                }
-            }))
-        }
-    })) as unknown as RosterWithChampion[];
 
     // Map synergy champions for correct typing
     const savedSynergies = (plan.synergyChampions || []).map((s) => ({
@@ -194,8 +171,6 @@ export function ReadOnlyPlanShell({
             <QuestTimelineClient
                 quest={quest as unknown as QuestTimelineProps["quest"]}
                 activeObjective={plan.questObjective || null}
-                objectiveSlug={plan.questObjective?.slug ?? null}
-                roster={roster}
                 savedEncounters={plan.encounters as unknown as NonNullable<QuestTimelineProps["savedEncounters"]>}
                 readOnly
                 initialSelections={selections}

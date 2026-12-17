@@ -1,20 +1,19 @@
 import type { Metadata } from "next";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { getEncounterAlliancePicks, getEncounterFeaturedPicks, getEncounterPopularCounters, getQuestPlanById } from "@/app/actions/quest-catalog";
-import type { PopularCountersMap, EnhancedCountersMap } from "@/app/actions/quest-catalog";
+import type { EnhancedCountersMap } from "@/app/actions/quest-catalog";
 import QuestTimelineClient from "@/components/planning/quest-timeline-client";
-import { QuestWithRelations, RosterWithChampion, toChampionImages, SynergyWithChampion } from "@/components/planning/types";
+import type { RosterWithChampion, SynergyWithChampion } from "@/components/planning/types";
 import Link from "next/link";
 import Image from "next/image";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Edit3, Youtube, ArrowLeft, Users } from "lucide-react";
-import { QuestPlanStatus } from "@prisma/client";
 import { cn } from "@/lib/utils";
 import { ChampionImages } from "@/types/champion";
-import { cache } from "react";
+import { hasExactLegacyScope, importedPlanHref, legacyLinkSelect, personalQuestHref } from "@/lib/quest-plan-links";
 import { getUserPlayerWithAlliance } from "@/lib/auth-helpers";
 import { getObtainableStarLevels } from "@/lib/champion-obtainable";
 import { questObjectiveScopeKey } from "@/lib/quest-objectives";
@@ -30,138 +29,77 @@ function PlayerCount({ count, className, iconOnly = false }: { count: number; cl
     );
 }
 
-const getQuestPlan = cache(async (id: string) => getQuestPlanById(id));
-
-export async function generateMetadata({
-  params,
-}: {
-  params: Promise<{ id: string }>;
-}): Promise<Metadata> {
-  const { id } = await params;
-  const quest = await getQuestPlan(id);
-
-  if (!quest) {
-    return {
-      title: "Quest Plan Details - CereBro",
-      description:
-        "Build your quest plan, review requirements, and pick counters for each encounter.",
-    };
-  }
-
-  const metaUser = await getUserPlayerWithAlliance();
-  const canManageQuests = !!(metaUser?.isBotAdmin || metaUser?.permissions?.includes("MANAGE_QUESTS"));
-
-  if (quest.status !== QuestPlanStatus.VISIBLE && !canManageQuests) {
-    return {
-      title: "Quest Plan Details - CereBro",
-      description:
-        "Build your quest plan, review requirements, and pick counters for each encounter.",
-    };
-  }
-
-  return {
-    title: `${quest.title} - Quest Planner - CereBro`,
-    description: quest.category?.name
-      ? `Build your ${quest.category.name} quest plan, review requirements, and pick counters for each encounter.`
-      : "Build your quest plan, review requirements, and pick counters for each encounter.",
-  };
-}
+export const metadata: Metadata = {
+    title: "Quest plan - CereBro",
+    description: "Review your saved quest route and team.",
+    robots: { index: false },
+};
 
 export default async function QuestTimelinePage({
     params,
     searchParams,
 }: {
     params: Promise<{ id: string }>;
-    searchParams?: Promise<{ objective?: string }>;
+    searchParams?: Promise<{ objective?: string | string[] }>;
 }) {
-    const session = await auth();
+    const [{ id }, query, session] = await Promise.all([params, searchParams, auth()]);
+    const objectiveSlug = query?.objective;
+    if (objectiveSlug !== undefined && (typeof objectiveSlug !== "string" || !objectiveSlug.trim())) notFound();
     if (!session?.user?.id) {
-        redirect("/api/auth/discord-login?redirectTo=/planning/quests");
+        const callback = personalQuestHref(id, objectiveSlug);
+        redirect(`/api/auth/discord-login?redirectTo=${encodeURIComponent(callback)}`);
     }
 
-    const { id } = await params;
-    const objectiveSlug = (await searchParams)?.objective || null;
+    const activePlayer = await getUserPlayerWithAlliance();
+    if (!activePlayer) redirect("/planning/quests");
+    const canManageQuests = activePlayer.isBotAdmin || activePlayer.permissions.includes("MANAGE_QUESTS");
 
-    // We need the Player ID, which means looking up the account
-    const account = await prisma.account.findFirst({
-        where: { userId: session.user.id, provider: "discord" }
-    });
-
-    if (!account?.providerAccountId) {
-        return <p>Error: No linked Discord account found.</p>;
-    }
-
-    // Find the primary Player profile for this BotUser
-    const botUser = await prisma.botUser.findUnique({
-        where: { discordId: account.providerAccountId },
-        include: {
-            profiles: true
-        }
-    });
-
-    // Try to find by isActive flag, fallback to activeProfileId, fallback to first profile
-    const activePlayer = 
-        botUser?.profiles.find(p => p.isActive) || 
-        botUser?.profiles.find(p => p.id === botUser.activeProfileId) || 
-        botUser?.profiles[0];
-
-    if (!activePlayer) {
-        return <p>Please create a player profile first.</p>;
-    }
-
-    // Fetch the Quest (now enriched with creators)
-    const quest = await getQuestPlan(id);
-    if (!quest) return <p>Quest not found</p>;
-    const activeObjective = objectiveSlug
-        ? quest.objectives.find(objective => objective.slug === objectiveSlug && objective.isVisible)
-        : null;
-    if (objectiveSlug && !activeObjective) {
-        return <div className="p-8 text-center text-slate-400 italic">Quest objective not found.</div>;
-    }
+    const quest = await getQuestPlanById(id);
+    if (!quest || quest.status !== "VISIBLE") notFound();
+    const activeObjective = objectiveSlug === undefined ? null : quest.objectives.find(objective =>
+        objective.slug === objectiveSlug && objective.questPlanId === id && objective.isVisible
+    );
+    if (objectiveSlug !== undefined && !activeObjective) notFound();
     const scopeKey = questObjectiveScopeKey(activeObjective?.id);
 
-    // Visibility check — mirrors ensureAdmin("MANAGE_QUESTS"): isBotAdmin OR MANAGE_QUESTS permission
-    const userPlayer = await getUserPlayerWithAlliance();
-    const canManageQuests = !!(userPlayer?.isBotAdmin || userPlayer?.permissions?.includes("MANAGE_QUESTS"));
-    if (quest.status !== QuestPlanStatus.VISIBLE && !canManageQuests) {
-        return <div className="p-8 text-center text-slate-400 italic">This quest plan is currently hidden or archived.</div>;
-    }
-
-    // Fetch the user's saved plan for this quest
     const playerPlan = await prisma.playerQuestPlan.findUnique({
-        where: {
-            playerId_questPlanId_scopeKey: {
-                playerId: activePlayer.id,
-                questPlanId: id,
-                scopeKey
-            }
-        },
-        include: {
-            encounters: true,
-            routeChoices: true,
+        where: { playerId_questPlanId_scopeKey: { playerId: activePlayer.id, questPlanId: id, scopeKey } },
+        select: {
+            ...legacyLinkSelect,
+            encounters: {
+                select: {
+                    questEncounterId: true, selectedChampionId: true, selectedChampionStars: true,
+                    prefightChampionId: true, prefightChampionStars: true, revivesUsed: true,
+                },
+            },
+            routeChoices: { select: { questRouteSectionId: true, questRoutePathId: true } },
             synergyChampions: {
-                include: {
-                    champion: {
-                        include: {
-                            tags: true,
-                            abilities: {
-                                include: {
-                                    ability: true
-                                }
-                            }
-                        }
-                    }
+                select: {
+                    championId: true,
+                    champion: { include: { tags: true, abilities: { include: { ability: true } } } }
                 }
             }
         }
     });
+    if (playerPlan) {
+        if (playerPlan.playerId !== activePlayer.id || playerPlan.questPlanId !== id ||
+            playerPlan.scopeKey !== scopeKey || !hasExactLegacyScope(playerPlan) ||
+            playerPlan.questObjective?.slug !== objectiveSlug) notFound();
+        if (playerPlan.explorerRun) {
+            const href = importedPlanHref(playerPlan, { owner: activePlayer.id });
+            if (!href) notFound();
+            redirect(href);
+        }
+    }
 
     // Fetch the user's roster with tags and abilities
     // Fetch filter metadata in parallel
     const [rosterEntries, allChampions, tags, abilityCategories, abilityLinks, immunityLinks, popularCounters, featuredPicks, alliancePicks] = await Promise.all([
         prisma.roster.findMany({
-            where: { playerId: activePlayer.id },
-            include: {
+            where: { playerId: activePlayer.id, champion: { isPlayable: true } },
+            select: {
+                championId: true, stars: true, rank: true, isAwakened: true, isAscended: true,
+                sigLevel: true, ascensionLevel: true, powerRating: true,
                 champion: {
                     include: {
                         tags: true,
@@ -218,6 +156,7 @@ export default async function QuestTimelinePage({
     // Map roster entries to typed objects, ensuring JsonValue fields are cast correctly
     const roster: RosterWithChampion[] = rosterEntries.map(entry => ({
         ...entry,
+        id: `owned-${entry.championId}-${entry.stars}`,
         isUnowned: false,
         champion: {
             ...entry.champion,
@@ -243,7 +182,6 @@ export default async function QuestTimelinePage({
     
     const unownedEntries: RosterWithChampion[] = unownedChampions.map(({ champion: c, stars }) => ({
         id: `unowned-${c.id}-${stars}`,
-        playerId: activePlayer.id,
         championId: c.id,
         stars,
         rank: 0,
@@ -251,10 +189,7 @@ export default async function QuestTimelinePage({
         isAwakened: false,
         isAscended: false,
         ascensionLevel: 0,
-        reservedForAttack: false,
         powerRating: 0,
-        createdAt: new Date(),
-        updatedAt: new Date(),
         isUnowned: true,
         champion: {
             ...c,
@@ -273,14 +208,7 @@ export default async function QuestTimelinePage({
 
     roster.push(...unownedEntries);
 
-    interface QuestCreator {
-        id: string;
-        discordId: string;
-        name: string;
-        image: string | null;
-    }
-
-    const creatorsWithUsers = (quest.creators || []) as QuestCreator[];
+    const creatorsWithUsers = quest.creators;
     const bannerUrl = quest.bannerUrl ? quest.bannerUrl.replace(/#/g, '%23') : null;
 
     // Map synergy champions to the correct type
@@ -305,7 +233,7 @@ export default async function QuestTimelinePage({
         <div className="p-4 md:p-8 max-w-[1600px] mx-auto">
             <Link href="/planning/quests" className="inline-flex items-center gap-2 text-slate-400 hover:text-sky-400 mb-6 transition-colors group">
                 <ArrowLeft className="w-4 h-4 group-hover:-translate-x-1 transition-transform" />
-                <span className="text-xs font-black uppercase tracking-[0.2em]">Back to Quest Plans</span>
+                <span className="text-xs font-black uppercase tracking-[0.2em]">Back to My Plans</span>
             </Link>
 
             {bannerUrl && (
@@ -445,10 +373,10 @@ export default async function QuestTimelinePage({
             )}
 
             <QuestTimelineClient
-                key={scopeKey}
+                key={`${activePlayer.id}:${id}:${scopeKey}`}
                 quest={quest}
                 activeObjective={activeObjective}
-                objectiveSlug={activeObjective?.slug ?? null}
+                writeScope={{ profileId: activePlayer.id, scopeKey, objectiveSlug: objectiveSlug ?? null, savedPlanId: playerPlan?.id ?? null }}
                 roster={roster}
                 savedEncounters={playerPlan?.encounters || []}
                 savedRouteChoices={playerPlan?.routeChoices || []}

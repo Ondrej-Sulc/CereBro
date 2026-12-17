@@ -3,6 +3,7 @@ import { getFightRecordings, getVideoFights, fightHasVisibleRecording, canViewFi
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
+import { questAvatarUrl } from "@/lib/quest-avatars";
 import { getPlayerQuestPlansForProfile } from "@/app/actions/quest-plan-sharing";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { MapPin, Play, Skull, Trophy, Shield, Layers, Clock, ChevronRight, Map as MapIcon, ArrowRight, Star, Heart, ArrowUpRight } from "lucide-react";
@@ -286,7 +287,7 @@ export default async function PlayerProfilePage({ params, searchParams }: Player
                     <div className="min-w-0 max-w-lg flex-1 space-y-4">
                         <div className="flex min-w-0 items-center gap-3.5 sm:gap-4">
                             <Avatar className="size-12 shrink-0 rounded-xl border border-cyan-200/25 bg-cyan-300/10 text-cyan-100 sm:size-16 sm:rounded-2xl">
-                                <AvatarImage src={player.avatar || undefined} alt="" />
+                                <AvatarImage src={questAvatarUrl(player.avatar) || undefined} alt="" />
                                 <AvatarFallback className="rounded-xl bg-cyan-300/10 text-base font-semibold sm:rounded-2xl sm:text-xl">{player.ingameName.slice(0, 2).toUpperCase()}</AvatarFallback>
                             </Avatar>
                             <div className="min-w-0">
@@ -542,26 +543,25 @@ export default async function PlayerProfilePage({ params, searchParams }: Player
 
                     {questPlans.length > 0 && (
                         <section aria-labelledby="shared-quest-plans" className="min-w-0">
-                            <PlayerProfileSectionHeading title="Quest plans" id="shared-quest-plans" detail={questPlans.length > 4 ? "4 of " + questPlans.length : undefined} />
+                            <PlayerProfileSectionHeading title="Recent quest plans" id="shared-quest-plans" />
                             <ul className="divide-y divide-slate-800/90">
-                                {questPlans.slice(0, 4).map(plan => {
+                                {questPlans.map(plan => {
                                     const quest = plan.questPlan;
-                                    const fightCount = quest.encounters.length;
-                                    const picked = plan.encounters.length;
-                                    const isCompleted = fightCount > 0 && picked >= fightCount;
+                                    const { fightCount, picked } = plan;
+                                    const isCompleted = fightCount !== null && picked !== null && fightCount > 0 && picked >= fightCount;
                                     const minStars = quest.minStarLevel;
                                     const maxStars = quest.maxStarLevel;
                                     const stars = minStars && maxStars ? `${minStars}–${maxStars}★` :
                                         minStars ? `${minStars}★+` : maxStars ? `Up to ${maxStars}★` : null;
-                                    const details = [
-                                        fightCount + (fightCount === 1 ? " fight" : " fights"),
+                                    const details = plan.runTitle ?? [
+                                        fightCount !== null && fightCount + (fightCount === 1 ? " fight" : " fights"),
                                         quest.teamLimit === null ? "Swap" : "Team of " + quest.teamLimit,
                                         stars,
                                     ].filter(Boolean).join(" · ");
 
                                     return (
                                         <li key={plan.id}>
-                                            <Link href={`/player/${id}/quests/${quest.id}`} className={profileCollectionRowClass}>
+                                            <Link href={`/player/${encodeURIComponent(id)}/quests/${encodeURIComponent(quest.id)}?plan=${encodeURIComponent(plan.id)}`} prefetch={false} className={profileCollectionRowClass}>
                                                 <span className={profileCollectionThumbnailClass} aria-hidden="true">
                                                     {quest.bannerUrl ? (
                                                         <Image
@@ -588,7 +588,7 @@ export default async function PlayerProfilePage({ params, searchParams }: Player
                                                                 ))}
                                                             </div>
                                                         </div>
-                                                        {picked > 0 && (
+                                                        {picked !== null && picked > 0 && (
                                                             <span className={cn("shrink-0 whitespace-nowrap text-xs font-medium tabular-nums", isCompleted ? "text-emerald-300" : "text-cyan-200")}>
                                                                 {isCompleted ? "Completed" : `${picked} / ${fightCount} picked`}
                                                             </span>

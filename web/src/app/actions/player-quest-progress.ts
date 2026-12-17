@@ -3,160 +3,53 @@
 import { getUserPlayerWithAlliance } from "@/lib/auth-helpers";
 import {
     applyPlayerQuestPlanningMutation,
-    type QuestPlanningMutationResult,
+    type LegacyWriteScope,
+    type QuestPlanningMutationInput,
 } from "@/lib/quest-planning-mutation";
 import { withActionContext } from "@/lib/with-request-context";
 import { revalidatePath, revalidateTag } from "next/cache";
 
-function revalidateQuestProgress(questPlanId: string) {
-    revalidatePath(`/planning/quests/${questPlanId}`);
+async function applyCurrentPlayerQuestMutation(scope: LegacyWriteScope | null, mutation: QuestPlanningMutationInput) {
+    const actor = await getUserPlayerWithAlliance();
+    if (!actor) throw new Error("Unauthorized");
+    const result = await applyPlayerQuestPlanningMutation({ actor, scope, mutation });
+    revalidatePath("/planning/quests");
+    revalidatePath(`/planning/quests/${result.questPlanId}`);
     revalidateTag('quest-plans', 'default');
     revalidateTag('quest-plan-detail', 'default');
-}
-
-function revalidateQuestCounterStats(questPlanId: string, allianceId?: string | null) {
-    revalidateTag(`quest-popular-counters-${questPlanId}`, 'default');
-    revalidateTag('quest-popular-counters', 'default');
-
-    if (allianceId) {
-        revalidateTag(`quest-alliance-picks-${questPlanId}-${allianceId}`, 'default');
-        revalidateTag('quest-alliance-picks', 'default');
-    }
-}
-
-async function applyCurrentPlayerQuestMutation(
-    resultPromise: Promise<QuestPlanningMutationResult>,
-    allianceId?: string | null
-) {
-    const result = await resultPromise;
-    revalidateQuestProgress(result.questPlanId);
     if (result.invalidateCounterStats) {
-        revalidateQuestCounterStats(result.questPlanId, allianceId);
+        revalidateTag(`quest-popular-counters-${result.questPlanId}`, 'default');
+        revalidateTag('quest-popular-counters', 'default');
+        if (actor.allianceId) {
+            revalidateTag(`quest-alliance-picks-${result.questPlanId}-${actor.allianceId}`, 'default');
+            revalidateTag('quest-alliance-picks', 'default');
+        }
     }
     return { success: true };
 }
 
 export const savePlayerQuestRouteChoice = withActionContext('savePlayerQuestRouteChoice', async (
-    questPlanId: string,
-    sectionId: string,
-    pathId: string,
-    objectiveSlug?: string | null
-) => {
-    const actingUser = await getUserPlayerWithAlliance();
-    if (!actingUser) throw new Error("Unauthorized");
-
-    return applyCurrentPlayerQuestMutation(
-        applyPlayerQuestPlanningMutation({
-            playerId: actingUser.id,
-            mutation: { kind: "routeChoice", questPlanId, sectionId, pathId, objectiveSlug },
-        }),
-        actingUser.allianceId
-    );
-});
+    questPlanId: string, sectionId: string, pathId: string, scope: LegacyWriteScope | null
+) => applyCurrentPlayerQuestMutation(scope, { kind: "routeChoice", questPlanId, sectionId, pathId }));
 
 export const savePlayerQuestCounter = withActionContext('savePlayerQuestCounter', async (
-    questPlanId: string,
-    questEncounterId: string,
-    selectedChampionId: number | null,
-    selectedChampionStars: number | null = null,
-    objectiveSlug?: string | null
-) => {
-    const actingUser = await getUserPlayerWithAlliance();
-    if (!actingUser) throw new Error("Unauthorized");
-
-    return applyCurrentPlayerQuestMutation(
-        applyPlayerQuestPlanningMutation({
-            playerId: actingUser.id,
-            mutation: {
-                kind: "counter",
-                questPlanId,
-                questEncounterId,
-                championId: selectedChampionId,
-                championStars: selectedChampionStars,
-                objectiveSlug,
-            },
-        }),
-        actingUser.allianceId
-    );
-});
+    questPlanId: string, questEncounterId: string, championId: number | null,
+    championStars: number | null, scope: LegacyWriteScope | null
+) => applyCurrentPlayerQuestMutation(scope, { kind: "counter", questPlanId, questEncounterId, championId, championStars }));
 
 export const savePlayerQuestPrefightChampion = withActionContext('savePlayerQuestPrefightChampion', async (
-    questPlanId: string,
-    questEncounterId: string,
-    prefightChampionId: number | null,
-    prefightChampionStars: number | null = null,
-    objectiveSlug?: string | null
-) => {
-    const actingUser = await getUserPlayerWithAlliance();
-    if (!actingUser) throw new Error("Unauthorized");
-
-    return applyCurrentPlayerQuestMutation(
-        applyPlayerQuestPlanningMutation({
-            playerId: actingUser.id,
-            mutation: {
-                kind: "prefight",
-                questPlanId,
-                questEncounterId,
-                championId: prefightChampionId,
-                championStars: prefightChampionStars,
-                objectiveSlug,
-            },
-        }),
-        actingUser.allianceId
-    );
-});
+    questPlanId: string, questEncounterId: string, championId: number | null,
+    championStars: number | null, scope: LegacyWriteScope | null
+) => applyCurrentPlayerQuestMutation(scope, { kind: "prefight", questPlanId, questEncounterId, championId, championStars }));
 
 export const savePlayerQuestEncounterRevives = withActionContext('savePlayerQuestEncounterRevives', async (
-    questPlanId: string,
-    questEncounterId: string,
-    revivesUsed: number,
-    objectiveSlug?: string | null
-) => {
-    const actingUser = await getUserPlayerWithAlliance();
-    if (!actingUser) throw new Error("Unauthorized");
+    questPlanId: string, questEncounterId: string, revivesUsed: number, scope: LegacyWriteScope | null
+) => applyCurrentPlayerQuestMutation(scope, { kind: "revives", questPlanId, questEncounterId, revivesUsed }));
 
-    return applyCurrentPlayerQuestMutation(
-        applyPlayerQuestPlanningMutation({
-            playerId: actingUser.id,
-            mutation: { kind: "revives", questPlanId, questEncounterId, revivesUsed, objectiveSlug },
-        }),
-        actingUser.allianceId
-    );
-});
-
-export const clearAllQuestCounters = withActionContext('clearAllQuestCounters', async (questPlanId: string, objectiveSlug?: string | null) => {
-    const actingUser = await getUserPlayerWithAlliance();
-    if (!actingUser) throw new Error("Unauthorized");
-
-    return applyCurrentPlayerQuestMutation(
-        applyPlayerQuestPlanningMutation({
-            playerId: actingUser.id,
-            mutation: { kind: "clearCounters", questPlanId, objectiveSlug },
-        }),
-        actingUser.allianceId
-    );
-});
+export const clearAllQuestCounters = withActionContext('clearAllQuestCounters', async (
+    questPlanId: string, scope: LegacyWriteScope | null
+) => applyCurrentPlayerQuestMutation(scope, { kind: "clearCounters", questPlanId }));
 
 export const savePlayerQuestSynergy = withActionContext('savePlayerQuestSynergy', async (
-    questPlanId: string,
-    championId: number,
-    isRemoving: boolean = false,
-    objectiveSlug?: string | null
-) => {
-    const actingUser = await getUserPlayerWithAlliance();
-    if (!actingUser) throw new Error("Unauthorized");
-
-    return applyCurrentPlayerQuestMutation(
-        applyPlayerQuestPlanningMutation({
-            playerId: actingUser.id,
-            mutation: {
-                kind: "synergy",
-                questPlanId,
-                championId,
-                isRemoving,
-                objectiveSlug,
-            },
-        }),
-        actingUser.allianceId
-    );
-});
+    questPlanId: string, championId: number, isRemoving: boolean, scope: LegacyWriteScope | null
+) => applyCurrentPlayerQuestMutation(scope, { kind: "synergy", questPlanId, championId, isRemoving }));

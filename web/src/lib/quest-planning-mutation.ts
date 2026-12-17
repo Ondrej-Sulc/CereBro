@@ -1,8 +1,19 @@
+import type { Player, Prisma } from "@prisma/client";
+import { resolveActivePlayerIdForDiscord } from "@cerebro/core/utils/activeProfileResolver";
 import { prisma } from "./prisma";
 import { questObjectiveScopeKey } from "./quest-objectives";
 import { decideQuestPlanningTransition } from "./quest-planning-transition";
 
-type QuestPlanningMutationDb = typeof prisma;
+type QuestPlanningMutationDb = Prisma.TransactionClient;
+type Actor = Pick<Player, "id" | "discordId">;
+
+/** Captured on the original page. Never retarget an open tab after a profile or objective change. */
+export type LegacyWriteScope = {
+  profileId: string;
+  scopeKey: string;
+  objectiveSlug: string | null;
+  savedPlanId: string | null;
+};
 
 export type QuestPlanningMutationInput =
   | {
@@ -10,7 +21,6 @@ export type QuestPlanningMutationInput =
       questPlanId: string;
       sectionId: string;
       pathId: string;
-      objectiveSlug?: string | null;
     }
   | {
       kind: "counter";
@@ -18,7 +28,6 @@ export type QuestPlanningMutationInput =
       questEncounterId: string;
       championId: number | null;
       championStars?: number | null;
-      objectiveSlug?: string | null;
     }
   | {
       kind: "prefight";
@@ -26,26 +35,22 @@ export type QuestPlanningMutationInput =
       questEncounterId: string;
       championId: number | null;
       championStars?: number | null;
-      objectiveSlug?: string | null;
     }
   | {
       kind: "revives";
       questPlanId: string;
       questEncounterId: string;
       revivesUsed: number;
-      objectiveSlug?: string | null;
     }
   | {
       kind: "synergy";
       questPlanId: string;
       championId: number;
       isRemoving?: boolean;
-      objectiveSlug?: string | null;
     }
   | {
       kind: "clearCounters";
       questPlanId: string;
-      objectiveSlug?: string | null;
     };
 
 export type QuestPlanningMutationResult = {
@@ -54,46 +59,112 @@ export type QuestPlanningMutationResult = {
   invalidateCounterStats?: boolean;
 };
 
-export async function applyPlayerQuestPlanningMutation({
-  db = prisma,
-  playerId,
-  mutation,
-}: {
-  db?: QuestPlanningMutationDb;
+type PlanningContext = {
+  db: QuestPlanningMutationDb;
   playerId: string;
-  mutation: QuestPlanningMutationInput;
-}): Promise<QuestPlanningMutationResult> {
-  if (mutation.kind === "clearCounters") {
-    return clearQuestCounters({ db, playerId, questPlanId: mutation.questPlanId, objectiveSlug: mutation.objectiveSlug });
+  playerPlan: { id: string };
+  quest: NonNullable<Awaited<ReturnType<typeof loadQuestForPlanning>>>;
+};
+
+type MutationContext<K extends QuestPlanningMutationInput["kind"]> = PlanningContext & {
+  mutation: Extract<QuestPlanningMutationInput, { kind: K }>;
+};
+
+type WriteRequest = {
+  db?: typeof prisma;
+  actor: Actor;
+  scope: LegacyWriteScope | null;
+};
+
+async function withLegacyPlanWrite<T>(
+  { db = prisma, actor, scope }: WriteRequest,
+  questPlanId: string,
+  write: (context: PlanningContext) => Promise<T>,
+  ifMissing?: () => T,
+): Promise<T> {
+  if (!scope || scope.profileId !== actor.id || typeof questPlanId !== "string" || !questPlanId ||
+      (scope.savedPlanId !== null && (typeof scope.savedPlanId !== "string" || !scope.savedPlanId)) ||
+      (scope.objectiveSlug !== null && (typeof scope.objectiveSlug !== "string" || !scope.objectiveSlug.trim()))) {
+    throw new Error("Reopen this quest for your current profile.");
   }
 
-  if (mutation.kind === "routeChoice") {
-    return applyRouteChoiceMutation({ db, playerId, mutation });
-  }
+  return db.$transaction(async tx => {
+    // Serialize first saves as well as existing ones. NO KEY UPDATE allows an
+    // importer holding the plan row to check its Player foreign key concurrently.
+    await tx.$queryRaw`SELECT id FROM "BotUser" WHERE "discordId" = ${actor.discordId} FOR SHARE`;
+    const player = await tx.$queryRaw<{ id: string }[]>`
+      SELECT id FROM "Player" WHERE id = ${actor.id} AND "discordId" = ${actor.discordId} FOR NO KEY UPDATE`;
+    if (!player.length || await resolveActivePlayerIdForDiscord(tx, actor.discordId) !== actor.id) {
+      throw new Error("Reopen this quest for your current profile.");
+    }
 
-  if (mutation.kind === "revives") {
-    return applyRevivesMutation({ db, playerId, mutation });
-  }
+    await tx.$queryRaw`SELECT id FROM "QuestPlan" WHERE id = ${questPlanId} FOR SHARE`;
+    if (scope.objectiveSlug !== null) {
+      await tx.$queryRaw`SELECT id FROM "QuestObjective"
+        WHERE "questPlanId" = ${questPlanId} AND slug = ${scope.objectiveSlug} FOR SHARE`;
+    }
+    const quest = await loadQuestForPlanning(tx, questPlanId, scope.objectiveSlug);
+    if (!quest) throw new Error("Quest plan not found.");
+    const questObjectiveId = quest.objective?.id ?? null;
+    const scopeKey = questObjectiveScopeKey(questObjectiveId);
+    if (scope.scopeKey !== scopeKey) throw new Error("Quest objective changed. Reopen this plan.");
 
-  if (mutation.kind === "synergy") {
-    return applySynergyMutation({ db, playerId, mutation });
-  }
+    // Import takes the same lock before calculating its digest. Read the
+    // relation in a new statement *after* waiting for any importer to commit.
+    const [locked] = await tx.$queryRaw<{ id: string }[]>`
+      SELECT id FROM "PlayerQuestPlan" WHERE "playerId" = ${actor.id}
+      AND "questPlanId" = ${questPlanId} AND "scopeKey" = ${scopeKey} FOR UPDATE`;
+    if (scope.savedPlanId !== null && scope.savedPlanId !== locked?.id) {
+      throw new Error("Quest plan changed. Reopen this plan.");
+    }
+    if (!locked && ifMissing) return ifMissing();
 
-  return applyEncounterSelectionMutation({ db, playerId, mutation });
+    const playerPlan = locked
+      ? await tx.playerQuestPlan.findUnique({
+          where: {
+            id: locked.id, playerId: actor.id, questPlanId, scopeKey, questObjectiveId, explorerRun: null,
+          },
+          select: { id: true },
+        })
+      : await tx.playerQuestPlan.create({
+          data: { playerId: actor.id, questPlanId, scopeKey, questObjectiveId },
+          select: { id: true },
+        });
+    if (!playerPlan) throw new Error("Quest plan unavailable. Reopen it from My Plans.");
+    return write({ db: tx, playerId: actor.id, playerPlan, quest });
+  }, { isolationLevel: "ReadCommitted" });
+}
+
+export async function ensureShareablePlayerQuestPlan(request: WriteRequest, questPlanId: string) {
+  if (request.scope?.scopeKey !== "base" || request.scope.objectiveSlug !== null) {
+    throw new Error("This challenge is private.");
+  }
+  return withLegacyPlanWrite(request, questPlanId, async ({ playerPlan }) => playerPlan.id);
+}
+
+export async function applyPlayerQuestPlanningMutation({
+  mutation,
+  ...request
+}: WriteRequest & { mutation: QuestPlanningMutationInput }): Promise<QuestPlanningMutationResult> {
+  const { questPlanId } = mutation;
+  const removing = mutation.kind === "clearCounters" || (mutation.kind === "synergy" && mutation.isRemoving);
+  return withLegacyPlanWrite<QuestPlanningMutationResult>(request, questPlanId, async context => {
+    switch (mutation.kind) {
+      case "clearCounters": return clearQuestCounters(context);
+      case "routeChoice": return applyRouteChoiceMutation({ ...context, mutation });
+      case "revives": return applyRevivesMutation({ ...context, mutation });
+      case "synergy": return applySynergyMutation({ ...context, mutation });
+      default: return applyEncounterSelectionMutation({ ...context, mutation });
+    }
+  }, removing ? () => ({ success: true, questPlanId }) : undefined);
 }
 
 async function applyRouteChoiceMutation({
   db,
-  playerId,
+  playerPlan,
+  quest,
   mutation,
-}: {
-  db: QuestPlanningMutationDb;
-  playerId: string;
-  mutation: Extract<QuestPlanningMutationInput, { kind: "routeChoice" }>;
-}): Promise<QuestPlanningMutationResult> {
-  const quest = await loadQuestForPlanning(db, mutation.questPlanId, mutation.objectiveSlug);
-  if (!quest) throw new Error("Quest plan not found.");
-
+}: MutationContext<"routeChoice">): Promise<QuestPlanningMutationResult> {
   const decision = decideQuestPlanningTransition({
     kind: "routeChoice",
     quest,
@@ -103,8 +174,6 @@ async function applyRouteChoiceMutation({
   });
   if (!decision.valid) throw new Error(decision.reason);
   if (decision.intent.kind !== "routeChoice") throw new Error("Invalid route transition.");
-
-  const playerPlan = await upsertPlayerQuestPlan(db, playerId, mutation.questPlanId, quest.objective?.id ?? null);
 
   await db.playerQuestRouteChoice.upsert({
     where: {
@@ -129,24 +198,18 @@ async function applyRouteChoiceMutation({
 async function applyEncounterSelectionMutation({
   db,
   playerId,
+  playerPlan,
+  quest,
   mutation,
-}: {
-  db: QuestPlanningMutationDb;
-  playerId: string;
-  mutation: Extract<QuestPlanningMutationInput, { kind: "counter" | "prefight" }>;
-}): Promise<QuestPlanningMutationResult> {
-  const quest = await loadQuestForPlanning(db, mutation.questPlanId, mutation.objectiveSlug);
-  if (!quest) throw new Error("Quest plan not found.");
-  const playerPlan = await upsertPlayerQuestPlan(db, playerId, mutation.questPlanId, quest.objective?.id ?? null);
+}: MutationContext<"counter" | "prefight">): Promise<QuestPlanningMutationResult> {
   const intent = await decideSelectionIntent({
     db,
     playerId,
     playerQuestPlanId: playerPlan.id,
-    questPlanId: mutation.questPlanId,
-    objectiveSlug: mutation.objectiveSlug,
+    quest,
     questEncounterId: mutation.questEncounterId,
     championId: mutation.championId,
-    championStars: mutation.championStars ?? null,
+    championStars: mutation.championId === null ? null : mutation.championStars ?? null,
     field: mutation.kind === "counter" ? "selectedChampionId" : "prefightChampionId",
     kind: mutation.kind,
   });
@@ -196,13 +259,9 @@ async function applyEncounterSelectionMutation({
 
 async function applyRevivesMutation({
   db,
-  playerId,
+  playerPlan,
   mutation,
-}: {
-  db: QuestPlanningMutationDb;
-  playerId: string;
-  mutation: Extract<QuestPlanningMutationInput, { kind: "revives" }>;
-}): Promise<QuestPlanningMutationResult> {
+}: MutationContext<"revives">): Promise<QuestPlanningMutationResult> {
   const transition = decideQuestPlanningTransition({
     kind: "revives",
     questEncounterId: mutation.questEncounterId,
@@ -211,10 +270,7 @@ async function applyRevivesMutation({
   if (!transition.valid) throw new Error(transition.reason);
   if (transition.intent.kind !== "revives") throw new Error("Invalid revives transition.");
 
-  const quest = await loadQuestForPlanning(db, mutation.questPlanId, mutation.objectiveSlug);
-  if (!quest) throw new Error("Quest plan not found.");
   await assertEncounterBelongsToQuest(db, transition.intent.questEncounterId, mutation.questPlanId);
-  const playerPlan = await upsertPlayerQuestPlan(db, playerId, mutation.questPlanId, quest.objective?.id ?? null);
 
   await db.playerQuestEncounter.upsert({
     where: {
@@ -244,17 +300,13 @@ async function applyRevivesMutation({
 async function applySynergyMutation({
   db,
   playerId,
+  playerPlan,
+  quest,
   mutation,
-}: {
-  db: QuestPlanningMutationDb;
-  playerId: string;
-  mutation: Extract<QuestPlanningMutationInput, { kind: "synergy" }>;
-}): Promise<QuestPlanningMutationResult> {
+}: MutationContext<"synergy">): Promise<QuestPlanningMutationResult> {
+  if (!Number.isSafeInteger(mutation.championId) || mutation.championId <= 0) throw new Error("Invalid champion.");
+  if (mutation.isRemoving !== undefined && typeof mutation.isRemoving !== "boolean") throw new Error("Invalid synergy action.");
   if (mutation.isRemoving) {
-    const objectiveId = mutation.objectiveSlug
-      ? (await loadQuestForPlanning(db, mutation.questPlanId, mutation.objectiveSlug))?.objective?.id ?? null
-      : null;
-    const playerPlan = await upsertPlayerQuestPlan(db, playerId, mutation.questPlanId, objectiveId);
     await db.playerQuestSynergyChampion.deleteMany({
       where: {
         playerQuestPlanId: playerPlan.id,
@@ -264,16 +316,11 @@ async function applySynergyMutation({
     return { success: true, questPlanId: mutation.questPlanId };
   }
 
-  const quest = await loadQuestForPlanning(db, mutation.questPlanId, mutation.objectiveSlug);
-  if (!quest) throw new Error("Quest plan not found.");
-  const playerPlan = await upsertPlayerQuestPlan(db, playerId, mutation.questPlanId, quest.objective?.id ?? null);
-
   const intent = await decideSelectionIntent({
     db,
     playerId,
     playerQuestPlanId: playerPlan.id,
-    questPlanId: mutation.questPlanId,
-    objectiveSlug: mutation.objectiveSlug,
+    quest,
     championId: mutation.championId,
     championStars: null,
     field: "synergyChampionId",
@@ -298,52 +345,32 @@ async function applySynergyMutation({
   return { success: true, questPlanId: mutation.questPlanId };
 }
 
-async function clearQuestCounters({
-  db,
-  playerId,
-  questPlanId,
-  objectiveSlug,
-}: {
-  db: QuestPlanningMutationDb;
-  playerId: string;
-  questPlanId: string;
-  objectiveSlug?: string | null;
-}): Promise<QuestPlanningMutationResult> {
-  const quest = await loadQuestForPlanning(db, questPlanId, objectiveSlug);
-  if (!quest) throw new Error("Quest plan not found.");
-  const playerPlan = await db.playerQuestPlan.findUnique({
-    where: { playerId_questPlanId_scopeKey: { playerId, questPlanId, scopeKey: questObjectiveScopeKey(quest?.objective?.id) } },
+async function clearQuestCounters({ db, playerPlan, quest }: PlanningContext): Promise<QuestPlanningMutationResult> {
+  await db.playerQuestEncounter.updateMany({
+    where: { playerQuestPlanId: playerPlan.id },
+    data: {
+      selectedChampionId: null,
+      selectedChampionStars: null,
+      prefightChampionId: null,
+      prefightChampionStars: null,
+    },
   });
-
-  if (playerPlan) {
-    await db.playerQuestEncounter.updateMany({
-      where: { playerQuestPlanId: playerPlan.id },
-      data: {
-        selectedChampionId: null,
-        selectedChampionStars: null,
-        prefightChampionId: null,
-        prefightChampionStars: null,
-      },
-    });
-    await db.playerQuestEncounter.deleteMany({
-      where: {
-        playerQuestPlanId: playerPlan.id,
-        selectedChampionId: null,
-        prefightChampionId: null,
-        revivesUsed: 0,
-      },
-    });
-  }
-
-  return { success: true, questPlanId, invalidateCounterStats: true };
+  await db.playerQuestEncounter.deleteMany({
+    where: {
+      playerQuestPlanId: playerPlan.id,
+      selectedChampionId: null,
+      prefightChampionId: null,
+      revivesUsed: 0,
+    },
+  });
+  return { success: true, questPlanId: quest.id, invalidateCounterStats: true };
 }
 
 async function decideSelectionIntent({
   db,
   playerId,
   playerQuestPlanId,
-  questPlanId,
-  objectiveSlug,
+  quest,
   questEncounterId,
   championId,
   championStars,
@@ -353,16 +380,14 @@ async function decideSelectionIntent({
   db: QuestPlanningMutationDb;
   playerId: string;
   playerQuestPlanId: string;
-  questPlanId: string;
-  objectiveSlug?: string | null;
+  quest: PlanningContext["quest"];
   questEncounterId?: string;
   championId: number | null;
   championStars: number | null;
   field: "selectedChampionId" | "prefightChampionId" | "synergyChampionId";
   kind: "counter" | "prefight" | "synergy";
 }) {
-  const [quest, encounter, planDetails, rosterEntries, champion] = await Promise.all([
-    loadQuestForPlanning(db, questPlanId, objectiveSlug),
+  const [encounter, planDetails, rosterEntries, champion] = await Promise.all([
     questEncounterId
       ? db.questEncounter.findUnique({
           where: { id: questEncounterId },
@@ -404,14 +429,13 @@ async function decideSelectionIntent({
       : Promise.resolve([]),
     championId !== null
       ? db.champion.findUnique({
-          where: { id: championId },
+          where: { id: championId, isPlayable: true },
           include: { tags: true },
         })
       : Promise.resolve(null),
   ]);
 
-  if (!quest) throw new Error("Quest plan not found.");
-  if (questEncounterId && (!encounter || encounter.questPlanId !== questPlanId)) {
+  if (questEncounterId && (!encounter || encounter.questPlanId !== quest.id)) {
     throw new Error("Invalid quest encounter or plan mismatch.");
   }
   if (!planDetails) throw new Error("Player quest plan not found.");
@@ -435,19 +459,7 @@ async function decideSelectionIntent({
     encounter: encounter ?? undefined,
   });
   if (!decision.valid) throw new Error(decision.reason);
-  if (
-    (decision.intent.kind === "counter" || decision.intent.kind === "prefight") &&
-    decision.intent.championId !== null
-  ) {
-    return {
-      ...decision.intent,
-      championStars: rosterEntries[0]?.stars ?? championStars,
-    };
-  }
-  return {
-    ...decision.intent,
-    championStars: null,
-  };
+  return decision.intent;
 }
 
 async function loadQuestForPlanning(db: QuestPlanningMutationDb, questPlanId: string, objectiveSlug?: string | null) {
@@ -456,10 +468,11 @@ async function loadQuestForPlanning(db: QuestPlanningMutationDb, questPlanId: st
     include: {
       requiredTags: true,
       objectives: {
-        where: objectiveSlug ? { slug: objectiveSlug } : undefined,
+        where: objectiveSlug ? { slug: objectiveSlug, isVisible: true } : { id: { in: [] } },
         include: {
           requiredTags: true,
           routeChoices: true,
+          routeRecommendations: { orderBy: { order: "asc" }, include: { choices: true } },
         },
       },
       encounters: {
@@ -479,9 +492,9 @@ async function loadQuestForPlanning(db: QuestPlanningMutationDb, questPlanId: st
       },
     },
   });
-  if (!quest) return null;
+  if (!quest || quest.status !== "VISIBLE") return null;
   const objective = objectiveSlug ? quest.objectives[0] : null;
-  if (objectiveSlug && (!objective || !objective.isVisible)) {
+  if (objectiveSlug && (!objective?.isVisible || objective.questPlanId !== questPlanId || objective.slug !== objectiveSlug)) {
     throw new Error("Quest objective not found.");
   }
   return {
@@ -503,31 +516,6 @@ async function assertEncounterBelongsToQuest(
   if (!encounter || encounter.questPlanId !== questPlanId) {
     throw new Error("Invalid quest encounter or plan mismatch.");
   }
-}
-
-function upsertPlayerQuestPlan(
-  db: QuestPlanningMutationDb,
-  playerId: string,
-  questPlanId: string,
-  questObjectiveId: string | null
-) {
-  const scopeKey = questObjectiveScopeKey(questObjectiveId);
-  return db.playerQuestPlan.upsert({
-    where: {
-      playerId_questPlanId_scopeKey: {
-        playerId,
-        questPlanId,
-        scopeKey,
-      },
-    },
-    create: {
-      playerId,
-      questPlanId,
-      scopeKey,
-      questObjectiveId,
-    },
-    update: {},
-  });
 }
 
 function deleteEmptyQuestEncounterSelections(

@@ -1,10 +1,11 @@
 'use server'
 
-import { audited, recordBatch } from "@/lib/admin-audit"
+import { audited, recordBatch, recordChange } from "@/lib/admin-audit"
 import { requireBotAdmin } from "@/lib/auth-helpers";
 import { deleteFromGcs, uploadToGcs } from "@/lib/gcs";
 import logger from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
+import { lockQuestDefinition, withQuestDefinitionDeletion } from "@/lib/quest-definition-write";
 import { withActionContext } from "@/lib/with-request-context";
 import { ChampionClass, QuestPlanStatus } from "@prisma/client";
 import {
@@ -132,6 +133,7 @@ export const updateQuestPlan = withActionContext('updateQuestPlan', async (data:
     const actor = await requireBotAdmin("MANAGE_QUESTS");
 
     await audited(actor, "Quest", async tx => {
+      await lockQuestDefinition(tx, data.id);
       const before = await tx.questPlan.findUniqueOrThrow({ where: { id: data.id }, include: { requiredTags: { select: { id: true } }, creators: { select: { id: true } } } })
       const after = await tx.questPlan.update({
           include: { requiredTags: { select: { id: true } }, creators: { select: { id: true } } },
@@ -167,13 +169,13 @@ export const updateQuestPlan = withActionContext('updateQuestPlan', async (data:
 export const deleteQuestPlan = withActionContext('deleteQuestPlan', async (id: string) => {
     const actor = await requireBotAdmin("MANAGE_QUESTS");
 
-    await audited(actor, "Quest", async tx => {
-      const before = await tx.questPlan.delete({
-          include: { requiredTags: { select: { id: true } }, creators: { select: { id: true } } },
-          where: { id }
-      })
-      return { before }
-    })
+    await withQuestDefinitionDeletion(id, async tx => {
+        const before = await tx.questPlan.delete({
+            where: { id },
+            include: { requiredTags: { select: { id: true } }, creators: { select: { id: true } } },
+        });
+        await recordChange(tx, actor, "Quest", { before });
+    });
 
     revalidateQuestPlanList();
     return { success: true };

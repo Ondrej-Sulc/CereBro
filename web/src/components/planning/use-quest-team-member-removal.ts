@@ -1,5 +1,7 @@
 "use client";
 
+import type { LegacyWriteScope } from "@/lib/quest-planning-mutation";
+
 import type { Dispatch, SetStateAction } from "react";
 import { useState } from "react";
 import { savePlayerQuestCounter, savePlayerQuestPrefightChampion, savePlayerQuestSynergy } from "@/app/actions/player-quest-progress";
@@ -24,7 +26,7 @@ export function useQuestTeamMemberRemoval({
     quest,
     selectedTeamMembers,
     synergyIds,
-    objectiveSlug,
+    writeScope,
     setSelections,
     setPrefightSelections,
     setSynergyIds,
@@ -33,7 +35,7 @@ export function useQuestTeamMemberRemoval({
     quest: QuestTimelineProps["quest"];
     selectedTeamMembers: QuestPlanningTeamMember<RosterWithChampion, EncounterWithRelations>[];
     synergyIds: number[];
-    objectiveSlug?: string | null;
+    writeScope: LegacyWriteScope | null;
     setSelections: Dispatch<SetStateAction<QuestPlanningSelectionMap>>;
     setPrefightSelections: Dispatch<SetStateAction<QuestPlanningSelectionMap>>;
     setSynergyIds: Dispatch<SetStateAction<number[]>>;
@@ -48,14 +50,14 @@ export function useQuestTeamMemberRemoval({
             const promises: Promise<unknown>[] = [];
 
             if (isSynergy) {
-                promises.push(savePlayerQuestSynergy(quest.id, championId, true, objectiveSlug));
+                promises.push(savePlayerQuestSynergy(quest.id, championId, true, writeScope));
             }
 
             assignedEncounters.forEach(encounterId => {
-                promises.push(savePlayerQuestCounter(quest.id, encounterId, null, null, objectiveSlug));
+                promises.push(savePlayerQuestCounter(quest.id, encounterId, null, null, writeScope));
             });
             assignedPrefights.forEach(encounterId => {
-                promises.push(savePlayerQuestPrefightChampion(quest.id, encounterId, null, null, objectiveSlug));
+                promises.push(savePlayerQuestPrefightChampion(quest.id, encounterId, null, null, writeScope));
             });
 
             await Promise.all(promises);

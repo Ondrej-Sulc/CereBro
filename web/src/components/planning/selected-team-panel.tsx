@@ -30,7 +30,7 @@ type SelectedTeamPanelProps = {
     activeRevivesTotal: number;
     allRevivesTotal: number;
     onToggleExpanded: () => void;
-    onShare: () => void;
+    onShare?: () => void;
     onRemoveTeamMember: (rosterId: string, championId: number, championName: string) => void;
     onSelectSynergy: (championId: number) => void;
     scrollToEncounter: (encounterId: string) => void;
@@ -171,8 +171,8 @@ function SelectedTeamMemberCard({
                         ascensionLevel={rosterEntry.ascensionLevel}
                         championClass={rosterEntry.champion.class}
                         size="lg"
-                        showRank={true}
-                        showStars={true}
+                        showRank={!readOnly && rosterEntry.rank > 0}
+                        showStars={rosterEntry.stars > 0}
                     />
                 </div>
                 <div className="min-w-0 flex-1 py-1 pr-6">
@@ -377,7 +377,7 @@ export function SelectedTeamPanel({
                             </div>
 
                             <div className="flex items-center gap-2">
-                                {!readOnly && quest.status === "VISIBLE" && (
+                                {!readOnly && onShare && quest.status === "VISIBLE" && (
                                     <button
                                         onClick={(event) => {
                                             event.stopPropagation();

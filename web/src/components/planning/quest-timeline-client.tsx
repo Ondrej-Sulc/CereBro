@@ -46,13 +46,13 @@ const EMPTY_FILTER_METADATA: NonNullable<QuestTimelineProps["filterMetadata"]> =
 };
 const EMPTY_ROSTER_MAP: NonNullable<QuestTimelineProps["rosterMap"]> = {};
 
-export default function QuestTimelineClient({ quest, activeObjective = null, objectiveSlug = null, roster = EMPTY_ROSTER, savedEncounters = EMPTY_SAVED_ENCOUNTERS, savedRouteChoices = EMPTY_SAVED_ROUTE_CHOICES, savedSynergies = EMPTY_SAVED_SYNERGIES, popularCounters = EMPTY_POPULAR_COUNTERS, featuredPicks = EMPTY_FEATURED_PICKS, alliancePicks = EMPTY_ALLIANCE_PICKS, filterMetadata = EMPTY_FILTER_METADATA, readOnly = false, rosterMap = EMPTY_ROSTER_MAP, initialSelections, initialPrefightSelections }: QuestTimelineProps) {
+export default function QuestTimelineClient({ quest, activeObjective = null, writeScope = null, roster = EMPTY_ROSTER, savedEncounters = EMPTY_SAVED_ENCOUNTERS, savedRouteChoices = EMPTY_SAVED_ROUTE_CHOICES, savedSynergies = EMPTY_SAVED_SYNERGIES, popularCounters = EMPTY_POPULAR_COUNTERS, featuredPicks = EMPTY_FEATURED_PICKS, alliancePicks = EMPTY_ALLIANCE_PICKS, filterMetadata = EMPTY_FILTER_METADATA, readOnly = false, rosterMap = EMPTY_ROSTER_MAP, initialSelections, initialPrefightSelections }: QuestTimelineProps) {
     const { toast } = useToast();
     const [searchQuery, setSearchQuery] = useState("");
     const [selectedClass, setSelectedClass] = useState<ChampionClass | null>(null);
     const [isTeamExpanded, setIsTeamExpanded] = useState(false);
     const [showVideoId, setShowVideoId] = useState<string | null>(null);
-    const { isSharing, shareSuccess, sharePlan } = useQuestPlanSharing({ quest, toast });
+    const { isSharing, shareSuccess, sharePlan } = useQuestPlanSharing({ quest, writeScope, toast });
     const {
         headerRef,
         expandedId,
@@ -63,7 +63,7 @@ export default function QuestTimelineClient({ quest, activeObjective = null, obj
     } = useQuestTimelineScroll({ setShowVideoId, setIsTeamExpanded });
     const [encounterTabs, setEncounterTabs] = useState<Record<string, 'recommended' | 'featured' | 'alliance'>>({});
     const initialQuestScope = useMemo(() => applyQuestObjectiveToQuest(quest, activeObjective), [quest, activeObjective]);
-    const { routeChoices, lockedRouteChoices, handleRouteChoice } = useQuestRouteChoices({ quest, savedRouteChoices, readOnly, objectiveSlug, activeObjective, toast });
+    const { routeChoices, lockedRouteChoices, handleRouteChoice } = useQuestRouteChoices({ quest, savedRouteChoices, readOnly, writeScope, activeObjective, toast });
     const recommendedRouteVariants = useMemo(
         () => getQuestObjectiveRouteRecommendationVariants(activeObjective),
         [activeObjective]
@@ -102,13 +102,13 @@ export default function QuestTimelineClient({ quest, activeObjective = null, obj
         questId: quest.id,
         savedEncounters,
         readOnly,
-        objectiveSlug,
+        writeScope,
         toast,
     });
 
     const { executeClearPlan } = useQuestClearPlan({
         questId: quest.id,
-        objectiveSlug,
+        writeScope,
         setSelections,
         setPrefightSelections,
         toast,
@@ -177,7 +177,7 @@ export default function QuestTimelineClient({ quest, activeObjective = null, obj
         quest: activeQuest,
         selectedTeamMembers,
         synergyIds,
-        objectiveSlug,
+        writeScope,
         setSelections,
         setPrefightSelections,
         setSynergyIds,
@@ -269,7 +269,7 @@ export default function QuestTimelineClient({ quest, activeObjective = null, obj
         prefightSelections,
         activeQuestAssignments,
         activeSynergyChampions,
-        objectiveSlug,
+        writeScope,
         setSelections,
         setPrefightSelections,
         closeEncounterAfterSelection,
@@ -281,7 +281,7 @@ export default function QuestTimelineClient({ quest, activeObjective = null, obj
         synergyIds,
         activeQuestAssignments,
         activeSynergyChampions,
-        objectiveSlug,
+        writeScope,
         setSynergyIds,
         toast,
     });
@@ -314,6 +314,9 @@ export default function QuestTimelineClient({ quest, activeObjective = null, obj
                 />
             )}
 
+            {activeObjective && !readOnly && (
+                <p className="mb-3 text-sm text-slate-400">This challenge plan is private. Only the base quest has a classic share link.</p>
+            )}
             <SelectedTeamPanel
                 quest={activeQuest}
                 roster={roster}
@@ -329,7 +332,7 @@ export default function QuestTimelineClient({ quest, activeObjective = null, obj
                 activeRevivesTotal={activeRevivesTotal}
                 allRevivesTotal={allRevivesTotal}
                 onToggleExpanded={() => setIsTeamExpanded(prev => !prev)}
-                onShare={sharePlan}
+                onShare={activeObjective ? undefined : sharePlan}
                 onRemoveTeamMember={initiateRemoveTeamMember}
                 onSelectSynergy={handleSelectSynergy}
                 scrollToEncounter={scrollToEncounter}
