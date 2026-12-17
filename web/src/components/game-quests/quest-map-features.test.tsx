@@ -97,6 +97,18 @@ it("makes a visible gate selectable by pointer and keyboard using its human name
   expect(onChoose).toHaveBeenCalledTimes(3);
 });
 
+it("keeps the reward name and amount when a pickup image is unavailable",async () => {
+  const gold = reward({name:"Gold",quantity:90000,amount:"×90,000",imageUrl:"/offline-gold.png"});
+  const host = await render(<QuestMapFeatureMarker location={pickupLocation([gold])} x={100} y={120}
+    selected={false} active onChoose={vi.fn()}/>);
+  const photo = host.querySelector("image")!;
+  await act(async () => {photo.dispatchEvent(new Event("error"));});
+  expect(host.querySelector("image")).toBeNull();
+  expect(host.querySelector("[data-pickup-fallback]")).not.toBeNull();
+  expect(host.querySelector("[data-pickup-amount]")?.textContent).toContain("90,000");
+  expect(host.querySelector("[aria-label]")?.getAttribute("aria-label")).toContain("Gold");
+});
+
 it("shows recorded pickup artwork and its own amount without multiplying shared routes", async () => {
   const host = await render(<QuestMapFeatureMarker location={pickupLocation()} x={100} y={120} selected={false} active onChoose={vi.fn()}/>);
   const marker = host.querySelector('[role="button"]')!;

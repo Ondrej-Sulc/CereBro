@@ -25,12 +25,14 @@ import { questFeatureLocationLabel } from "@/lib/game-quests/feature-label";
 import { QuestMapFeatureMarker } from "./quest-map-features";
 import { getQuestPortalArtwork } from "@cerebro/core/data/game-quests/portal-artwork";
 import { questMapOverviewPaths } from "./quest-map-overview-paths";
+import { MapForkOptions, PlanMapBadges } from "./planning/plan-map-badges";
+import type { PlanMap } from "./planning/plan-map";
 
 const portalSymbol = getQuestPortalArtwork("small");
 const noPulsePhases: ReadonlyMap<string, number> = new Map();
 const emptyFeatureLocations: QuestMapFeatureLocation[] = [];
 
-export function QuestBoard({ map, portraits, selected, pathIndex, onChoose, viewportRef, artwork, spawnRegions, selectedRegion, onChooseRegion, onChooseRoute, highlightRoute = true, routeControl, featureLocations = emptyFeatureLocations, className, mapClassName, inspector }: {
+export function QuestBoard({ map, portraits, selected, pathIndex, onChoose, viewportRef, artwork, spawnRegions, selectedRegion, onChooseRegion, onChooseRoute, highlightRoute = true, routeControl, featureLocations = emptyFeatureLocations, className, mapClassName, inspector, plan }: {
   map: QuestMap; portraits: Record<string, QuestPortrait>; selected: string; pathIndex: number;
   onChoose: (c: Coordinate, center?: boolean) => void; viewportRef: RefObject<HTMLDivElement | null>;
   artwork?: { url: string; theme: string } | null;
@@ -41,11 +43,13 @@ export function QuestBoard({ map, portraits, selected, pathIndex, onChoose, view
   className?: string;
   mapClassName?: string;
   inspector?: ReactNode;
+  plan?: PlanMap;
 }) {
   const board = useMemo(() => regionBoardGeometry(map,spawnRegions), [map,spawnRegions]);
   const featuresByKey = useMemo(() => new Map(featureLocations.map(location => [coordinateKey(location.coordinate), location])), [featureLocations]);
   const uid = useId().replace(/:/g, "");
   const [hover, setHover] = useState<string | null>(null);
+  const [expandedFork,setExpandedFork] = useState<string|null>(null);
   const [hoveredRegion,setHoveredRegion]=useState<string|null>(null);
   const [pulseRenderer, setPulseRenderer] = useState<'canvas' | 'svg'>('canvas');
   const boardRef = useRef<HTMLDivElement>(null);
@@ -58,7 +62,7 @@ export function QuestBoard({ map, portraits, selected, pathIndex, onChoose, view
   const pointers=useRef(new Map<number,{x:number;y:number}>());
   const pinch=useRef<{distance:number;x:number;y:number}|null>(null);
   const suppressClick=useRef(false);
-  const path = map.paths.find(p => p.index === pathIndex)!;
+  const path = plan ?? map.paths.find(p => p.index === pathIndex)!;
   const routeKeys = useMemo(() => new Set(highlightRoute ? path.coordinates.map(coordinateKey) : []), [highlightRoute, path]);
   const routeEdges = useMemo(() => new Set(highlightRoute ? path.coordinates.slice(1).map((c, i) => `${coordinateKey(path.coordinates[i])}>${coordinateKey(c)}`) : []), [highlightRoute, path]);
   const flowDistances=useMemo(()=>questPathFlowDistances({edges:board.edges,point:board.point,starts:map.tiles.filter(tile=>tile.start).map(tile=>tile.coordinate),selectedPath:highlightRoute?path.coordinates:[]}),[board,map,highlightRoute,path]);
@@ -104,7 +108,7 @@ export function QuestBoard({ map, portraits, selected, pathIndex, onChoose, view
     data-window-fullscreen={fullscreen.windowMode || undefined} role={fullscreen.windowMode ? "dialog" : undefined}
     aria-modal={fullscreen.windowMode || undefined} aria-label={fullscreen.windowMode ? "Quest map full screen" : undefined}
     tabIndex={fullscreen.windowMode ? -1 : undefined}>
-    <section id="quest-map" className={`${styles.board} ${mapClassName ?? ''}`} style={{'--map-aspect':board.height/board.width} as CSSProperties} aria-label="Map and paths">
+    <section id="quest-map" data-planning={plan ? true : undefined} className={`${styles.board} ${mapClassName ?? ''}`} style={{'--map-aspect':board.height/board.width} as CSSProperties} aria-label="Map and paths">
     <div className={styles.controls}>
       {routeControl}
       <div className={styles.viewTools} role="group" aria-label="Map view controls">
@@ -115,6 +119,10 @@ export function QuestBoard({ map, portraits, selected, pathIndex, onChoose, view
     {fullscreen.fullscreen && !inspector && <div className={styles.fullscreenContext}>{!routeControl && onChooseRoute && <label>Route<select aria-label="Full screen recorded route" value={pathIndex} onChange={e => onChooseRoute(Number(e.target.value))}>{map.paths.map(route => <option key={route.index} value={route.index}>Route {route.index + 1}</option>)}</select></label>}<span aria-live="polite">{selectedLabel}</span></div>}
     <div className={styles.canvasWrap} style={artwork ? { backgroundImage: `linear-gradient(180deg,rgba(5,12,24,.76),rgba(4,10,20,.86)),url("${artwork.url}")` } : undefined}>
       <div ref={viewportRef} className={styles.viewport} role="region" aria-label="Scrollable quest map" aria-busy={!ready} tabIndex={0}
+        data-fitted-plan={plan && fitting || undefined}
+        onPointerDownCapture={event => {
+          if (expandedFork && !(event.target as Element).closest("[data-plan-expand]")) setExpandedFork(null);
+        }}
         onScroll={onScroll}
         onPointerDown={e => { if(e.button!==0)return;if(pointers.current.size===0)interruptZoom();suppressClick.current=false;pointers.current.set(e.pointerId,{x:e.clientX,y:e.clientY});const el=e.currentTarget;if(pointers.current.size===1)drag.current={x:e.clientX,y:e.clientY,left:el.scrollLeft,top:el.scrollTop,moved:false};if(pointers.current.size===2){const [a,b]=[...pointers.current.values()];pinch.current={distance:Math.hypot(a.x-b.x,a.y-b.y),x:(a.x+b.x)/2,y:(a.y+b.y)/2};el.setPointerCapture(e.pointerId);} }}
         onPointerMove={e => { if(!pointers.current.has(e.pointerId))return;pointers.current.set(e.pointerId,{x:e.clientX,y:e.clientY});const el=e.currentTarget;
@@ -129,15 +137,15 @@ export function QuestBoard({ map, portraits, selected, pathIndex, onChoose, view
         onClickCapture={e => { if (suppressClick.current) { e.preventDefault(); e.stopPropagation();suppressClick.current=false; } }}
         onKeyDown={e => { if (e.target !== e.currentTarget) return; const amount = 100; if (e.key.startsWith("Arrow")) { e.preventDefault(); interruptZoom(); e.currentTarget.scrollBy({ left: e.key === "ArrowRight" ? amount : e.key === "ArrowLeft" ? -amount : 0, top: e.key === "ArrowDown" ? amount : e.key === "ArrowUp" ? -amount : 0 }); } }}>
         <div ref={frameRef} className={styles.sceneFrame} style={{ width: board.width * scale, height: board.height * scale }}>
-        <svg ref={sceneRef} className={styles.scene} data-zoom={scale} data-board-ready={ready} role="group" aria-label={highlightRoute ? `Quest map, recorded route ${pathIndex + 1} highlighted` : "Quest map, all paths"} width={board.width * scale} height={board.height * scale} viewBox={`0 0 ${board.width} ${board.height}`}>
-          <title>{`Defender map. ${highlightRoute?"Flowing blue-white connections highlight a recorded route.":"Blue-white connections show all paths."} Violet connections are portals. Dashed teal portraits represent encounter regions.`}</title>
+        <svg ref={sceneRef} className={styles.scene} data-zoom={scale} data-board-ready={ready} role="group" aria-label={plan ? "Quest map, planned route highlighted" : highlightRoute ? `Quest map, recorded route ${pathIndex + 1} highlighted` : "Quest map, all paths"} width={board.width * scale} height={board.height * scale} viewBox={`0 0 ${board.width} ${board.height}`}>
+          <title>{`Defender map. ${plan?"Cyan connections highlight the planned route.":highlightRoute?"Flowing blue-white connections highlight a recorded route.":"Blue-white connections show all paths."} Violet connections are portals. Dashed teal portraits represent encounter regions.`}</title>
           <defs>
             {map.encounters.map((e, i) => { const [x, y] = board.point(e.coordinate); const radius = e.final ? 31 : 25; return <clipPath key={e.id} id={`${uid}-portrait-${i}`}><circle cx={x} cy={y} r={radius} /></clipPath>; })}
           </defs>
-          <QuestMapPaths edges={board.edges} point={board.point} routeEdges={routeEdges} routePhases={routePhases} highlightRoute={highlightRoute} renderPulses={pulseRenderer==='svg'}/>
+          <QuestMapPaths edges={board.edges} point={board.point} routeEdges={routeEdges} routePhases={routePhases} highlightRoute={highlightRoute} renderPulses={pulseRenderer==='svg'} plan={plan}/>
           <QuestPathPulses edges={board.edges} point={board.point} distances={flowDistances} selectedEdges={routeEdges} highlightRoute={highlightRoute}
             width={board.width} height={board.height} viewportRef={viewportRef} sceneRef={sceneRef} onRendererChange={setPulseRenderer}/>
-          {spawnRegions&&<QuestSpawnRegionAreas map={map} layer={spawnRegions} point={board.point} selected={selectedRegion} hovered={hoveredRegion??undefined} pathIndex={pathIndex} highlightRoute={highlightRoute}/>}
+          {spawnRegions&&<QuestSpawnRegionAreas map={map} layer={spawnRegions} point={board.point} selected={selectedRegion} hovered={hoveredRegion??undefined} pathIndex={pathIndex} highlightRoute={highlightRoute} plannedIds={plan?.encounters}/>}
           <QuestMapJunctions tiles={waypointTiles.junctions} point={board.point} routeKeys={highlightRoute ? routeKeys : undefined}
             selected={selectedJunction ? selected : undefined} onChoose={onChoose}/>
           {waypoints}
@@ -151,12 +159,18 @@ export function QuestBoard({ map, portraits, selected, pathIndex, onChoose, view
               featureLabel={featuresByKey.has(key)?questFeatureLocationLabel(featuresByKey.get(key)!):undefined}/>;
           })}
           {featureLocations.filter(location=>!board.encounters.get(coordinateKey(location.coordinate))?.length&&!spawnRegions?.regions.some(region=>coordinateKey(region.anchor)===coordinateKey(location.coordinate))).map(location=>{const key=coordinateKey(location.coordinate),[x,y]=board.point(location.coordinate);return <QuestMapFeatureMarker key={key} portal={portalKeys.has(key)} markerScale={markerLayout.scales.get(key)??1} location={location} x={x} y={y} selected={!selectedRegion&&selected===key} active={!highlightRoute||routeKeys.has(key)} onChoose={()=>onChoose(location.coordinate)}/>;})}
-          {spawnRegions&&onChooseRegion&&<QuestSpawnRegionMarkers map={map} layer={spawnRegions} point={board.point} selected={selectedRegion} hovered={hoveredRegion??undefined} pathIndex={pathIndex} highlightRoute={highlightRoute} onChoose={onChooseRegion} onHover={setHoveredRegion} uid={uid} labels={labels} labelScale={labelScale} markerScales={markerLayout.scales}
+          {spawnRegions&&onChooseRegion&&<QuestSpawnRegionMarkers map={map} layer={spawnRegions} point={board.point} selected={selectedRegion} hovered={hoveredRegion??undefined} pathIndex={pathIndex} highlightRoute={highlightRoute} plannedIds={plan?.encounters} onChoose={onChooseRegion} onHover={setHoveredRegion} uid={uid} labels={labels} labelScale={labelScale} markerScales={markerLayout.scales}
             featureLabel={coordinate=>{const feature=featuresByKey.get(coordinateKey(coordinate));return feature?questFeatureLocationLabel(feature):undefined;}}
             featureBadge={(coordinate,x,y,isSelected,active)=>{const feature=featuresByKey.get(coordinateKey(coordinate));return feature?<QuestMapFeatureMarker location={feature} x={x} y={y} compact selected={isSelected} active={active} onChoose={()=>onChoose(coordinate)}/>:null;}}/>}
+          {plan && <PlanMapBadges map={map} spawnRegions={spawnRegions} plan={plan} board={board} scale={scale} markers={markerLayout}
+            viewport={viewport} fitting={fitting} expanded={expandedFork}
+            expand={from => setExpandedFork(current => current === from ? null : from)}
+            labels={[...labels].filter(([id]) => id === hover || id === hoveredRegion || id === selectedRegion ||
+              map.encounters.some(e => e.id === id && coordinateKey(e.coordinate) === selected)).map(([, box]) => box)}/>}
         </svg>
         </div>
       </div>
+      {plan && expandedFork && <MapForkOptions plan={plan} expanded={expandedFork} close={() => setExpandedFork(null)}/>}
       {overviewOpen && <div id={`${uid}-overview`} className={styles.navigator}><span>Overview</span><svg role="group" tabIndex={0} aria-label="Map overview" width={miniWidth} height={miniHeight} viewBox={`0 0 ${board.width} ${board.height}`} onClick={e => { interruptZoom();const rect=e.currentTarget.getBoundingClientRect();if(!rect.width||!rect.height)return;const x=(e.clientX-rect.left)/rect.width*board.width,y=(e.clientY-rect.top)/rect.height*board.height; viewportRef.current?.scrollTo({left:Math.max(0,Math.min(board.width*scaleRef.current-viewport.width,x*scaleRef.current-viewport.width/2)),top:Math.max(0,Math.min(board.height*scaleRef.current-viewport.height,y*scaleRef.current-viewport.height/2)),behavior:"smooth"}); }} onKeyDown={e=>{if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key))return;e.preventDefault();interruptZoom();const element=viewportRef.current;if(element)element.scrollTo({left:Math.max(0,Math.min(board.width*scaleRef.current-viewport.width,element.scrollLeft+(e.key==='ArrowRight'?viewport.width/2:e.key==='ArrowLeft'?-viewport.width/2:0))),top:Math.max(0,Math.min(board.height*scaleRef.current-viewport.height,element.scrollTop+(e.key==='ArrowDown'?viewport.height/2:e.key==='ArrowUp'?-viewport.height/2:0))),behavior:'smooth'});}}>
         <title>Click to move around the map, or use arrow keys</title>
         {miniPaths.map((run,index)=><path key={index} data-overview-connections={run.portal?"portal":"normal"} d={run.d} fill="none" stroke={run.portal?"#ad85d0":"#6c91a7"} strokeWidth="4"/>)}{map.encounters.map(e=>{const [x,y]=board.point(e.coordinate);return <circle key={e.id} cx={x} cy={y} r="12" fill={questEncounterIsBoss(map,e)?"#efc772":!highlightRoute||routeKeys.has(coordinateKey(e.coordinate))?"#c5f4ff":"#677d8e"}/>;})}{featureLocations.map(location=>{

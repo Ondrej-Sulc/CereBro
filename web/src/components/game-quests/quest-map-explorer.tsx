@@ -18,6 +18,7 @@ import styles from "./quest-map-explorer.module.css";
 import type { QuestMapFeatureLocation } from "@/lib/game-quests/map-features";
 import { QuestMapFeatureDetails } from "./quest-map-features";
 import { QuestPortalDetails } from "./quest-portal-details";
+import { PlanEntry } from "./planning/plan-entry";
 
 export function QuestMapExplorer({ map, initialPath, initialNode, portraits = {}, artwork, initialApplication, spawnRegions, initialRegion, featureLocations = [] }: { map: QuestMap; initialPath?: string; initialNode?: string; initialApplication?:string; portraits?: Record<string, Portrait>; artwork?: { url: string; theme: string } | null; spawnRegions?:QuestSpawnRegionLayer; initialRegion?:string; featureLocations?:QuestMapFeatureLocation[] }) {
   const layer=spawnRegions?.regions.length?spawnRegions:undefined;
@@ -86,7 +87,13 @@ export function QuestMapExplorer({ map, initialPath, initialNode, portraits = {}
     window.addEventListener('popstate',back);return()=>window.removeEventListener('popstate',back);
   },[map,layer]);
   const shareUrl = `/quests/${encodeURIComponent(map.questId)}?${new URLSearchParams({ ...(highlightRoute?{path:String(pathIndex)}:{}), ...(selectedRegion?{region:selectedRegion.id}:{node:selected}) })}`;
+  // The implicit first encounter is an inspector default, not a path decision.
+  const planParams = new URLSearchParams({ plan: "1",
+    ...(highlightRoute && { path: String(pathIndex) }),
+    ...(selectedRegion ? { region: selectedRegion.id } : selected !== coordinateKey(firstEntry ? entryCoordinate(firstEntry) : initial.coordinates[0]) || initialNode || highlightRoute ? { node: selected } : {}),
+  });
   return <div className={styles.explorer}>
+    <PlanEntry href={`/quests/${encodeURIComponent(map.questId)}?${planParams}`} />
     {map.modifierCoverage && map.modifierCoverage.applications > map.modifierCoverage.resolvedDefinitions && <p className={styles.coverageNote} data-modifier-coverage>All {map.modifierCoverage.applications} recorded modifier assignments are preserved. Their complete definitions and native icons were not captured.</p>}
     {!layer&&map.encounters.length===1&&map.encounters[0].final&&map.paths.length>1&&<p className={styles.coverageNote} data-encounter-coverage>This saved preview records only the final-boss placement. Other defenders are not established by this capture.</p>}
     <QuestBoard className={styles.layout} mapClassName={styles.mapPanel} map={map} portraits={portraits} selected={selected} pathIndex={pathIndex} highlightRoute={highlightRoute} onChoose={choose} viewportRef={scrollRef} artwork={artwork} spawnRegions={layer} selectedRegion={selectedRegion?.id} onChooseRegion={chooseRegion} featureLocations={featureLocations} routeControl={

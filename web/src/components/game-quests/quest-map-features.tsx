@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment } from "react";
+import { Fragment, useState } from "react";
 import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
 import type { QuestGateTagGroups } from "@cerebro/core/domain/game-quests/gate-tag-layout";
@@ -26,6 +26,14 @@ type MarkerProps = {
 };
 
 const rewardAmount = (reward: QuestRewardView) => reward.placeholder ? "" : reward.amount ?? `×${reward.quantity.toLocaleString("en")}`;
+
+function PickupGraphic({imageUrl}:{imageUrl:QuestRewardView["imageUrl"]}) {
+  const [unavailable,setUnavailable] = useState(false);
+  return imageUrl && !unavailable
+    ? <image href={imageUrl} x="-19" y="-21" width="38" height="38" preserveAspectRatio="xMidYMid meet"
+        onError={() => setUnavailable(true)}/>
+    : <path data-pickup-fallback className={styles.pickupFallback} d="M0-14 13-4 0 10-13-4ZM-13-4h26M0-14-5-4 0 10 5-4Z"/>;
+}
 
 function ChestGraphic({ imageUrl }: { imageUrl?: string }) {
   return imageUrl ? <image href={imageUrl} x="-25" y="-25" width="50" height="50" preserveAspectRatio="xMidYMid meet"/> : <g className={styles.chestFallback}>
@@ -73,8 +81,7 @@ export function QuestMapFeatureMarker({ location, x, y, selected, active, onChoo
       </g>}
       {firstReward && <g transform={`translate(${slotX("reward")} 0)`}>
         <rect className={styles.pickupFrame} x="-23" y="-24" width="46" height="48" rx="10"/>
-        {firstReward.imageUrl ? <image href={firstReward.imageUrl} x="-19" y="-21" width="38" height="38" preserveAspectRatio="xMidYMid meet"/> :
-          <path className={styles.pickupFallback} d="M0-14 13-4 0 10-13-4ZM-13-4h26M0-14-5-4 0 10 5-4Z"/>}
+        <PickupGraphic key={firstReward.imageUrl} imageUrl={firstReward.imageUrl}/>
         {firstReward.itemRarity&&<text x="0" y="12" textAnchor="middle" fill="#efc76b" stroke="#06101a" strokeWidth="2" paintOrder="stroke" fontSize="8" fontWeight="700">{firstReward.itemRarity}★</text>}
         {quantity && <g className={styles.amount} data-pickup-amount>
           <rect x={-amountWidth / 2} y="16" width={amountWidth} height="17" rx="5"/>

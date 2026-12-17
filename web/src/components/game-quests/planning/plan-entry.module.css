@@ -1,0 +1,11 @@
+.mode { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:0 0 15px; }
+.mode > :is(span,a) {
+  display:inline-flex; gap:8px; align-items:center; justify-content:center;
+  min-height:44px; padding:0 16px; border-radius:10px; font-size:13px;
+  font-weight:600; color:#bcd3e6; line-height:1.4;
+}
+.mode > span { border:1px solid #2e4457; background:#0f2030; }
+.mode > a { background:#7be2f4; color:#041e2f; border:1px solid #9deafa; }
+.mode > a:hover { background:#a1eeff; }
+.mode > a:focus-visible { outline:2px solid #a2edff; outline-offset:3px; }
+@media(max-width:480px){ .mode > :is(span,a) { flex:1 0 auto; padding:0 10px; } }
