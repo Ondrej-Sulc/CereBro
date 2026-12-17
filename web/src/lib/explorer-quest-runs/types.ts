@@ -18,6 +18,8 @@ export type RunProgress = {
   /** Includes inactive branches, keyed by stable encounter occurrence ID. */
   selections: Record<string, RunSelection>;
   synergyChampionIds: number[];
+  /** Keyed by champion ID. An absent entry preserves an old ID-only synergy. */
+  synergyStars?: Record<string, number>;
 };
 
 export type RunSummary = {
@@ -31,6 +33,9 @@ export type RunSummary = {
 };
 
 export type ExplorerRun = RunSummary & RunProgress & { shareToken: string | null };
+
+/** Owner-only recovery of personal decisions even when the original map is gone. */
+export type RunSnapshot = RunSummary & RunProgress & { champions: { id: number; name: string }[] };
 
 export type RunChampion = {
   id: number;
@@ -69,6 +74,10 @@ export type SaveRunInput = RunContent & {
   profileId: string;
   id?: string;
   revision?: number;
+  /** UUIDv4 per new draft, reused only when retrying its initial save. */
+  createKey?: string;
+  /** Private duplicate of an exact owned revision. Never combined with id or revision. */
+  copyOf?: { id: string; revision: number };
 };
 
 export type SetRunSharedInput = { id: string; revision: number; shared: boolean };
