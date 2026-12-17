@@ -36,3 +36,4 @@
 .trayChoices button[aria-disabled=true] { color:#ffb6bf; border-color:#644051; background:#2b1d2b; }
 .trayChoices small { color:#ffd57a; font-size:10px; text-transform:capitalize; }
 .trayChoices img { border-radius:5px; }
+.reason { margin:7px 3px 1px; color:#ffc0cc; font-weight:550; }

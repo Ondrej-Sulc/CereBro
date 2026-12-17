@@ -10,6 +10,7 @@ export type BranchLabel = {
   group: string;
   portraits: string[];
   state: BranchState;
+  lockedReason?: string;
   title: string;
   description: string;
   selected: boolean;
@@ -64,6 +65,7 @@ export function describePlanMap(
       if (!anchor) continue;
       branches.push({
         from: section.id, to: option.id, anchor, junction, group, title: option.label, selected: option.selected, state,
+        lockedReason:option.lockedReason,
         portraits: option.encounters.slice(0,3).flatMap(fight => fight.imageUrl ? [fight.imageUrl] : []),
         description: [section.label, option.label, state !== "open" && state, option.lockedReason,
           option.encounters.slice(0, 3).map(e => e.name).join(", ")].filter(Boolean).join(" · "),

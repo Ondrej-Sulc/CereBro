@@ -78,7 +78,7 @@ it("expands the touched mobile fork without choosing, then acts on a deliberate 
     await tap('[data-plan-branch="0,0>12,0"]');
     expect(choose).not.toHaveBeenCalled();
     expect(explain).toHaveBeenCalledOnce();
-    await tap("[data-plan-expand]");
+    expect(host.querySelector('[data-plan-options] [role="status"]')?.textContent).toContain("unavailable");
     await tap('[data-plan-branch="0,0>0,12"]');
     expect(choose).toHaveBeenCalledWith("0,0","0,12");
     expect(host.querySelector("[data-plan-options]")).toBeNull();

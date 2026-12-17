@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Check, ChevronDown, Flag, LockKeyhole, Star, X } from "lucide-react";
 import Image from "next/image";
 import { coordinateKey, type QuestMap } from "@cerebro/core/domain/game-quests";
@@ -76,8 +76,15 @@ export function MapForkOptions({plan,expanded,close}:{
   plan:PlanMap; expanded:string; close:()=>void;
 }) {
   const tray = useRef<HTMLDivElement>(null);
+  const [lockedReason,setLockedReason] = useState<string|null>(null);
   const choices = plan.branches.filter(choice => choice.from===expanded);
-  useEffect(() => {tray.current?.focus({preventScroll:true});},[expanded]);
+  useEffect(() => {
+    const opener = document.activeElement;
+    tray.current?.focus({preventScroll:true});
+    return () => {
+      if (opener instanceof SVGElement && opener.isConnected) opener.focus({preventScroll:true});
+    };
+  },[expanded]);
   if (!choices.length || plan.readOnly) return null;
   return <div ref={tray} tabIndex={-1} className={styles.tray} role="group" data-plan-options={expanded}
     aria-label={choices[0].group} onKeyDown={event => {
@@ -88,7 +95,11 @@ export function MapForkOptions({plan,expanded,close}:{
     <div className={styles.trayChoices}>
       {choices.map(choice => <button key={choice.to} data-plan-branch={entryKey(choice)} type="button"
         data-state={choice.state} aria-label={choice.description} aria-pressed={choice.selected}
-        aria-disabled={choice.state === "locked"} onClick={() => {plan.onEdge(choice.from,choice.to);close();}}>
+        aria-disabled={choice.state === "locked"} onClick={() => {
+          plan.onEdge(choice.from,choice.to);
+          if (choice.state === "locked") setLockedReason(choice.lockedReason ?? "This branch is unavailable for the current route.");
+          else close();
+        }}>
         <span>
           {choice.state === "locked" ? <LockKeyhole size={13}/> : choice.selected ? <Check size={14}/> : null}
           {choice.portraits[0] && <Image src={choice.portraits[0]} alt="" width={24} height={24} unoptimized/>}
@@ -97,6 +108,7 @@ export function MapForkOptions({plan,expanded,close}:{
         {choice.state !== "open" && <small>{choice.state}</small>}
       </button>)}
     </div>
+    {lockedReason && <p role="status" className={styles.reason}>{lockedReason}</p>}
   </div>;
 }
 
