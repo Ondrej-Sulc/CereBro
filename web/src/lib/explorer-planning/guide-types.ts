@@ -5,6 +5,8 @@ export type EncounterGuide = {
   headline: string | null;
   tips: string | null;
   counterIds: number[];
+  /** Display-only advice from the original encounter, independent of eligibility. */
+  recommendedTags?: string[];
   videos: { url: string }[];
   restrictions: QuestSelectionRestrictions;
 };

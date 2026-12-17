@@ -235,6 +235,14 @@
 .details > summary { display:flex; gap:6px; align-items:center; list-style:none; min-height:38px; font-size:12px; }
 .details > summary:after { margin-left:auto; }
 .details[open] { padding-bottom:10px; }
+.suggestedTags { min-width:0; padding-block:5px; font-size:12px; }
+.suggestedTags h3 { margin:0 0 6px; font-weight:600; }
+.suggestedTags h3 span { margin-left:4px; color:var(--p-subtle); font-weight:400; }
+.suggestedTags ul { display:flex; flex-wrap:wrap; gap:5px; margin:0; padding:0; list-style:none; }
+.suggestedTags li {
+  min-width:0; max-width:100%; overflow-wrap:anywhere; white-space:normal;
+  padding:3px 8px; border-radius:7px; color:#bfe3f2; border:1px solid #33526d; background:#142a40;
+}
 .guidance { padding-block:8px; gap:6px; }
 .guidance > span,.videoLink { gap:6px; font-size:12px; }
 .videoLink { margin:4px 0; color:var(--p-aqua); }

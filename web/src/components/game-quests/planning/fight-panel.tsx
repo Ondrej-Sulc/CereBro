@@ -118,11 +118,19 @@ function FightGuide({ planner, champions, choose }: { planner:Planner; champions
   const entry = focused && guide.encounters[focused.id];
   if (!entry) return null;
   const suggested = entry.counterIds.map(id => champions.get(id)).filter((item):item is RunChampion => !!item);
-  if (!entry.headline && !entry.tips && !entry.videos.length && !suggested.length) return null;
+  const tags = entry.recommendedTags?.filter(tag => tag.trim()) ?? [];
+  const advice = tags.length ? <div className={s.suggestedTags}>
+    <h3>Suggested tags <span>Optional</span></h3>
+    <ul role="list" aria-label="Optional suggested tags">
+      {tags.map((tag,index) => <li key={index}>{tag}</li>)}
+    </ul>
+  </div> : null;
+  if (!entry.headline && !entry.tips && !entry.videos.length && !suggested.length) return advice;
   return <details className={s.details}>
     <summary><Star size={13}/>Tips & counters{suggested.length > 0 && ` · ${suggested.length}`}</summary>
     {entry.headline && <strong>{entry.headline}</strong>}
     {entry.tips && <SimpleMarkdown content={entry.tips} className={s.description}/>}
+    {advice}
     {suggested.length > 0 && <div className={s.guidance}>
       {suggested.map(champion => <span key={champion.id}><Portrait entry={champion} size={24}/>{champion.name}</span>)}
       {!readOnly && <button type="button" className={s.smallAction} onClick={() => choose("counter")}>Choose a counter</button>}

@@ -91,6 +91,43 @@ function record(input:SaveRunInput,id:string):ExplorerRun {
 }
 
 describe("planning on the actual Explorer map", () => {
+  it("shows free-form suggested tags as optional text, separate from actual requirements and counters",async () => {
+    const props = await fixture("a05_ch01_q01");
+    const guide = props.guides[0];
+    const [first,second,third] = startDraft(props.source,guide,[]).route.encounters;
+    const blank = {headline:null,tips:null,counterIds:[],videos:[],restrictions:{}};
+    const suggestions = ["Slow","<strong>Plain text</strong>","PowerControl".repeat(12),"Slow"];
+    guide.encounters = {
+      [first.id]:{...blank,recommendedTags:suggestions},
+      [second.id]:{...blank,headline:"Fixture advice",counterIds:[manual.id],recommendedTags:["Power control"],
+        restrictions:{requiredClasses:["TECH"]}},
+      [third.id]:{...blank,recommendedTags:["","  "]},
+    };
+    const selector = '[data-focused-fight] ul[aria-label="Optional suggested tags"]';
+    await render(<PlanScreen {...props}/>);
+    const list = get(selector);
+    expect(list.closest("details")).toBeNull();
+    expect([...list.children].map(element => element.textContent)).toEqual(suggestions);
+    expect(list.querySelector("strong,button,a")).toBeNull();
+    await tap('[aria-label="Choose counter"]');
+    expect(get("dialog").textContent).not.toMatch(/Slow|Suggested/);
+    await tap('[aria-label="Owned fighter, 7 stars, owned rank 4"]');
+    expect(get("[data-focused-fight]").textContent).toContain("Owned fighter");
+    await tap('[aria-label="Next fight"]');
+    const details = get(selector).closest("details")!;
+    expect(details.querySelector("summary")?.textContent).toBe("Tips & counters · 1");
+    expect(details.textContent).toContain("Manual fighter");
+    expect(get(selector).textContent).toBe("Power control");
+    await tap('[aria-label="Choose counter"]');
+    expect(get("dialog").textContent).toContain("Tech");
+    expect(get("dialog").textContent).not.toContain("Power control");
+    expect(document.querySelector('dialog [aria-label^="Owned fighter, 7 stars"]')).toBeNull();
+    await tap('[aria-label="Manual fighter, 6 stars, hypothetical"]');
+    await tap('[aria-label="Next fight"]');
+    expect(document.querySelector(selector)).toBeNull();
+    expect(get("[data-focused-fight]").textContent).not.toMatch(/Tips & counters|Suggested tags/);
+  });
+
   it("carries a selected Explorer fight into Plan mode with no guide lookup or sign-in required", async () => {
     const props = await fixture("a05_ch01_q01");
     if (props.scene.kind !== "quest") throw new Error("Expected quest map");
