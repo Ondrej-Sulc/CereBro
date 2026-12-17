@@ -6,6 +6,7 @@ import type { TowerBlockView } from "../game-towers/types";
 import { coordinateKey } from "../../../../src/domain/game-quests";
 import { questEncounterIsBoss } from "../../../../src/domain/game-quests/boss-display";
 import { questChampionPortrait } from "../game-quests/champion-binding";
+import { questSourceTitle, towerSourceTitle } from "./route-title";
 import type { PlanSource, PlanSourceRef, RouteEncounter, RouteNode } from "./route-types";
 
 export function planSourceKey(ref: PlanSourceRef): string {
@@ -44,10 +45,6 @@ function labelNecropolis(map: QuestMap, nodes: PlanSource["nodes"]) {
       node.next = Object.keys(names);
     }
   }
-}
-
-function titleCase(text: string) {
-  return text === text.toUpperCase() ? text.toLowerCase().replace(/\b\w/g, c => c.toUpperCase()) : text;
 }
 
 /** Server projection, safe to call on an already-open map. No catalog, database,
@@ -136,12 +133,8 @@ export function projectQuestSource(
     }
     return { index: path.index, choices };
   });
-  const collection = quest.hierarchy[0]?.actName ?? quest.containerSetName;
-  const prefix = quest.section === "Special" ? titleCase(collection) :
-    `${quest.actIndex}.${quest.chapterIndex}.${quest.questIndex}`;
   return versioned({
-    ref, key: planSourceKey(ref), explorerHref,
-    title: [prefix, quest.name].filter(Boolean).join(" · "),
+    ref, key: planSourceKey(ref), explorerHref, title: questSourceTitle(quest),
     teamLimit: fixedTeam ? simultaneousTeamLimit : null, simultaneousTeamLimit, swapCoverage,
     ...(prep?.championRequirement && { championRequirement: prep.championRequirement }),
     start, end, nodes, encounters, examples, notices,
@@ -188,7 +181,7 @@ export function projectTowerSource({ tower, block, floors }: TowerSourceView): P
   const restrictedClass = classes.get(heroRestrictions);
   return versioned({
     ref, key, explorerHref, teamLimit: null,
-    title: `${titleCase(tower.name)} · Block ${block.blockNumber}`,
+    title: towerSourceTitle(tower.name, block.blockNumber),
     ...(heroRestrictions && { heroRestrictions }),
     notices: heroRestrictions ? [restrictedClass ? `${restrictedClass} attackers only.` :
       "This block has an attacker restriction. Check the block rules."] : [],

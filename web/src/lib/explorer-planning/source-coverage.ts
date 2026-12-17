@@ -10,6 +10,7 @@ import { loadTowerBlock as classBlock, towerBackendIndex } from "../../../../src
 import { loadTowerBlock as challengeBlock, towerChallengeIndex } from "../../../../src/data/game-quests/tower-challenges";
 import { loadTowerBlock as eventBlock, towerEventIndex } from "../../../../src/data/game-quests/tower-events";
 import { coordinateKey } from "../../../../src/domain/game-quests";
+import { RUN_TITLE_MAX } from "../explorer-quest-runs/types";
 import { projectQuestSource, projectTowerSource } from "./graph";
 import { resolveRoute, selectRouteTarget } from "./route";
 import type { PlanSource, ResolvedRoute } from "./route-types";
@@ -28,6 +29,14 @@ function checkWalk(source: PlanSource, route: ResolvedRoute) {
 
 async function audit() {
   const sources = new Set<string>();
+  const titles = new Map<string, string>();
+  function record(source: PlanSource) {
+    sources.add(source.key);
+    const label = source.title.normalize("NFKC").trim().toLowerCase();
+    assert.ok(label && !titles.has(label), `Ambiguous title: ${source.key} and ${titles.get(label)}`);
+    assert.ok(`${source.title} · Run ${Number.MAX_SAFE_INTEGER}`.length <= RUN_TITLE_MAX, source.key);
+    titles.set(label, source.key);
+  }
   const counts = {
     maps: 0, story: 0, special: 0, linear: 0, branching: 0, tiles: 0,
     recordedPaths: 0, fixedFights: 0, npcOrUnmatched: 0, regions: 0,
@@ -39,7 +48,7 @@ async function audit() {
     assert.ok(quest && map, summary.id);
     const regions = await loadQuestSpawnRegions(map);
     const source = projectQuestSource(quest, map, {}, regions);
-    sources.add(source.key);
+    record(source);
     const route = resolveRoute(source);
     checkWalk(source, route);
     assert.equal(route.availableNodes.length, map.tiles.length, source.key);
@@ -106,7 +115,7 @@ async function audit() {
         const block = await load(tower.id, entry.blockNumber);
         assert.ok(block, entry.path);
         const source = projectTowerSource({ tower: { ...tower, blockNumbers }, block, floors: [...block.floors] });
-        sources.add(source.key);
+        record(source);
         const route = resolveRoute(source, { strict: true, choices: {} });
         checkWalk(source, route);
         assert.equal(route.nodes.length, entry.floors, entry.path);
@@ -120,7 +129,7 @@ async function audit() {
   assert.equal(counts.maps, questCatalog.length);
   assert.equal(counts.blocks, towerBackendIndex.coverage.blocks +
     towerChallengeIndex.coverage.blocks + towerEventIndex.coverage.blocks);
-  console.log("Explorer planning coverage", counts);
+  console.log("Explorer planning coverage", { ...counts, uniqueTitles: titles.size });
 }
 
 audit().catch(error => {

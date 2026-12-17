@@ -5,6 +5,7 @@ import type { CapturedTowerBlock } from "@cerebro/core/domain/game-quests/tower-
 import { projectQuestSpawnRegions } from "../../../../src/domain/game-quests/spawn-regions";
 import { projectQuestSource, projectTowerSource } from "./graph";
 import { resolveRoute, selectRouteTarget } from "./route";
+import { questSourceTitle } from "./route-title";
 
 function read(file: string) {
   return JSON.parse(readFileSync(new URL(`../../../../src/data/game-quests/${file}.json`, import.meta.url), "utf8"));
@@ -18,6 +19,30 @@ function data(id: string) {
 }
 
 describe("Explorer source projections", () => {
+  it("distinguishes all four Labyrinth chapters and both Crucible acts before a run is numbered", () => {
+    const catalog: QuestSummary[] = [...read("catalog"), ...read("progressed-catalog")];
+    const label = (id: string) => questSourceTitle({ ...catalog.find(q => q.id === id)!, section: "Special" });
+    const rounds = [1, 2, 3, 4].flatMap(chapter =>
+      [1, 2, 3, 4, 5, 6].map(round => label(`roadtolabyrinth_ch${chapter}_quest_${round}`)));
+    expect(new Set(rounds).size).toBe(24);
+    expect(rounds[0]).toBe("Road to the Labyrinth · Obscured Entrance · Round 1");
+    expect(rounds[18]).toBe("Road to the Labyrinth · Veiled Gate · Round 1");
+    for (const [quest, difficulty] of [["01", "Normal"], ["02", "Legendary"]]) {
+      expect(label(`me_crucible_ch01_q${quest}`)).toBe(`The Crucible · Act 7 - The Reunion · ${difficulty}`);
+      expect(label(`me_crucible_ch02_q${quest}`)).toBe(`The Crucible · Act 8 - The Rebirth · ${difficulty}`);
+    }
+  });
+
+  it("keeps labels and difficulty subtitles outside saved route identity", () => {
+    const { quest, map } = data("me_necropolis_quest");
+    const source = projectQuestSource(quest, map);
+    const relabeled = projectQuestSource({ ...quest, name: "Translated", difficulty: "Hard" }, map);
+    expect(source.title).toBe("The Necropolis · Profound Sadness");
+    expect(relabeled.title).toBe("The Necropolis · Translated · Hard");
+    expect(relabeled.version).toBe(source.version);
+    expect(relabeled.key).toBe(source.key);
+  });
+
   it("binds NPC placements to exact game IDs and retains a stable version across portrait refreshes", () => {
     const { quest, map } = data("me_necropolis_quest");
     const plain = projectQuestSource(quest, map);
@@ -122,6 +147,9 @@ describe("Explorer source projections", () => {
       block, floors: [...block.floors],
     };
     const source = projectTowerSource(input);
+    expect(source.title).toBe("Cosmic Tower · Block 1");
+    expect(projectTowerSource({ ...input, tower: { ...input.tower, name: "Translated" } }).version)
+      .toBe(source.version);
     expect(source).toMatchObject({ key: "tower:class_cosmic:block:1", teamLimit: null, heroRestrictions: "cosmic" });
     expect(resolveRoute(source, { strict: true, choices: {} }).encounters).toMatchObject([{
       kind: "floor", floorNumber: 1, id: "tower:class_cosmic:block:1:floor:1",
