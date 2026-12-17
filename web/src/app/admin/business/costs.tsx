@@ -4,12 +4,8 @@ import { useState } from "react"
 import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { euro } from "./format"
+import { euro, utcDateRange, utcDateTime, utcMonthYear } from "./format"
 import type { ReceiptPeriod } from "./report"
-
-const month = new Intl.DateTimeFormat("en-GB", { month: "long", year: "numeric", timeZone: "UTC" })
-const date = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZone: "UTC" })
-const dateTime = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" })
 
 function cents(input: string) {
   const match = input.trim().match(/^(\d{1,9})(?:[.,](\d{1,2}))?$/)
@@ -102,12 +98,12 @@ export function CostEstimate({ target, periods }: { target: number | null; perio
           <select aria-label="Receipt period" value={index} onChange={event => setIndex(Number(event.target.value))}
             className="h-10 max-w-full rounded-md border bg-slate-950 px-3 text-sm text-slate-100">
             {periods.map((item, i) => <option key={i} value={i}>
-              {item.kind === "rolling" ? "Last 30 complete days" : month.format(item.start) + (item.kind === "current" ? " · in progress" : "")}
+              {item.kind === "rolling" ? "Last 30 complete days" : utcMonthYear(item.start) + (item.kind === "current" ? " · in progress" : "")}
             </option>)}
           </select>
         </div>
         <CardDescription>
-          {period.kind === "current" ? `Partial month through ${dateTime.format(period.end)}` : date.formatRange(period.start, new Date(period.end.getTime() - 1))}
+          {period.kind === "current" ? `Partial month through ${utcDateTime(period.end)}` : utcDateRange(period.start, period.end)}
           {" UTC · "}{period.eurReceipts} EUR {period.eurReceipts === 1 ? "receipt" : "receipts"} by record date
           {period.otherReceipts > 0 && <span className="text-amber-300">
             {" · "}{period.otherReceipts} non-EUR {period.otherReceipts === 1 ? "receipt" : "receipts"} excluded

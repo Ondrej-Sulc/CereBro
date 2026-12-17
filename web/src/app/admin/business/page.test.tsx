@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act } from "react"
-import { createRoot, type Root } from "react-dom/client"
+import { createRoot, hydrateRoot, type Root } from "react-dom/client"
+import { renderToString } from "react-dom/server"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import BusinessPage from "./page"
 import { CostEstimate } from "./costs"
@@ -41,6 +42,7 @@ it("checks financial access before starting any report query", async () => {
 })
 
 it("shows missing denominators as unavailable and separates historical cancellations from monthly churn", async () => {
+  vi.spyOn(Intl.DateTimeFormat.prototype, "formatRange").mockReturnValue("1 – 30 Mar 2026")
   stubs.data.mockResolvedValueOnce({
     start: new Date("2026-03-01T00:00:00Z"), end: new Date("2026-03-31T00:00:00Z"),
     history: [], gross: 0, recurring: 0, once: 0, batches: 0, productive: 0, failures: [],
@@ -51,12 +53,50 @@ it("shows missing denominators as unavailable and separates historical cancellat
   })
   stubs.target.mockResolvedValueOnce(null)
   await act(async () => root.render(await BusinessPage()))
+  expect(parent.textContent).toContain("Trends · 30 complete days · 1–30 Mar 2026 UTC")
   expect(parent.textContent).toContain("€5.00")
   expect(parent.textContent).toContain("monthly churn cannot be calculated")
   expect(parent.textContent).toContain("No roster batches")
   expect(parent.textContent).toContain("Historical sponsorship attribution")
   expect(parent.textContent).toContain("Unknown")
   expect(parent.textContent).not.toMatch(/NaN|Infinity|0\.0%|Use current funding target/)
+})
+
+it("hydrates the same receipt dates even when the browser spaces the date range differently", async () => {
+  const range = vi.spyOn(Intl.DateTimeFormat.prototype, "formatRange").mockReturnValue("1–30 Nov 2026")
+  const november = { ...month, start: new Date("2026-11-01T00:00:00Z"), end: new Date("2026-12-01T00:00:00Z") }
+  const page = <CostEstimate periods={[november]} target={null} />
+  const onRecoverableError = vi.fn()
+  await act(async () => root.unmount())
+  parent.innerHTML = renderToString(page)
+  const serverCard = parent.querySelector("#costs")
+  expect(parent.textContent).toContain("1–30 Nov 2026 UTC")
+
+  range.mockReturnValue("1 – 30 Nov 2026")
+  await act(async () => { root = hydrateRoot(parent, page, { onRecoverableError }) })
+  expect(onRecoverableError).not.toHaveBeenCalled()
+  expect(parent.querySelector("#costs")).toBe(serverCard)
+  expect(parent.textContent).toContain("1–30 Nov 2026 UTC")
+})
+
+it.each([
+  ["2024-02-01", "2024-03-01", "1–29 Feb 2024"],
+  ["2024-02-29", "2024-03-01", "29 Feb 2024"],
+  ["2026-02-14", "2026-03-16", "14 Feb – 15 Mar 2026"],
+  ["2025-12-18", "2026-01-17", "18 Dec 2025 – 16 Jan 2026"],
+])("shows the UTC interval starting %s and excluding %s as %s", async (start, end, expected) => {
+  const period = { ...month, start: new Date(start), end: new Date(end) }
+  await act(async () => root.render(<CostEstimate periods={[period]} target={null} />))
+  expect(parent.textContent).toContain(expected + " UTC · 4 EUR receipts")
+})
+
+it("shows a partial month through the exact UTC minute, including at a month boundary", async () => {
+  const current: ReceiptPeriod = {
+    ...month, kind: "current", start: new Date("2026-09-01T00:00:00Z"), end: new Date("2026-08-31T20:04:59-04:00"),
+  }
+  await act(async () => root.render(<CostEstimate periods={[current]} target={null} />))
+  expect(parent.textContent).toContain("September 2026 · in progress")
+  expect(parent.textContent).toContain("Partial month through 1 Sep 2026, 00:04 UTC")
 })
 
 async function type(index: number, value: string) {

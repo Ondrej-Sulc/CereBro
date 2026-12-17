@@ -10,14 +10,12 @@ import { AdminHeader } from "../components/admin-header"
 import { Refresh } from "../components/refresh"
 import { SectionLinks } from "../components/section-links"
 import { CostEstimate } from "./costs"
-import { euro, percent } from "./format"
+import { euro, percent, utcDateRange, utcDayMonth } from "./format"
 import { readBusinessReport } from "./report"
 
 export const metadata: Metadata = { title: "Business – CereBro Admin" }
 export const dynamic = "force-dynamic"
 
-const date = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" })
-const fullDate = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZone: "UTC" })
 const n = (value: number) => value.toLocaleString("en-GB")
 
 function Metric({ name, value, detail }: { name: string; value: string; detail: string }) {
@@ -48,7 +46,7 @@ function Bars({ title, data, money }: { title: string; data: { start: Date; valu
       <h3 className="text-sm font-medium">{title}</h3>
       {data.map(({ start, value }) => (
         <div key={start.toISOString()} className="flex items-center gap-3 text-xs">
-          <span className="w-12 shrink-0 text-muted-foreground">{date.format(start)}</span>
+          <span className="w-12 shrink-0 text-muted-foreground">{utcDayMonth(start)}</span>
           <div className="h-2 flex-1 overflow-hidden rounded-sm bg-muted" aria-hidden>
             <div className={money ? "h-full bg-emerald-400" : "h-full bg-cyan-400"} style={{ width: `${100 * value / high}%` }} />
           </div>
@@ -70,7 +68,7 @@ export default async function BusinessPage() {
   const empty = batches - productive
   return (
     <div className="ph-no-capture ph-mask space-y-6">
-      <AdminHeader id="business" description={`Trends · 30 complete days · ${fullDate.formatRange(start, new Date(end.getTime() - 1))} UTC`}>
+      <AdminHeader id="business" description={`Trends · 30 complete days · ${utcDateRange(start, end)} UTC`}>
         <Link href="/admin/support" className="text-sm text-cyan-300 hover:underline">Manage support</Link>
         <Refresh />
       </AdminHeader>
