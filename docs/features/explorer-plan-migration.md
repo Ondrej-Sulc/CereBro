@@ -42,7 +42,9 @@ Use the map and original path context for review. Path numbers, labels, display 
 
 A shared corridor or boss with exactly one legacy path may explicitly map to `{}`. Its placements must occur on every walk under its parent. At real forks every pair of alternatives must disagree at a junction. The validator checks branch and sibling reachability, including inactive branches. A missing decision on the imported walk blocks the copy.
 
-The importer compares the mapped encounters in sequence, first on the full selected walk and then through any objective endpoint. Native fights without authored advice are fine. A different order, missing occurrence or extra mapped fight blocks the copy.
+The importer checks the order of mapped encounters on every selectable route, including unselected branches. For each objective it also checks the routes to the finish using only required choices. A fight recorded after the classic cutoff must never surface on a different route to that finish. Recommendations and imported defaults cannot hide a conflict. The check follows the graph to each mapped placement's first occurrence, so crossing another tile in the same encounter region does not add a fight. Native fights without authored advice are fine.
+
+The selected walk is checked again against the player's actual classic choices, both in full and through any objective endpoint. A different order, missing occurrence or extra mapped fight blocks the copy. Unverifiable routes stay in the classic planner.
 
 ### Repeated copies of a shared fight
 

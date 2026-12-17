@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { verifyLegacyOrder, type LegacyOrder } from "./legacy-order";
 import { legalViews, RouteError } from "./route-graph";
 import type { PlanSource, PlanSourceRef, RouteChoices } from "./route-types";
 
@@ -30,6 +31,7 @@ export type LegacyDefinition = {
 type LegacyChoice = { questRouteSectionId: string; questRoutePathId: string };
 type LegacyAncestry = Map<string | null, LegacyChoice[]>;
 type AliasGroups = Map<string, { section: string; copies: Map<string, LegacyChoice[]> }>;
+type VerifiedBinding = { groups: AliasGroups; order: LegacyOrder; source?: PlanSource };
 
 // Install only audited, completed entries here. Never read a player export or env-supplied manifest.
 export const reviewedLegacyBindings: readonly LegacyBindingEntry[] = [];
@@ -152,8 +154,8 @@ export function getLegacyBinding(
   return binding;
 }
 
-/** A null result blocks both authoring and progress. A valid binding without copies returns an empty map. */
-export function verifyLegacyBinding(binding: LegacyBinding, quest: LegacyDefinition, source?: PlanSource): AliasGroups | null {
+/** A null result blocks both authoring and progress. */
+export function verifyLegacyBinding(binding: LegacyBinding, quest: LegacyDefinition, source?: PlanSource): VerifiedBinding | null {
   if (source ? !matchesSource(source, binding) : !validAliases(binding) || !dictionary(binding.paths)) return null;
   if (binding.schemaVersion !== 1 || binding.questPlanId !== quest.id ||
       (binding.definitionDigest !== undefined && binding.definitionDigest !== legacyDefinitionDigest(quest)) ||
@@ -206,8 +208,16 @@ export function verifyLegacyBinding(binding: LegacyBinding, quest: LegacyDefinit
     if (!sameIds(branches.map(c => c.questRoutePathId), section.paths.map(p => p.id))) return null;
     groups.set(placement, { section: section.id, copies });
   }
-  if (source && !verifyBranches(source, binding, quest, ancestry, groups)) return null;
-  return groups;
+  const order: LegacyOrder = new Map();
+  for (const { id, sequence, routePathId } of quest.encounters) {
+    const placement = binding.encounters[id];
+    const rows = order.get(placement) ?? [];
+    const paths = new Map(ancestry.get(routePathId)!.map(c => [c.questRouteSectionId, c.questRoutePathId]));
+    rows.push({ id, sequence, paths });
+    order.set(placement, rows);
+  }
+  if (source && (!verifyBranches(source, binding, quest, ancestry, groups) || !verifyLegacyOrder(source, order))) return null;
+  return { groups, order, source };
 }
 
 export function isLegacyBindingCurrent(binding: LegacyBinding, quest: LegacyDefinition, source?: PlanSource): boolean {
@@ -216,7 +226,7 @@ export function isLegacyBindingCurrent(binding: LegacyBinding, quest: LegacyDefi
 
 /** Unlocked alternatives must still agree. Recommendations, defaults and fixed import edges are never locks. */
 export function lockedLegacyCopies(
-  binding: LegacyBinding, groups: AliasGroups,
+  binding: LegacyBinding, { groups, order, source }: VerifiedBinding,
   objective: { routeChoices: (LegacyChoice & { isLocked: boolean })[]; endpointEncounterId: string | null } | null,
 ) {
   const locks = new Map(objective?.routeChoices.filter(c => c.isLocked).map(c => [c.questRouteSectionId, c.questRoutePathId]));
@@ -229,7 +239,10 @@ export function lockedLegacyCopies(
   const endpoint = objective?.endpointEncounterId;
   if (endpoint !== undefined && endpoint !== null) {
     const id = binding.encounters[endpoint];
-    if (!Object.hasOwn(binding.encounters, endpoint) || (groups.has(id) && selected.get(id) !== endpoint)) return null;
+    const target = order.get(id)?.find(row => row.id === endpoint);
+    if (!source || !target || (groups.has(id) && selected.get(id) !== endpoint)) return null;
+    const required = resolveLegacyChoices(binding, objective!.routeChoices.filter(c => c.isLocked));
+    if (!required || !verifyLegacyOrder(source, order, { id, sequence: target.sequence, required, locked: selected })) return null;
   }
   return selected;
 }

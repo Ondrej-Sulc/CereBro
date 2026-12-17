@@ -122,7 +122,8 @@ describe("forced legacy corridors on the Necropolis graph", () => {
     expect(() => projectLegacyRun(source, binding, plan, before[1])).toThrow("binding");
     // Reviewing the new digest cannot make a reordered continuation match the actual walk.
     binding.definitionDigest = legacyDefinitionDigest(quest);
-    expect(() => projectLegacyRun(source, binding, plan, before[1])).toThrow("route");
+    expect(project()).toBeNull();
+    expect(() => projectLegacyRun(source, binding, plan, before[1])).toThrow("binding");
   });
 
   it("rejects a shared placement which also appears outside the parent branch", () => {

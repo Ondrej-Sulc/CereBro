@@ -184,7 +184,7 @@ describe("reviewed Necropolis port with synthetic legacy IDs", () => {
     [first.sequence, later.sequence] = [later.sequence, first.sequence];
     expect(() => projectLegacyRun(source, binding, plan, guide)).toThrow("binding");
     binding.definitionDigest = legacyDefinitionDigest(plan.questPlan);
-    expect(() => projectLegacyRun(source, binding, plan, guide)).toThrow("route");
+    expect(() => projectLegacyRun(source, binding, plan, guide)).toThrow("binding");
   });
 
   it("rejects differing alias values, missing copies, malformed selections and invalid scopes", () => {

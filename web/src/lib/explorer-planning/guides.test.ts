@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { basePlanGuide, enforcedRules, hasSwapModeConflict, validateGuidePick } from "./guide-rules";
 import { loadBoundPlanGuides, loadPlanGuides, projectPlanGuides, type PlanGuideDefinition } from "./guides";
 import { legacyDefinitionDigest, type LegacyBinding } from "./legacy-bindings";
+import { projectLegacyRun, type LegacyPlayerPlan } from "./legacy-progress";
 import { resolveRoute } from "./route";
 import type { PlanSource } from "./route-types";
 
@@ -61,6 +62,102 @@ function fixture() {
   };
   return { quest, binding, objective, fight };
 }
+
+// A sparse classic map. Left is selected, Right has a private revive count and
+// each opening has a distinct forced copy of the same fight before the finish.
+function forkFixture() {
+  const { quest, binding, objective, fight } = fixture();
+  const map = structuredClone(source);
+  map.nodes.shared.next = ["finish"];
+  map.nodes.finish = { id: "finish", next: ["end"], encounterIds: ["map-finish"] };
+  map.encounters.push({ ...map.encounters[2], id: "map-finish", nodeId: "finish" });
+  fight.sequence = 5;
+  binding.encounters[fight.id] = "map-finish";
+  objective.routeChoices = [];
+  const left = { ...choice, questRoutePathId: "legacy-left" };
+  objective.routeRecommendations[0].choices = [left];
+  for (const [i, side] of ["left", "right"].entries()) {
+    const section = "section-" + side, path = "forced-" + side, id = "shared-" + side;
+    quest.routeSections.push({ id: section, order: i + 1, parentPathId: "legacy-" + side, paths: [{ id: path, order: 0 }] });
+    binding.paths[section] = { [path]: {} };
+    quest.encounters.push({ ...fight, id, sequence: i === 0 ? 2 : 4, routePathId: path, defenderId: 21 });
+    binding.encounters[id] = "map-shared";
+  }
+  binding.aliases = { "map-shared": ["shared-left", "shared-right"] };
+  // The native left fight intentionally has no authored entry.
+  const right = { ...fight, id: "right-only", sequence: 3, routePathId: "legacy-right", defenderId: 22 };
+  quest.encounters.push(right, { ...fight, id: "after", sequence: 6, defenderId: 23 });
+  binding.encounters[right.id] = "map-right";
+  binding.encounters.after = "map-end";
+  binding.definitionDigest = legacyDefinitionDigest(quest);
+  const plan: LegacyPlayerPlan = {
+    id: "original", playerId: "private-profile", questPlanId: quest.id, questPlan: quest,
+    questObjectiveId: objective.id, scopeKey: "objective:" + objective.id,
+    questObjective: { ...objective, questPlanId: quest.id }, routeChoices: [left], synergyChampions: [],
+    encounters: [{ questEncounterId: right.id, selectedChampionId: null, selectedChampionStars: null,
+      prefightChampionId: null, prefightChampionStars: null, revivesUsed: 9 }],
+  };
+  return { map, plan, quest, right, binding, project: () => projectPlanGuides(map, binding, quest) };
+}
+
+describe("migration across selectable branches", () => {
+  it("keeps legitimate sibling sequences independent and permits native fights with no classic row", () => {
+    const { map, plan, binding, project } = forkFixture();
+    const guide = project()![1];
+    for (const [path, total] of [["legacy-left", 0], ["legacy-right", 9]] as const) {
+      plan.routeChoices[0].questRoutePathId = path;
+      const input = projectLegacyRun(map, binding, plan, guide);
+      const route = resolveRoute(map, { rules: guide.rules, choices: input.choices, strict: true });
+      expect(route.encounters.reduce((sum, e) => sum + (input.selections[e.id]?.revivesUsed ?? 0), 0)).toBe(total);
+      expect(input.selections["map-right"].revivesUsed).toBe(9);
+    }
+  });
+
+  it.each([["a post-endpoint pick", 7], ["a reversed fight before the endpoint", 4]] as const)(
+    "quarantines %s on a dormant branch even with a refreshed digest", (_, sequence) => {
+      const { map, plan, quest, right, binding, project } = forkFixture();
+      const guide = project()![1];
+      if (sequence === 4) quest.encounters.find(e => e.id === "shared-right")!.sequence = 3;
+      right.sequence = sequence;
+      binding.definitionDigest = legacyDefinitionDigest(quest);
+      const original = structuredClone(plan);
+      expect(project()).toBeNull();
+      expect(() => projectLegacyRun(map, binding, plan, guide)).toThrow("binding");
+      expect(plan).toEqual(original);
+      plan.routeChoices[0].questRoutePathId = "legacy-right";
+      expect(() => projectLegacyRun(map, binding, plan, guide)).toThrow("binding");
+    },
+  );
+
+  it("counts a mapped region at its first crossing even if the native walk enters another tile of it", () => {
+    const { map, plan, binding, project } = forkFixture();
+    map.encounters.find(e => e.id === "map-shared")!.kind = "region";
+    map.nodes.finish.encounterIds.push("map-shared");
+    const guide = project()![1];
+    expect(projectLegacyRun(map, binding, plan, guide).selections["map-right"].revivesUsed).toBe(9);
+  });
+
+  it("checks a sparse map with millions of native walks without expanding routes", () => {
+    const { map, project } = forkFixture();
+    for (let i = 0; i < 24; i++) {
+      const fork = "fork-" + i, a = "a-" + i, b = "b-" + i;
+      map.nodes[fork] = { id: fork, next: [a, b], encounterIds: [] };
+      for (const id of [a, b]) map.nodes[id] = { id, next: [map.start], encounterIds: [] };
+      map.start = fork;
+    }
+    expect(project()?.map(g => g.scopeKey)).toEqual(["base", "objective:immutable"]);
+  });
+
+  it("rejects a later classic fight on the same native finish tile even when the full walk is ordered", () => {
+    const { map, plan, binding, project } = forkFixture();
+    const guide = project()![1];
+    map.nodes.end.encounterIds = [];
+    map.nodes.finish.encounterIds.push("map-end");
+    map.encounters.find(e => e.id === "map-end")!.nodeId = "finish";
+    expect(project()).toBeNull();
+    expect(() => projectLegacyRun(map, binding, plan, guide)).toThrow("route");
+  });
+});
 
 describe("reviewed guide projection", () => {
   it("does no database work for an unbound map and has no public demo selector", async () => {
