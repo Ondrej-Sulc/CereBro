@@ -10,6 +10,7 @@ import { basePlanGuide } from "@/lib/explorer-planning/guide-rules";
 import { loadNecropolisChallenges } from "@/lib/explorer-planning/guide-necropolis";
 import type { ExplorerRun, RunChampion, SaveRunInput } from "@/lib/explorer-quest-runs/types";
 import { PlanScreen } from "./planning/plan-screen";
+import { ObjectivePreview } from "./planning/objective-preview";
 import { progressOf, startDraft } from "./planning/run-draft";
 import type { PlanScreenProps } from "./planning/scene";
 import { QuestMapExplorer } from "./quest-map-explorer";
@@ -43,6 +44,10 @@ beforeAll(async () => {
   const tags = [
     {id:14,name:"Deathless",category:"Organization"},
     {id:15,name:"Carina's Challengers",category:"Carina's Challenges"},
+    {id:76,name:"God",category:"Attributes"},
+    {id:33,name:"Cul's Worthy",category:"Organization"},
+    {id:63,name:"10 Year Challenge",category:"Carina's Challenges"},
+    {id:88,name:"Dimensional Being",category:"Attributes"},
   ];
   const db = {tag:{findMany:vi.fn().mockResolvedValue(tags)}} as unknown as Prisma.TransactionClient;
   necro.guides.push(...await loadNecropolisChallenges(necro.source,db));
@@ -199,6 +204,73 @@ describe("planning on the actual Explorer map", () => {
     expect(order()).toEqual(original);
     expect(get("[data-focused-fight]").textContent).toContain("Owned fighter");
     expect(get('[aria-label="Team on this route"]').textContent).toContain("1 / 5");
+  });
+
+  it("previews all seven objectives with the actual route, optional suggestions and exact required team", async () => {
+    const url = (gameId:string|null) => "/fixture/" + gameId + ".png";
+    const source = {...necro.source,encounters:necro.source.encounters.map(f => ({...f,imageUrl:url(f.gameId)}))};
+    const {members} = necro.guides.find(g => g.slug === "deathless")!.requiredTeam!;
+    const fighters = members.map((member,i) => ({...champion,...member,id:10+i,imageUrl:url(member.gameId)}));
+    const workspace = {...necro.workspace,champions:[
+      {...champion,name:members[0].name,imageUrl:"/wrong-version.png"},...fighters.reverse(),
+    ]};
+    await render(<PlanScreen {...necro} workspace={workspace} source={source} location={{path:"2"}}/>);
+    await tap(marker("ex_jubilee"));
+    const chosen = order();
+    expect(chosen[0]).toBe(idOf("ex_jubilee"));
+    await tap('[aria-label^="Choose objective"]');
+    const card = (slug:string) => get('dialog button[data-objective="' + slug + '"]');
+    const images = (slug:string) => [...card(slug).querySelectorAll("img")].map(image => image.getAttribute("src"));
+    expect(document.querySelectorAll("dialog button[data-objective]")).toHaveLength(7);
+    expect(card("base").getAttribute("aria-pressed")).toBe("true");
+    for (const [slug,first,last,count] of [
+      ["base","ex_jubilee","grandmaster_blackorder",15],
+      ["masterful-mutants","ex_sauron","ex_psychoman",7],
+      ["worthy-gods","ex_titania","ex_psychoman",7],
+      ["carinas-challengers","ex_jubilee","ex_sunspot",7],
+      ["ten-year-challenge","ex_titania","grandmaster_blackorder",15],
+      ["out-of-this-world","ex_odin","ex_sunspot",7],
+    ] as const) {
+      expect(card(slug).textContent).toContain(count + " fights on this route");
+      expect(card(slug).textContent).toContain("Defenders");
+      expect(images(slug)).toHaveLength(4);
+      expect(images(slug)[0]).toBe(url(first));
+      expect(images(slug).at(-1)).toBe(url(last));
+    }
+    expect(card("carinas-challengers").textContent).toContain("Right → Path 4 required");
+    expect(card("ten-year-challenge").textContent).toContain("1 suggested");
+    expect(card("ten-year-challenge").textContent).not.toContain("required");
+    expect(card("deathless").textContent).toContain("Required team");
+    expect(card("deathless").textContent).toContain("7★ each");
+    expect(images("deathless")).toEqual(members.map(member => url(member.gameId)));
+    expect(card("deathless").querySelector('[role="img"]')?.getAttribute("aria-label")).toContain(members[0].name);
+    expect(card("deathless").textContent).not.toContain("Defenders");
+    await tap('[data-objective="masterful-mutants"]');
+    expect(order()[0]).toBe(idOf("ex_sauron"));
+    await tap('[aria-label^="Choose objective"]');
+    expect(images("base")[0]).toBe(url("ex_jubilee"));
+    await tap('[data-objective="base"]');
+    expect(order()).toEqual(chosen);
+  });
+
+  it("gives authored objective covers priority and labels only the fights in a preview", async () => {
+    const option = necro.guides[0];
+    const {route} = startDraft(necro.source,option,[]);
+    const previewRoute = vi.fn(() => route);
+    const planner = {previewRoute,champions:[]};
+    await render(<ObjectivePreview option={{...option,imageUrl:"/fixture/art.jpg"}} planner={planner}/>);
+    expect(get("img").getAttribute("src")).toBe("/fixture/art.jpg");
+    expect(previewRoute).not.toHaveBeenCalled();
+    const first = {...route.encounters[0],imageUrl:null};
+    previewRoute.mockReturnValue({...route,encounters:[first]});
+    await act(async () => root!.render(<ObjectivePreview option={option} planner={planner}/>));
+    expect(get('[role="img"]').getAttribute("aria-label")).toBe(first.name);
+    expect(document.body.textContent).toContain("1 fight on this route");
+    expect(document.querySelector("img,svg")).toBeNull();
+    previewRoute.mockReturnValue({...route,encounters:[]});
+    await act(async () => root!.render(<ObjectivePreview option={option} planner={planner}/>));
+    expect(document.body.textContent).toBe("No recorded fights on this route");
+    expect(document.querySelector("img,svg")).toBeNull();
   });
 
   it("changes objective without overwriting the first draft and explains blocked paths and short finishes", async () => {

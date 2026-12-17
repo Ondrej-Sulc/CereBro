@@ -343,8 +343,44 @@
   overflow:hidden;
 }
 .objectives > button:hover,.fork > button:hover:not(:disabled) { border-color:#65cce3; }
-.objectiveCover { width:calc(100% + 28px); max-width:none; height:auto; aspect-ratio:2.55; object-fit:cover; margin:-14px -14px 5px; }
-.objectiveIcon { display:grid; place-items:center; background:#0c2c3c; border-radius:9px; padding:8px; color:var(--p-aqua); }
+.objectiveCover,.preview { order:-1; width:calc(100% + 28px); max-width:none; margin:-14px -14px 2px; }
+.objectiveCover { height:auto; aspect-ratio:2.55; object-fit:cover; }
+.preview {
+  display:grid;
+  gap:7px;
+  padding:10px 14px 12px;
+  color:#bedcf2;
+  border-bottom:1px solid #264059;
+  background:linear-gradient(112deg,#18364f,#0a1728);
+}
+.preview[data-preview=team] { color:#dacafa; background:linear-gradient(112deg,#302952,#141d35); }
+[aria-pressed=true] > .preview { color:var(--p-aqua); border-bottom-color:#236578; background:linear-gradient(112deg,#154457,#0b2233); }
+.previewLabel,.previewFaces,.previewArrow { display:flex; align-items:center; }
+.previewLabel {
+  gap:4px;
+  flex-wrap:wrap;
+  justify-content:space-between;
+  font-size:11px;
+  font-weight:650;
+  letter-spacing:.045em;
+  text-transform:uppercase;
+}
+.previewLabel > span { font-weight:500; text-transform:none; letter-spacing:0; color:#c7d9e8; }
+.previewFaces { gap:5px; flex-wrap:wrap; }
+.preview[data-preview=team] .previewFaces { justify-content:space-between; }
+.previewFaces > .portrait {
+  width:min(42px,18%);
+  aspect-ratio:1;
+  border-color:#68859e;
+  color:#c5ddec;
+  font-size:13px;
+  font-weight:650;
+}
+.preview[data-preview=team] .portrait { width:min(40px,calc((100% - 20px) / 5)); }
+.previewArrow { flex:1; justify-content:center; min-width:17px; color:#8fc5e4; }
+.previewArrow::before { content:""; flex:1; margin-right:-5px; border-top:1px dashed #59849d; }
+.previewArrow + .portrait { border-color:#ebaf71; }
+.baseInfo { font-size:13px; font-weight:400; color:#c0d5e5; }
 .objectiveName { width:100%; font-size:16px; font-weight:680; }
 .objectives > button > small { color:var(--p-subtle); }
 .objectives > button > .facts { margin-top:auto; }

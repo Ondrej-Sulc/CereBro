@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import Image from "next/image";
 import Link from "next/link";
 import {
   ArrowLeft, ArrowUpRight, Check, ChevronDown, Copy, Flag, FolderOpen, Link2, LockKeyhole,
@@ -10,6 +9,7 @@ import {
 import { RUN_TITLE_MAX } from "@/lib/explorer-quest-runs/types";
 import type { PlanGuide } from "@/lib/explorer-planning/guide-types";
 import { planHref } from "./run-draft";
+import { ObjectivePreview } from "./objective-preview";
 import { GuideVideoLink, PlanDialog, Portrait, guideLabels } from "./plan-ui";
 import type { Planner } from "./use-run-planner";
 import s from "./plan.module.css";
@@ -39,11 +39,13 @@ function Objectives({ planner, close }: Control) {
           const active = option.scopeKey === guide.scopeKey;
           return <button type="button" key={option.scopeKey} data-objective={option.slug}
             aria-pressed={active} onClick={() => { if (active || start(option, "switch")) close(); }}>
-            {option.imageUrl ? <Image className={s.objectiveCover} src={option.imageUrl} width={330} height={138} alt="" unoptimized/> :
-              <span className={s.objectiveIcon}><Target size={20}/></span>}
             <span className={s.objectiveName}>{labelOf(option)}{active && <Check size={17}/>}</span>
+            <ObjectivePreview option={option} planner={planner}/>
             {option.shortTitle && option.title !== option.shortTitle && <small>{option.title}</small>}
             {option.description && <span className={s.description}>{option.description}</span>}
+            {option.scopeKey === "base" && !option.description && <span className={s.baseInfo}>
+              Plan your own run with the quest’s standard rules.
+            </span>}
             <GuideFacts planner={planner} guide={option}/>
             {option.requiredTeam ? <small>All {option.requiredTeam.members.length} required · {option.requiredTeam.stars}★</small>
               : option.unlimitedSwaps ? <small>Unlimited swaps</small>

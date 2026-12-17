@@ -80,13 +80,18 @@ export function useRunPlanner({ source, guides, workspace, scopeKey, location }:
     window.history.replaceState(null, "", href);
   }
 
+  function objectiveDraft(option:PlanGuide) {
+    if (option.scopeKey === guide.scopeKey) return draft;
+    return otherDrafts.get(option.scopeKey) ?? startDraft(source, option, runs);
+  }
+
   function start(guide: PlanGuide, mode: "switch" | "empty" | "copy") {
     if (!canEdit) return false;
     if (mode === "empty" && draft.dirty && !window.confirm("Start a new run and discard the unsaved changes in this run?")) return false;
     const next = mode === "copy"
       ? { ...draft, title:newTitle(source, guide, runs), saved:null, dirty:true, createKey:undefined,
         copyOf:saved ? { id:saved.id, revision:saved.revision } : draft.copyOf }
-      : (mode === "switch" && otherDrafts.get(guide.scopeKey)) || startDraft(source, guide, runs);
+      : mode === "switch" ? objectiveDraft(guide) : startDraft(source, guide, runs);
     if (guide.scopeKey !== draft.guide.scopeKey) {
       const book = new Map(otherDrafts);
       book.set(draft.guide.scopeKey, draft);
@@ -248,6 +253,7 @@ export function useRunPlanner({ source, guides, workspace, scopeKey, location }:
     source, guides, champions, runs, draft, route, guide, saved, focused, selections,
     team, limit, tooMany, conflict, inspected, readOnly, profileId, canEdit, canSave, canShare, notice, busy,
     start, rename, target, inspect, showFight, pick, updateFight, recommend, removeSynergy, save, share,
+    previewRoute: (option:PlanGuide) => objectiveDraft(option).route,
     explainLocked: (text:string) => setNotice({kind:"error",text}),
     closeInspection: () => { setInspected(null); setNotice(null); },
   };
