@@ -1,4 +1,5 @@
 import { PostHog } from "posthog-node";
+import { redactPlannerTelemetry } from "./planner-addresses";
 import { getAppVersion } from "@/lib/app-version";
 import { getRequestContext } from "@/lib/request-context";
 import { ObservabilityEvents, type ObservabilityEventName, type ProductEventName } from "./events";
@@ -47,6 +48,8 @@ function getPostHogServer(): PostHog | null {
     host,
     flushAt: 1,
     flushInterval: 0,
+    // Runs after captureException has constructed its message and stack frames.
+    before_send: redactPlannerTelemetry,
   });
 
   return globalThis.__POSTHOG_SERVER__;

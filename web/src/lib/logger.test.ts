@@ -20,6 +20,10 @@ it("reuses one logger across module reloads and retains the current request cont
       requestContextStorage.run({correlationId:'reload-'+cycle}, () => logger.info({reloadProbe:true}, 'Reload context probe'));
       counts.push(process.listenerCount('exit'));
     }
+    const msg = 'Open failed: /quests/q?plan=1&share=private-token';
+    console.error(new Error(msg));
+    console.warn('Redirect to %s', '/quests/q?resume=private-nonce');
+    Array.from(loggers)[0].error({err:new Error(msg), path:'/planning/quests/saved/private-run'}, 'Failed request');
     console.log(JSON.stringify({reloadReport:true,loggers:loggers.size,contexts:contexts.size,counts}));
   `
   const result = spawnSync(process.execPath, ["-e", script], { cwd: path.resolve("."), encoding: "utf8", timeout: 15000,
@@ -27,6 +31,12 @@ it("reuses one logger across module reloads and retains the current request cont
   expect(result.status, result.stderr).toBe(0)
   const rows: Record<string, unknown>[] = result.stdout.trim().split(/\r?\n/).map(line => JSON.parse(line) as Record<string, unknown>)
   const report = rows.find(row => row.reloadReport)!
+  expect(result.stdout + result.stderr).not.toContain("private-")
+  expect(result.stderr).toContain("Redirect to /quests/q?resume=[redacted]")
+  expect(rows.find(row => row.msg === 'Failed request')).toMatchObject({
+    path: '/planning/quests/saved/[redacted]',
+    err: { message: 'Open failed: /quests/q?plan=1&share=[redacted]' },
+  })
   expect(report.loggers).toBe(1)
   expect(report.contexts).toBe(1)
   const counts = report.counts as number[]

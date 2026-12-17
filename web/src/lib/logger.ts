@@ -1,4 +1,6 @@
+import { format } from 'node:util';
 import pino from 'pino';
+import { redactPlannerAddresses } from './observability/planner-addresses';
 import { getRequestContext } from './request-context';
 import { isExpectedFrameworkInterruption } from './expected-framework-errors';
 
@@ -8,6 +10,8 @@ export { isAbortedResponse } from './expected-framework-errors';
 // Reuse the process-wide logger so Pino does not add another exit handler.
 const logger = globalThis.__CEREBRO_WEB_LOGGER__ ??= pino({
   level: process.env.LOG_LEVEL || 'info',
+  // Include Pino's serialized Error message, stack and cause.
+  hooks: { streamWrite: redactPlannerAddresses },
   formatters: {
     level(label) {
       return { level: label };
@@ -48,16 +52,24 @@ if (typeof window === 'undefined' && !globalThis.__LOGGER_INITIALIZED__) {
   const originalError = console.error;
   const originalWarn = console.warn;
 
+  // Pino's stream hook does not cover the separate console copy. Preserve the
+  // original arguments for Next's error handling unless they contain a private link.
+  const forward = (write: (...args: unknown[]) => void, args: unknown[]) => {
+    const message = format(...args);
+    const safe = redactPlannerAddresses(message);
+    write.apply(console, safe === message ? args : [safe]);
+  };
+
   console.error = (...args: unknown[]) => {
     logger.error({ consoleArgs: formatArgs(args) }, 'console.error');
     // We still call the original to ensure it appears in the terminal during dev
     // and because Next.js might be doing its own interception.
-    originalError.apply(console, args);
+    forward(originalError, args);
   };
 
   console.warn = (...args: unknown[]) => {
     logger.warn({ consoleArgs: formatArgs(args) }, 'console.warn');
-    originalWarn.apply(console, args);
+    forward(originalWarn, args);
   };
 
   // Lazy import to avoid circular dependency (logger -> discord-alert -> logger)
