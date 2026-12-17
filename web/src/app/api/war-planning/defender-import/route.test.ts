@@ -262,10 +262,59 @@ it("saves the reviewed selection to the targeted battlegroup", async () => {
   expect(mocks.capture).toHaveBeenCalledExactlyOnceWith(ProductEvents.warDefenderImportSaveFinished, {
     alliance_id: allianceId,
     access_mode: "paid",
+    alliance_cohort: expect.stringMatching(/^[a-f0-9]{64}$/),
     selected_node_count: 1,
     changed_node_count: 1,
     outcome: "success",
     status: 200,
     duration_ms: expect.any(Number),
   });
+});
+
+it("returns only the pooled progress at commit for an officer's useful free-war save", async () => {
+  mocks.db.warDefenseImportTrial.findUnique.mockResolvedValue({ warId: "war" });
+  mocks.db.supportDonation.findMany.mockResolvedValueOnce([]).mockResolvedValueOnce([
+    { amountMinor: 2475, stripeSubscriptionId: null, createdAt: new Date(Date.now() - 60_000) },
+  ]);
+  const result = await PUT(saveRequest());
+  expect(result.headers.get("Cache-Control")).toBe("private, no-store");
+  expect(await result.json()).toEqual({
+    changed: 1, trialFunding: { currentMonthMinor: 2475, thresholdMinor: 2500 },
+  });
+  expect(mocks.capture).toHaveBeenCalledExactlyOnceWith(ProductEvents.warDefenderImportSaveFinished, {
+    alliance_id: allianceId, access_mode: "trial_active", changed_node_count: 1, outcome: "success",
+    alliance_cohort: expect.stringMatching(/^[a-f0-9]{64}$/), trial_funding_eligible: true,
+    selected_node_count: 1, status: 200, duration_ms: expect.any(Number),
+  });
+});
+
+it("uses paid access if the goal is met between review and commit", async () => {
+  mocks.db.warDefenseImportTrial.findUnique.mockResolvedValue({ warId: "war" });
+  mocks.db.supportDonation.findMany.mockResolvedValueOnce([]);
+  expect(await (await PUT(saveRequest())).json()).toEqual({ changed: 1 });
+  expect(mocks.capture).toHaveBeenCalledWith(ProductEvents.warDefenderImportSaveFinished, expect.objectContaining({
+    access_mode: "paid", changed_node_count: 1,
+  }));
+});
+
+it.each([
+  { ...actor, isOfficer: false, isPlanner: true },
+  { ...actor, allianceId: "other", isBotAdmin: true },
+])("preserves planning access without disclosing the trial balance to $allianceId (officer $isOfficer)", async profile => {
+  mocks.actor.mockResolvedValue(profile);
+  mocks.db.supportDonation.findMany.mockResolvedValue([]);
+  mocks.db.warDefenseImportTrial.findUnique.mockResolvedValue({ warId: "war" });
+  expect(await (await PUT(saveRequest())).json()).toEqual({ changed: 1 });
+});
+
+it("omits trial funding when the save changes nothing or the caller cannot plan", async () => {
+  mocks.db.supportDonation.findMany.mockResolvedValue([]);
+  mocks.db.warDefenseImportTrial.findUnique.mockResolvedValue({ warId: "war" });
+  mocks.db.warFight.findMany.mockResolvedValue([{ defenderId: 54, node: { nodeNumber: 37 } }]);
+  expect(await (await PUT(saveRequest())).json()).toEqual({ changed: 0 });
+  mocks.actor.mockResolvedValue({ ...actor, isOfficer: false });
+  const denied = await PUT(saveRequest());
+  expect(denied.status).toBe(403);
+  expect(await denied.json()).not.toHaveProperty("trialFunding");
+  expect(mocks.capture).toHaveBeenCalledOnce();
 });

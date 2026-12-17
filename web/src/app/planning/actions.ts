@@ -13,6 +13,7 @@ import { WarFight, WarMapType, War, Alliance, WarResult, ChampionClass, Prisma }
 import { revalidatePath } from "next/cache";
 import { getUserPlayerWithAlliance } from "@/lib/auth-helpers";
 import { canPlanAllianceWar } from "@/lib/alliance-permissions";
+import { trackStandardWarCreated } from "@/lib/alliance-funding-metrics";
 import { ChampionImages } from "@/types/champion";
 import { config } from "@cerebro/core/config";
 import { validateNodeAssignment } from "@cerebro/core/data/war-planning/path-logic";
@@ -359,6 +360,7 @@ export const createWar = withActionContext('createWar', async (formData: FormDat
       return newWar;
     });
 
+    if (data.mapType === WarMapType.STANDARD) trackStandardWarCreated(player.allianceId);
     revalidatePath("/planning");
 
     return { success: true, warId: war.id };

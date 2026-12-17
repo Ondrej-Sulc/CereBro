@@ -8,6 +8,7 @@ import { captureClientEvent } from "@/lib/observability/client";
 import { ProductEvents } from "@/lib/observability/events";
 import type { WarDefenseImportMode, WarDefenseImportPreview } from "@/lib/war-defense-import";
 import { DefenderImportDialog } from "./defender-import-dialog";
+import { useDefenderImportFeedback } from "./defender-import-feedback";
 import { DefenderImportUnlockDialog } from "./defender-import-unlock-dialog";
 
 vi.mock("@/components/comboboxes/ChampionCombobox", () => ({
@@ -24,9 +25,9 @@ vi.mock("@/components/comboboxes/ChampionCombobox", () => ({
     </select>
   ),
 }));
-vi.mock("@/hooks/use-toast", () => ({ useToast: () => ({ toast: vi.fn() }) }));
+vi.mock("@/hooks/use-toast", () => ({ useToast: () => ({ toast }) }));
 vi.mock("@/lib/observability/client", () => ({ captureClientEvent: vi.fn() }));
-const { refresh } = vi.hoisted(() => ({ refresh: vi.fn() }));
+const { refresh, toast } = vi.hoisted(() => ({ refresh: vi.fn(), toast: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
 
 const champions = [{ id: 1, name: "Domino" }, { id: 2, name: "Photon" }, { id: 3, name: "Rhino" }];
@@ -47,6 +48,7 @@ let container: HTMLDivElement;
 let root: Root;
 
 beforeEach(() => {
+  vi.clearAllMocks();
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   container = document.createElement("div");
   document.body.append(container);
@@ -116,6 +118,104 @@ it("explains the free war before scanning and refreshes the planner once it star
   await act(async () => action("Scan for free").click());
   expect(dialog().textContent).toContain("Review enemy defenders");
   expect(refresh).toHaveBeenCalledTimes(1);
+});
+
+function TrialPlanner({ bg = 2, eligible = true }: { bg?: number; eligible?: boolean }) {
+  const { showResult, notice } = useDefenderImportFeedback("war", eligible ? "alliance" : undefined);
+  return <>
+    <DefenderImportDialog key={bg} warId="war" battlegroup={bg} accessMode="trial_active" champions={champions}
+      onSaved={result => showResult(result, bg)} />
+    {notice}
+  </>;
+}
+
+async function saveTrialBatch(result: object) {
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(Response.json(preview)).mockResolvedValueOnce(Response.json(result)));
+  await act(async () => container.querySelector("button")!.click());
+  await chooseScreenshots(1);
+  await act(async () => action("Scan screenshots").click());
+  await act(async () => checkbox(2).click());
+  await act(async () => action("Save 2 defenders").click());
+}
+
+it("closes review and offers a member link for next war with the actual change count and exact shortfall", async () => {
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  vi.stubGlobal("navigator", { clipboard: { writeText } });
+  await act(async () => root.render(<TrialPlanner />));
+  await saveTrialBatch({ changed: 1, trialFunding: { currentMonthMinor: 2475, thresholdMinor: 2500 } });
+  expect(dialog()).toBeNull();
+  const notice = container.querySelector('[aria-label="Free war import"]')!;
+  expect(notice.textContent).toContain("Saved 1 defender to BG 2");
+  expect(notice.textContent).toContain("€24.75 of €25");
+  expect(notice.textContent).toContain("€0.25");
+  expect(notice.textContent).toContain("Monthly goal for next war");
+  expect(notice.querySelector("a")?.getAttribute("href")).toBe("/support/alliance/alliance");
+  expect(notice.textContent).not.toMatch(/sponsor for|give .* once|minute/i);
+  expect(toast).not.toHaveBeenCalled();
+  expect(captureClientEvent).toHaveBeenCalledExactlyOnceWith(ProductEvents.warDefenderImportTrialFundingShown,
+    { alliance_id: "alliance", location: "trial_save", source: "alliance_support" });
+  await act(async () => notice.querySelector<HTMLButtonElement>("button")!.click());
+  expect(writeText).toHaveBeenCalledExactlyOnceWith(window.location.origin + "/support/alliance/alliance");
+  expect(captureClientEvent).toHaveBeenLastCalledWith(ProductEvents.allianceSupportLinkCopied,
+    { alliance_id: "alliance", location: "trial_save", source: "alliance_support" });
+});
+
+it("keeps one nonblocking receipt across battlegroups and respects dismissal for the rest of the war visit", async () => {
+  const trial = { changed: 2, trialFunding: { currentMonthMinor: 0, thresholdMinor: 2500 } };
+  await act(async () => root.render(<TrialPlanner />));
+  await saveTrialBatch(trial);
+  expect(container.textContent).toContain("€0 of €25");
+  await act(async () => root.render(<TrialPlanner bg={3} />));
+  await saveTrialBatch(trial);
+  expect(container.textContent).toContain("Saved 2 defenders to BG 3");
+  expect(captureClientEvent).toHaveBeenCalledOnce();
+  await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Dismiss funding summary"]')!.click());
+  await act(async () => root.render(<TrialPlanner bg={1} />));
+  await saveTrialBatch(trial);
+  expect(container.querySelector('[aria-label="Free war import"]')).toBeNull();
+  expect(toast).toHaveBeenCalledExactlyOnceWith({ title: "Saved 2 defenders to BG 1" });
+  expect(captureClientEvent).toHaveBeenCalledOnce();
+});
+
+it("offers manual copy offline, records no false share and hides the receipt on a permission change", async () => {
+  vi.mocked(captureClientEvent).mockImplementationOnce(() => { throw new Error("offline"); });
+  vi.stubGlobal("navigator", { clipboard: { writeText: vi.fn().mockRejectedValue(new Error("denied")) } });
+  await act(async () => root.render(<TrialPlanner />));
+  await saveTrialBatch({ changed: 2, trialFunding: { currentMonthMinor: 600, thresholdMinor: 2500 } });
+  const notice = container.querySelector('[aria-label="Free war import"]')!;
+  await act(async () => notice.querySelector<HTMLButtonElement>("button")!.click());
+  expect(notice.querySelector("input")?.value).toBe(window.location.origin + "/support/alliance/alliance");
+  expect(captureClientEvent).toHaveBeenCalledOnce();
+  await act(async () => root.render(<TrialPlanner eligible={false} />));
+  expect(container.querySelector("input, a")).toBeNull();
+  expect(container.textContent).not.toContain("€");
+});
+
+it("uses ordinary confirmations for unchanged or already funded imports", async () => {
+  await act(async () => root.render(<TrialPlanner />));
+  await saveTrialBatch({ changed: 0 });
+  await saveTrialBatch({ changed: 2 });
+  expect(toast.mock.calls).toEqual([
+    [{ title: "Selected defenders are already on the plan" }], [{ title: "Saved 2 defenders to BG 2" }],
+  ]);
+  expect(container.textContent).not.toContain("€");
+  expect(captureClientEvent).not.toHaveBeenCalled();
+});
+
+it("rechecks access when returning to an open receipt and stops once the alliance is funded", async () => {
+  const focus = () => window.dispatchEvent(new Event("focus"));
+  await act(async () => root.render(<TrialPlanner />));
+  focus();
+  expect(refresh).not.toHaveBeenCalled();
+  await saveTrialBatch({ changed: 1, trialFunding: { currentMonthMinor: 500, thresholdMinor: 2500 } });
+  focus();
+  expect(refresh).toHaveBeenCalledOnce();
+  expect(container.textContent).toContain("pooled at save");
+  await act(async () => root.render(<TrialPlanner eligible={false} />));
+  expect(container.querySelector('[aria-label="Free war import"]')).toBeNull();
+  focus();
+  expect(refresh).toHaveBeenCalledOnce();
+  expect(captureClientEvent).toHaveBeenCalledOnce();
 });
 
 it("explains how to show node numbers before uploading and when none are found", async () => {

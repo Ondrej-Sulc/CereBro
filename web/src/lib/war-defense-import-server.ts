@@ -47,9 +47,9 @@ export async function checkImportTarget(
     throw new WarDefenseImportError("Screenshot import is available for standard maps with an open war plan.", 409);
   }
   const { allianceId } = war;
-  const access = await getWarDefenseImportAccess(allianceId, warId, db);
+  const access = await getWarDefenseImportAccess(allianceId, warId, db, actor.isOfficer ? actor.allianceId : null);
   if (access.mode === "locked") throw new WarDefenseImportError(trialUsedMessage, 403);
-  return { allianceId, mode: access.mode };
+  return { allianceId, ...access };
 }
 
 export async function startWarDefenseImportTrial(actor: Actor, warId: string) {
@@ -206,7 +206,12 @@ export async function saveWarDefenseImport(actor: Actor, target: ImportTarget, s
         }
       }
       const created = creates.length ? (await tx.warFight.createMany({ data: creates })).count : 0;
-      return { changed: updated + created };
+      const changed = updated + created;
+      return {
+        mode: access.mode,
+        changed,
+        trialFunding: changed > 0 && access.mode === "trial_active" ? access.trialFunding : undefined,
+      };
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2034") {

@@ -13,7 +13,7 @@ import type { AllianceScreenshotUnlockStatus } from "@/lib/support-status";
 
 const euros = new Intl.NumberFormat("en-US", { style: "currency", currency: "EUR", minimumFractionDigits: 0 });
 const eurosWithCents = new Intl.NumberFormat("en-US", { style: "currency", currency: "EUR" });
-const format = (minor: number) => (minor % 100 ? eurosWithCents : euros).format(minor / 100);
+export const formatFundingAmount = (minor: number) => (minor % 100 ? eurosWithCents : euros).format(minor / 100);
 type Mode = "payment" | "subscription";
 type Props = {
   allianceId: string;
@@ -29,7 +29,8 @@ function track(event: ProductEventName, allianceId: string, context = {}) {
   }
 }
 
-function CopyFundingLink({ allianceId, location }: Pick<Props, "allianceId" | "location">) {
+export function CopyFundingLink({ allianceId, location }: { allianceId: string; location: Props["location"] | "trial_save" }) {
+  const compact = location === "trial_save";
   const [copied, setCopied] = useState(false);
   const [manualLink, setManualLink] = useState("");
 
@@ -47,10 +48,10 @@ function CopyFundingLink({ allianceId, location }: Pick<Props, "allianceId" | "l
   }
 
   return (
-    <div className="space-y-2 border-t border-slate-800 pt-4">
+    <div className={compact ? "space-y-2" : "space-y-2 border-t border-slate-800 pt-4"}>
       <Button type="button" className="h-10 w-full gap-2" variant="outline" onClick={copy}>
         {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
-        <span aria-live="polite">{copied ? "Alliance link copied" : "Copy link for Discord"}</span>
+        <span aria-live="polite">{copied ? "Alliance link copied" : compact ? "Copy funding link" : "Copy link for Discord"}</span>
       </Button>
       {manualLink && (
         <label className="block text-xs text-slate-300">
@@ -59,7 +60,7 @@ function CopyFundingLink({ allianceId, location }: Pick<Props, "allianceId" | "l
             value={manualLink} onFocus={event => event.target.select()} />
         </label>
       )}
-      <p className="text-center text-xs text-slate-400">Only members signed in with an alliance profile can see the funding page.</p>
+      {!compact && <p className="text-center text-xs text-slate-400">Only members signed in with an alliance profile can see the funding page.</p>}
     </div>
   );
 }
@@ -141,17 +142,17 @@ function FundingActions({ allianceId, support, location }: Props) {
       ) : oneTimeMinor || monthlyMinor ? (
         <>
           {oneTimeMinor != null && oneTimeMinor > support.thresholdMinor - support.currentMonthMinor && (
-            <p>The minimum one-time contribution is {format(oneTimeMinor)}.</p>
+            <p>The minimum one-time contribution is {formatFundingAmount(oneTimeMinor)}.</p>
           )}
           <div className="flex flex-wrap gap-2">
             {oneTimeMinor != null && (
               <Button type="button" disabled={!!opening || refreshing} onClick={() => openCheckout("payment")} className="h-11 grow bg-indigo-600 text-white hover:bg-indigo-500">
-                {opening === "payment" ? "Opening checkout…" : `Give ${format(oneTimeMinor)} once`}
+                {opening === "payment" ? "Opening checkout…" : `Give ${formatFundingAmount(oneTimeMinor)} once`}
               </Button>
             )}
             {monthlyMinor != null && (
               <Button type="button" variant="outline" disabled={!!opening || refreshing} onClick={() => openCheckout("subscription")} className="h-11 grow">
-                {opening === "subscription" ? "Opening checkout…" : `Sponsor for ${format(monthlyMinor)}/month`}
+                {opening === "subscription" ? "Opening checkout…" : `Sponsor for ${formatFundingAmount(monthlyMinor)}/month`}
               </Button>
             )}
           </div>
@@ -181,7 +182,7 @@ export function AllianceFunding(props: Props) {
   const { allianceId, support, location } = props;
   const { currentMonthMinor, thresholdMinor, projectedLockAt, unlocked } = support;
   const progress = Math.min(100, Math.max(0, currentMonthMinor * 100 / thresholdMinor));
-  const balance = `${format(currentMonthMinor)} of ${format(thresholdMinor)}`;
+  const balance = `${formatFundingAmount(currentMonthMinor)} of ${formatFundingAmount(thresholdMinor)}`;
   return (
     <section aria-label="Alliance support" className="ph-no-capture ph-mask space-y-4 text-sm text-slate-300">
       <div className="space-y-2 rounded-lg border border-slate-800 bg-slate-900/60 p-4">
@@ -192,7 +193,7 @@ export function AllianceFunding(props: Props) {
         <Progress value={progress} aria-label="Monthly alliance support progress" aria-valuetext={balance}
           indicatorClassName={unlocked ? "bg-emerald-400" : "bg-indigo-400"} />
         <p role="status" className={unlocked ? "font-semibold text-emerald-300" : undefined}>
-          {unlocked ? "Alliance uploads unlocked" : `${format(thresholdMinor - currentMonthMinor)} more to unlock`}
+          {unlocked ? "Alliance uploads unlocked" : `${formatFundingAmount(thresholdMinor - currentMonthMinor)} more to unlock`}
         </p>
         {unlocked && (projectedLockAt ? (
           <p>With current contributions, access is projected to end on{" "}

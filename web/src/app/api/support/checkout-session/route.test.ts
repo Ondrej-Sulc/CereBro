@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
+import { allianceFundingCohort } from "@/lib/alliance-funding-metrics";
 import { POST } from "./route";
 
 const mocks = vi.hoisted(() => ({
@@ -44,7 +45,10 @@ beforeEach(() => {
   mocks.db.supportDonation.findMany.mockResolvedValue([]);
   mocks.create.mockResolvedValue({ url: "https://checkout.example/" });
 });
-afterEach(() => vi.unstubAllEnvs());
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+});
 
 describe("alliance checkout", () => {
   const source = "alliance_support";
@@ -53,6 +57,21 @@ describe("alliance checkout", () => {
   const support = (amountMinor: number) => mocks.db.supportDonation.findMany.mockResolvedValue([
     { amountMinor, stripeSubscriptionId: null, createdAt: new Date(Date.now() - 60_000) },
   ]);
+  it("binds both dedicated payment modes to the verified alliance and preserves identical retry keys", async () => {
+    vi.spyOn(Date, "now").mockReturnValue(Date.now());
+    const spoof = { allianceCohort: "caller-supplied" };
+    for (const body of [payment, subscription, subscription]) {
+      expect((await submit({ ...body, ...spoof })).status).toBe(200);
+    }
+    const [[once], [monthly, first], [, retry]] = mocks.create.mock.calls;
+    const key = allianceFundingCohort("alliance");
+    expect(key).toMatch(/^[a-f0-9]{64}$/);
+    expect(key).not.toEqual(allianceFundingCohort("other"));
+    expect(once.metadata.allianceCohort).toBe(key);
+    expect(monthly.metadata.allianceCohort).toBe(key);
+    expect(monthly.subscription_data.metadata.allianceCohort).toBe(key);
+    expect(first.idempotencyKey).toBe(retry.idempotencyKey);
+  });
   it.each([[0, 25], [1525, 9.75], [2350, 5]])("charges the verified shortfall after %i cents, subject to the minimum", async (funded, amount) => {
     support(funded);
     mocks.actor.mockResolvedValue({ id: "actor", discordId: "discord", allianceId: "alliance", isOfficer: false });

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Prisma, WarMapType, WarResult, WarStatus } from "@prisma/client";
+import { allianceFundingCohort } from "@/lib/alliance-funding-metrics";
 
 const txFake = vi.hoisted(() => ({
   war: {
@@ -38,6 +39,8 @@ const permissionsFake = vi.hoisted(() => ({
 const cacheFake = vi.hoisted(() => ({
   revalidatePath: vi.fn(),
 }));
+const capture = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/observability/server", () => ({ captureServerEvent: capture }));
 
 vi.mock("@/auth", () => ({ auth: vi.fn() }));
 vi.mock("@/lib/prisma", () => ({
@@ -149,6 +152,7 @@ describe("planning actions createWar", () => {
         warNumber: "A war plan already exists for this Season and War #.",
       },
     });
+    expect(capture).not.toHaveBeenCalled();
   });
 
   it("creates a numbered war and returns the new war id", async () => {
@@ -174,6 +178,17 @@ describe("planning actions createWar", () => {
       ],
     });
     expect(cacheFake.revalidatePath).toHaveBeenCalledWith("/planning");
+    expect(capture).toHaveBeenCalledExactlyOnceWith("war_plan_created", {
+      map_type: "STANDARD", alliance_cohort: allianceFundingCohort("alliance_1"),
+    });
+  });
+
+  it("only measures standard war creation and keeps a committed war when analytics fails", async () => {
+    await expect(createWar(buildCreateWarForm({ mapType: "BIG_THING" }))).resolves.toMatchObject({ success: true });
+    expect(capture).not.toHaveBeenCalled();
+    capture.mockImplementationOnce(() => { throw new Error("offline"); });
+    await expect(createWar(buildCreateWarForm())).resolves.toEqual({ success: true, warId: "war_1" });
+    expect(capture).toHaveBeenCalledOnce();
   });
 
   it("requires a war number for regular season wars", async () => {

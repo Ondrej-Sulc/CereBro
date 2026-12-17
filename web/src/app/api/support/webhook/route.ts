@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import Stripe from "stripe";
+import { trackAllianceFunding } from "@/lib/alliance-funding-metrics";
 import logger from "@/lib/logger";
 import { upsertSupportDonation } from "@/lib/support-donations";
 import { ALLIANCE_CHECKOUT_SOURCE, ROSTER_CHECKOUT_SOURCE, trackSupportCheckout } from "@/lib/support-checkout";
@@ -54,6 +55,11 @@ const CHECKOUT_SESSION_EVENTS = new Set([
   "checkout.session.async_payment_succeeded",
   "checkout.session.async_payment_failed",
 ]);
+
+function firstActivePayment(donation: Awaited<ReturnType<typeof upsertSupportDonation>>) {
+  return donation.firstSupporterPaymentEvent && donation.retentionState === "ACTIVE"
+    && !donation.anonymizedAt && !donation.deletedAt && !donation.consentRevoked;
+}
 
 export const POST = withRouteContext(async (request: NextRequest): Promise<NextResponse> => {
   const stripeSecretKey = process.env.STRIPE_SECRET_KEY;
@@ -147,14 +153,15 @@ export const POST = withRouteContext(async (request: NextRequest): Promise<NextR
     });
 
     if (
-      donation.firstSupporterPaymentEvent &&
-      donation.retentionState === "ACTIVE" &&
+      firstActivePayment(donation) &&
       donationStatus === "succeeded" &&
       (session.metadata?.source === ROSTER_CHECKOUT_SOURCE || session.metadata?.source === ALLIANCE_CHECKOUT_SOURCE) &&
       session.metadata.userId &&
       (session.mode === "payment" || session.mode === "subscription")
     ) {
       trackSupportCheckout(session.metadata.source, "confirmed", session.mode, session.metadata.userId);
+      if (session.mode === "payment") trackAllianceFunding(session.metadata, "one_time");
+      else if (stripeSubscriptionId) trackAllianceFunding(session.metadata, "sponsorship");
     }
 
     return NextResponse.json({ received: true });
@@ -237,7 +244,7 @@ async function handleInvoicePaymentSucceeded(invoice: Stripe.Invoice): Promise<N
 
   try {
     // Use invoice.id as the unique checkout session ID for recurring payments
-    await upsertSupportDonation({
+    const donation = await upsertSupportDonation({
       amountMinor,
       currency,
       status: "succeeded",
@@ -252,6 +259,10 @@ async function handleInvoicePaymentSucceeded(invoice: Stripe.Invoice): Promise<N
       discordId,
       botUserId,
     });
+
+    if (invoice.billing_reason === "subscription_cycle" && firstActivePayment(donation)) {
+      trackAllianceFunding(meta, "renewal");
+    }
 
     return NextResponse.json({ received: true });
   } catch (error) {

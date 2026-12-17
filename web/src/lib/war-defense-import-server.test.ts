@@ -87,7 +87,8 @@ describe("attack planner defender import", () => {
 
     db.warDefenseImportTrial.findUnique.mockResolvedValue({ warId: target.warId });
     const planner = { ...actor, id: "another-planner", isOfficer: false, isPlanner: true };
-    await expect(saveWarDefenseImport(planner, { ...target, battlegroup: 3 }, [replacement])).resolves.toEqual({ changed: 1 });
+    await expect(saveWarDefenseImport(planner, { ...target, battlegroup: 3 }, [replacement]))
+      .resolves.toEqual({ changed: 1, mode: "trial_active" });
     await expect(startWarDefenseImportTrial(planner, target.warId)).resolves.toEqual({ mode: "trial_active", started: false });
     expect(db.warDefenseImportTrial.createMany).toHaveBeenCalledTimes(1);
   });
@@ -110,7 +111,7 @@ describe("attack planner defender import", () => {
     db.champion.count.mockResolvedValue(2);
     await expect(saveWarDefenseImport(actor, target, [
       replacement, { node: 38, defenderId: 55, expectedDefenderId: null },
-    ])).resolves.toEqual({ changed: 2 });
+    ])).resolves.toEqual({ changed: 2, mode: "paid" });
     expect(db.$transaction).toHaveBeenCalledWith(expect.any(Function), { isolationLevel: "Serializable" });
     expect(db.warFight.findMany).toHaveBeenCalledWith(expect.objectContaining({
       where: { ...target, node: { nodeNumber: { in: [37, 38] } } },
@@ -138,7 +139,7 @@ describe("attack planner defender import", () => {
     db.warFight.findMany.mockResolvedValueOnce([fight, { ...fight, id: "another-fight" }]);
     await expect(saveWarDefenseImport(actor, target, [replacement])).rejects.toMatchObject({ status: 409 });
     db.warFight.findMany.mockResolvedValueOnce([{ ...fight, defenderId: replacement.defenderId }]);
-    await expect(saveWarDefenseImport(actor, target, [replacement])).resolves.toEqual({ changed: 0 });
+    await expect(saveWarDefenseImport(actor, target, [replacement])).resolves.toEqual({ changed: 0, mode: "paid" });
     expect(db.warFight.updateMany).not.toHaveBeenCalled();
   });
 

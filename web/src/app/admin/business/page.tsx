@@ -10,14 +10,12 @@ import { AdminHeader } from "../components/admin-header"
 import { Refresh } from "../components/refresh"
 import { SectionLinks } from "../components/section-links"
 import { CostEstimate } from "./costs"
-import { euro, percent } from "./format"
+import { euro, percent, utcDateRange, utcDayMonth } from "./format"
 import { readBusinessReport } from "./report"
 
 export const metadata: Metadata = { title: "Business – CereBro Admin" }
 export const dynamic = "force-dynamic"
 
-const date = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" })
-const fullDate = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZone: "UTC" })
 const n = (value: number) => value.toLocaleString("en-GB")
 
 function Metric({ name, value, detail }: { name: string; value: string; detail: string }) {
@@ -48,7 +46,7 @@ function Bars({ title, data, money }: { title: string; data: { start: Date; valu
       <h3 className="text-sm font-medium">{title}</h3>
       {data.map(({ start, value }) => (
         <div key={start.toISOString()} className="flex items-center gap-3 text-xs">
-          <span className="w-12 shrink-0 text-muted-foreground">{date.format(start)}</span>
+          <span className="w-12 shrink-0 text-muted-foreground">{utcDayMonth(start)}</span>
           <div className="h-2 flex-1 overflow-hidden rounded-sm bg-muted" aria-hidden>
             <div className={money ? "h-full bg-emerald-400" : "h-full bg-cyan-400"} style={{ width: `${100 * value / high}%` }} />
           </div>
@@ -70,11 +68,11 @@ export default async function BusinessPage() {
   const empty = batches - productive
   return (
     <div className="ph-no-capture ph-mask space-y-6">
-      <AdminHeader id="business" description={`30 complete days · ${fullDate.formatRange(start, new Date(end.getTime() - 1))} UTC`}>
+      <AdminHeader id="business" description={`Trends · 30 complete days · ${utcDateRange(start, end)} UTC`}>
         <Link href="/admin/support" className="text-sm text-cyan-300 hover:underline">Manage support</Link>
         <Refresh />
       </AdminHeader>
-      <SectionLinks sections={{ trends: "Trends", costs: "Costs", conversion: "Conversion", recognition: "Recognition" }} />
+      <SectionLinks sections={{ trends: "Trends", costs: "Monthly profitability", conversion: "Conversion", recognition: "Recognition" }} />
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <Metric name="Active MRR now" value={euro(subscriptions.mrr)} detail={`${n(subscriptions.active)} active monthly plans`} />
         <Metric name="Gross receipts" value={euro(gross)} detail={`${euro(recurring)} from subscriptions`} />
@@ -97,7 +95,7 @@ export default async function BusinessPage() {
           </p>
         </CardContent>
       </Card>
-      <CostEstimate target={target} gross={gross} productive={productive} key={end.toISOString()} />
+      <CostEstimate target={target} periods={report.periods} key={end.toISOString()} />
       <div id="conversion" className="grid gap-4 xl:grid-cols-2">
         <Card>
           <CardHeader>
@@ -137,11 +135,14 @@ export default async function BusinessPage() {
               <Row label="Alliances with at least two standard wars" value={alliances.repeat} />
               <Row label="Of those, fully funded" value={alliances.funded} />
               <Row label="Of those, partially funded" value={alliances.partial} />
-              <Row label="All-time trials now unlocked" value={`${n(alliances.unlocked)} / ${n(alliances.trials)} · ${percent(alliances.unlocked, alliances.trials)}`} />
-              <Row label="Planned a later war and currently locked" value={alliances.returnedLocked} />
+              <Row label="Trial alliances currently funded" value={`${n(alliances.unlocked)} of ${n(alliances.trials)} all-time`} />
+              <Row label="Trial alliances with a later standard war in the period" value={alliances.returned} />
+              <Row label="Of those, currently locked" value={alliances.returnedLocked} />
+              <Row label="Historical sponsorship attribution" value="Unknown" />
             </dl>
             <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
-              Wars count when created in the period with at least one defender. Trial unlocks reflect current member funding. Past unlocks may have expired.
+              Wars count when created in the period with at least one defender. A trial starts on detection, before a save.
+              Access follows current members and can expire. Only verified checkout events identify new alliance sponsorships.
             </p>
           </CardContent>
         </Card>

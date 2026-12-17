@@ -9,12 +9,11 @@ import { Button } from "@/components/ui/button";
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger,
 } from "@/components/ui/dialog";
-import { useToast } from "@/hooks/use-toast";
 import { getClipboardImages } from "@/lib/clipboard-images";
 import { cn } from "@/lib/utils";
 import {
   WAR_DEFENSE_SCREENSHOT_LIMIT, WAR_DEFENSE_UPLOAD_BYTES, WAR_DEFENSE_IMAGE_BYTES,
-  type WarDefenseImportMode, type WarDefenseImportPreview, type WarDefenseImportRow, type WarDefenseImportSelection,
+  type WarDefenseImportMode, type WarDefenseImportPreview, type WarDefenseImportResult, type WarDefenseImportRow, type WarDefenseImportSelection,
 } from "@/lib/war-defense-import";
 import { DefenderImportScreenshotViewer } from "./defender-import-screenshot-viewer";
 import { DefenderReviewRow } from "./defender-import-review-row";
@@ -24,7 +23,7 @@ type Props = {
   battlegroup: number;
   accessMode: WarDefenseImportMode;
   champions: ChampionComboboxOption[];
-  onSaved: () => void;
+  onSaved: (result: WarDefenseImportResult) => void;
 };
 type Edit = { node: number; defenderId: number | null; selected: boolean };
 type Filter = "review" | "all" | "selected";
@@ -56,7 +55,6 @@ export function DefenderImportDialog({ warId, battlegroup, accessMode, champions
   const headingRef = useRef<HTMLHeadingElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const screenshotTriggerRef = useRef<HTMLButtonElement>(null);
-  const { toast } = useToast();
   const url = `/api/war-planning/defender-import?${new URLSearchParams({ warId, battlegroup: String(battlegroup) })}`;
 
   useEffect(() => {
@@ -174,13 +172,12 @@ export function DefenderImportDialog({ warId, battlegroup, accessMode, champions
     setError("");
     setBusy("save");
     try {
-      const { changed } = await requestImport<{ changed: number }>(url, {
+      const result = await requestImport<WarDefenseImportResult>(url, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ profileId: preview.profileId, selections }),
       });
-      onSaved();
-      toast({ title: changed ? `Saved ${changed} defender${changed === 1 ? "" : "s"} to BG ${battlegroup}` : "Selected defenders are already on the plan" });
+      onSaved(result);
       reset();
     } catch (error) {
       setError(error instanceof Error ? error.message : "The defenders could not be saved.");

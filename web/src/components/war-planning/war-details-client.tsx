@@ -13,6 +13,7 @@ import { MapToolbar } from "./details/map-toolbar";
 import { WarHeader } from "./details/war-header";
 import { PublishMyWarDialog, type PublishTarget } from "./details/publish-my-war-dialog";
 import { DefenderImportDialog } from "./details/defender-import-dialog";
+import { useDefenderImportFeedback } from "./details/defender-import-feedback";
 import { DefenderImportUnlockDialog } from "./details/defender-import-unlock-dialog";
 import { WarTabs } from "./details/war-tabs";
 import { DesktopSidebar } from "./details/desktop-sidebar";
@@ -42,6 +43,7 @@ interface WarDetailsClientProps {
   seasonBans: SeasonBanWithChampion[];
   warBans: WarBanWithChampion[];
   defenderImportAccess: WarDefenseImportAccess | null;
+  canShareTrialFunding?: boolean;
   isOfficer?: boolean;
   canConfigureDiscord?: boolean;
   bgColors?: Record<number, string>;
@@ -103,6 +105,10 @@ export default function WarDetailsClient(props: WarDetailsClientProps) {
     deathSummaryError,
     refreshFights,
   } = useWarPlanning(props);
+
+  const importMode = props.defenderImportAccess?.mode;
+  const canShareTrial = props.canShareTrialFunding && status === "PLANNING" && (importMode === "trial_available" || importMode === "trial_active");
+  const { showResult, notice } = useDefenderImportFeedback(props.warId, canShareTrial ? props.war.allianceId : undefined);
 
   // A missing fight can only be treated as a new placement after this BG loads.
   const panelReadOnly = isReadOnly || (rightPanelState === "editor" && !selectedFight && !fightsReady);
@@ -383,11 +389,15 @@ export default function WarDetailsClient(props: WarDetailsClientProps) {
                     battlegroup={currentBattlegroup}
                     accessMode={props.defenderImportAccess.mode}
                     champions={props.champions}
-                    onSaved={refreshFights}
+                    onSaved={result => {
+                      refreshFights();
+                      showResult(result, currentBattlegroup);
+                    }}
                   />
                 : <DefenderImportUnlockDialog allianceId={props.war.allianceId} support={props.defenderImportAccess.support} />
             )}
           />
+          {notice}
         </div>
 
         <div className={cn(layout.workspace, "flex min-h-0 flex-1 flex-col overflow-hidden lg:flex-row")}>

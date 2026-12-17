@@ -4,6 +4,9 @@ export const WAR_DEFENSE_IMAGE_BYTES = 12 * 1024 * 1024;
 
 export type WarDefenseImportMode = "paid" | "trial_available" | "trial_active";
 
+export type TrialFunding = { currentMonthMinor: number; thresholdMinor: number };
+export type WarDefenseImportResult = { changed: number; trialFunding?: TrialFunding };
+
 export type WarDefenseImportRow = {
   node: number;
   suggestedDefenderId: number | null;

@@ -45,6 +45,41 @@ describe('roster checkout conversion', () => {
   };
   const persisted = { retentionState: 'ACTIVE', firstSupporterPaymentEvent: true };
 
+  it('classifies a verified top-up separately and acknowledges it even when analytics fails', async () => {
+    const cohort = 'a'.repeat(64);
+    const checkout = { ...session, metadata: { ...session.metadata, source: 'alliance_support', allianceCohort: cohort } };
+    mocks.event.mockReturnValue({ type: 'checkout.session.completed', data: { object: checkout } });
+    mocks.persist.mockResolvedValue(persisted);
+    mocks.capture.mockImplementation(() => { throw new Error('offline'); });
+    expect((await POST(request())).status).toBe(200);
+    expect(mocks.capture).toHaveBeenLastCalledWith('alliance_funding_confirmed', {
+      source: 'alliance_support', funding_kind: 'one_time', alliance_cohort: cohort, $process_person_profile: false,
+    }, { distinctId: `alliance-funding:${cohort}` });
+  });
+
+  it('does not infer an alliance from a payer, unrelated checkout, proration or hidden receipt', async () => {
+    const metadata = { ...session.metadata, source: 'alliance_support', allianceCohort: 'b'.repeat(64), playerId: 'player' };
+    const renewal = (billing_reason: string, meta: Record<string, string>) => ({
+      type: 'invoice.payment_succeeded', data: { object: invoice({
+        billing_reason, parent: { subscription_details: { subscription: 'sub_test', metadata: meta } },
+      }) },
+    });
+    mocks.persist.mockResolvedValue(persisted);
+    for (const event of [
+      renewal('subscription_update', metadata),
+      renewal('subscription_cycle', { ...metadata, source: 'roster_screenshots' }),
+      renewal('subscription_cycle', { ...metadata, allianceCohort: 'not-a-cohort' }),
+      renewal('subscription_cycle', { source: 'alliance_support', playerId: 'player', discordId: 'discord' }),
+    ]) {
+      mocks.event.mockReturnValueOnce(event);
+      expect((await POST(request())).status).toBe(200);
+    }
+    mocks.event.mockReturnValueOnce(renewal('subscription_cycle', metadata));
+    mocks.persist.mockResolvedValueOnce({ ...persisted, deletedAt: new Date() });
+    expect((await POST(request())).status).toBe(200);
+    expect(mocks.capture).not.toHaveBeenCalled();
+  });
+
   it('attributes the first settled alliance subscription without disclosing membership or payment identifiers', async () => {
     const checkout = {
       ...session, mode: 'subscription', amount_total: 2500, subscription: 'sub_alliance',
