@@ -34,9 +34,12 @@ Verified player-facing labels for that layout are attached to the recorded Necro
 Run from the repository root with the pinned dependencies installed.
 
 ```powershell
-pnpm exec vitest run web/src/lib/explorer-planning/route.test.ts web/src/lib/explorer-planning/graph.test.ts
+pnpm exec vitest run --config scripts/game-quests/vitest.config.mts
+pnpm exec vitest run --config web/src/lib/game-towers/vitest.config.mts
 pnpm exec tsx web/src/lib/explorer-planning/source-coverage.ts
 ```
+
+The first two commands use the same test configurations as CI. The quest suite resolves the web and core aliases, uses jsdom for interaction tests that opt into it, and excludes PostgreSQL tests even if test URLs are set. The separate discovery suite repeats four quest tests, so count unique files when combining results.
 
 The coverage check uses the checked-in game data and does not require player data, a database, or network access. The current snapshots yielded these results on 17 December 2026.
 
@@ -57,3 +60,39 @@ The coverage check uses the checked-in game data and does not require player dat
 | Captured tower blocks and ordered floors | 900 blocks, 9,743 floors |
 
 These checks establish connectivity and source coverage. They make no claim about active event availability, gate eligibility, or whether the game will spawn a particular defender at a specific tile.
+
+## Local PostgreSQL verification
+
+Use a fresh shell with no application secrets and a disposable native PostgreSQL cluster listening on `127.0.0.1`. The migration and guide tests check the server address as well as the URL, so a forwarded port to another host or container may fail. Use the cluster's temporary fixture role. Create four separate empty databases in that cluster using the names below. Do not copy production data or reuse a development database.
+
+The PowerShell example assumes the temporary role is `fixture` and the isolated port is `55432`. Substitute your actual temporary role and port. Run from the repository root.
+
+```powershell
+$prefix = 'postgresql://fixture@127.0.0.1:55432/'
+$env:EXPLORER_PORT_TEST_DATABASE_URL = $prefix + 'explorer_port_test'
+$env:EXPLORER_GUIDE_TEST_DATABASE_URL = $prefix + 'cerebro_test_explorer_guides'
+$env:EXPLORER_RUN_TEST_DATABASE_URL = $prefix + 'cerebro_test_explorer_runs'
+$env:LEGACY_LINK_TEST_DATABASE_URL = $prefix + 'cerebro_test_legacy_links'
+$env:DATABASE_URL = 'postgresql://unused@127.0.0.1:1/unused'
+pnpm run prisma:generate
+if ($LASTEXITCODE) { throw 'Prisma client generation failed' }
+
+try {
+  foreach ($target in @(
+    $env:EXPLORER_PORT_TEST_DATABASE_URL,
+    $env:EXPLORER_GUIDE_TEST_DATABASE_URL,
+    $env:EXPLORER_RUN_TEST_DATABASE_URL,
+    $env:LEGACY_LINK_TEST_DATABASE_URL
+  )) {
+    $env:DATABASE_URL = $target
+    pnpm exec prisma db push --skip-generate
+    if ($LASTEXITCODE) { throw 'Fixture schema setup failed' }
+  }
+} finally {
+  $env:DATABASE_URL = 'postgresql://unused@127.0.0.1:1/unused'
+}
+
+pnpm exec vitest run --config scripts/game-quests/vitest.postgres.config.mts
+```
+
+The aggregate command requires all four URLs, an explicit port, and the exact database names above. It rejects query strings and fragments. Verify that all four files ran without skips. The fixtures exercise writes, including the legacy transfer and sharing flows. Stop and discard the temporary cluster and close the shell after testing.
