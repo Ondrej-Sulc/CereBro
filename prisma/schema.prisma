@@ -484,6 +484,7 @@ model Player {
   alliance           Alliance?                   @relation(fields: [allianceId], references: [id])
   botUser            BotUser?                    @relation(fields: [botUserId], references: [id], onDelete: Cascade)
   playerQuestPlans   PlayerQuestPlan[]
+  explorerQuestRuns  ExplorerQuestRun[]
   prestigeHistory    PrestigeLog[]
   createdQuestPlans  QuestPlan[]                 @relation("QuestCreator")
   roster             Roster[]
@@ -1345,6 +1346,7 @@ model PlayerQuestPlan {
   createdAt        DateTime                     @default(now())
   updatedAt        DateTime                     @updatedAt
   isFeatured       Boolean                      @default(false)
+  explorerRun      ExplorerQuestRun?
   encounters       PlayerQuestEncounter[]
   synergyChampions PlayerQuestSynergyChampion[]
   routeChoices     PlayerQuestRouteChoice[]
@@ -1357,6 +1359,29 @@ model PlayerQuestPlan {
   @@index([playerId])
   @@index([questPlanId])
   @@index([questObjectiveId])
+}
+
+/// One independent player run. The Explorer reader remains the authority for game data.
+model ExplorerQuestRun {
+  id              String           @id @default(cuid())
+  playerId        String
+  sourceKey       String
+  sourceRef       Json
+  sourceVersion   String
+  scopeKey        String
+  title           String
+  revision        Int              @default(1)
+  state           Json
+  shareToken      String?          @unique
+  importedFromId  String?          @unique
+  sourceDigest    String?
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+  player          Player           @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  importedFrom    PlayerQuestPlan? @relation(fields: [importedFromId], references: [id], onDelete: NoAction)
+
+  @@index([playerId, sourceKey, updatedAt])
+  @@index([playerId, updatedAt])
 }
 
 model PlayerQuestRouteChoice {
