@@ -204,6 +204,44 @@ describe.skipIf(!connection)("local-only PostgreSQL quest port", () => {
       expect(await originals(db)).toEqual(snapshot);
     }), 60_000);
 
+  it("ports an exact hard-locked shared endpoint without merging conflicting base progress", () =>
+    withFixture(false, async ({ counter }) => {
+      for (const [i, parent] of ["a", "b"].entries()) {
+        await db.questRouteSection.create({ data: {
+          id: "shared-" + parent, title: "Shared", order: i + 1, questPlanId: "original", parentPathId: parent,
+          paths: { create: { id: "forced-" + parent, title: "Corridor", order: 0 } },
+        } });
+        await db.questEncounter.update({ where: { id: "fight-" + parent }, data: {
+          routePathId: "forced-" + parent, recommendedChampions: { connect: { id: counter.id } },
+        } });
+      }
+      await db.questObjective.update({ where: { id: "challenge" }, data: {
+        endpointEncounterId: "fight-b", encounterRecommendationSets: { create: { questEncounterId: "fight-b" } },
+      } });
+      await db.playerQuestEncounter.deleteMany({ where: { playerQuestPlanId: "objective-run", questEncounterId: "fight-a" } });
+      const snapshot = await originals(db);
+      const { entry } = await reviewLegacyPlan(db, "original", ref);
+      const boss = "me_necropolis_quest:27,30:finalBossID";
+      entry.binding.encounters = { "fight-a": boss, "fight-b": boss };
+      entry.binding.aliases = { [boss]: ["fight-a", "fight-b"] };
+      entry.binding.paths.section = { a: left, b: right };
+      const source = (await loadPlanSource(ref))!;
+      const [base, challenge] = (await loadBoundPlanGuides(source, entry.binding, db))!;
+      expect(base.encounters[boss].counterIds).toEqual([counter.id]);
+      expect(challenge.encounters[boss].counterIds).toEqual([]);
+      const entries = [entry];
+      expect(await portLegacyPlans(db, { entries })).toMatchObject({ ready: 1, collision: 2, scope: 1 });
+      expect(await portLegacyPlans(db, { entries, apply: true })).toMatchObject({ created: 1, collision: 2, scope: 1 });
+      const copy = await db.explorerQuestRun.findUniqueOrThrow({ where: { importedFromId: "objective-run" } });
+      expect(copy.shareToken).toBeNull();
+      expect(decodeState(copy.state)).toMatchObject({
+        choices: right, selections: { [boss]: { counter: { championId: counter.id, stars: null }, revivesUsed: 7 } },
+      });
+      expect(await isLegacyImportCurrent(db, "objective-run", copy.sourceDigest, source, entry.binding, challenge)).toBe(true);
+      expect(await portLegacyPlans(db, { entries, apply: true })).toMatchObject({ unchanged: 1, created: 0, collision: 2 });
+      expect(await originals(db)).toEqual(snapshot);
+    }), 60_000);
+
   it("ports Unlimited Swaps to the Crucible and keeps a same-rarity self-prefight on revive edits", () =>
     withFixture(true, async ({ counter }) => {
       const snapshot = await originals(db);

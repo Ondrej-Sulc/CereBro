@@ -28,7 +28,7 @@ const placement = {
 
 const choice = (questRouteSectionId: string, questRoutePathId: string) => ({ questRouteSectionId, questRoutePathId });
 const section = (id: string, parentPathId: string | null, ...paths: string[]) =>
-  ({ id, parentPathId, paths: paths.map(id => ({ id })) });
+  ({ id, parentPathId, paths: paths.map((id, order) => ({ id, order })) });
 const selection = (questEncounterId: string, revivesUsed = 2) => ({
   questEncounterId, selectedChampionId: 31, selectedChampionStars: 7,
   prefightChampionId: 8, prefightChampionStars: 6, revivesUsed,
@@ -45,15 +45,15 @@ function fixture() {
         section("left1", "left", "p2", "p1"), section("left2", "left", "guardian", "p3"),
         section("right1", "right", "odin", "p4"), section("right2", "right", "mantis", "galan"),
         section("shared", "right", "s1"), section("boss", null, "end"),
-      ],
+      ].map((s, order) => ({ ...s, order })),
       encounters: Object.entries({
         titania: "p1", fantastic: "p2", psychoA: "p1", psychoB: "p2",
         surfer: "p3", jubilee: "p4", sunspot: "s1", boss: "end",
-      }).map(([id, routePathId], index) => ({ id, routePathId, sequence: index + 1, defenderId: null })),
+      }).map(([id, routePathId], index) => ({ id, routePathId, sequence: index + 1, defenderId: id.startsWith("psycho") ? 8 : null })),
     },
     routeChoices: [choice("side", "left"), choice("left1", "p1"), choice("left2", "p3"), choice("right1", "p4")],
     encounters: [
-      selection("titania"), selection("psychoA"), selection("psychoB"),
+      selection("titania"), selection("psychoA", 0), selection("psychoB", 0),
       { ...selection("jubilee", 9), selectedChampionStars: null }, selection("boss", 0),
     ],
     synergyChampions: [{ championId: 45 }, { championId: 9 }],
@@ -89,7 +89,7 @@ describe("reviewed Necropolis port with synthetic legacy IDs", () => {
       selections: {
         [placement.titania]: { counter: { championId: 31, stars: 7 }, prefight: { championId: 8, stars: 6 }, revivesUsed: 2 },
         [placement.jubilee]: { counter: { championId: 31, stars: null }, revivesUsed: 9 },
-        [placement.psychoA]: { revivesUsed: 2 },
+        [placement.psychoA]: { counter: { championId: 31, stars: 7 }, revivesUsed: 0 },
       },
     });
     expect(Object.keys(input.selections)).toHaveLength(4);
@@ -169,6 +169,22 @@ describe("reviewed Necropolis port with synthetic legacy IDs", () => {
     binding.fixedChoices = { "27,26": "26,27", "24,29": "24,30", "24,23": "23,23" };
     expect(projectLegacyRun(source, binding, plan, guide).choices).toEqual(binding.fixedChoices);
     expect(guide.rules).toEqual({});
+  });
+
+  it("quarantines repeated positive revives even when counters and counts are identical", () => {
+    const { plan, binding, guide } = fixture();
+    for (const row of plan.encounters) if (row.questEncounterId.startsWith("psycho")) row.revivesUsed = 2;
+    expect(() => projectLegacyRun(source, binding, plan, guide)).toThrow("collision");
+  });
+
+  it("rejects a changed sequence and refuses to bind the same placements in the wrong order", () => {
+    const { plan, binding, guide } = fixture();
+    const first = plan.questPlan.encounters.find(e => e.id === "titania")!;
+    const later = plan.questPlan.encounters.find(e => e.id === "surfer")!;
+    [first.sequence, later.sequence] = [later.sequence, first.sequence];
+    expect(() => projectLegacyRun(source, binding, plan, guide)).toThrow("binding");
+    binding.definitionDigest = legacyDefinitionDigest(plan.questPlan);
+    expect(() => projectLegacyRun(source, binding, plan, guide)).toThrow("route");
   });
 
   it("rejects differing alias values, missing copies, malformed selections and invalid scopes", () => {

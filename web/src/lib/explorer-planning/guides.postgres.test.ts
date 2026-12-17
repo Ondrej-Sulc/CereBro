@@ -89,6 +89,7 @@ describe.skipIf(!connection)("Explorer guide visibility and projections on Postg
       const questPlanId = "legacy-plan";
       const quest = await tx.questPlan.create({ data: {
         id: questPlanId, title: "Private internal title", bannerUrl: avatar, creatorId: player.id,
+        videoUrl: "https://youtu.be/abcd1234XYZ?user=" + privateId,
         status: "DRAFT", teamLimit: 9, requiredClasses: [],
         routeSections: { create: {
           id: "legacy-fork", order: 0, title: "Example", paths: { create: [
@@ -96,7 +97,8 @@ describe.skipIf(!connection)("Explorer guide visibility and projections on Postg
           ] },
         } },
         encounters: { create: {
-          id: "legacy-fight", sequence: 1, tips: "# Heading\nLocal example", requiredClasses: [], recommendedTags: [],
+          id: "legacy-fight", sequence: 1, tips: "# Heading\nLocal example", requiredClasses: [],
+          recommendedTags: ["Slow", " Slow ", privateId, avatar, "Bleed immune"],
           defenderId: npc.id, videoUrl: avatar, videos: { create: {
             playerId: player.id, videoUrl: "https://youtu.be/abcd1234XYZ?user=" + privateId,
           } },
@@ -132,8 +134,10 @@ describe.skipIf(!connection)("Explorer guide visibility and projections on Postg
       expect(await bound()).toEqual(published.slice(0, 2));
       expect(JSON.stringify(published)).not.toMatch(new RegExp(privateId + "|discord|Private|private-player|legacy-|hidden|isBotAdmin"));
       expect(published[0].teamLimit).toBe(5);
+      expect(published[0].videoUrl).toBe("https://www.youtube.com/watch?v=abcd1234XYZ");
+      expect(published[1].videoUrl).toEqual(published[0].videoUrl);
       expect(published[0].encounters[placement]).toMatchObject({
-        headline: "Heading", tips: "Local example", counterIds: [base.id],
+        headline: "Heading", tips: "Local example", counterIds: [base.id], recommendedTags: ["Slow", "Bleed immune"],
         videos: [{ url: "https://www.youtube.com/watch?v=abcd1234XYZ" }],
       });
       expect(published[1].encounters[placement].counterIds).toEqual([special.id]);

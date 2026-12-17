@@ -5,7 +5,7 @@ import { questObjectiveScopeKey } from "../quest-objectives";
 import { createInitialQuestRouteChoices, projectQuestRouteProgress } from "../quest-planning-route-progress";
 import { enforcedRules, hasSwapModeConflict } from "./guide-rules";
 import type { PlanGuide } from "./guide-types";
-import { isLegacyBindingCurrent, resolveLegacyChoices, type LegacyBinding } from "./legacy-bindings";
+import { lockedLegacyCopies, resolveLegacyChoices, verifyLegacyBinding, type LegacyBinding } from "./legacy-bindings";
 import { resolveRoute, RouteError } from "./route";
 import type { PlanSource } from "./route-types";
 
@@ -15,7 +15,7 @@ export const legacyDefinitionSelect = {
   id: true, status: true, teamLimit: true,
   routeSections: {
     orderBy: { order: "asc" },
-    select: { id: true, parentPathId: true, paths: { orderBy: { order: "asc" }, select: { id: true } } },
+    select: { id: true, order: true, parentPathId: true, paths: { orderBy: { order: "asc" }, select: { id: true, order: true } } },
   },
   encounters: {
     orderBy: { sequence: "asc" },
@@ -54,23 +54,40 @@ function pick(championId: number | null, stars: number | null): RunPick | null {
   return championId === null ? null : { championId, stars };
 }
 
-function selectionsByEncounter(plan: LegacyPlayerPlan, binding: LegacyBinding) {
+function selectionsByEncounter(plan: LegacyPlayerPlan, binding: LegacyBinding, locked: Map<string, string>) {
   const rows = new Map<string, RunSelection>();
+  const projected = new Map<string, RunSelection>();
   for (const row of plan.encounters) {
     if (!Object.hasOwn(binding.encounters, row.questEncounterId) || rows.has(row.questEncounterId)) {
       throw new LegacyPortError("assignment");
     }
-    rows.set(row.questEncounterId, {
+    const selection = {
       counter: pick(row.selectedChampionId, row.selectedChampionStars),
       prefight: pick(row.prefightChampionId, row.prefightChampionStars),
       revivesUsed: row.revivesUsed,
-    });
+    };
+    rows.set(row.questEncounterId, selection);
+    const placement = binding.encounters[row.questEncounterId];
+    if (!binding.aliases?.[placement]) projected.set(placement, selection);
   }
-  for (const ids of Object.values(binding.aliases ?? {})) {
-    // An absent pick on just one path must not silently acquire its sibling's pick.
-    if (new Set(ids.map(id => JSON.stringify(rows.get(id)))).size !== 1) throw new LegacyPortError("collision");
+  for (const [placement, ids] of Object.entries(binding.aliases ?? {})) {
+    const selected = locked.get(placement);
+    const canonical = rows.get(selected ?? ids[0]);
+    if (selected) {
+      // The exact locked copy owns this scope. Never silently drop an inactive assignment.
+      for (const id of ids) {
+        const other = rows.get(id);
+        if (id !== selected && other && (other.counter || other.prefight || other.revivesUsed !== 0)) {
+          throw new LegacyPortError("collision");
+        }
+      }
+    } else if (canonical?.revivesUsed || ids.some(id => JSON.stringify(rows.get(id)) !== JSON.stringify(canonical))) {
+      // Even equal positive counts would change the historical total across all branches.
+      throw new LegacyPortError("collision");
+    }
+    if (canonical) projected.set(placement, canonical);
   }
-  return rows;
+  return { rows, selections: Object.fromEntries(projected) };
 }
 
 function projectRoute(source: PlanSource, binding: LegacyBinding, plan: LegacyPlayerPlan, guide: PlanGuide) {
@@ -79,9 +96,13 @@ function projectRoute(source: PlanSource, binding: LegacyBinding, plan: LegacyPl
   const saved = plan.routeChoices;
   const recommended = saved.length ? [] : objective?.routeRecommendations[0]?.choices ?? [];
   const locks = objective?.routeChoices.filter(c => c.isLocked) ?? [];
-  for (const group of [saved, recommended, locks]) {
+  for (const group of [saved, recommended]) {
     if (!resolveLegacyChoices(binding, group)) throw new LegacyPortError("route");
   }
+  const required = resolveLegacyChoices(binding, locks);
+  const current = guide.rules.required ?? {};
+  if (!required || Object.keys(required).length !== Object.keys(current).length ||
+      Object.entries(required).some(([from, to]) => current[from] !== to)) throw new LegacyPortError("route");
   // Recover the old planner's default *legacy path IDs* before translating them.
   // Never pick a native branch by array position or let the resolver fill a gap.
   const initial = createInitialQuestRouteChoices({ routeSections, savedRouteChoices: saved });
@@ -109,12 +130,16 @@ function projectRoute(source: PlanSource, binding: LegacyBinding, plan: LegacyPl
       guide.rules.endEncounterId !== (endpoint ? binding.encounters[endpoint] : undefined)) {
     throw new LegacyPortError("route");
   }
-  const expected = new Set(old.routeFilteredEncounters.filter(e => !end || e.sequence <= end.sequence)
-    .map(e => binding.encounters[e.id]));
-  const actual = new Set(active.encounters.map(e => e.id));
-  for (const id of Object.values(binding.encounters)) {
-    if (expected.has(id) !== actual.has(id)) throw new LegacyPortError("route");
-  }
+  const mapped = new Set(Object.values(binding.encounters));
+  const ordered = [...old.routeFilteredEncounters].sort((a, b) => a.sequence - b.sequence);
+  // Classic coverage can be sparse. Compare its ordered subsequence on both
+  // the active route and the retained walk beyond an objective's endpoint.
+  const matches = (walk: typeof full, through?: number) => {
+    const expected = ordered.filter(e => through === undefined || e.sequence <= through).map(e => binding.encounters[e.id]);
+    const actual = walk.encounters.map(e => e.id).filter(id => mapped.has(id));
+    return expected.length === actual.length && expected.every((id, i) => actual[i] === id);
+  };
+  if (!matches(full) || (end && !matches(active, end.sequence))) throw new LegacyPortError("route");
   const inactiveChoices = Object.fromEntries(Object.entries({ ...binding.fixedChoices, ...all })
     .filter(([from]) => !Object.hasOwn(active.choices, from)));
   return { choices: active.choices, inactiveChoices };
@@ -140,9 +165,10 @@ export function projectLegacyRun(
         objective.id !== plan.questObjectiveId || objective.questPlanId !== plan.questPlanId)) {
     throw new LegacyPortError("scope");
   }
-  if (plan.questPlanId !== binding.questPlanId || !isLegacyBindingCurrent(binding, plan.questPlan, source)) {
-    throw new LegacyPortError("binding");
-  }
+  const groups = verifyLegacyBinding(binding, plan.questPlan, source);
+  if (plan.questPlanId !== binding.questPlanId || !groups) throw new LegacyPortError("binding");
+  const locked = lockedLegacyCopies(binding, groups, objective);
+  if (!locked) throw new LegacyPortError("route");
   let route;
   try {
     route = projectRoute(source, binding, plan, guide);
@@ -150,17 +176,19 @@ export function projectLegacyRun(
     if (error instanceof RouteError) throw new LegacyPortError("route");
     throw error;
   }
-  const rows = selectionsByEncounter(plan, binding);
+  const { rows, selections } = selectionsByEncounter(plan, binding, locked);
   const result = {
     playerId: plan.playerId, importedFromId: plan.id, ref: source.ref,
     sourceVersion: source.version, scopeKey: plan.scopeKey, ...route,
-    selections: Object.fromEntries([...rows].map(([id, value]) => [binding.encounters[id], value])),
+    selections,
     synergyChampionIds: plan.synergyChampions.map(s => s.championId).sort((a, b) => a - b),
   };
   const aliases = Object.fromEntries(Object.entries(binding.aliases ?? {}).map(([id, ids]) => [id, [...ids].sort()]));
   const sourceDigest = digest({
     version: 1, binding: { ...binding, aliases }, result, oldSelections: Object.fromEntries(rows),
     oldChoices: Object.fromEntries(plan.routeChoices.map(c => [c.questRouteSectionId, c.questRoutePathId])),
+    oldLocks: Object.fromEntries((objective?.routeChoices ?? []).filter(c => c.isLocked)
+      .map(c => [c.questRouteSectionId, c.questRoutePathId])),
     endpoint: objective?.endpointEncounterId ?? null, rules: enforcedRules(guide),
   });
   return { ...result, title: "Imported plan", sourceDigest };

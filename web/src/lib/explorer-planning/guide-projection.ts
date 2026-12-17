@@ -3,10 +3,10 @@ import type { QuestSelectionRestrictions } from "../player-quest-selection";
 import {
   getEffectiveEncounterRecommendedChampions, getObjectiveRecommendationSet, questObjectiveScopeKey,
 } from "../quest-objectives";
-import { youtubePreviewId } from "../youtube";
 import { basePlanGuide, hasSwapModeConflict } from "./guide-rules";
 import type { EncounterGuide, PlanGuide } from "./guide-types";
-import { isLegacyBindingCurrent, resolveLegacyChoices, type LegacyBinding } from "./legacy-bindings";
+import { guideVideoUrl, guideVideos } from "./guide-video";
+import { lockedLegacyCopies, resolveLegacyChoices, verifyLegacyBinding, type LegacyBinding } from "./legacy-bindings";
 import { legalViews, RouteError } from "./route-graph";
 import type { PlanSource } from "./route-types";
 
@@ -18,11 +18,11 @@ const pathChoice = { questRouteSectionId: true, questRoutePathId: true } as cons
 
 // No player, account, creator, run, video attribution or progress relations.
 export const planGuideSelect = {
-  id: true, status: true, teamLimit: true, bannerUrl: true, ...limits,
-  routeSections: { select: { id: true, parentPathId: true, paths: { select: { id: true } } } },
+  id: true, status: true, teamLimit: true, bannerUrl: true, videoUrl: true, ...limits,
+  routeSections: { select: { id: true, order: true, parentPathId: true, paths: { select: { id: true, order: true } } } },
   encounters: {
     select: {
-      id: true, defenderId: true, routePathId: true, ...limits, tips: true, videoUrl: true,
+      id: true, sequence: true, defenderId: true, routePathId: true, ...limits, tips: true, videoUrl: true, recommendedTags: true,
       videos: { select: { videoUrl: true }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] },
       recommendedChampions: { where: { isPlayable: true }, select: { id: true }, orderBy: { id: "asc" } },
       objectiveRecommendationSets: {
@@ -78,25 +78,28 @@ function image(value: string | null) {
 function guideForEncounter(row: Encounter, objective?: Objective): EncounterGuide {
   const tips = publicText(row.tips);
   const heading = tips?.match(/^#{1,6}[ \t]+([^\r\n]+)(?:\r?\n|$)/);
-  const ids = new Set([row.videoUrl, ...row.videos.map(video => video.videoUrl)]
-    .flatMap(url => url ? youtubePreviewId(url) ?? [] : []));
+  // The classic editor stores free-form advice, distinct from required Tag records.
+  const tags = row.recommendedTags.map(publicText).filter((tag): tag is string =>
+    !!tag && !/\/\/|www\.|[<>@\p{Cc}]/iu.test(tag));
   return {
     headline: heading?.[1].trim() || null,
     tips: heading ? tips!.slice(heading[0].length).trim() || null : tips,
     counterIds: getEffectiveEncounterRecommendedChampions(row, objective?.id).map(champion => champion.id),
-    videos: [...ids].map(id => ({ url: "https://www.youtube.com/watch?v=" + id })),
+    recommendedTags: [...new Set(tags)],
+    videos: guideVideos([row.videoUrl, ...row.videos.map(video => video.videoUrl)]),
     restrictions: restrictions(row),
   };
 }
 
-function projectEncounters(binding: LegacyBinding, quest: PlanGuideDefinition, objective?: Objective) {
+function projectEncounters(binding: LegacyBinding, quest: PlanGuideDefinition, objective?: Objective, locked?: Map<string, string>) {
   const encounters = new Map<string, EncounterGuide>();
   const aliases = new Map<string, string>();
   for (const row of quest.encounters) {
     const id = binding.encounters[row.id];
+    if (locked?.has(id) && locked.get(id) !== row.id) continue;
     const projected = guideForEncounter(row, objective);
-    // isLegacyBindingCurrent has already proven exact sibling coverage. Compare the entire
-    // role-neutral projection on each scope, including explicit empty objective overrides.
+    // The base and every unresolved scope require identical advice for all
+    // copies, including the distinction between no override and an empty one.
     if (binding.aliases?.[id]) {
       const signature = JSON.stringify([!!getObjectiveRecommendationSet(row, objective?.id), projected]);
       if (aliases.has(id) && aliases.get(id) !== signature) return null;
@@ -110,7 +113,6 @@ function projectEncounters(binding: LegacyBinding, quest: PlanGuideDefinition, o
 function objectiveRoutes(source: PlanSource, binding: LegacyBinding, objective: Objective) {
   const { endpointEncounterId, routeChoices } = objective;
   const endEncounterId = endpointEncounterId && binding.encounters[endpointEncounterId];
-  if (endpointEncounterId !== null && (!endEncounterId || binding.aliases?.[endEncounterId])) return null;
   const required = resolveLegacyChoices(binding, routeChoices.filter(c => c.isLocked));
   const suggested = resolveLegacyChoices(binding, routeChoices.filter(c => !c.isLocked));
   if (!required || !suggested) return null;
@@ -147,8 +149,9 @@ function cap(native: number | null, authored: number | null) {
 export function projectPlanGuides(
   source: PlanSource, binding: LegacyBinding, quest: PlanGuideDefinition,
 ): PlanGuide[] | null {
-  if (quest.status !== "VISIBLE" || hasSwapModeConflict(source, quest) ||
-      !isLegacyBindingCurrent(binding, quest, source)) return null;
+  if (quest.status !== "VISIBLE" || hasSwapModeConflict(source, quest)) return null;
+  const groups = verifyLegacyBinding(binding, quest, source);
+  if (!groups) return null;
   const base = basePlanGuide(source);
   const nativeClasses = base.restrictions.requiredClasses;
   if (nativeClasses?.length && quest.requiredClasses.length && !quest.requiredClasses.includes(nativeClasses[0])) {
@@ -162,11 +165,14 @@ export function projectPlanGuides(
   if (nativeClasses?.length) base.restrictions.requiredClasses = nativeClasses;
   base.encounters = encounters;
   base.imageUrl = image(quest.bannerUrl);
+  base.videoUrl = guideVideoUrl(quest.videoUrl);
   const guides = [base];
   for (const objective of quest.objectives) {
     if (!objective.isVisible) continue;
+    const locked = lockedLegacyCopies(binding, groups, objective);
+    if (!locked) return null;
     const routes = objectiveRoutes(source, binding, objective);
-    const fights = projectEncounters(binding, quest, objective);
+    const fights = projectEncounters(binding, quest, objective, locked);
     if (!routes || !fights || !objective.id || !publicText(objective.slug) || !publicText(objective.title)) return null;
     const teamLimit = cap(source.teamLimit, objective.teamLimitOverride ?? quest.teamLimit);
     guides.push({

@@ -33,10 +33,10 @@ const source: PlanSource = {
 const quest = {
   id: "legacy",
   encounters: [
-    { id: "a", routePathId: "path1", defenderId: 7 },
-    { id: "b", routePathId: "path2", defenderId: 7 },
+    { id: "a", sequence: 1, routePathId: "path1", defenderId: 7 },
+    { id: "b", sequence: 2, routePathId: "path2", defenderId: 7 },
   ],
-  routeSections: [{ id: "section", parentPathId: null, paths: [{ id: "path1" }, { id: "path2" }] }],
+  routeSections: [{ id: "section", order: 0, parentPathId: null, paths: [{ id: "path1", order: 0 }, { id: "path2", order: 1 }] }],
 };
 
 function entry(overrides: Partial<LegacyBinding> = {}): LegacyBindingEntry {
@@ -103,17 +103,30 @@ describe("reviewed legacy bindings", () => {
     expect(isLegacyBindingCurrent(slot.binding, quest, { ...tower, encounters: [] })).toBe(false);
   });
 
+  it("pins encounter sequence and default branch order without depending on result order", () => {
+    const binding = entry().binding;
+    const reordered = structuredClone(quest);
+    reordered.routeSections[0].paths.reverse();
+    reordered.encounters.reverse();
+    expect(isLegacyBindingCurrent(binding, reordered, source)).toBe(true);
+    reordered.encounters[0].sequence++;
+    expect(isLegacyBindingCurrent(binding, reordered, source)).toBe(false);
+    reordered.encounters[0].sequence--;
+    reordered.routeSections[0].paths[0].order = -1;
+    expect(isLegacyBindingCurrent(binding, reordered, source)).toBe(false);
+  });
+
   it("proves forced sections and verifies every branch, including descendants", () => {
     const forced = {
       ...quest,
       routeSections: [
         ...quest.routeSections,
-        { id: "shared", parentPathId: null, paths: [{ id: "forced" }] },
-        { id: "child", parentPathId: "path1", paths: [{ id: "nested" }] },
+        { id: "shared", order: 1, parentPathId: null, paths: [{ id: "forced", order: 0 }] },
+        { id: "child", order: 2, parentPathId: "path1", paths: [{ id: "nested", order: 0 }] },
       ],
       encounters: [
-        { id: "a", routePathId: "nested", defenderId: 7 }, quest.encounters[1],
-        { id: "boss", routePathId: "forced", defenderId: 8 },
+        { ...quest.encounters[0], routePathId: "nested" }, quest.encounters[1],
+        { id: "boss", sequence: 3, routePathId: "forced", defenderId: 8 },
       ],
     };
     const mapped = entry({

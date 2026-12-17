@@ -32,7 +32,7 @@ Complete and review the `entry` in [legacy-bindings.ts](../../web/src/lib/explor
 | Field | What to verify |
 | --- | --- |
 | `ref`, `sourceKey`, `sourceVersion` | Exact public source, including the variant or tower block. Preserve the projected version returned by the tool. |
-| `schemaVersion`, `questPlanId`, `definitionDigest` | Version 1, the original quest ID and the fingerprint of the original section, path, parent, encounter and defender relationships. |
+| `schemaVersion`, `questPlanId`, `definitionDigest` | Version 1, the original quest ID and the fingerprint of the original section, path, parent, encounter and defender relationships. The fingerprint includes section order, path order and encounter sequence. Regenerate and review earlier templates. |
 | `encounters[oldEncounterId]` | One stable native occurrence ID for every original encounter. A repeated defender can have distinct occurrences. |
 | `paths[oldSectionId][oldPathId]` | Map each actual junction ID to its outgoing destination ID. One old path can require several native decisions. |
 | `fixedChoices` | Optional reviewed decisions common to every legacy route. Use a path's own map for decisions specific to one branch. These only set the imported walk. |
@@ -42,7 +42,19 @@ Use the map and original path context for review. Path numbers, labels, display 
 
 A shared corridor or boss with exactly one legacy path may explicitly map to `{}`. Its placements must occur on every walk under its parent. At real forks every pair of alternatives must disagree at a junction. The validator checks branch and sibling reachability, including inactive branches. A missing decision on the imported walk blocks the copy.
 
-By default, two old encounters cannot point to the same placement. An alias requires exactly one copy on every sibling path of one section, the same defender and a proven shared placement. Every published scope must have identical projected guides and objective overrides for all copies. A copy cannot serve as an objective endpoint. Every player's counter, counter stars, prefight, prefight stars and revives must agree across the copies, including missing rows. Conflicting plans stay in the original planner. Never turn one old encounter into several new picks.
+The importer compares the mapped encounters in sequence, first on the full selected walk and then through any objective endpoint. Native fights without authored advice are fine. A different order, missing occurrence or extra mapped fight blocks the copy.
+
+### Repeated copies of a shared fight
+
+Two old encounters can point to the same native placement only with an explicit `aliases` entry. List every old copy. The copies must have the same known defender and cover each alternative of one common section exactly once. A copy may sit under a forced child section with one path explicitly mapped to `{}`. The graph must prove that every walk under the common parent visits this fight and that the other branches outside that parent exclude it.
+
+The [synthetic Necropolis test](../../web/src/lib/explorer-planning/legacy-aliases.test.ts) places a separate copy of Psycho-Man under each of three left openings and a copy of Sunspot under each right opening. It uses the real map and synthetic classic IDs. Verify the actual definition before registering any mapping.
+
+- **Base guide.** The copies must agree on tips, ordered counter recommendations, tag advice, videos and eligibility. Recommended tag names are display hints. Only required tags affect eligibility. Safe quest videos and distinct fight chapters keep their canonical YouTube links.
+- **Challenges.** A hard lock on the opening and every branching ancestor can select one exact copy. Only that copy can be the aliased endpoint. Its own ordered counter override applies, including an explicit empty list. A default, recommendation or `fixedChoices` entry cannot select a copy. Without the full locks, the copies must agree on the projected guide and override status.
+- **Progress.** With a unique hard lock, only the chosen copy can contain picks, prefights or revives. The other copies must be empty or absent. Without one, all copies must agree on the counter, rarity, prefight and row presence. Repeated positive revive counts block the copy even when equal, because one native fight cannot preserve both the current route's count and the historical total. Leave any conflicting plan in the original planner.
+
+Every original selection row, including empty and inactive copies, stays in the source fingerprint. No migration step edits the original rows.
 
 ## Preview and apply locally
 

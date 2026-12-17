@@ -36,7 +36,8 @@ function fixture() {
     routeRecommendations: [{ slug: "example", title: "Example", choices: [choice] }],
   };
   const fight: PlanGuideDefinition["encounters"][number] = {
-    ...limits, id: "legacy-mid", defenderId: 20, routePathId: null,
+    ...limits, id: "legacy-mid", sequence: 1, defenderId: 20, routePathId: null,
+    recommendedTags: [" Slow ", "Bleed immune", "Slow", " ", privateId, "https://example.test/secret"],
     tips: "# Local heading\nExample only", videoUrl: "https://youtu.be/abcdef01234?tracking=" + privateId,
     videos: [{ videoUrl: "https://discord.com/users/" + privateId }], requiredClasses: ["TECH"],
     recommendedChampions: [{ id: 5 }], objectiveRecommendationSets: [
@@ -46,9 +47,10 @@ function fixture() {
   };
   const quest: PlanGuideDefinition = {
     ...limits, id: "legacy-private", status: "VISIBLE", teamLimit: 8, minStarLevel: 5,
+    videoUrl: "https://youtu.be/abcd1234XYZ?user=" + privateId,
     requiredTags: [{ id: 1, name: "Quest" }], bannerUrl: "https://cdn.discordapp.com/avatars/" + privateId + "/hash.png",
-    encounters: [fight], routeSections: [{ id: "legacy-section", parentPathId: null, paths: [
-      { id: "legacy-left" }, { id: "legacy-right" },
+    encounters: [fight], routeSections: [{ id: "legacy-section", order: 0, parentPathId: null, paths: [
+      { id: "legacy-left", order: 0 }, { id: "legacy-right", order: 1 },
     ] }],
     objectives: [objective, { ...objective, id: "hidden", slug: "hidden", title: "Private", isVisible: false }],
   };
@@ -75,12 +77,15 @@ describe("reviewed guide projection", () => {
     expect(guides?.map(g => g.scopeKey)).toEqual(["base", "objective:immutable"]);
     expect(JSON.stringify(guides)).not.toMatch(new RegExp(privateId + "|creator|discord|legacy-|hidden|Private|9999"));
     const [base, guide] = guides!;
+    expect(base.videoUrl).toBe("https://www.youtube.com/watch?v=abcd1234XYZ");
+    expect(guide.videoUrl).toBe(base.videoUrl);
     expect(base).toMatchObject({ teamLimit: 5, imageUrl: null, rules: {} });
     expect(base.encounters["map-shared"]).toMatchObject({
-      headline: "Local heading", tips: "Example only", counterIds: [5],
+      headline: "Local heading", tips: "Example only", counterIds: [5], recommendedTags: ["Slow", "Bleed immune"],
       videos: [{ url: "https://www.youtube.com/watch?v=abcdef01234" }],
     });
     expect(guide.encounters["map-shared"].counterIds).toEqual([]);
+    expect(guide.encounters["map-shared"].recommendedTags).toEqual(["Slow", "Bleed immune"]);
     expect(guide).toMatchObject({
       teamLimit: 3, imageUrl: "/icons/example.png", rules: {
         required: { start: "right" }, recommended: { start: "right" }, endEncounterId: "map-shared",
@@ -101,6 +106,20 @@ describe("reviewed guide projection", () => {
       expect(validateGuidePick(guide, wrongClass, "map-shared", "prefight").valid).toBe(false);
       expect(validateGuidePick(guide, wrongClass, "map-right").valid).toBe(true);
     }
+  });
+
+  it("keeps safe timestamps distinct and drops unsafe quest links without changing eligibility", () => {
+    const { quest, binding, fight } = fixture();
+    const before = projectPlanGuides(source, binding, quest)![0];
+    quest.videoUrl = "https://discord.com/users/" + privateId;
+    fight.videos.push({ videoUrl: "https://youtu.be/abcdef01234?t=95" },
+      { videoUrl: "https://youtu.be/abcdef01234?t=100" }, { videoUrl: "https://youtu.be/abcdef01234?t=95" });
+    const after = projectPlanGuides(source, binding, quest)![0];
+    expect(after.videoUrl).toBeNull();
+    expect(after.encounters["map-shared"].videos).toEqual(["", "&t=95s", "&t=100s"].map(offset => ({
+      url: "https://www.youtube.com/watch?v=abcdef01234" + offset,
+    })));
+    expect(enforcedRules(after)).toEqual(enforcedRules(before));
   });
 
   it("lets a run take another route when only a suggestion is present", () => {
@@ -153,10 +172,10 @@ describe("reviewed guide projection", () => {
     expect(projectPlanGuides(source, binding, quest)).toBeNull();
   });
 
-  it("accepts only explicitly reviewed, identical copies on every sibling, never an aliased endpoint", () => {
+  it("requires equal base advice and resolves an exact locked endpoint with its own override", () => {
     const { quest, binding, objective, fight } = fixture();
     fight.routePathId = "legacy-left";
-    const sibling = { ...structuredClone(fight), id: "legacy-copy", routePathId: "legacy-right" };
+    const sibling = { ...structuredClone(fight), id: "legacy-copy", sequence: 2, routePathId: "legacy-right" };
     quest.encounters.push(sibling);
     binding.encounters[sibling.id] = "map-shared";
     binding.definitionDigest = legacyDefinitionDigest(quest);
@@ -166,18 +185,29 @@ describe("reviewed guide projection", () => {
     binding.aliases = { "map-shared": [fight.id, sibling.id] };
     expect(project()!.map(g => Object.keys(g.encounters))).toEqual([["map-shared"], ["map-shared"]]);
     objective.endpointEncounterId = sibling.id;
+    expect(project()![1].rules.endEncounterId).toBe("map-shared");
+    objective.endpointEncounterId = fight.id;
     expect(project()).toBeNull();
-    objective.endpointEncounterId = null;
+    objective.endpointEncounterId = sibling.id;
     for (const change of [
       { tips: "Other tip" }, { videoUrl: null }, { minStarLevel: 7 }, { recommendedChampions: [] },
-      { objectiveRecommendationSets: [] },
-      { objectiveRecommendationSets: [{ questObjectiveId: objective.id, champions: [{ champion: { id: 5 }, order: 0 }] }] },
+      { recommendedTags: ["Different tag"] },
     ]) {
       quest.encounters[1] = { ...sibling, ...change };
       expect(project()).toBeNull();
     }
-    // Same visible candidate today but one branch follows the base and another has its own override.
+    quest.encounters[1] = sibling;
     fight.objectiveRecommendationSets = [];
+    expect(project()![1].encounters["map-shared"].counterIds).toEqual([]);
+    sibling.objectiveRecommendationSets[0].champions = [
+      { champion: { id: 7 }, order: 0 }, { champion: { id: 6 }, order: 1 },
+    ];
+    expect(project()![1].encounters["map-shared"].counterIds).toEqual([7, 6]);
+    objective.routeChoices[0].isLocked = false;
+    expect(project()).toBeNull();
+    objective.endpointEncounterId = null;
+    // Same visible candidate today but one branch follows the base and another has its own override.
+    sibling.objectiveRecommendationSets[0].champions = [{ champion: { id: 5 }, order: 0 }];
     expect(project()).toBeNull();
     quest.encounters[1] = { ...sibling, routePathId: fight.routePathId };
     binding.definitionDigest = legacyDefinitionDigest(quest);
