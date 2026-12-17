@@ -1,0 +1,95 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import type { QuestMap, QuestSummary } from "@cerebro/core/domain/game-quests";
+import type { CapturedTowerBlock } from "@cerebro/core/domain/game-quests/tower-data";
+import { projectQuestSpawnRegions } from "../../../../src/domain/game-quests/spawn-regions";
+import { projectQuestSource, projectTowerSource } from "./graph";
+import { resolveRoute, selectRouteTarget } from "./route";
+
+function read(file: string) {
+  return JSON.parse(readFileSync(new URL(`../../../../src/data/game-quests/${file}.json`, import.meta.url), "utf8"));
+}
+
+function data(id: string) {
+  const map: QuestMap = read(`progressed-maps/${id}`);
+  const summary: QuestSummary = [...read("catalog"), ...read("progressed-catalog")].find(q => q.id === id);
+  const quest: QuestSummary = { ...summary, section: "Special", mapSourceHash: map.sourceHash };
+  return { quest, map };
+}
+
+describe("Explorer source projections", () => {
+  it("binds NPC placements to exact game IDs and retains a stable version across portrait refreshes", () => {
+    const { quest, map } = data("me_necropolis_quest");
+    const plain = projectQuestSource(quest, map);
+    const imageUrl = "/game-quests/progressed-art/exact.webp";
+    const portrait = { name: "Titania", href: null, imageUrl, className: "NPC", color: "blue", nativeGameId: "ex_titania" };
+    const source = projectQuestSource(quest, map, { ex_titania: portrait });
+    expect(source.key).toBe("quest:me_necropolis_quest");
+    expect(source.version).toBe(plain.version);
+    expect(source.encounters.find(e => e.gameId === "ex_titania")).toMatchObject({
+      kind: "fight", imageUrl, id: "me_necropolis_quest:24,33:subBoss07ID",
+      href: "/quests/me_necropolis_quest?node=24%2C33",
+    });
+    const wrong = projectQuestSource(quest, map, { ex_titania: { ...portrait, nativeGameId: "titania" } });
+    expect(wrong.encounters.find(e => e.gameId === "ex_titania")?.imageUrl).toBeNull();
+    expect(() => projectQuestSource({ ...quest, mapSourceHash: "old" }, map)).toThrow();
+    expect(() => projectQuestSource({ ...quest, id: "similar-title" }, map)).toThrow();
+    expect(() => projectQuestSource({ ...quest, mapId: "another-map" }, map)).toThrow();
+  });
+
+  it("respects the graph binding and reads team constraints without a global five-person assumption", () => {
+    const { quest, map } = data("me_necropolis_quest");
+    const without = projectQuestSource(quest, map);
+    expect(without.teamLimit).toBeNull();
+    map.details = read("quest-details").maps[quest.id];
+    const withCap = projectQuestSource(quest, map);
+    expect(withCap.teamLimit).toBe(5);
+    expect(withCap.version).not.toBe(without.version);
+    map.details!.preparation.championRequirement = { groups: [["t7"]], label: "7 stars", resolved: true };
+    const restricted = projectQuestSource(quest, map);
+    expect(restricted.championRequirement?.groups).toEqual([["t7"]]);
+    expect(restricted.version).not.toBe(withCap.version);
+    const changed = structuredClone(map);
+    changed.tiles.find(t => t.start)!.links = [[0, 0]];
+    expect(() => projectQuestSource(quest, changed)).toThrow();
+    const wrongPath = structuredClone(map);
+    wrongPath.paths[0].coordinates.splice(1, 1);
+    expect(() => projectQuestSource(quest, wrongPath)).toThrow();
+  });
+
+  it("keeps representative regions distinct from real placements and focuses an occurrence only once", () => {
+    const { quest, map } = data("realm3");
+    const regions = projectQuestSpawnRegions(map, read("spawn-regions/realm3"))!;
+    const source = projectQuestSource(quest, map, {}, regions);
+    expect(source.encounters.filter(e => e.kind === "fight")).toHaveLength(1);
+    expect(source.encounters.filter(e => e.kind === "region")).toHaveLength(62);
+    expect(source.notices).toContain("Encounter regions show possible defenders. Their exact positions are unknown.");
+    const region = regions.regions.find(entry => entry.coordinates.length > 1)!;
+    const target = { encounterId: region.id };
+    const chosen = selectRouteTarget(source, {}, target);
+    expect(chosen.focusEncounterId).toBe(region.id);
+    expect(chosen.encounters.filter(e => e.id === region.id)).toHaveLength(1);
+    expect(chosen.encounters.find(e => e.id === region.id)?.href).toContain("?region=");
+    expect(() => resolveRoute(source, { rules: { endEncounterId: region.id } })).toThrow();
+  });
+
+  it("keeps a tower's visible block, floor number and native restriction without inventing a boss or a team cap", () => {
+    const block: CapturedTowerBlock = read("tower-backend/blocks/class_cosmic-001");
+    const input = {
+      tower: { id: "class_cosmic", name: "COSMIC TOWER", blockNumbers: [1] },
+      block, floors: [...block.floors],
+    };
+    const source = projectTowerSource(input);
+    expect(source).toMatchObject({ key: "tower:class_cosmic:block:1", teamLimit: null, heroRestrictions: "cosmic" });
+    expect(resolveRoute(source, { strict: true, choices: {} }).encounters).toMatchObject([{
+      kind: "floor", floorNumber: 1, id: "tower:class_cosmic:block:1:floor:1",
+      gameId: "starlord", boss: false, href: "/quests/towers/class_cosmic?block=1#floor-1",
+    }]);
+    expect(projectTowerSource({ ...input, block: { ...block, blockData: { heroRestrictions: "tech" } } }).version)
+      .not.toBe(source.version);
+    expect(() => projectTowerSource({ ...input, floors: [] })).toThrow();
+    expect(() => projectTowerSource({ ...input, tower: { ...input.tower, id: "class_mystic" } })).toThrow();
+    const missing = projectTowerSource({ ...input, floors: [{ floorNumber: 1, defender: null }] });
+    expect(resolveRoute(missing).encounters).toEqual([]);
+  });
+});
