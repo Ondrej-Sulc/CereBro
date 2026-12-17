@@ -297,7 +297,7 @@ describe.skipIf(!process.env.LEGACY_LINK_TEST_DATABASE_URL)("Classic plan compat
         expect(archived).toEqual([{
             id: first.id, title: active.title, revision: active.revision, updatedAt: active.updatedAt, shareEnabled: true,
         }]);
-        const library = renderToStaticMarkup(await QuestsPage());
+        const library = renderToStaticMarkup(await QuestsPage({}));
         expect(library).toContain(`href="/planning/quests/saved/${first.id}"`);
         expect(library).not.toMatch(/Hidden guide text|Exact objective|old-base|run=|legacy=/);
         const snapshot = () => SavedPlanPage({ params: Promise.resolve({ id: first.id }) });
@@ -329,7 +329,7 @@ describe.skipIf(!process.env.LEGACY_LINK_TEST_DATABASE_URL)("Classic plan compat
             where: { id: "challenge" }, data: { isVisible: false, title: "Hidden challenge text" },
         });
         expect(await listMyArchivedExplorerRuns()).toMatchObject([{ id: run.id, shareEnabled: false }]);
-        const library = renderToStaticMarkup(await QuestsPage());
+        const library = renderToStaticMarkup(await QuestsPage({}));
         expect(library).toContain(`href="/planning/quests/saved/${run.id}"`);
         expect(library).not.toContain("Hidden challenge text");
         await expect(personalPage(challenge.objectiveSlug)).rejects.toMatchObject(unavailable);

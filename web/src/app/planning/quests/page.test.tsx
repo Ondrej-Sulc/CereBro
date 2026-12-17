@@ -32,7 +32,7 @@ const summary = {
     id: "first", title: "Left path", scopeKey: "base", ref: { kind: "quest", questId: "variant" },
     sourceVersion: "private-version", updatedAt: "2026-10-12T08:03:00Z", revision: 1,
 };
-const page = async () => renderToStaticMarkup(await QuestsPage());
+const page = async () => renderToStaticMarkup(await QuestsPage({}));
 
 function formAction(node: ReactNode): (() => Promise<void>) | undefined {
     if (Array.isArray(node)) {

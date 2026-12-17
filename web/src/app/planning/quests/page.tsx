@@ -99,7 +99,7 @@ const inlineLink = "inline-flex min-h-10 items-center gap-2 rounded-md text-sm f
 
 export default async function QuestsPage({ searchParams }: {
     searchParams?: Promise<{ guides?: string | string[] }>;
-} = {}) {
+}) {
     const session = await auth();
     const player = session?.user?.id ? await getUserPlayerWithAlliance() : null;
     const showGuides = (await searchParams)?.guides === "1";
