@@ -32,6 +32,7 @@ async function audit() {
     maps: 0, story: 0, special: 0, linear: 0, branching: 0, tiles: 0,
     recordedPaths: 0, fixedFights: 0, npcOrUnmatched: 0, regions: 0,
     availableBranches: 0, directTargets: 0, towers: 0, blocks: 0, floors: 0,
+    fixedTeamLimits: 0, simultaneousOnly: 0, swapMaps: 0, swaps: 0,
   };
   for (const summary of questCatalog) {
     const quest = findQuest(summary.id), map = await loadQuestMap(summary.id);
@@ -51,6 +52,18 @@ async function audit() {
     counts.fixedFights += map.encounters.length;
     counts.npcOrUnmatched += map.encounters.filter(e => !e.champion).length;
     counts.regions += regions?.regions.length ?? 0;
+    assert.equal(source.simultaneousTeamLimit, map.details?.preparation.maxTeamSize ?? null);
+    assert.equal(source.swapCoverage, map.swapPoints?.coverage ?? "uncaptured");
+    const swaps = map.swapPoints?.points.length ?? 0;
+    counts.swapMaps += Number(swaps > 0);
+    counts.swaps += swaps;
+    if (swaps || map.swapPoints?.coverage !== "captured") {
+      assert.equal(source.teamLimit, null, source.key);
+      counts.simultaneousOnly += Number(source.simultaneousTeamLimit !== null);
+    } else {
+      assert.equal(source.teamLimit, source.simultaneousTeamLimit, source.key);
+      counts.fixedTeamLimits += Number(source.teamLimit !== null);
+    }
     if (Object.keys(route.choices).length) counts.branching++;
     else counts.linear++;
 

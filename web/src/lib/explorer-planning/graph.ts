@@ -15,8 +15,10 @@ export function planSourceKey(ref: PlanSourceRef): string {
 /** Revalidating a saved run should depend on traversal, placement identity and
  * team restrictions, never the active viewer's portraits or editorial copy. */
 function versioned(source: Omit<PlanSource, "version">, nativeHash: string): PlanSource {
+  const limit = source.teamLimit === null && source.simultaneousTeamLimit != null
+    ? [source.simultaneousTeamLimit, source.swapCoverage] : source.teamLimit;
   const version = createHash("sha256").update(JSON.stringify([
-    source.key, nativeHash, source.start, source.end, source.teamLimit,
+    source.key, nativeHash, source.start, source.end, limit,
     source.championRequirement?.groups, source.championRequirement?.resolved, source.heroRestrictions,
     Object.values(source.nodes).map(node => [node.id, node.next, node.encounterIds, node.swap, node.portals]),
     source.encounters.map(e => [e.id, e.nodeId, e.kind, e.gameId, e.rarity]),
@@ -109,6 +111,15 @@ export function projectQuestSource(
     throw new Error("Duplicate encounter on this map.");
   }
   const prep = map.details?.preparation;
+  const simultaneousTeamLimit = prep?.maxTeamSize ?? null;
+  const swapCoverage = map.swapPoints?.coverage ?? "uncaptured";
+  const fixedTeam = swapCoverage === "captured" && map.swapPoints?.points.length === 0;
+  if (!fixedTeam && simultaneousTeamLimit !== null) {
+    const size = `${simultaneousTeamLimit} champion${simultaneousTeamLimit === 1 ? "" : "s"}`;
+    const caveat = swapCoverage === "captured" ? "Check swap locations before changing your team."
+      : "Swap locations are unverified. Check the in-game rules before changing your team.";
+    notices.push(`Up to ${size} at a time. ${caveat}`);
+  }
   if (prep?.championRequirement) notices.push(prep.championRequirement.label);
   if (map.tiles.some(tile => tile.randomPortal)) notices.push("Random portal destinations are possible outcomes.");
   const start = coordinateKey(starts[0].coordinate), end = coordinateKey(ends[0].coordinate);
@@ -131,7 +142,7 @@ export function projectQuestSource(
   return versioned({
     ref, key: planSourceKey(ref), explorerHref,
     title: [prefix, quest.name].filter(Boolean).join(" · "),
-    teamLimit: prep?.maxTeamSize ?? null,
+    teamLimit: fixedTeam ? simultaneousTeamLimit : null, simultaneousTeamLimit, swapCoverage,
     ...(prep?.championRequirement && { championRequirement: prep.championRequirement }),
     start, end, nodes, encounters, examples, notices,
   }, map.sourceHash);

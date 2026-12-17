@@ -42,8 +42,11 @@ describe("Explorer source projections", () => {
     const without = projectQuestSource(quest, map);
     expect(without.teamLimit).toBeNull();
     map.details = read("quest-details").maps[quest.id];
+    map.swapPoints = read("swap-points").maps[quest.id];
     const withCap = projectQuestSource(quest, map);
     expect(withCap.teamLimit).toBe(5);
+    expect(withCap.simultaneousTeamLimit).toBe(5);
+    expect(withCap.swapCoverage).toBe("captured");
     expect(withCap.version).not.toBe(without.version);
     map.details!.preparation.championRequirement = { groups: [["t7"]], label: "7 stars", resolved: true };
     const restricted = projectQuestSource(quest, map);
@@ -55,6 +58,45 @@ describe("Explorer source projections", () => {
     const wrongPath = structuredClone(map);
     wrongPath.paths[0].coordinates.splice(1, 1);
     expect(() => projectQuestSource(quest, wrongPath)).toThrow();
+  });
+
+  it("retains the simultaneous limit without blocking a second attacker on Special maps with unknown swaps", () => {
+    const details = read("quest-details").maps, swaps = read("swap-points").maps;
+    const ids = [
+      "me_crucible_ch01_q01", "me_crucible_ch01_q02", "me_crucible_ch02_q01", "me_crucible_ch02_q02",
+      "me_wheelfate2025_1", "me_wheelfate2025_2", "me_wheelfate2025_3", "me_painquest_accpt_quest",
+    ];
+    expect(Object.keys(swaps).filter(id => swaps[id].coverage !== "captured").sort()).toEqual([...ids].sort());
+    for (const id of ids) {
+      const { quest, map } = data(id);
+      map.details = details[id];
+      map.swapPoints = swaps[id];
+      const source = projectQuestSource(quest, map);
+      expect(source).toMatchObject({
+        teamLimit: null, simultaneousTeamLimit: id === "me_painquest_accpt_quest" ? 3 : 1,
+        swapCoverage: "uncaptured",
+      });
+      expect(source.notices.join(" ")).toContain("Swap locations are unverified");
+      expect(resolveRoute(source).swapNodes).toEqual([]);
+      expect(resolveRoute(source).encounters.length).toBeGreaterThan(1);
+    }
+  });
+
+  it("can represent a swap location and a finite team size without imposing a run-wide maximum", () => {
+    const { quest, map } = data("me_necropolis_quest");
+    map.details = read("quest-details").maps[quest.id];
+    map.swapPoints = read("swap-points").maps[quest.id];
+    const fixed = projectQuestSource(quest, map);
+    const example = read("swap-points").maps;
+    const template = example[Object.keys(example).find(id => example[id].points.length)!].points[0];
+    map.swapPoints!.points = [{ ...template, coordinate: [24, 33] }];
+    const swapping = projectQuestSource(quest, map);
+    expect(swapping).toMatchObject({ teamLimit: null, simultaneousTeamLimit: 5, swapCoverage: "captured" });
+    expect(swapping.version).not.toBe(fixed.version);
+    expect(resolveRoute(swapping, { pathIndex: 2 }).swapNodes).toEqual(["24,33"]);
+    expect(resolveRoute(swapping, { pathIndex: 0 }).swapNodes).toEqual([]);
+    map.details!.preparation.maxTeamSize = 3;
+    expect(projectQuestSource(quest, map).version).not.toBe(swapping.version);
   });
 
   it("keeps representative regions distinct from real placements and focuses an occurrence only once", () => {

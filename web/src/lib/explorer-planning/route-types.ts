@@ -43,8 +43,11 @@ export type PlanSource = {
   version: string;
   title: string;
   explorerHref: string;
-  /** null means the native limit is unknown, not unlimited. */
+  /** Enforce across the whole run only when the team is known to stay fixed. */
   teamLimit: number | null;
+  /** Native maximum at one time. null means no maximum was recorded. */
+  simultaneousTeamLimit?: number | null;
+  swapCoverage?: "captured" | "partial" | "uncaptured";
   championRequirement?: { groups: string[][]; label: string; resolved: boolean };
   heroRestrictions?: string;
   start: string;
