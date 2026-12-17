@@ -34,6 +34,13 @@ function resolveBuildId(): string {
 const buildId = resolveBuildId();
 process.env.APP_VERSION = process.env.APP_VERSION || buildId;
 
+const questDataRoot = path.resolve(__dirname, '../src/data/game-quests').replaceAll('\\', '/') + '/';
+
+function isQuestDataJson(resource: string): boolean {
+  return resource.endsWith('.json') &&
+    path.posix.normalize(resource.replaceAll('\\', '/')).startsWith(questDataRoot);
+}
+
 if (!process.env.NEXT_SERVER_ACTIONS_ENCRYPTION_KEY) {
   const actionKeySecret = process.env.AUTH_SECRET || process.env.NEXTAUTH_SECRET;
   if (actionKeySecret && actionKeySecret !== 'your-auth-secret-here') {
@@ -83,7 +90,14 @@ const nextConfig: NextConfig = {
     ],
   },
   transpilePackages: ['@cerebro/core'],
-  webpack: (config) => {
+  webpack: (config, { dev, isServer, nextRuntime }) => {
+    // Pages and save actions read the same maps. Their separate server layers
+    // otherwise compile every lazy quest and tower JSON twice, exhausting the
+    // production heap. Share only the data and keep the original lazy imports.
+    if (!dev && isServer && nextRuntime === 'nodejs') {
+      config.module.rules.push({ test: isQuestDataJson, layer: 'quest-data' });
+    }
+
     if (config.resolve.plugins) {
       config.resolve.plugins.push(new TsconfigPathsPlugin());
     } else {

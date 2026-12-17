@@ -1,3 +1,4 @@
+import path from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { NextConfig } from 'next';
 import { PHASE_DEVELOPMENT_SERVER, PHASE_PRODUCTION_BUILD, PHASE_PRODUCTION_SERVER } from 'next/constants';
@@ -49,4 +50,47 @@ it('ships reviewed node-detail shards without bundling all of them into JavaScri
   vi.stubEnv('POSTHOG_UPLOAD_SOURCEMAPS', 'false');
   const result = await config(PHASE_PRODUCTION_BUILD, { defaultConfig: {} });
   expect(result.outputFileTracingIncludes?.['/nodes/*']).toEqual(['../src/data/game-node-modifiers/v2/details/*.json']);
+});
+
+type WebpackContext = Parameters<NonNullable<NextConfig['webpack']>>[1];
+
+async function addedRules(context: Pick<WebpackContext, 'dev' | 'isServer' | 'nextRuntime'>) {
+  vi.stubEnv('POSTHOG_UPLOAD_SOURCEMAPS', 'false');
+  const { webpack } = await config(PHASE_PRODUCTION_BUILD, { defaultConfig: {} });
+  if (!webpack) throw new Error('Missing Webpack configuration');
+  const existing = { test: /\.css$/, type: 'asset/resource' };
+  const rules: Array<{ test: RegExp | ((resource: string) => boolean); layer?: string }> = [existing];
+  const original = { module: { rules }, resolve: { plugins: [] } };
+  const result = webpack(original, context as WebpackContext);
+  expect(result.module.rules).toBe(rules);
+  expect(rules[0]).toBe(existing);
+  expect(result.resolve.extensionAlias['.js']).toContain('.ts');
+  return rules.slice(1);
+}
+
+it('shares only quest JSON in the production Node compilation across both path separators', async () => {
+  const rules = await addedRules({ dev: false, isServer: true, nextRuntime: 'nodejs' });
+  expect(rules).toHaveLength(1);
+  const [{ layer, test }] = rules;
+  expect(layer).toBe('quest-data');
+  if (typeof test !== 'function') throw new Error('Missing data matcher');
+  const root = path.resolve(__dirname, '../src/data');
+  for (const sep of ['/', '\\']) {
+    const resource = (file: string) => (root + '/' + file).replaceAll(/[\\/]/g, sep);
+    for (const file of ['permanent.json', 'progressed-maps/me_necropolis_quest.json', 'tower-backend/blocks/class_mutant-147.json']) {
+      expect(test(resource('game-quests/' + file))).toBe(true);
+    }
+    for (const file of [
+      'game-quests.ts', 'game-quests/index.js', 'game-quests/index.ts', 'game-quests/map.json.bak',
+      'game-quests-old/map.json', 'game-quests/../other/map.json', 'other/game-quests/map.json',
+    ]) expect(test(resource(file))).toBe(false);
+  }
+});
+
+it.each([
+  { dev: true, isServer: true, nextRuntime: 'nodejs' },
+  { dev: false, isServer: true, nextRuntime: 'edge' },
+  { dev: false, isServer: false, nextRuntime: undefined },
+] as const)('leaves other compilation layers alone (%j)', async context => {
+  expect(await addedRules(context)).toEqual([]);
 });
