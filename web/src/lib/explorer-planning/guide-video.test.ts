@@ -34,6 +34,8 @@ describe("guide video URLs", () => {
     ["?start=01%3A35", 95], ["?start=1:02:03", 3723], ["?start=95#comments", 95],
     ["#t=95s", 95], ["#?start=95", 95], ["#95", 95], ["#1m35s", 95],
     ["#t=1h02m03s&feature=shared", 3723], ["?t=95#start=1m35s", 95],
+    ["?t=95#1m35s", 95], ["?start=1m35s#95", 95], ["?t=95#1:35", 95],
+    ["?t=95#comments&si=tracking", 95], ["#1m40s&si=tracking", 100],
     ["?t=99h59m59s", 359999],
   ] as const)("retains validated chapter %s", (suffix, seconds) => {
     const expected = link + "&t=" + seconds + "s";
@@ -44,6 +46,7 @@ describe("guide video URLs", () => {
   it.each([
     "?t=0s", "?start=-1", "?t=1.2", "?start=1e2", "?t=1:60", "?t=2m60s", "?t=100h",
     "?t=360000", "?t=123456789012345678", "?t=10sBAD", "?t=10&t=20", "?t=95#start=45",
+    "?t=95#1m40s", "?start=95#100", "?t=95#1:40", "?t=95#0", "#1m40s&start=95",
     "?t=%0A90s", "#comments", "#t=1m5m", "?t=",
   ])("keeps the safe untimed video for an unusable or zero offset %s", suffix => {
     expect(guideVideoUrl(short + suffix)).toBe(link);
@@ -52,6 +55,8 @@ describe("guide video URLs", () => {
   it("never relays tracking, identities, share tokens, or arbitrary query and fragment fields", () => {
     const value = link + "&player=123456789012345678&si=sharedSecret&list=private&start=51#auth=token";
     expect(guideVideoUrl(value)).toBe(link + "&t=51s");
+    expect(guideVideoUrl(short + "?t=95#123456789012345678")).toBe(link + "&t=95s");
+    expect(guideVideoUrl(short + "?t=95#1m40s&si=sharedSecret")).toBe(link);
     expect(guideVideoUrl(short + "?t=95s%26token%3DsharedSecret")).toBe(link);
   });
 

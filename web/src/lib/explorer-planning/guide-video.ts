@@ -19,9 +19,12 @@ function startSeconds(url: URL) {
   const offsets = [url.searchParams, fragment].flatMap(params => [
     ...params.getAll("t"), ...params.getAll("start"),
   ]);
-  if (!offsets.length && hash) offsets.push(hash);
   // A malformed or ambiguous offset must never replace a usable video with a guessed chapter.
   const starts = new Set(offsets.map(chapterSeconds));
+  // A bare #1m35s can accompany a query start. Other anchors do not specify a chapter.
+  const [anchor] = hash.split("&", 1);
+  const bare = anchor ? chapterSeconds(anchor) : null;
+  if (validFightTime(bare)) starts.add(bare);
   const [seconds] = starts;
   return starts.size === 1 && validFightTime(seconds) ? seconds : 0;
 }
