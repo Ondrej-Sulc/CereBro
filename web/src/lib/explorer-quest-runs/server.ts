@@ -3,9 +3,12 @@ import type { PlanSource } from "../explorer-planning/route-types";
 import { loadPlanSource } from "../explorer-planning/source";
 import { prisma } from "../prisma";
 import { getRunChampions } from "./catalog";
-import { personalProgress, readCurrentRun, recordSummary, runSelect, summarySelect } from "./records";
+import {
+  hasOriginalIdentity, legacyGrantWhere, originalVisible, personalProgress, readCurrentRun,
+  recordSummary, runSelect, summarySelect,
+} from "./records";
 import { RunError, runIdSchema, shareTokenSchema } from "./state";
-import type { RunQuery, RunSnapshot, RunSummary, RunWorkspace } from "./types";
+import type { ArchivedRunSummary, RunQuery, RunSnapshot, RunSummary, RunWorkspace } from "./types";
 import { assignmentChampionIds } from "./validation";
 
 async function summaries(playerId: string, source?: PlanSource): Promise<RunSummary[]> {
@@ -23,6 +26,32 @@ export async function listMyExplorerRuns(): Promise<RunSummary[]> {
   return player ? summaries(player.id) : [];
 }
 
+/** A linked but unpublished original no longer appears in either normal list.
+ * Keep its owner's recovery link discoverable without loading any map or picks. */
+export async function listMyArchivedExplorerRuns(): Promise<ArchivedRunSummary[]> {
+  const player = await getUserPlayerWithAlliance();
+  if (!player) return [];
+  const rows = await prisma.explorerQuestRun.findMany({
+    where: {
+      playerId: player.id,
+      importedFrom: { is: { OR: [
+        { questPlan: { status: { not: "VISIBLE" } } },
+        { questObjective: { isVisible: false } },
+      ] } },
+    },
+    orderBy: [{ updatedAt: "desc" }, { id: "asc" }],
+    select: { ...summarySelect, shareToken: true },
+  });
+  return rows.flatMap(row => {
+    if (!row.importedFrom || !hasOriginalIdentity(row) ||
+        originalVisible(row.importedFrom, player.id, row.scopeKey)) return [];
+    return [{
+      id: row.id, title: row.title, revision: row.revision, updatedAt: row.updatedAt.toISOString(),
+      shareEnabled: row.shareToken !== null,
+    }];
+  });
+}
+
 /** No public alternative, shared cache, map, author data or import dependency.
  * The owner can inspect their exact saved decisions when a mapping goes stale. */
 export async function getMyExplorerRunSnapshot(id: string): Promise<RunSnapshot | null> {
@@ -30,7 +59,7 @@ export async function getMyExplorerRunSnapshot(id: string): Promise<RunSnapshot 
   const player = await getUserPlayerWithAlliance();
   if (!player) return null;
   const row = await prisma.explorerQuestRun.findUnique({
-    where: { id, playerId: player.id }, select: { ...summarySelect, state: true },
+    where: { id, playerId: player.id }, select: { ...summarySelect, state: true, shareToken: true },
   });
   if (!row) return null;
   try {
@@ -39,7 +68,7 @@ export async function getMyExplorerRunSnapshot(id: string): Promise<RunSnapshot 
     const champions = ids.length ? await prisma.champion.findMany({
       where: { id: { in: ids } }, select: { id: true, name: true }, orderBy: { id: "asc" },
     }) : [];
-    return { ...progress, champions };
+    return { ...progress, champions, shareEnabled: row.shareToken !== null };
   } catch (error) {
     if (error instanceof RunError) return null;
     throw error;
@@ -50,7 +79,7 @@ export async function getMyExplorerRunSnapshot(id: string): Promise<RunSnapshot 
 export async function getPublicLegacyRunSummary(playerQuestPlanId: string): Promise<RunSummary | null> {
   if (!runIdSchema.safeParse(playerQuestPlanId).success) return null;
   const row = await prisma.explorerQuestRun.findUnique({
-    where: { importedFromId: playerQuestPlanId, AND: { shareToken: { not: null } } },
+    where: legacyGrantWhere(playerQuestPlanId),
     select: runSelect,
   });
   if (!row) return null;
@@ -80,7 +109,7 @@ export async function getRunWorkspace(source: PlanSource, query: RunQuery = {}):
   if (run && !player) return null;
 
   const where = share ? { shareToken: share }
-    : legacy ? { importedFromId: legacy, AND: { shareToken: { not: null } } }
+    : legacy ? legacyGrantWhere(legacy)
     : run && player ? { id: run, playerId: player.id }
     : null;
   let selected = null;

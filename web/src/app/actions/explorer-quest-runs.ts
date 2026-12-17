@@ -1,10 +1,10 @@
 "use server";
 
 import { getUserPlayerWithAlliance } from "@/lib/auth-helpers";
-import { RunError } from "@/lib/explorer-quest-runs/state";
+import { parseInput, revokeSchema, RunError } from "@/lib/explorer-quest-runs/state";
 import { saveRun, setRunShared } from "@/lib/explorer-quest-runs/store";
 import type {
-  ExplorerRun, RunResult, SaveRunInput, SetRunSharedInput,
+  ExplorerRun, RevokeRunInput, RevokeRunResult, RunResult, SaveRunInput, SetRunSharedInput,
 } from "@/lib/explorer-quest-runs/types";
 import { prisma } from "@/lib/prisma";
 import { withActionContext } from "@/lib/with-request-context";
@@ -28,4 +28,14 @@ export const saveExplorerRun = withActionContext("saveExplorerRun",
 
 export const setExplorerRunShared = withActionContext("setExplorerRunShared",
   async (input: SetRunSharedInput) => asActiveProfile(playerId => setRunShared(prisma, playerId, input)),
+);
+
+/** Recovery pages can only revoke. Do not send plan data or a token back from this action. */
+export const revokeExplorerRunShare = withActionContext("revokeExplorerRunShare",
+  async (input: RevokeRunInput): Promise<RevokeRunResult> => {
+    const result = await asActiveProfile(playerId => setRunShared(prisma, playerId, {
+      ...parseInput(revokeSchema, input), shared: false,
+    }));
+    return result.ok ? { ok: true, revision: result.run.revision } : result;
+  },
 );

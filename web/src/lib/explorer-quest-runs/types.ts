@@ -34,8 +34,13 @@ export type RunSummary = {
 
 export type ExplorerRun = RunSummary & RunProgress & { shareToken: string | null };
 
+export type ArchivedRunSummary = Pick<RunSummary, "id" | "title" | "revision" | "updatedAt"> & { shareEnabled: boolean };
+
 /** Owner-only recovery of personal decisions even when the original map is gone. */
-export type RunSnapshot = RunSummary & RunProgress & { champions: { id: number; name: string }[] };
+export type RunSnapshot = RunSummary & RunProgress & {
+  shareEnabled: boolean;
+  champions: { id: number; name: string }[];
+};
 
 export type RunChampion = {
   id: number;
@@ -81,6 +86,7 @@ export type SaveRunInput = RunContent & {
 };
 
 export type SetRunSharedInput = { id: string; revision: number; shared: boolean };
+export type RevokeRunInput = Pick<SetRunSharedInput, "id" | "revision">;
 
 export type ImportRunInput = RunContent & {
   playerId: string;
@@ -89,4 +95,6 @@ export type ImportRunInput = RunContent & {
 };
 
 export type RunErrorCode = "auth" | "profile" | "invalid" | "conflict" | "unavailable" | "stale";
-export type RunResult = { ok: true; run: ExplorerRun } | { ok: false; code: RunErrorCode; error: string };
+type RunFailure = { ok: false; code: RunErrorCode; error: string };
+export type RunResult = { ok: true; run: ExplorerRun } | RunFailure;
+export type RevokeRunResult = { ok: true; revision: number } | RunFailure;

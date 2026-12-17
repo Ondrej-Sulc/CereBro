@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import { planSourceKey } from "../explorer-planning/graph";
 import { enforcedRules, findPlanGuide } from "../explorer-planning/guide-rules";
@@ -11,6 +11,19 @@ import { questObjectiveScopeKey } from "../quest-objectives";
 import { decodeState, encodeState, refSchema, RunError, sameSource, unavailable } from "./state";
 import type { ExplorerRun, RunProgress, RunSummary } from "./types";
 import { resolveRunRoute, validatedRun } from "./validation";
+
+// Only the first migrated base grant also preserves a classic read-by-ID address.
+// Revocation destroys it. Direct shares always use an independent namespace.
+const legacyPrefix = "lg1";
+export function newShareToken(grant: "direct" | "legacy") {
+  return (grant === "legacy" ? legacyPrefix : "dr1") + randomBytes(30).toString("base64url");
+}
+
+export function legacyGrantWhere(importedFromId: string) {
+  return {
+    importedFromId, scopeKey: "base", AND: { shareToken: { startsWith: legacyPrefix } },
+  } satisfies Prisma.ExplorerQuestRunWhereUniqueInput;
+}
 
 export const originalSelect = {
   id: true, playerId: true, scopeKey: true, questPlanId: true, questObjectiveId: true,

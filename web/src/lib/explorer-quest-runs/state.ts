@@ -81,7 +81,8 @@ export const saveSchema = z.strictObject({
   ? value.revision !== undefined && !value.createKey && !value.copyOf
   : value.revision === undefined && !!value.createKey);
 
-export const sharingSchema = z.strictObject({ id: runIdSchema, revision, shared: z.boolean() });
+export const revokeSchema = z.strictObject({ id: runIdSchema, revision });
+export const sharingSchema = revokeSchema.extend({ shared: z.boolean() });
 
 export const importSchema = z.strictObject({
   ...content,

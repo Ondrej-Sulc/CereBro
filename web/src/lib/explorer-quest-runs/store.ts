@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from "node:crypto";
+import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { enforcedRules, findPlanGuide } from "../explorer-planning/guide-rules";
@@ -11,15 +11,13 @@ import { loadPlanSource } from "../explorer-planning/source";
 import { getRunChampions } from "./catalog";
 import {
   checkedState, currentGuide, editableRun, hasOriginalIdentity, originalVisible, personalProgress, readCurrentRun,
-  runSelect, verifyCurrentSource, verifyPinnedRoute,
+  newShareToken, runSelect, verifyCurrentSource, verifyPinnedRoute,
 } from "./records";
 import {
   conflict, encodeState, importSchema, parseInput, RunError, sameSource, saveSchema, sharingSchema, unavailable,
 } from "./state";
 import type { ExplorerRun, ImportRunInput, SaveRunInput, SetRunSharedInput } from "./types";
 import { assignmentChampionIds, validateRunProgress } from "./validation";
-
-const token = () => randomBytes(32).toString("base64url");
 
 /** A retry identifies a draft, never just a matching title or route. Canonicalize
  * dictionary order, preserving the exact submitted picks and copy provenance. */
@@ -128,7 +126,7 @@ export async function setRunShared(db: PrismaClient, playerId: string, value: Se
       validateRunProgress(source, guide, run, champions, run);
     }
     return updateRun(tx, { id: row.id, playerId, revision: row.revision }, {
-      shareToken: input.shared ? row.shareToken ?? token() : null,
+      shareToken: input.shared ? row.shareToken ?? newShareToken("direct") : null,
     });
   });
 }
@@ -208,7 +206,7 @@ export async function importExplorerRun(
       importedFromId: original.id, sourceDigest: input.sourceDigest,
       // The old Share action only issued base-plan links. A visible quest or featured
       // player is not evidence that an objective was shared. Revocation blocks both URLs.
-      shareToken: original.scopeKey === "base" ? token() : null,
+      shareToken: original.scopeKey === "base" ? newShareToken("legacy") : null,
       createdAt: original.createdAt, updatedAt: original.updatedAt,
     },
     select: { id: true },

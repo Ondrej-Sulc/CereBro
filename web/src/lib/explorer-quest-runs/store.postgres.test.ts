@@ -57,7 +57,7 @@ vi.mock("../explorer-planning/guides", async original => {
   };
 });
 
-import { saveExplorerRun as submitRun, setExplorerRunShared } from "../../app/actions/explorer-quest-runs";
+import { revokeExplorerRunShare, saveExplorerRun as submitRun, setExplorerRunShared } from "../../app/actions/explorer-quest-runs";
 import { revalidatePath } from "next/cache";
 import { planSourceKey } from "../explorer-planning/graph";
 import { loadBoundPlanGuides } from "../explorer-planning/guides";
@@ -66,7 +66,10 @@ import { legacyPlayerSelect, projectLegacyRun } from "../explorer-planning/legac
 import { resolveRoute } from "../explorer-planning/route";
 import { loadPlanSource } from "../explorer-planning/source";
 import { prisma } from "../prisma";
-import { getMyExplorerRunSnapshot, getPublicLegacyRunSummary, getRunWorkspace, listMyExplorerRuns } from "./server";
+import {
+  getMyExplorerRunSnapshot, getPublicLegacyRunSummary, getRunWorkspace,
+  listMyArchivedExplorerRuns, listMyExplorerRuns,
+} from "./server";
 import { importExplorerRun, validateExplorerRunImport } from "./store";
 import { champions, draft, objective, progress, source } from "./test-fixtures";
 
@@ -444,7 +447,8 @@ describe.skipIf(!process.env.EXPLORER_RUN_TEST_DATABASE_URL)("Explorer run stora
     expect(await getRunWorkspace(source, { legacy: "original" })).toBeNull();
     expect(await getPublicLegacyRunSummary("original")).toBeNull();
     const shared = success(await setExplorerRunShared({ id, revision: 1, shared: true }));
-    expect(await getPublicLegacyRunSummary("original")).toMatchObject({ id });
+    expect(await getPublicLegacyRunSummary("original")).toBeNull();
+    expect(await getRunWorkspace(source, { legacy: "original" })).toBeNull();
     expect((await getRunWorkspace(source, { share: shared.shareToken! }))?.run?.scopeKey).toBe("objective:challenge");
     await prisma.questObjective.update({ where: { id: "challenge" }, data: { isVisible: false } });
     expect(await getPublicLegacyRunSummary("original")).toBeNull();
@@ -452,6 +456,9 @@ describe.skipIf(!process.env.EXPLORER_RUN_TEST_DATABASE_URL)("Explorer run stora
     expect(await getRunWorkspace(source, { legacy: "original" })).toBeNull();
     expect(await getRunWorkspace(source, { run: id })).toBeNull();
     expect(await listMyExplorerRuns()).toEqual([]);
+    expect(await listMyArchivedExplorerRuns()).toEqual([{
+      id, title: shared.title, revision: shared.revision, updatedAt: shared.updatedAt, shareEnabled: true,
+    }]);
     // An owner with a stale open page can still revoke, even before republication.
     const revoked = success(await setExplorerRunShared({ id, revision: shared.revision, shared: false }));
     expect(revoked.shareToken).toBeNull();
@@ -459,6 +466,82 @@ describe.skipIf(!process.env.EXPLORER_RUN_TEST_DATABASE_URL)("Explorer run stora
     expect(await getPublicLegacyRunSummary("original")).toBeNull();
     expect(await getRunWorkspace(source, { share: shared.shareToken! })).toBeNull();
     expect((await getRunWorkspace(source, { run: id }))?.run).toEqual(revoked);
+    expect(await listMyArchivedExplorerRuns()).toEqual([]);
+    const direct = success(await setExplorerRunShared({ id, revision: revoked.revision, shared: true }));
+    expect(await getPublicLegacyRunSummary("original")).toBeNull();
+    expect(await getRunWorkspace(source, { legacy: "original" })).toBeNull();
+    expect((await getRunWorkspace(source, { share: direct.shareToken! }))?.run?.scopeKey).toBe("objective:challenge");
+  });
+
+  it.each(["planner", "snapshot"])("keeps a legacy base grant revoked after %s revocation, restoration and direct re-sharing", async entry => {
+    const input = await makeLegacy();
+    const { id } = await prisma.$transaction(tx => importExplorerRun(tx, input));
+    const initial = await prisma.explorerQuestRun.findUniqueOrThrow({ where: { id } });
+    expect(initial.shareToken).toMatch(/^[a-zA-Z0-9_-]{43}$/);
+    expect(await getPublicLegacyRunSummary("original")).toMatchObject({ id });
+    expect((await getRunWorkspace(source, { legacy: "original" }))?.run?.selections).toEqual(input.selections);
+    expect(await listMyArchivedExplorerRuns()).toEqual([]);
+    await prisma.questPlan.update({ where: { id: "run-legacy" }, data: { status: "ARCHIVED" } });
+
+    // The owner has never opened the imported run and needs to discover its ID.
+    const archived = {
+      id, title: input.title, revision: 1, updatedAt: initial.updatedAt.toISOString(), shareEnabled: true,
+    };
+    expect(await listMyExplorerRuns()).toEqual([]);
+    expect(await listMyArchivedExplorerRuns()).toEqual([archived]);
+    const snapshot = await getMyExplorerRunSnapshot(id);
+    expect(snapshot).toMatchObject({ ...archived, selections: input.selections });
+    expect(JSON.stringify(snapshot)).not.toContain(initial.shareToken!);
+    expect(await getPublicLegacyRunSummary("original")).toBeNull();
+    const ref = { id, revision: 1 };
+    for (const profile of [null, "other-profile"]) {
+      session.player = profile;
+      expect(await listMyArchivedExplorerRuns()).toEqual([]);
+      expect(await getMyExplorerRunSnapshot(id)).toBeNull();
+      expect(await revokeExplorerRunShare(ref)).toMatchObject({ ok: false, code: profile ? "unavailable" : "auth" });
+    }
+    session.player = "player";
+    expect(await revokeExplorerRunShare({ id, revision: 3 })).toMatchObject({ ok: false, code: "conflict" });
+    const forged = { ...ref, shared: true };
+    expect(await revokeExplorerRunShare(forged)).toMatchObject({ ok: false, code: "invalid" });
+    expect(await listMyArchivedExplorerRuns()).toEqual([archived]);
+    if (entry === "snapshot") {
+      expect(await revokeExplorerRunShare(ref)).toEqual({ ok: true, revision: 2 });
+    } else {
+      const revoked = success(await setExplorerRunShared({ ...ref, shared: false }));
+      expect(revoked).toMatchObject({ revision: 2, shareToken: null });
+    }
+    expect(await listMyArchivedExplorerRuns()).toEqual([{
+      ...archived, updatedAt: expect.any(String), revision: 2, shareEnabled: false,
+    }]);
+    expect((await getMyExplorerRunSnapshot(id))?.shareEnabled).toBe(false);
+    await prisma.questPlan.update({ where: { id: "run-legacy" }, data: { status: "VISIBLE" } });
+    expect(await listMyArchivedExplorerRuns()).toEqual([]);
+    expect(await listMyExplorerRuns()).toMatchObject([{ id, revision: 2 }]);
+    const fresh = success(await setExplorerRunShared({ id, revision: 2, shared: true }));
+    expect(fresh.shareToken).toMatch(/^[a-zA-Z0-9_-]{43}$/);
+    expect(fresh.shareToken).not.toBe(initial.shareToken);
+    const edited = success(await saveExplorerRun({
+      ...draft, id, revision: fresh.revision, choices: fresh.choices, synergyChampionIds: fresh.synergyChampionIds,
+      selections: { boss: { ...fresh.selections.boss, revivesUsed: 8 } },
+    }));
+    expect(edited.shareToken).toBe(fresh.shareToken);
+    expect(await prisma.$transaction(tx => importExplorerRun(tx, input))).toEqual({ created: false, id });
+    expect(await getPublicLegacyRunSummary("original")).toBeNull();
+    expect(await getRunWorkspace(source, { legacy: "original" })).toBeNull();
+    expect(await getRunWorkspace(source, { share: initial.shareToken! })).toBeNull();
+    expect((await getRunWorkspace(source, { share: fresh.shareToken! }))?.run?.selections.boss.revivesUsed).toBe(8);
+  });
+
+  it("can revoke a stale direct link without any guide, source or public projection", async () => {
+    const { id } = success(await saveExplorerRun(draft));
+    const live = success(await setExplorerRunShared({ id, revision: 1, shared: true }));
+    session.stale = true;
+    expect((await getMyExplorerRunSnapshot(id))?.shareEnabled).toBe(true);
+    expect(await revokeExplorerRunShare({ id, revision: live.revision })).toEqual({ ok: true, revision: 3 });
+    session.stale = false;
+    expect(await getRunWorkspace(source, { share: live.shareToken! })).toBeNull();
+    expect((await getMyExplorerRunSnapshot(id))?.shareEnabled).toBe(false);
   });
 
   it("imports a 7-star Unlimited Swaps self-prefight and keeps it through a revive-only edit", async () => {
@@ -548,16 +631,19 @@ describe.skipIf(!process.env.EXPLORER_RUN_TEST_DATABASE_URL)("Explorer run stora
     const { id } = await prisma.$transaction(tx => importExplorerRun(tx, input));
     const shared = success(await setExplorerRunShared({ id, revision: 1, shared: true }));
     const ref = { id, revision: shared.revision };
+    await prisma.questPlan.update({ where: { id: "run-legacy" }, data: { status: "ARCHIVED" } });
     for (const [playerId, scopeKey] of [["other-profile", input.scopeKey], ["player", "base"]]) {
       await prisma.explorerQuestRun.update({ where: { id }, data: { playerId, scopeKey } });
       session.player = playerId;
       expect(await getMyExplorerRunSnapshot(id)).toBeNull();
       expect(await listMyExplorerRuns()).toEqual([]);
+      expect(await listMyArchivedExplorerRuns()).toEqual([]);
       expect(await getRunWorkspace(source, { run: id })).toBeNull();
       expect(await getRunWorkspace(source, { share: shared.shareToken! })).toBeNull();
       expect(await getRunWorkspace(source, { legacy: "original" })).toBeNull();
       expect(await getPublicLegacyRunSummary("original")).toBeNull();
       const denied = { ok: false, code: "unavailable" };
+      expect(await revokeExplorerRunShare(ref)).toMatchObject(denied);
       expect(await setExplorerRunShared({ ...ref, shared: false })).toMatchObject(denied);
       expect(await setExplorerRunShared({ ...ref, shared: true })).toMatchObject(denied);
       expect(await saveExplorerRun({ ...draft, profileId: playerId, scopeKey, ...ref })).toMatchObject(denied);
