@@ -19,6 +19,8 @@ export type PlanGuide = {
   shortTitle: string | null;
   description: string | null;
   imageUrl: string | null;
+  /** Canonical public video for the whole plan, independent of fight chapters. */
+  videoUrl?: string | null;
   demo: boolean;
   /** Existing runs can still resolve this scope if a matching published objective takes its place. */
   hiddenFromPicker?: boolean;

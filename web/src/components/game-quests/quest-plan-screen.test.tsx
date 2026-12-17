@@ -91,6 +91,34 @@ function record(input:SaveRunInput,id:string):ExplorerRun {
 }
 
 describe("planning on the actual Explorer map", () => {
+  it("keeps a single plan guide visible across fights and links to distinct chapter times privately",async () => {
+    const props = await fixture("a05_ch01_q01");
+    const guide = props.guides[0];
+    const first = startDraft(props.source,guide,[]).route.encounters[0];
+    const video = "https://www.youtube.com/watch?v=abcd1234XYZ";
+    const chapters = [video + "&t=95s",video + "&t=3603s","https://www.youtube.com/watch?v=abcdef01234"];
+    guide.videoUrl = video;
+    guide.encounters[first.id] = {
+      headline:null,tips:null,counterIds:[],videos:chapters.map(url => ({url})),restrictions:{},
+    };
+    await render(<PlanScreen {...props}/>);
+    const links = () => [...document.querySelectorAll<HTMLAnchorElement>('a[href^="https://www.youtube.com/watch"]')];
+    expect(links().map(a => a.href)).toEqual([video,...chapters]);
+    expect(links().map(a => a.textContent)).toEqual(["Watch guide","Video guide 1 at 01:35","Video guide 2 at 1:00:03","Video guide 3"]);
+    for (const link of links()) {
+      expect(link.target).toBe("_blank");
+      expect(link.rel).toBe("noopener noreferrer");
+      expect(link.getAttribute("referrerpolicy")).toBe("no-referrer");
+    }
+    expect(document.querySelector("iframe")).toBeNull();
+    await tap('[aria-label="Next fight"]');
+    expect(links().map(a => a.href)).toEqual([video]);
+    expect(document.querySelector("[data-focused-fight] a[target=_blank]")).toBeNull();
+    await act(async () => root!.render(<PlanScreen {...props} key="no-video" guides={[{...guide,videoUrl:"",encounters:{}}]}/>));
+    expect(links()).toEqual([]);
+    expect(document.body.textContent).not.toContain("Watch guide");
+  });
+
   it("shows free-form suggested tags as optional text, separate from actual requirements and counters",async () => {
     const props = await fixture("a05_ch01_q01");
     const guide = props.guides[0];

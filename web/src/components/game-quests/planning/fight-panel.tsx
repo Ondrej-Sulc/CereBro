@@ -2,14 +2,14 @@
 
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import {
-  ArrowLeft, ArrowUpRight, Check, ChevronLeft, ChevronRight, Flag, Minus, Plus, Star, Users, X,
+  ArrowLeft, Check, ChevronLeft, ChevronRight, Flag, Minus, Plus, Star, Users, X,
 } from "lucide-react";
 import { SimpleMarkdown } from "@/components/ui/simple-markdown";
 import { ReviveOrbIcon } from "@/components/planning/encounter-card/revive-control";
 import { RUN_REVIVES_MAX, type RunChampion, type RunPick } from "@/lib/explorer-quest-runs/types";
 import type { RouteEncounter } from "@/lib/explorer-planning/route-types";
 import { NodeReader } from "./node-reader";
-import { championLabel, Portrait, restrictionLabels } from "./plan-ui";
+import { championLabel, GuideVideoLink, Portrait, restrictionLabels } from "./plan-ui";
 import { RosterPicker, type PickKind } from "./roster-picker";
 import { emptySelection } from "./run-draft";
 import type { PlanScreenProps } from "./scene";
@@ -135,8 +135,7 @@ function FightGuide({ planner, champions, choose }: { planner:Planner; champions
       {suggested.map(champion => <span key={champion.id}><Portrait entry={champion} size={24}/>{champion.name}</span>)}
       {!readOnly && <button type="button" className={s.smallAction} onClick={() => choose("counter")}>Choose a counter</button>}
     </div>}
-    {entry.videos.map((video, i) => <a key={video.url} href={video.url} target="_blank" rel="noopener noreferrer"
-      className={s.videoLink}>Video guide {i + 1}<ArrowUpRight size={14}/></a>)}
+    {entry.videos.map((video, i) => <GuideVideoLink key={video.url} url={video.url} position={i + 1}/>)}
   </details>;
 }
 

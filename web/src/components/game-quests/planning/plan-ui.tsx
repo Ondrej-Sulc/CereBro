@@ -3,7 +3,8 @@
 import { useEffect, useId, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import Image from "next/image";
-import { UserRound, X } from "lucide-react";
+import { ArrowUpRight, CirclePlay, UserRound, X } from "lucide-react";
+import { formatFightTime } from "@/lib/war-video-time";
 import type { RunChampion } from "@/lib/explorer-quest-runs/types";
 import type { QuestSelectionRestrictions } from "@/lib/player-quest-selection";
 import type { PlanGuide } from "@/lib/explorer-planning/guide-types";
@@ -20,6 +21,17 @@ export function Portrait({ entry, size = 36 }: {
 
 export function championLabel(champion?: RunChampion) {
   return champion?.name ?? "Previous selection";
+}
+
+export function GuideVideoLink({ url, position }: { url:string; position?:number }) {
+  // The guide projection emits canonical watch URLs with an optional start in seconds.
+  const seconds = Number(/&t=(\d+)s$/.exec(url)?.[1]);
+  const chapter = Number.isSafeInteger(seconds) && seconds > 0 ? " at " + formatFightTime(seconds) : "";
+  const label = position == null ? "Watch guide" : "Video guide " + position;
+  return <a className={position == null ? s.smallAction : s.videoLink} href={url} target="_blank"
+    rel="noopener noreferrer" referrerPolicy="no-referrer" title="Open YouTube in a new tab">
+    {position == null && <CirclePlay size={14}/>}{label}{chapter}<ArrowUpRight size={14}/>
+  </a>;
 }
 
 export function PlanDialog({ title, children, close, large = false }: {

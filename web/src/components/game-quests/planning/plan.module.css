@@ -246,6 +246,7 @@
 .guidance { padding-block:8px; gap:6px; }
 .guidance > span,.videoLink { gap:6px; font-size:12px; }
 .videoLink { margin:4px 0; color:var(--p-aqua); }
+.details > .videoLink { min-height:36px; width:fit-content; }
 .revives { font-size:12px; color:var(--p-subtle); gap:7px; }
 .reviveIcon { width:20px; height:20px; }
 .revives button:first-of-type { margin-left:auto; }

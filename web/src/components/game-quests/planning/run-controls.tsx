@@ -10,7 +10,7 @@ import {
 import { RUN_TITLE_MAX } from "@/lib/explorer-quest-runs/types";
 import type { PlanGuide } from "@/lib/explorer-planning/guide-types";
 import { planHref } from "./run-draft";
-import { PlanDialog, Portrait, guideLabels } from "./plan-ui";
+import { GuideVideoLink, PlanDialog, Portrait, guideLabels } from "./plan-ui";
 import type { Planner } from "./use-run-planner";
 import s from "./plan.module.css";
 
@@ -162,6 +162,7 @@ export function RunHeader({ planner }: { planner:Planner }) {
         disabled={!canEdit} aria-label={`Choose objective, ${guide.title}`}><Target size={16}/>{labelOf(guide)}<ChevronDown size={14}/></button>
         : guide.scopeKey !== "base" && <strong>{guide.title}</strong>}
       <GuideFacts guide={guide} planner={planner}/>
+      {guide.videoUrl && <GuideVideoLink url={guide.videoUrl}/>}
       {!readOnly && saved?.shareToken && <button type="button" className={s.smallAction} disabled={!canShare}
         onClick={() => open("share")}><Link2 size={14}/>{draft.dirty ? "Shared · Saving updates the existing link" : "Shared by link"}</button>}
       {guide.demo && <span className={s.warning}>Local preview</span>}
