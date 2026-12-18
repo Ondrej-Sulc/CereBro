@@ -22,7 +22,7 @@ Open **Base Quest** to switch between independent drafts. Six built-in Carina pr
 
 [Captured routes](explorer-route-coverage.md) cannot confirm live event availability, gate access, random portal outcomes or exact defenders in spawn regions. Check uncertain entry and swap rules in-game.
 
-My Plans lists eligible classic saves under **Earlier plans**. Choose **Browse classic quest guides** to see published guides. Nothing migrates automatically. Reusing advice or copying progress requires a [reviewed match](explorer-plan-migration.md) to the exact map, paths and fights. The originals stay intact.
+My Plans lists eligible classic saves under **Earlier plans**. Choose **Browse classic quest guides** to see published guides. Explorer shows [reviewed fight advice](explorer-guide-advice.md) when a guide matches the current map. [Transferring player progress](explorer-plan-migration.md) has its own review. Nothing migrates automatically.
 
 ## Explorer data
 
