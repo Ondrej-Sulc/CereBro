@@ -80,7 +80,9 @@ async function loadEarlierPlans(playerId: string) {
 }
 
 async function loadClassicGuides(playerId: string) {
-    const [quests, categories] = await Promise.all([getQuestPlans(undefined, "VISIBLE", playerId), getQuestCategories()]);
+    const [quests, categories, { guideHref }] = await Promise.all([
+        getQuestPlans(undefined, "VISIBLE", playerId), getQuestCategories(), import("@/lib/explorer-planning/guide-href"),
+    ]);
     const byId = new Map(categories.map(category => [category.id, category]));
     const included = new Set<string>();
     for (const quest of quests) {
@@ -90,7 +92,21 @@ async function loadClassicGuides(playerId: string) {
             id = byId.get(id)?.parentId ?? null;
         }
     }
-    return { quests, categories: categories.filter(category => included.has(category.id)) };
+    return {
+        quests: quests.map(quest => ({
+            classicHref: personalQuestHref(quest.id),
+            mapHref: guideHref(quest.id),
+            title: quest.title, categoryId: quest.categoryId, teamLimit: quest.teamLimit,
+            bannerUrl: quest.bannerUrl, bannerFit: quest.bannerFit, bannerPosition: quest.bannerPosition,
+            hasVideo: !!quest.videoUrl, fightCount: quest.encounters?.length ?? 0,
+            creator: quest.creator, creators: quest.creators, featuredPlayers: quest.featuredPlayers,
+            playerCount: quest._count?.playerPlans ?? 0, personalProgress: quest.personalProgress,
+            minStarLevel: quest.minStarLevel, maxStarLevel: quest.maxStarLevel, requiredClasses: quest.requiredClasses,
+            requiredTags: quest.requiredTags?.map(({ id, name }) => ({ id, name })) ?? [],
+        })),
+        categories: categories.filter(category => included.has(category.id))
+            .map(({ id, name, order, parentId, thumbnailUrl }) => ({ id, name, order, parentId, thumbnailUrl })),
+    };
 }
 
 const day = new Intl.DateTimeFormat("en", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });

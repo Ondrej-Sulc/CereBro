@@ -3,13 +3,11 @@
 import { useState, useMemo, memo } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { QuestCategory } from "@prisma/client";
-import { QuestSummary } from "@/types/quests";
+import type { QuestSummary } from "@/types/quests";
 import { Card, CardContent, CardTitle } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
-    Map as MapIcon, ArrowRight, ChevronRight, Image as ImageIcon,
+    BookOpen, Map as MapIcon, MapPinned, ArrowRight, ChevronRight, Image as ImageIcon,
     Youtube, Swords, Users, Tag as TagIcon, Star, Folder, Repeat2, CheckCircle2
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -17,7 +15,19 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 
 const UNCATEGORIZED = "UNCATEGORIZED";
 
-type CategoryWithThumb = QuestCategory & { thumbnailUrl?: string | null };
+type CategoryWithThumb = Pick<NonNullable<QuestSummary["category"]>, "id" | "name" | "order" | "parentId" | "thumbnailUrl">;
+
+type ClassicGuide = Pick<QuestSummary,
+    "title" | "categoryId" | "teamLimit" | "bannerUrl" | "bannerFit" | "bannerPosition" |
+    "creator" | "creators" | "featuredPlayers" | "personalProgress" | "minStarLevel" | "maxStarLevel" | "requiredClasses"
+> & {
+    classicHref: string;
+    mapHref: string | null;
+    hasVideo: boolean;
+    fightCount: number;
+    playerCount: number;
+    requiredTags: { id: number; name: string }[];
+};
 
 type CategoryNode = CategoryWithThumb & { children: CategoryNode[] };
 
@@ -63,7 +73,7 @@ function formatStarRestriction(min?: number | null, max?: number | null): string
 }
 
 interface Props {
-    initialQuests: QuestSummary[];
+    initialQuests: ClassicGuide[];
     categories: CategoryWithThumb[];
 }
 
@@ -272,7 +282,7 @@ export default function QuestListClient({ initialQuests, categories }: Props) {
                         )}
                         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-8">
                             {directQuests.map(quest => (
-                                <QuestCard key={quest.id} quest={quest} />
+                                <QuestCard key={quest.classicHref} quest={quest} />
                             ))}
                         </div>
                     </>
@@ -291,17 +301,22 @@ export default function QuestListClient({ initialQuests, categories }: Props) {
     );
 }
 
-const QuestCard = memo(function QuestCard({ quest }: { quest: QuestSummary }) {
-    const isCompleted = quest.personalProgress != null && quest.personalProgress >= quest.encounters.length && quest.encounters.length > 0;
+const QuestCard = memo(function QuestCard({ quest }: { quest: ClassicGuide }) {
+    const picked = quest.personalProgress ?? 0;
+    const isCompleted = picked >= quest.fightCount && quest.fightCount > 0;
+    const progress = isCompleted ? "Completed" : picked > 0 ? `${picked} / ${quest.fightCount} picked` : null;
+    const classicLabel = quest.mapHref ? "Open classic plan" : "Open Plan";
 
     return (
-        <Link href={`/planning/quests/${quest.id}`} className="block h-full">
-            <Card className={cn(
-                "bg-gradient-to-b from-slate-900 to-[#05090f] transition-all cursor-pointer group overflow-hidden flex flex-col h-full relative before:absolute before:inset-0 before:bg-gradient-to-b before:to-transparent before:opacity-0 hover:before:opacity-100 before:transition-opacity",
-                isCompleted
-                    ? "border-emerald-800/50 hover:border-emerald-700/50 hover:shadow-[0_0_30px_rgba(52,211,153,0.08)] before:from-emerald-500/5"
-                    : "border-slate-800 hover:border-sky-700/50 hover:shadow-[0_0_30px_rgba(2,132,199,0.1)] before:from-sky-500/5"
-            )}>
+        <Card className={cn(
+            "bg-gradient-to-b from-slate-900 to-[#05090f] transition-all overflow-hidden flex flex-col h-full relative before:pointer-events-none before:absolute before:inset-0 before:bg-gradient-to-b before:to-transparent before:opacity-0 hover:before:opacity-100 before:transition-opacity",
+            isCompleted
+                ? "border-emerald-800/50 hover:border-emerald-700/50 hover:shadow-[0_0_30px_rgba(52,211,153,0.08)] before:from-emerald-500/5"
+                : "border-slate-800 hover:border-sky-700/50 hover:shadow-[0_0_30px_rgba(2,132,199,0.1)] before:from-sky-500/5"
+        )}>
+            <Link href={quest.classicHref}
+                aria-label={`${classicLabel} for ${quest.title}${progress ? `, ${progress}` : ""}`}
+                className="group flex flex-1 flex-col focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-cyan-300">
                 {/* Banner */}
                 <div className="relative aspect-[21/9] w-full overflow-hidden bg-slate-900 border-b border-slate-800">
                     {quest.bannerUrl ? (
@@ -345,19 +360,19 @@ const QuestCard = memo(function QuestCard({ quest }: { quest: QuestSummary }) {
                         )}
                         <div className="flex items-center gap-1.5 text-white bg-black/40 backdrop-blur-md px-3 py-1.5 rounded-full border border-white/10 shadow-xl">
                             <Swords className="w-4 h-4 text-red-500 drop-shadow-[0_0_8px_rgba(239,68,68,0.5)]" />
-                            <span className="text-xs font-black uppercase tracking-tight">{quest.encounters.length} Fights</span>
+                            <span className="text-xs font-black uppercase tracking-tight">{quest.fightCount} Fights</span>
                         </div>
                     </div>
                 </div>
 
                 {/* Content */}
-                <CardContent className="p-6 flex flex-col flex-1 gap-5">
+                <CardContent className={cn("p-6 flex flex-col flex-1 gap-5", quest.mapHref && "px-4 pb-2 sm:px-6")}>
                     <div className="space-y-2.5">
                         <div className="flex items-start justify-between gap-3">
                             <CardTitle className="text-xl md:text-2xl font-black group-hover:text-sky-400 transition-colors line-clamp-2 uppercase tracking-tight leading-none">
                                 {quest.title}
                             </CardTitle>
-                            {quest.videoUrl && <Youtube className="w-6 h-6 text-red-600 shrink-0" />}
+                            {quest.hasVideo && <Youtube className="w-6 h-6 text-red-600 shrink-0" />}
                         </div>
 
                         <div className="flex items-center justify-between gap-2 pt-1">
@@ -395,10 +410,10 @@ const QuestCard = memo(function QuestCard({ quest }: { quest: QuestSummary }) {
                                     By {quest.creator?.ingameName || "Cerebro Admin"}
                                 </p>
                             )}
-                            {quest._count && quest._count.playerPlans > 0 && (
+                            {quest.playerCount > 0 && (
                                 <div className="flex items-center gap-2 text-slate-300 bg-slate-900 border border-slate-800 px-3 py-1 rounded-full shadow-lg">
                                     <Users className="w-4 h-4 text-sky-500" />
-                                    <span className="text-xs font-black">{quest._count.playerPlans}</span>
+                                    <span className="text-xs font-black">{quest.playerCount}</span>
                                 </div>
                             )}
                         </div>
@@ -484,30 +499,46 @@ const QuestCard = memo(function QuestCard({ quest }: { quest: QuestSummary }) {
                     )}
 
                     {/* Footer */}
-                    <div className="mt-auto pt-4 border-t border-slate-900/50 flex items-center justify-between">
-                        <div className="flex items-center gap-3">
-                            <div className="flex items-center gap-2 text-slate-500 group-hover:text-sky-500 group-hover:translate-x-1 transition-all">
-                                <MapIcon className="w-4 h-4" />
-                                <span className="text-[10px] font-black uppercase tracking-[0.2em]">Open Plan</span>
-                            </div>
-                            {quest.personalProgress != null && quest.personalProgress > 0 && (
-                                quest.personalProgress >= quest.encounters.length ? (
+                    <div className="mt-auto pt-4 border-t border-slate-900/50 flex items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                            {quest.mapHref ? (
+                                <span className="inline-flex items-center gap-2 text-sm font-semibold text-slate-200 group-hover:text-sky-300">
+                                    <BookOpen className="size-4" aria-hidden="true" /> {classicLabel}
+                                </span>
+                            ) : (
+                                <div className="flex items-center gap-2 text-slate-500 group-hover:text-sky-500 group-hover:translate-x-1 transition-all">
+                                    <MapIcon className="w-4 h-4" aria-hidden="true" />
+                                    <span className="text-[10px] font-black uppercase tracking-[0.2em]">{classicLabel}</span>
+                                </div>
+                            )}
+                            {progress && (
+                                isCompleted ? (
                                     <Badge className="text-[10px] h-5 bg-emerald-950/30 border border-emerald-500/30 text-emerald-400 font-black uppercase tracking-wider px-2">
-                                        ✓ Completed
+                                        ✓ {progress}
                                     </Badge>
                                 ) : (
                                     <Badge variant="secondary" className="text-[10px] h-5 bg-sky-950/30 border border-sky-900/50 text-sky-400 font-bold px-2">
-                                        {quest.personalProgress} / {quest.encounters.length} picked
+                                        {progress}
                                     </Badge>
                                 )
                             )}
                         </div>
-                        <div className="h-9 w-9 rounded-full bg-slate-900 border border-slate-800 flex items-center justify-center group-hover:bg-sky-600 group-hover:border-sky-500 group-hover:scale-110 transition-all shadow-inner group-hover:shadow-[0_0_15px_rgba(2,132,199,0.5)]">
+                        <div className="h-9 w-9 shrink-0 rounded-full bg-slate-900 border border-slate-800 flex items-center justify-center group-hover:bg-sky-600 group-hover:border-sky-500 group-hover:scale-110 transition-all shadow-inner group-hover:shadow-[0_0_15px_rgba(2,132,199,0.5)]">
                             <ArrowRight className="h-4 w-4 text-slate-400 group-hover:text-white" />
                         </div>
                     </div>
                 </CardContent>
-            </Card>
-        </Link>
+            </Link>
+            {quest.mapHref && (
+                <Link href={quest.mapHref} prefetch={false}
+                    aria-label={`Plan on map for ${quest.title} (new draft)`}
+                    className="mx-4 mb-4 flex min-h-11 flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-lg border border-cyan-800/60 bg-cyan-300/10 px-3 py-2 text-cyan-200 transition-colors hover:border-cyan-400/70 hover:bg-cyan-300/20 focus-visible:outline focus-visible:outline-offset-2 focus-visible:outline-cyan-300 sm:mx-6 sm:mb-6">
+                    <span className="inline-flex items-center gap-2 text-sm font-semibold">
+                        <MapPinned className="size-4" aria-hidden="true" /> Plan on map
+                    </span>
+                    <span className="text-xs text-cyan-100/80">New draft</span>
+                </Link>
+            )}
+        </Card>
     );
 });
