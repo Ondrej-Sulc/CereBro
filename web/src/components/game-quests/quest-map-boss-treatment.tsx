@@ -1,11 +1,17 @@
 import styles from './quest-map-boss-treatment.module.css';
 
+// The last bits of sin/cos vary across engines. Round only the SVG text
+// and serialize rounded negative zero as "0" on both server and client.
+function polygonCoordinate(value: number) {
+  return String(Number(value.toFixed(4)));
+}
+
 /** Decorations only: callers must gate this treatment on a recorded boss flag. */
 export function QuestMapBossCorona({ x, y, radius, selected }: { x: number; y: number; radius: number; selected: boolean }) {
   const points = Array.from({ length: 24 }, (_, index) => {
     const angle = index * Math.PI / 12 - Math.PI / 2;
     const length = radius + (index % 3 === 0 ? 12 : 5);
-    return `${x + Math.cos(angle) * length},${y + Math.sin(angle) * length}`;
+    return `${polygonCoordinate(x + Math.cos(angle) * length)},${polygonCoordinate(y + Math.sin(angle) * length)}`;
   }).join(' ');
   return <g data-map-boss-treatment data-selected={selected} className={styles.corona} aria-hidden="true" pointerEvents="none">
     <circle className={styles.outerAura} cx={x} cy={y} r={radius + 14} fill="#ef6c32" />
