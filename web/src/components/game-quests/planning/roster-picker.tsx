@@ -49,7 +49,11 @@ export function RosterPicker({ planner, kind, close }: { planner:Planner; kind:P
   const picked = fight && kind !== "synergy" ? draft.selections[fight.id]?.[kind] : null;
   const classes = useMemo(() => [...new Set(champions.map(champion => champion.class))].sort(), [champions]);
   const candidates = useMemo(() => {
-    const {occupied, candidates} = pickCandidates(champions,draft,kind,limit,advice,filter === "suggested");
+    // Score only visible copies. A hypothetical 7★ must not qualify an owned 6★.
+    const pool = filter === "owned"
+      ? champions.filter(champion => champion.owned.length).map(champion => ({...champion,obtainable:[]}))
+      : champions;
+    const {occupied, candidates} = pickCandidates(pool,draft,kind,limit,advice,filter === "suggested");
     const rank = (value: PickCandidate) => Number(value.hasEligible) * 100 +
       Number(value.owned) * 10 + Number(occupied.has(value.champion.id)) * 3 +
       Number(suggestions.has(value.champion.id));
@@ -57,7 +61,6 @@ export function RosterPicker({ planner, kind, close }: { planner:Planner; kind:P
   }, [champions, draft, kind, limit, suggestions, advice, filter]);
   const term = query.trim().toLowerCase();
   const matches = candidates.filter(({ champion }) => {
-    if (filter === "owned" && !champion.owned.length) return false;
     if (filter === "team" && !team.has(champion.id)) return false;
     if (filter === "suggested" && !suggestions.has(champion.id)) return false;
     if (classFilter && champion.class !== classFilter) return false;
@@ -114,7 +117,7 @@ export function RosterPicker({ planner, kind, close }: { planner:Planner; kind:P
                 {suggestions.has(champion.id) && !outside && hasEligible && <span><Star size={11}/>Suggested</span>}</small>
               {reason && <p>{reason}</p>}
             </div>
-            {!reason && <RarityOptions label={label} outside={outside} copies={filter === "owned" ? copies.filter(copy => copy.owned) : copies}
+            {!reason && <RarityOptions label={label} outside={outside} copies={copies}
               selectedStars={picked?.championId === champion.id ? picked.stars : null} onBlocked={setWhy}
               onChoose={stars => { pick(kind,{ championId:champion.id, stars }); close(); }}/>}
           </li>;

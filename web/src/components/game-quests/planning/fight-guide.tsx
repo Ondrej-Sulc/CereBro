@@ -14,6 +14,13 @@ import s from "./plan.module.css";
 type Props = { planner:Planner };
 type Catalog = ReadonlyMap<number,RunChampion>;
 
+// Published titles are preserved. Only normalize a paired guide's trailing tag.
+function pairedTitle({slug,title}:{slug?:string; title:string}) {
+  if (slug === "hero") return title.replace(/(\|\s*)#hero$/i,"$1#Hero");
+  if (slug === "villain") return title.replace(/(\|\s*)#(?:villain|villian)$/i,"$1#Villain");
+  return title;
+}
+
 export function GuideSelector({ planner }:Props) {
   const { advice, variants, chooseAdvice, guidance, route } = planner;
   if (!advice) return null;
@@ -24,9 +31,9 @@ export function GuideSelector({ planner }:Props) {
     <div><BookOpen size={15}/>Optional guide
       <span aria-live="polite">{guidance.size} of {route.encounters.length} {hasRegions ? "encounters" : "fights"}</span></div>
     {variants.length === 1 ? <strong>{advice.title}</strong> :
-      <select aria-label="Choose a fight guide" value={advice.key} title={advice.title} disabled={planner.busy}
+      <select aria-label="Choose a fight guide" value={advice.key} title={pairedTitle(advice)} disabled={planner.busy}
         onChange={event => chooseAdvice(event.target.value)}>
-        {variants.map(option => <option key={option.key} value={option.key}>{option.title}</option>)}
+        {variants.map(option => <option key={option.key} value={option.key}>{pairedTitle(option)}</option>)}
       </select>}
     {hints.length > 0 && <p className={s.guideHints}>For this guide · {hints.join(" · ")}</p>}
     {!guidance.size && <p className={s.subtle}>No fight tips for this route.</p>}

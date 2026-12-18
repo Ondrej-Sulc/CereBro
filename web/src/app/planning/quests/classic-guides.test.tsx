@@ -96,6 +96,43 @@ describe("Classic guides in My Plans", () => {
         expect(guideLinks.guideHref).toHaveBeenCalledTimes(4);
     });
 
+    it.each([false, true])("opens uncategorized map drafts with named folders present: %s", async mixed => {
+        if (!mixed) mocks.categories.mockResolvedValue([]);
+        const quest = { status: "VISIBLE", teamLimit: 5, requiredTags: [], requiredClasses: [], encounters: [{ id: "fight" }] };
+        mocks.quests.mockResolvedValue([
+            { ...quest, id: "classic-b", title: "Abyss Villain", categoryId: null },
+            ...(mixed ? [{ ...quest, id: "classic-a", title: "Abyss Hero", categoryId: "folder" }] : []),
+        ]);
+        const page = await QuestsPage(guides);
+        const host = document.createElement("div");
+        document.body.append(host);
+        host.innerHTML = renderToString(page);
+        const catalog = host.querySelector("#classic-guides")!;
+        const folders = () => [...catalog.querySelectorAll<HTMLButtonElement>("button")];
+        const uncategorized = folders().find(button => button.textContent?.includes("Uncategorized"))!;
+        expect(uncategorized.textContent).toContain("1 Quest");
+        expect(folders()).toHaveLength(mixed ? 2 : 1);
+        await act(async () => { root = hydrateRoot(host, page); });
+        await act(async () => uncategorized.click());
+        expect(folders().map(button => button.textContent)).toEqual(["All Quests"]);
+        expect(catalog.querySelectorAll('a[href^="/quests/"]')).toHaveLength(1);
+        const map = catalog.querySelector('a[aria-label="Plan on map for Abyss Villain (new draft)"]')!;
+        expect(map.getAttribute("href")).toBe("/quests/realm3?plan=1&path=13&guide=villain");
+        expect(catalog.querySelector('a[href="/planning/quests/classic-b"]')).toBeTruthy();
+        expect(catalog.textContent).not.toContain("Abyss Hero");
+        await act(async () => folders()[0].click());
+        expect(folders()).toHaveLength(mixed ? 2 : 1);
+        expect(catalog.textContent).not.toContain("Plan on map");
+    });
+
+    it("keeps the empty catalog message when no guides are published", async () => {
+        mocks.categories.mockResolvedValue([]);
+        mocks.quests.mockResolvedValue([]);
+        const html = renderToString(await QuestsPage(guides));
+        expect(html).toContain("No classic guides are published.");
+        expect(html).not.toContain("Uncategorized");
+    });
+
     it("does not load or resolve guides for guests, missing profiles, or the collapsed catalog", async () => {
         mocks.auth.mockResolvedValueOnce(null);
         expect(renderToString(await QuestsPage(guides))).not.toContain("classic-guides");

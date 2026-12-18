@@ -321,9 +321,9 @@ describe("planning on the actual Explorer map", () => {
     const entry = {headline:null,tips:"Block",counterIds:[champion.id],videos:[{url:video+"&t=125s"}],restrictions:{}};
     guide.encounters[first.id] = {...entry,tips:"Unrelated",restrictions:{requiredClasses:["TECH"]}};
     guide.advice = [
-      {key:"a-hero",slug:"hero",title:"#Hero only",videoUrl:video,
+      {key:"a-hero",slug:"hero",title:"The Ordeal | #HERO",videoUrl:video,
         encounters:{[first.id]:{...entry,difficulty:"HARD"},[second.id]:entry}},
-      {key:"b-villain",slug:"villain",title:"#Villain only",videoUrl:null,
+      {key:"b-villain",slug:"villain",title:"The Ordeal | #Villian",videoUrl:null,
         encounters:{[first.id]:{...entry,tips:"Evade",counterIds:[manual.id],difficulty:"EASY",videos:[{url:video+"&t=45s"}]}}},
     ];
     const dropdown = () => get('[aria-label="Choose a fight guide"]') as HTMLSelectElement;
@@ -340,6 +340,8 @@ describe("planning on the actual Explorer map", () => {
     try {
       await render(<PlanScreen {...props} location={{guide:"hero"}}/>);
       expect(dropdown().value).toBe("a-hero");
+      expect([...dropdown().options].map(option => option.text)).toEqual(["The Ordeal | #Hero","The Ordeal | #Villain"]);
+      expect(dropdown().title).toBe("The Ordeal | #Hero");
       expect(links()).toEqual(["Watch guide","Video guide 1 at 02:05"]);
       expect(text()).toContain("Guide rating · Hard");
       expect(text()).toContain("Block");
@@ -347,6 +349,8 @@ describe("planning on the actual Explorer map", () => {
       await tap('[aria-label="View Owned fighter counter options"]');
       expect(text()).toContain("Fight requires class");
       await change("b-villain");
+      expect(dropdown().title).toBe("The Ordeal | #Villain");
+      expect(guide.advice[1].title).toBe("The Ordeal | #Villian");
       expect(text()).not.toMatch(/Block|Owned fighter|Hard|Unrelated/);
       expect(text()).toContain("Guide rating · Easy");
       expect(text()).toContain("Evade");
@@ -498,6 +502,39 @@ describe("planning on the actual Explorer map", () => {
     expect(get('[data-focused-fight]').textContent).toContain("Terrax 7★ is outside this guide");
     expect(get('[aria-label="View Terrax counter options"]').textContent).not.toContain("Picked");
     expect(get("[data-plan-save]").hasAttribute("disabled")).toBe(false);
+  });
+
+  it.each(["native","advisory"])("summarizes only visible owned rarities under a %s seven-star rule", async mode => {
+    const props = await fixture(mode === "native" ? "me_wheelfate2025_1" : "a05_ch01_q01");
+    const guide = props.guides[0];
+    const first = startDraft(props.source,guide,[]).route.encounters[0];
+    const fighter = {...champion,owned:[{stars:6,rank:4}]};
+    guide.advice = [{key:"test",title:"Seven stars",videoUrl:null,restrictions:{minStarLevel:7},
+      encounters:{[first.id]:{headline:null,tips:null,counterIds:[fighter.id],videos:[],restrictions:{}}}}];
+    await render(<PlanScreen {...props} workspace={{...props.workspace,champions:[fighter]}}/>);
+    await tap('[aria-label="Choose counter"]');
+    const filter = async (label:string) => {
+      const button = [...document.querySelectorAll<HTMLButtonElement>("dialog button")].find(b => b.textContent === label)!;
+      await act(async () => button.click());
+      return get("dialog li[data-eligible]");
+    };
+    const owned = await filter("My roster");
+    expect(owned.textContent).not.toContain("Suggested");
+    expect(owned.querySelector('[data-owned="false"]')).toBeNull();
+    if (mode === "native") {
+      expect(owned.getAttribute("data-eligible")).toBe("false");
+      expect(owned.textContent).toContain(guide.championRequirement!.label);
+    } else {
+      expect(owned.getAttribute("data-eligible")).toBe("true");
+      expect(owned.textContent).toContain("Outside guide");
+      expect(owned.querySelector('[data-owned="true"][aria-disabled="false"]')).toBeTruthy();
+    }
+    for (const label of ["Suggested","All"]) {
+      const row = await filter(label);
+      expect(row.textContent).toContain("Suggested");
+      expect(row.querySelector('[aria-label="Owned fighter, 7 stars, hypothetical"][aria-disabled="false"]')).toBeTruthy();
+    }
+    expect(fighter.obtainable).toEqual([6,7]);
   });
 
   it("requires a matching copy only for guided picks, even when a lower rarity is owned", async () => {

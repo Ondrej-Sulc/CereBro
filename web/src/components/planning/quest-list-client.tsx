@@ -114,7 +114,7 @@ export default function QuestListClient({ initialQuests, categories }: Props) {
     const currentNode = currentCategoryId ? nodeMap.get(currentCategoryId) ?? null : null;
 
     // Sub-folders to display at current level
-    const visibleFolders: CategoryNode[] = currentNode ? currentNode.children : tree;
+    const visibleFolders: CategoryNode[] = currentCategoryId === null ? tree : currentNode?.children ?? [];
 
     // Quests directly in the current category (null = uncategorized at root)
     const directQuests = useMemo(() => {
@@ -184,7 +184,7 @@ export default function QuestListClient({ initialQuests, categories }: Props) {
                 )}
 
                 {/* Sub-folders grid */}
-                {visibleFolders.length > 0 && (
+                {(visibleFolders.length > 0 || (isRoot && uncategorizedCount > 0)) && (
                     <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4 md:gap-5">
                         {visibleFolders.map(cat => {
                             const count = subtreeCountMap.get(cat.id) ?? 0;
