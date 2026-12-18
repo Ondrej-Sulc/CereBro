@@ -148,7 +148,8 @@ describe("planning on the actual Explorer map", () => {
     expect(get("[data-focused-fight]").textContent).toContain("Owned fighter");
     await tap('[aria-label="Next fight"]');
     const details = get(selector).closest("details")!;
-    expect(details.querySelector("summary")?.textContent).toBe("Tips & counters · 1");
+    expect(details.open).toBe(true);
+    expect(details.querySelector("summary")?.textContent).toBe("Fight guide");
     expect(details.textContent).toContain("Manual fighter");
     expect(get(selector).textContent).toBe("Power control");
     await tap('[aria-label="Choose counter"]');
@@ -158,7 +159,322 @@ describe("planning on the actual Explorer map", () => {
     await tap('[aria-label="Manual fighter, 6 stars, hypothetical"]');
     await tap('[aria-label="Next fight"]');
     expect(document.querySelector(selector)).toBeNull();
-    expect(get("[data-focused-fight]").textContent).not.toMatch(/Tips & counters|Suggested tags/);
+    expect(get("[data-focused-fight]").textContent).not.toMatch(/Fight guide|Suggested tags/);
+  });
+
+  it("surfaces guidance on the matching fights and previews a replacement without touching the saved picks", async () => {
+    const props = await fixture("a05_ch02_q01");
+    const guide = props.guides[0];
+    const draft = startDraft(props.source,guide,[]);
+    const [first,second] = draft.route.encounters;
+    const shuri = {...champion,name:"Shuri"};
+    const cat = {...manual,name:"Black Cat",owned:[{stars:6,rank:3}]};
+    const choices = Array.from({length:9},(_,i) => ({
+      ...manual,id:i+3,gameId:"manual-"+i,name:"Option "+i,
+      owned:i === 4 ? [{stars:7,rank:2}] : [],
+    }));
+    guide.encounters[first.id] = {
+      headline:"Counter the special",tips:"- **Bait** the first hit\n- *Punish* safely\n<img src=x onerror=alert(1)>",
+      counterIds:[...choices.map(c => c.id),cat.id,shuri.id],videos:[],restrictions:{},
+    };
+    guide.encounters[second.id] = {headline:null,tips:" ",counterIds:[999],videos:[],restrictions:{minStarLevel:6}};
+    const run = record({...progressOf(draft),title:"Saved run",ref:props.source.ref,sourceVersion:props.source.version,
+      scopeKey:"base",profileId:"profile",selections:{
+        [first.id]:{counter:{championId:shuri.id,stars:7},prefight:null,revivesUsed:2},
+      }},"saved");
+    await render(<PlanScreen {...props} workspace={{...props.workspace,run,runs:[run],champions:[shuri,cat,...choices]}}/>);
+    const counter = () => get('[aria-label^="Change counter"]').textContent;
+    const option = '[aria-label="View Black Cat counter options"]';
+    const cards = () => [...document.querySelectorAll('[aria-label^="View "][aria-label$=" counter options"]')];
+    const box = get('[data-focused-fight] details[open]');
+    expect(box.textContent).toContain("Counter the special");
+    expect(box.querySelector("em")?.textContent).toBe("Punish");
+    expect([...box.querySelectorAll("strong")].some(el => el.textContent === "Bait")).toBe(true);
+    expect(box.querySelector("img,script,iframe")).toBeNull();
+    expect(box.textContent).toContain("<img src=x onerror=alert(1)>");
+    expect(get('[data-fight-id="'+first.id+'"]').textContent).toContain("Guide");
+    expect(get('[data-fight-id="'+second.id+'"]').textContent).not.toContain("Guide");
+    expect(cards().map(el => el.ariaLabel)).toEqual(["Option 4","Black Cat","Shuri","Option 0"].map(name => "View "+name+" counter options"));
+    expect(get(option).textContent).toContain("Owned");
+    expect(cards()[2].textContent).toContain("Picked");
+    expect(cards()[3].textContent).toContain("Manual");
+    await tap('[aria-label="Show all 11 recommended counters"]');
+    expect(cards()).toHaveLength(11);
+    await tap(option);
+    expect(document.querySelector("dialog")).toBeNull();
+    expect(get('[aria-label="Replace Shuri"]').hasAttribute("disabled")).toBe(true);
+    await tap('[aria-label="Black Cat, 6 stars, owned rank 3"]');
+    expect(counter()).toContain("Shuri");
+    await tap('[aria-label="Cancel counter change"]');
+    expect(counter()).toContain("Shuri");
+    expect(get("[data-plan-save]").textContent).toBe("Saved");
+    await tap(option);
+    await tap('[aria-label="Black Cat, 7 stars, hypothetical"]');
+    await tap('[aria-label="Replace Shuri"]');
+    expect(counter()).toContain("Black Cat");
+    expect(counter()).toContain("7★ · Manual");
+    expect(get("[data-focused-fight]").textContent).toContain("Revives2");
+    expect(actions.saveExplorerRun).not.toHaveBeenCalled();
+    await tap('[aria-label="Next fight"]');
+    expect(get("[data-focused-fight]").textContent).not.toMatch(/Fight guide|Black Cat|Counter the special/);
+    expect(get("[data-focused-fight]").textContent).toContain("6★+");
+  });
+
+  it("uses the same team, role and rarity checks for suggestions as for the main picker", async () => {
+    const props = await fixture("a05_ch01_q01");
+    const guide = props.guides[0];
+    guide.teamLimit = 1;
+    const [first,second] = startDraft(props.source,guide,[]).route.encounters;
+    const advice = {headline:null,tips:null,counterIds:[champion.id,manual.id],videos:[],restrictions:{}};
+    guide.encounters[first.id] = {...advice, restrictions:{minStarLevel:7}};
+    guide.encounters[second.id] = advice;
+    await render(<PlanScreen {...props}/>);
+    const owned = '[aria-label="View Owned fighter counter options"]';
+    const choose = '[aria-label="Use Owned fighter as counter"]';
+    await tap(owned);
+    const six = get('[aria-label^="Owned fighter, 6 stars"]');
+    expect(six.getAttribute("aria-disabled")).toBe("true");
+    await tap('[aria-label^="Owned fighter, 6 stars"]');
+    expect(get(choose).hasAttribute("disabled")).toBe(true);
+    await tap('[aria-label="Cancel counter change"]');
+    await tap('[aria-label="Add pre-fight"]');
+    await tap('[aria-label="Owned fighter, 7 stars, owned rank 4"]');
+    await tap(owned);
+    expect(get("[data-focused-fight]").textContent).toContain("Use different champions");
+    expect(document.querySelector(choose)).toBeNull();
+    await tap('[aria-label="Next fight"]');
+    await tap('[aria-label="View Manual fighter counter options"]');
+    expect(get("[data-focused-fight]").textContent).toContain("Free a slot");
+    expect(document.querySelector('[aria-label="Use Manual fighter as counter"]')).toBeNull();
+    await tap(owned);
+    await tap('[aria-label="Owned fighter, 7 stars, owned rank 4"]');
+    await tap(choose);
+    expect(get('[aria-label^="Change counter"]').textContent).toContain("Owned fighter");
+    expect(get('[aria-label="Team on this route"]').textContent).toContain("1 / 1");
+  });
+
+  it("allows manual guest drafts, keeps long tips readable and shows no roster information on shared guides", async () => {
+    const props = await fixture("a05_ch01_q01");
+    const guide = props.guides[0];
+    const first = startDraft(props.source,guide,[]).route.encounters[0];
+    guide.encounters[first.id] = {
+      headline:"Advice",tips:"- Bait the special.\n".repeat(18)+"Final note",counterIds:[manual.id],videos:[],restrictions:{},
+    };
+    const guest = {...props.workspace,profileId:null,signedIn:false,champions:[manual]};
+    await render(<PlanScreen {...props} workspace={guest}/>);
+    const toggle = '[aria-label="Read full strategy"]';
+    expect(get(toggle).getAttribute("aria-expanded")).toBe("false");
+    await tap(toggle);
+    expect(get("[data-focused-fight]").textContent).toContain("Final note");
+    await tap('[aria-label="View Manual fighter counter options"]');
+    await tap('[aria-label="Manual fighter, 6 stars, hypothetical"]');
+    await tap('[aria-label="Use Manual fighter as counter"]');
+    expect(get('[aria-label^="Change counter"]').textContent).toContain("6★ · Manual");
+    expect(get("[data-plan-save]").textContent).toBe("Sign in to save");
+    const shared = {...guest,readOnly:true,champions:[{...manual,name:"Black Cat",owned:[{stars:7,rank:5}]}]};
+    const sharedGuide = {...guide,advice:[{key:"shared",title:"Test guide",videoUrl:null,
+      guideHref:"/quests/a05_ch01_q01?plan=1&path=1",encounters:guide.encounters}]};
+    await act(async () => root!.render(<PlanScreen key="shared" {...props} guides={[sharedGuide]} workspace={shared}/>));
+    const box = get('[data-focused-fight] details[open]');
+    expect(box.textContent).toContain("Black Cat");
+    expect(box.textContent).not.toMatch(/Owned|Manual|R5/);
+    expect(box.querySelector('[aria-label$=" counter options"]')).toBeNull();
+    expect(document.querySelector('dialog,[data-plan-save],[data-owned],[data-guide-selector] a')).toBeNull();
+  });
+
+  it("keeps single-guide discovery, coverage and a fresh guided route separate from the current plan", async () => {
+    const props = await fixture("a05_ch02_q01");
+    const guide = props.guides[0];
+    const route = startDraft(props.source,guide,[]).route.encounters;
+    const href = "/quests/a05_ch02_q01?plan=1&path=2&guide=hero";
+    const entry = {headline:null,tips:"Use the opening",counterIds:[],videos:[],restrictions:{}};
+    guide.advice = [{key:"only",slug:"hero",title:"#Hero only",videoUrl:null,guideHref:href,
+      encounters:{[route[1].id]:entry}}];
+    await render(<PlanScreen {...props}/>);
+    const selector = get("[data-guide-selector]");
+    expect(selector.textContent).toContain("#Hero only");
+    expect(selector.textContent).toContain("1 of "+route.length);
+    expect(selector.querySelector("select")).toBeNull();
+    expect(get("[data-focused-fight]").textContent).not.toContain("Use the opening");
+    expect(get('[data-fight-id="'+route[1].id+'"]').textContent).toContain("Guide");
+    const jump = [...document.querySelectorAll("button")].find(button => button.textContent === "View fight guide")!;
+    await act(async () => jump.click());
+    expect(document.activeElement).toBe(selector);
+    const link = get("[data-guide-selector] a");
+    expect(link.getAttribute("href")).toBe(href);
+    expect(link.getAttribute("target")).toBe("_blank");
+    expect(link.getAttribute("rel")).toBe("noopener noreferrer");
+    expect(link.getAttribute("referrerpolicy")).toBe("no-referrer");
+    expect(selector.textContent).toContain("Opens a new plan");
+    await tap('[aria-label="Next fight"]');
+    expect(get("[data-focused-fight]").textContent).toContain("Use the opening");
+    const all = {...guide.advice[0],encounters:Object.fromEntries(route.map(fight => [fight.id,entry]))};
+    await act(async () => root!.render(<PlanScreen key="full" {...props} guides={[{...guide,advice:[all]}]}/>));
+    expect(document.querySelector("[data-guide-selector] a")).toBeNull();
+  });
+
+  it("switches guides on the same fight without mixing rules, chapters, suggestions, saved addresses or drafts", async () => {
+    const props = await fixture("a05_ch01_q01");
+    const guide = props.guides[0];
+    const [first,second] = startDraft(props.source,guide,[]).route.encounters;
+    const video = "https://www.youtube.com/watch?v=abcd1234XYZ";
+    const entry = {headline:null,tips:"Block",counterIds:[champion.id],videos:[{url:video+"&t=125s"}],restrictions:{}};
+    guide.encounters[first.id] = {...entry,tips:"Unrelated",restrictions:{requiredClasses:["TECH"]}};
+    guide.advice = [
+      {key:"a-hero",slug:"hero",title:"#Hero only",videoUrl:video,
+        encounters:{[first.id]:{...entry,difficulty:"HARD"},[second.id]:entry}},
+      {key:"b-villain",slug:"villain",title:"#Villain only",videoUrl:null,
+        encounters:{[first.id]:{...entry,tips:"Evade",counterIds:[manual.id],difficulty:"EASY",videos:[{url:video+"&t=45s"}]}}},
+    ];
+    const dropdown = () => get('[aria-label="Choose a fight guide"]') as HTMLSelectElement;
+    const change = async (value:string) => act(async () => {
+      dropdown().value = value;
+      dropdown().dispatchEvent(new Event("change",{bubbles:true}));
+    });
+    const text = () => get("[data-focused-fight]").textContent;
+    const links = () => [...document.querySelectorAll('a[href^="https://www.youtube.com/"]')].map(a => a.textContent);
+    const storage = "cerebro:guide:a-hero";
+    sessionStorage.setItem(storage,"b-villain");
+    window.history.replaceState(null,"","/quests/a05_ch01_q01?plan=1&guide=hero");
+    actions.saveExplorerRun.mockImplementation(async (input:SaveRunInput) => ({ok:true,run:record(input,"new-save")}));
+    try {
+      await render(<PlanScreen {...props} location={{guide:"hero"}}/>);
+      expect(dropdown().value).toBe("a-hero");
+      expect(links()).toEqual(["Watch guide","Video guide 1 at 02:05"]);
+      expect(text()).toContain("Guide rating · Hard");
+      expect(text()).toContain("Block");
+      expect(text()).not.toContain("Unrelated");
+      await tap('[aria-label="View Owned fighter counter options"]');
+      expect(text()).toContain("Fight requires class");
+      await change("b-villain");
+      expect(text()).not.toMatch(/Block|Owned fighter|Hard|Unrelated/);
+      expect(text()).toContain("Guide rating · Easy");
+      expect(text()).toContain("Evade");
+      expect(links()).toEqual(["Video guide 1 at 00:45"]);
+      expect(new URL(location.href).searchParams.get("guide")).toBe("villain");
+      await tap('[aria-label="Choose counter"]');
+      expect(get("dialog").textContent).toContain("Suggested");
+      const filter = [...document.querySelectorAll("dialog button")].find(button => button.textContent === "Suggested")!;
+      await act(async () => (filter as HTMLButtonElement).click());
+      expect(get("dialog").textContent).not.toContain("Owned fighter");
+      await tap('[aria-label="Manual fighter, 6 stars, hypothetical"]');
+      await tap('[aria-label="Next fight"]');
+      expect(dropdown().value).toBe("b-villain");
+      expect(text()).not.toMatch(/Block|Evade|Fight guide/);
+      await tap('[aria-label="Previous fight"]');
+      await tap("[data-plan-save]");
+      expect(new URL(location.href).searchParams.get("run")).toBe("new-save");
+      const guideDetails = get("[data-focused-fight] details[open]") as HTMLDetailsElement;
+      const summary = guideDetails.querySelector("summary")!;
+      await act(async () => summary.click());
+      expect(guideDetails.open).toBe(false);
+      await act(async () => summary.click());
+      expect(guideDetails.open).toBe(true);
+      await change("a-hero");
+      expect(get("[data-focused-fight]").getAttribute("data-focused-fight")).toBe(first.id);
+      expect(text()).toContain("Block");
+      expect(new URL(location.href).searchParams.get("run")).toBe("new-save");
+      expect(new URL(location.href).searchParams.get("guide")).toBe("hero");
+      expect(get('[aria-label^="Change counter"]').textContent).toContain("Manual fighter");
+      expect(get("[data-plan-save]").textContent).toBe("Saved");
+      expect(actions.saveExplorerRun).toHaveBeenCalledOnce();
+      expect(JSON.stringify(actions.saveExplorerRun.mock.calls)).not.toMatch(/b-villain|a-hero|guide|Evade/);
+      await act(async () => root!.render(<PlanScreen {...props} key="fresh" location={{guide:"unavailable"}}/>));
+      expect(dropdown().value).toBe("a-hero");
+      await change("b-villain");
+      await act(async () => root!.render(<PlanScreen {...props} key="same-tab" location={{}}/>));
+      expect(dropdown().value).toBe("b-villain");
+      await act(async () => root!.render(<PlanScreen {...props} key="same-tab" location={{guide:"hero"}}/>));
+      expect(dropdown().value).toBe("a-hero");
+    } finally { sessionStorage.removeItem(storage); }
+  });
+
+  it("distinguishes a Wheel author tag mismatch from a native seven-star restriction", async () => {
+    const props = await fixture("me_wheelfate2025_1");
+    const guide = props.guides[0];
+    const fight = props.source.encounters.find(f => f.gameId === "ladydeathstrike")!;
+    const tags = [{id:15,name:"Size M"},{id:18,name:"Metal"}];
+    const terrax = {...champion,name:"Terrax"};
+    const partial = {...champion,id:3,name:"One tag",tagRefs:tags.slice(0,1)};
+    const match = {...champion,id:4,name:"Matched",tagRefs:tags};
+    const rare = {...champion,id:5,name:"Six only",tagRefs:tags,obtainable:[6],owned:[{stars:6,rank:5}]};
+    guide.advice = [{key:"wheel",title:"Wheel 01",videoUrl:null,encounters:{[fight.id]:{
+      headline:null,tips:null,counterIds:[terrax.id,partial.id,rare.id,match.id],videos:[],
+      restrictions:{requiredTags:tags,requiredTagMode:"ALL"},
+    }}}];
+    await render(<PlanScreen {...props} workspace={{...props.workspace,champions:[terrax,partial,rare,match]}}
+      location={{fight:fight.id}}/>);
+    expect(get("[data-focused-fight]").textContent).toContain("For this fight · #Size M + #Metal");
+    const cards = [...document.querySelectorAll('[aria-label$=" counter options"]')];
+    expect(cards.map(card => card.textContent)).toEqual([
+      "MatchedOwned · 7★","TerraxOutside guide","One tagOutside guide","Six onlyUnavailable",
+    ]);
+    await tap('[aria-label="View Six only counter options"]');
+    expect(get('[data-focused-fight]').textContent).toContain(guide.championRequirement!.label);
+    expect(document.querySelector('[aria-label="Use Six only as counter"]')).toBeNull();
+    await tap('[aria-label="View Terrax counter options"]');
+    expect(document.querySelector('[aria-label="Use Terrax as counter"]')).toBeNull();
+    expect(get('[data-focused-fight]').textContent).toContain("Outside this guide");
+    await tap('[aria-label="Cancel counter change"]');
+    await tap('[aria-label="Choose counter"]');
+    const select = '[aria-label="Terrax, 7 stars, owned rank 4, outside guide"]';
+    await tap(select);
+    expect(get('[data-focused-fight]').textContent).toContain("Terrax 7★ is outside this guide");
+    expect(get('[aria-label="View Terrax counter options"]').textContent).not.toContain("Picked");
+    expect(get("[data-plan-save]").hasAttribute("disabled")).toBe(false);
+  });
+
+  it("requires a matching copy only for guided picks, even when a lower rarity is owned", async () => {
+    const props = await fixture("a05_ch01_q01");
+    const guide = props.guides[0];
+    const first = startDraft(props.source,guide,[]).route.encounters[0];
+    const hero = {id:25,name:"Hero"};
+    const fighter = {...champion,tagRefs:[hero],owned:[{stars:6,rank:4}]};
+    guide.advice = [{key:"limit",title:"Test guide",videoUrl:null,restrictions:{minStarLevel:7,requiredTags:[hero]},
+      encounters:{[first.id]:{headline:null,tips:null,counterIds:[fighter.id],videos:[],restrictions:{}}}}];
+    await render(<PlanScreen {...props} workspace={{...props.workspace,champions:[fighter]}}/>);
+    expect(get("[data-guide-selector]").textContent).toContain("For this guide · 7★ · #Hero");
+    const preview = '[aria-label="View Owned fighter counter options"]';
+    expect(get(preview).textContent).toBe("Owned fighterManual");
+    await tap(preview);
+    const lower = '[aria-label^="Owned fighter, 6 stars, owned rank 4, outside guide"]';
+    expect(get(lower).getAttribute("aria-disabled")).toBe("true");
+    await tap(lower);
+    expect(get('[aria-label="Use Owned fighter as counter"]').hasAttribute("disabled")).toBe(true);
+    await tap('[aria-label="Owned fighter, 7 stars, hypothetical"]');
+    await tap('[aria-label="Use Owned fighter as counter"]');
+    expect(get('[aria-label^="Change counter"]').textContent).toContain("7★ · Manual");
+    await tap('[aria-label^="Change counter"]');
+    const filter = [...document.querySelectorAll("dialog button")].find(button => button.textContent === "Suggested")!;
+    await act(async () => (filter as HTMLButtonElement).click());
+    expect(get(lower).getAttribute("aria-disabled")).toBe("true");
+    const all = [...document.querySelectorAll("dialog button")].find(button => button.textContent === "All")!;
+    await act(async () => (all as HTMLButtonElement).click());
+    expect(get(lower).getAttribute("aria-disabled")).toBe("false");
+    await tap(lower);
+    expect(get('[aria-label^="Change counter"]').textContent).toContain("6★ R4");
+    expect(get("[data-focused-fight]").textContent).toContain("6★ is outside this guide");
+  });
+
+  it("warns before a guide replacement clears a same-copy pre-fight in Unlimited Swaps", async () => {
+    const props = await fixture("a05_ch01_q01");
+    const source = {...props.source,teamLimit:null};
+    const guide = {...basePlanGuide(source),unlimitedSwaps:true};
+    const draft = startDraft(source,guide,[]);
+    const first = draft.route.encounters[0];
+    guide.encounters[first.id] = {headline:null,tips:null,counterIds:[manual.id],videos:[],restrictions:{}};
+    const prior = {championId:champion.id,stars:7};
+    const run = record({...progressOf(draft),title:"Swaps",ref:source.ref,sourceVersion:source.version,
+      scopeKey:"base",profileId:"profile",selections:{
+        [first.id]:{counter:prior,prefight:prior,revivesUsed:0},
+      }},"swaps");
+    await render(<PlanScreen {...props} source={source} guides={[guide]} workspace={{...props.workspace,run,runs:[run]}}/>);
+    await tap('[aria-label="View Manual fighter counter options"]');
+    await tap('[aria-label="Manual fighter, 6 stars, hypothetical"]');
+    expect(get('[data-focused-fight] [role="status"]').textContent).toContain("clears its pre-fight");
+    expect(get('[aria-label^="Change pre-fight"]').textContent).toContain("Owned fighter");
+    await tap('[aria-label="Replace Owned fighter"]');
+    expect(get('[aria-label="Add pre-fight"]')).toBeTruthy();
   });
 
   it("carries a selected Explorer fight into Plan mode with no guide lookup or sign-in required", async () => {

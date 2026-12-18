@@ -80,3 +80,11 @@ export function restrictionLabels(rules?: QuestSelectionRestrictions | null) {
 export function guideLabels(guide: PlanGuide) {
   return [...new Set([...restrictionLabels(guide.restrictions), ...restrictionLabels(guide.restrictions.objective)])];
 }
+
+export function adviceLabels(rules?: QuestSelectionRestrictions) {
+  if (!rules) return [];
+  return restrictionLabels({
+    ...rules, maxStarLevel:rules.minStarLevel === 7 ? 7 : rules.maxStarLevel,
+    requiredTags:rules.requiredTags?.map(tag => ({...tag,name:"#"+tag.name.replace(/^#/,"")})),
+  });
+}

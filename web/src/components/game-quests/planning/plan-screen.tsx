@@ -102,7 +102,11 @@ export function PlanScreen(props:PlanScreenProps) {
   const selected = inspected ?? focused?.nodeId ?? source.start;
   const selectedRegion = !inspected && focused?.kind === "region" ? focused.id : undefined;
   return <div className={s.workspace} data-plan-screen={source.ref.kind} data-read-only={readOnly}>
-    <RunHeader planner={planner}/>
+    <RunHeader planner={planner} onViewGuide={() => {
+      const section = panelRef.current?.querySelector<HTMLElement>("[data-guide-selector]");
+      section?.focus({preventScroll:true});
+      section?.scrollIntoView?.({block:"start"});
+    }}/>
     <RouteSummary planner={planner}/>
     {scene.kind === "quest" ?
       <QuestBoard className={s.layout} mapClassName={s.mapPanel} map={scene.map} portraits={scene.portraits}

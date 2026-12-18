@@ -11,11 +11,13 @@ import {
   signInWithDraft, startDraft, swapConflict, teamLimit, type Draft,
 } from "./run-draft";
 import type { PlanScreenProps } from "./scene";
+import { useFightGuides } from "./use-fight-guides";
 
 type Notice = { kind:"error" | "success" | "info"; text:string; recover?:boolean };
 export type Planner = ReturnType<typeof useRunPlanner>;
 
-export function useRunPlanner({ source, guides, workspace, scopeKey, location }: PlanScreenProps) {
+export function useRunPlanner(props:PlanScreenProps) {
+  const { source, guides, workspace, scopeKey, location } = props;
   const { readOnly, profileId, champions } = workspace;
   const [runs, setRuns] = useState(workspace.runs);
   const [draft, setDraft] = useState(() => startDraft(source, guides.find(option => option.scopeKey === scopeKey)!,
@@ -27,6 +29,7 @@ export function useRunPlanner({ source, guides, workspace, scopeKey, location }:
   const writing = useRef(false);
   const signingIn = useRef(false);
   const { guide, route, saved, focus, selections } = draft;
+  const fightGuides = useFightGuides(draft,props);
   const focused = route.encounters.find(fight => fight.id === focus);
   const team = activeTeam(draft), limit = teamLimit(source, guide);
   const tooMany = team.size > limit;
@@ -76,6 +79,7 @@ export function useRunPlanner({ source, guides, workspace, scopeKey, location }:
       run:next.saved?.id, objective:next.guide.scopeKey !== "base" ? next.guide.scopeKey : undefined,
       path:!next.saved && next.route.pathIndex !== null ? String(next.route.pathIndex) : undefined,
       fight:next.focus ?? undefined,
+      guide:location.guide && next.guide.scopeKey === guide.scopeKey ? fightGuides.advice?.slug : undefined,
     });
     window.history.replaceState(null, "", href);
   }
@@ -250,6 +254,7 @@ export function useRunPlanner({ source, guides, workspace, scopeKey, location }:
   }
 
   return {
+    ...fightGuides,
     source, guides, champions, runs, draft, route, guide, saved, focused, selections,
     team, limit, tooMany, conflict, inspected, readOnly, profileId, canEdit, canSave, canShare, notice, busy,
     start, rename, target, inspect, showFight, pick, updateFight, recommend, removeSynergy, save, share,

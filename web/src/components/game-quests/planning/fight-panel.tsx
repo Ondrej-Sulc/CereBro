@@ -2,15 +2,16 @@
 
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import {
-  ArrowLeft, Check, ChevronLeft, ChevronRight, Flag, Minus, Plus, Star, Users, X,
+  ArrowLeft, BookOpen, Check, ChevronLeft, ChevronRight, Flag, Minus, Plus, Users, X,
 } from "lucide-react";
-import { SimpleMarkdown } from "@/components/ui/simple-markdown";
 import { ReviveOrbIcon } from "@/components/planning/encounter-card/revive-control";
 import { RUN_REVIVES_MAX, type RunChampion, type RunPick } from "@/lib/explorer-quest-runs/types";
 import type { RouteEncounter } from "@/lib/explorer-planning/route-types";
 import { NodeReader } from "./node-reader";
-import { championLabel, GuideVideoLink, Portrait, restrictionLabels } from "./plan-ui";
-import { RosterPicker, type PickKind } from "./roster-picker";
+import { championLabel, Portrait, restrictionLabels } from "./plan-ui";
+import { RosterPicker } from "./roster-picker";
+import { FightGuide, GuideSelector } from "./fight-guide";
+import type { PickKind } from "./pick-candidates";
 import { emptySelection } from "./run-draft";
 import type { PlanScreenProps } from "./scene";
 import type { Planner } from "./use-run-planner";
@@ -113,32 +114,6 @@ function PickSlot({ role, selected, planner, champion, choose }: {
   </div>;
 }
 
-function FightGuide({ planner, champions, choose }: { planner:Planner; champions:Champions; choose:Chooser }) {
-  const { guide, focused, readOnly } = planner;
-  const entry = focused && guide.encounters[focused.id];
-  if (!entry) return null;
-  const suggested = entry.counterIds.map(id => champions.get(id)).filter((item):item is RunChampion => !!item);
-  const tags = entry.recommendedTags?.filter(tag => tag.trim()) ?? [];
-  const advice = tags.length ? <div className={s.suggestedTags}>
-    <h3>Suggested tags <span>Optional</span></h3>
-    <ul role="list" aria-label="Optional suggested tags">
-      {tags.map((tag,index) => <li key={index}>{tag}</li>)}
-    </ul>
-  </div> : null;
-  if (!entry.headline && !entry.tips && !entry.videos.length && !suggested.length) return advice;
-  return <details className={s.details}>
-    <summary><Star size={13}/>Tips & counters{suggested.length > 0 && ` · ${suggested.length}`}</summary>
-    {entry.headline && <strong>{entry.headline}</strong>}
-    {entry.tips && <SimpleMarkdown content={entry.tips} className={s.description}/>}
-    {advice}
-    {suggested.length > 0 && <div className={s.guidance}>
-      {suggested.map(champion => <span key={champion.id}><Portrait entry={champion} size={24}/>{champion.name}</span>)}
-      {!readOnly && <button type="button" className={s.smallAction} onClick={() => choose("counter")}>Choose a counter</button>}
-    </div>}
-    {entry.videos.map((video, i) => <GuideVideoLink key={video.url} url={video.url} position={i + 1}/>)}
-  </details>;
-}
-
 function CurrentFight({ planner, champions, scene, focusMap, choose, show }: Omit<Props,"panelRef"> & {
   champions:Champions; choose:Chooser; show:(fight:RouteEncounter)=>void;
 }) {
@@ -175,7 +150,7 @@ function CurrentFight({ planner, champions, scene, focusMap, choose, show }: Omi
         <PickSlot role="prefight" selected={prefight} champion={prefight ? champions.get(prefight.championId) : undefined}
           planner={planner} choose={choose}/>}
     </div>
-    <FightGuide planner={planner} champions={champions} choose={choose}/>
+    <FightGuide key={planner.advice?.key ?? guide.scopeKey} planner={planner} champions={champions}/>
     <NodeReader planner={planner} scene={scene} focusMap={focusMap} fight={focused}/>
     {(!readOnly || revivesUsed > 0) && <div className={s.revives}>
       <ReviveOrbIcon className={s.reviveIcon}/>Revives
@@ -205,6 +180,7 @@ export function FightPanel({ planner, scene, focusMap, panelRef }: Props) {
   const revives = route.encounters.reduce((count, fight) => count + (selections[fight.id]?.revivesUsed ?? 0),0);
   return <aside ref={panelRef} className={`${s.panel} ph-no-capture ph-mask`} aria-label="Fight assignments">
     <div ref={top} className={s.top}>
+      <GuideSelector planner={planner}/>
       <Team planner={planner} champions={byId} choose={choose} show={show}/>
       {notice && !notice.recover && <p className={notice.kind === "error" ? s.warning : s.notice} role={notice.kind === "error" ? "alert" : "status"}>{notice.text}</p>}
       <CurrentFight key={inspected ?? focused?.id} planner={planner} champions={byId}
@@ -223,6 +199,7 @@ export function FightPanel({ planner, scene, focusMap, panelRef }: Props) {
               <span className={s.orderNumber}>{fight.floorNumber ?? i + 1}</span>
               <Portrait entry={fight} size={32}/>
               <span className={s.opponents}><strong>{fight.name}</strong>
+                {planner.guidance.has(fight.id) && <span className={s.guideMark}><BookOpen size={12}/>Guide</span>}
                 {pick && <small>{championLabel(champion)}{pick.stars && ` · ${pick.stars}★`}</small>}</span>
               {pick ? <><Check size={14}/><Portrait entry={champion} size={30}/></> : <ChevronRight size={15}/>}
             </button>

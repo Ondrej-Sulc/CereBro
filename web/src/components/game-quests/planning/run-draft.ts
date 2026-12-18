@@ -9,7 +9,7 @@ import {
 
 export type PlanLocation = RunQuery & {
   plan?: string; objective?: string; fight?: string; path?: string;
-  node?: string; region?: string; resume?: string;
+  node?: string; region?: string; resume?: string; guide?: string;
 };
 
 export type Draft = {

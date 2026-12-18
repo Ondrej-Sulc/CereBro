@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import {
-  ArrowLeft, ArrowUpRight, Check, ChevronDown, Copy, Flag, FolderOpen, Link2, LockKeyhole,
+  ArrowLeft, ArrowUpRight, BookOpen, Check, ChevronDown, Copy, Flag, FolderOpen, Link2, LockKeyhole,
   PencilLine, Plus, Save, Share2, ShieldCheck, Star, Target, Unlink,
 } from "lucide-react";
 import { RUN_TITLE_MAX } from "@/lib/explorer-quest-runs/types";
@@ -118,7 +118,7 @@ function ShareRun({ planner, close }: Control) {
   </PlanDialog>;
 }
 
-export function RunHeader({ planner }: { planner:Planner }) {
+export function RunHeader({ planner, onViewGuide }: { planner:Planner; onViewGuide:()=>void }) {
   const { source, saved, readOnly, canEdit, canSave, canShare, profileId, busy, guide, guides, draft, start, save } = planner;
   const [dialog, open] = useState<"runs" | "share" | "objectives" | null>(null);
   const close = () => open(null);
@@ -164,7 +164,10 @@ export function RunHeader({ planner }: { planner:Planner }) {
         disabled={!canEdit} aria-label={`Choose objective, ${guide.title}`}><Target size={16}/>{labelOf(guide)}<ChevronDown size={14}/></button>
         : guide.scopeKey !== "base" && <strong>{guide.title}</strong>}
       <GuideFacts guide={guide} planner={planner}/>
-      {guide.videoUrl && <GuideVideoLink url={guide.videoUrl}/>}
+      {planner.advice && <button className={s.guideJump} type="button" onClick={onViewGuide}>
+        <BookOpen size={14}/>{guide.advice && guide.advice.length > 1 ? `Fight guides · ${guide.advice.length}` : "View fight guide"}
+      </button>}
+      {planner.guideVideo && <GuideVideoLink url={planner.guideVideo}/>}
       {!readOnly && saved?.shareToken && <button type="button" className={s.smallAction} disabled={!canShare}
         onClick={() => open("share")}><Link2 size={14}/>{draft.dirty ? "Shared · Saving updates the existing link" : "Shared by link"}</button>}
       {guide.demo && <span className={s.warning}>Local preview</span>}
