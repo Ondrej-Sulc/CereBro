@@ -10,38 +10,39 @@ import { lockedLegacyCopies, resolveLegacyChoices, verifyLegacyBinding, type Leg
 import { legalViews, RouteError } from "./route-graph";
 import type { PlanSource } from "./route-types";
 
-const limits = {
+export const guideRestrictionSelect = {
   minStarLevel: true, maxStarLevel: true, requiredClasses: true,
   requiredTags: { select: { id: true, name: true }, orderBy: { id: "asc" } },
 } as const;
 const pathChoice = { questRouteSectionId: true, questRoutePathId: true } as const;
 
+// Shared by the display-only reader and the fully reviewed migration reader.
 // No player, account, creator, run, video attribution or progress relations.
-export const planGuideSelect = {
-  id: true, status: true, teamLimit: true, bannerUrl: true, videoUrl: true, ...limits,
-  routeSections: { select: { id: true, order: true, parentPathId: true, paths: { select: { id: true, order: true } } } },
-  encounters: {
+export const encounterAdviceSelect = {
+  id: true, sequence: true, defenderId: true, routePathId: true, tips: true, videoUrl: true, recommendedTags: true,
+  videos: { select: { videoUrl: true }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] },
+  recommendedChampions: { where: { isPlayable: true }, select: { id: true }, orderBy: { id: "asc" } },
+  objectiveRecommendationSets: {
+    where: { objective: { isVisible: true } },
     select: {
-      id: true, sequence: true, defenderId: true, routePathId: true, ...limits, tips: true, videoUrl: true, recommendedTags: true,
-      videos: { select: { videoUrl: true }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] },
-      recommendedChampions: { where: { isPlayable: true }, select: { id: true }, orderBy: { id: "asc" } },
-      objectiveRecommendationSets: {
-        where: { objective: { isVisible: true } },
-        select: {
-          questObjectiveId: true,
-          champions: {
-            where: { champion: { isPlayable: true } }, orderBy: [{ order: "asc" }, { championId: "asc" }],
-            select: { order: true, champion: { select: { id: true } } },
-          },
-        },
+      questObjectiveId: true,
+      champions: {
+        where: { champion: { isPlayable: true } }, orderBy: [{ order: "asc" }, { championId: "asc" }],
+        select: { order: true, champion: { select: { id: true } } },
       },
     },
   },
+} satisfies Prisma.QuestEncounterSelect;
+
+export const planGuideSelect = {
+  id: true, status: true, teamLimit: true, bannerUrl: true, videoUrl: true, ...guideRestrictionSelect,
+  routeSections: { select: { id: true, order: true, parentPathId: true, paths: { select: { id: true, order: true } } } },
+  encounters: { select: { ...encounterAdviceSelect, ...guideRestrictionSelect } },
   objectives: {
     where: { isVisible: true }, orderBy: { order: "asc" },
     select: {
       id: true, slug: true, title: true, shortTitle: true, description: true, imageUrl: true,
-      isVisible: true, teamLimitOverride: true, ...limits, requiredTagMode: true, endpointEncounterId: true,
+      isVisible: true, teamLimitOverride: true, ...guideRestrictionSelect, requiredTagMode: true, endpointEncounterId: true,
       routeChoices: { select: { ...pathChoice, isLocked: true } },
       routeRecommendations: {
         orderBy: { order: "asc" },
@@ -63,7 +64,7 @@ function restrictions(row: PlanGuideDefinition | Objective | Encounter): QuestSe
   };
 }
 
-function publicText(value: string | null) {
+export function publicText(value: string | null) {
   if (!value || /discord(?:app)?\.(?:net|com)|\d{15,}/i.test(value)) return null;
   return value.trim() || null;
 }
@@ -75,7 +76,9 @@ function image(value: string | null) {
   return value;
 }
 
-function guideForEncounter(row: Encounter, objective?: Objective): EncounterGuide {
+export function projectEncounterAdvice(
+  row: Prisma.QuestEncounterGetPayload<{ select: typeof encounterAdviceSelect }>, objectiveId?: string,
+): Omit<EncounterGuide, "restrictions"> {
   const tips = publicText(row.tips);
   const heading = tips?.match(/^#{1,6}[ \t]+([^\r\n]+)(?:\r?\n|$)/);
   // The classic editor stores free-form advice, distinct from required Tag records.
@@ -84,10 +87,9 @@ function guideForEncounter(row: Encounter, objective?: Objective): EncounterGuid
   return {
     headline: heading?.[1].trim() || null,
     tips: heading ? tips!.slice(heading[0].length).trim() || null : tips,
-    counterIds: getEffectiveEncounterRecommendedChampions(row, objective?.id).map(champion => champion.id),
+    counterIds: getEffectiveEncounterRecommendedChampions(row, objectiveId).map(champion => champion.id),
     recommendedTags: [...new Set(tags)],
     videos: guideVideos([row.videoUrl, ...row.videos.map(video => video.videoUrl)]),
-    restrictions: restrictions(row),
   };
 }
 
@@ -97,7 +99,7 @@ function projectEncounters(binding: LegacyBinding, quest: PlanGuideDefinition, o
   for (const row of quest.encounters) {
     const id = binding.encounters[row.id];
     if (locked?.has(id) && locked.get(id) !== row.id) continue;
-    const projected = guideForEncounter(row, objective);
+    const projected = { ...projectEncounterAdvice(row, objective?.id), restrictions: restrictions(row) };
     // The base and every unresolved scope require identical advice for all
     // copies, including the distinction between no override and an empty one.
     if (binding.aliases?.[id]) {

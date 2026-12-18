@@ -1,5 +1,6 @@
 import { notFound, redirect } from "next/navigation";
 import { projectQuestSource, projectTowerSource } from "@/lib/explorer-planning/graph";
+import { loadGuideAdvice } from "@/lib/explorer-planning/guide-advice";
 import { loadPlanGuides } from "@/lib/explorer-planning/guides";
 import { getMyExplorerRunSnapshot, getRunWorkspace } from "@/lib/explorer-quest-runs/server";
 import { sameSource } from "@/lib/explorer-quest-runs/state";
@@ -48,11 +49,18 @@ export async function planPage({ data, params }: PlanPageProps) {
   const guides = await loadPlanGuides(source);
   const guide = addressedGuide(guides, location.objective, workspace.run);
   if (!guide) notFound();
+  const displayGuides = await loadGuideAdvice(source, workspace.readOnly ? [guide] : guides, workspace.champions);
+  // This public hint must never resolve a run or override an objective.
+  const slug = params.guide;
+  const advice = displayGuides.find(option => option.scopeKey === guide.scopeKey)?.advice;
+  if (typeof slug === "string" && advice?.filter(option => option.slug === slug).length === 1) {
+    location.guide = slug;
+  }
   const scene = data.kind === "tower" ? towerScene(data.view) : data.scene;
   // A new revision of the same run must preserve sibling drafts and an open
   // share dialog. Public links have redacted run IDs, so include their address.
   return <PlanScreen key={[source.key, source.version, workspace.profileId, workspace.run?.id,
     guide.scopeKey, location.share, location.legacy, location.resume].join("/")}
-    scene={scene} source={source} workspace={workspace} guides={workspace.readOnly ? [guide] : guides}
+    scene={scene} source={source} workspace={workspace} guides={displayGuides}
     location={location} scopeKey={guide.scopeKey} />;
 }

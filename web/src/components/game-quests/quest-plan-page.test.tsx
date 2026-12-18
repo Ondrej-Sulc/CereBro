@@ -2,16 +2,19 @@ import { beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { findQuest, loadQuestMap } from "../../../../src/data/game-quests";
 import { projectQuestSource } from "@/lib/explorer-planning/graph";
 import { basePlanGuide } from "@/lib/explorer-planning/guide-rules";
+import type { PlanGuide } from "@/lib/explorer-planning/guide-types";
 import { planPage } from "./planning/plan-page";
 
 const mocks = vi.hoisted(() => ({
   getRunWorkspace:vi.fn(), getMyExplorerRunSnapshot:vi.fn(), loadPlanGuides:vi.fn(),
+  loadGuideAdvice:vi.fn((_source:unknown, guides:PlanGuide[]) => guides),
   notFound:vi.fn(() => { throw new Error("Missing"); }),
   redirect:vi.fn((href:string) => { throw new Error("Redirect " + href); }),
 }));
 vi.mock("next/navigation",() => ({notFound:mocks.notFound,redirect:mocks.redirect}));
 vi.mock("@/lib/explorer-quest-runs/server",() => mocks);
 vi.mock("@/lib/explorer-planning/guides",() => mocks);
+vi.mock("@/lib/explorer-planning/guide-advice",() => mocks);
 vi.mock("./planning/plan-screen",() => ({PlanScreen:() => null}));
 
 const id = "me_necropolis_quest";
@@ -45,6 +48,31 @@ it("never asks for a personal snapshot on a public, ambiguous or malformed addre
   }
   expect(mocks.getMyExplorerRunSnapshot).not.toHaveBeenCalled();
   expect(mocks.redirect).not.toHaveBeenCalled();
+  expect(mocks.loadGuideAdvice).not.toHaveBeenCalled();
+});
+
+it("only honors a visible guide from the addressed scope and keeps share, key and permissions unchanged", async () => {
+  const [base] = await mocks.loadPlanGuides();
+  const scoped = { ...base, scopeKey: "preset:other", slug: "other" };
+  const variant = { key: "opaque", title: "Test", slug: "hero", videoUrl: null, encounters: {} };
+  const catalog = [{ id: 1 }];
+  const run = { id:"shared", revision:1, scopeKey:"base" };
+  mocks.getRunWorkspace.mockResolvedValue({readOnly:true, run, champions:catalog});
+  const load = (guide: string | string[]) => {
+    mocks.loadPlanGuides.mockResolvedValueOnce([base, scoped]);
+    mocks.loadGuideAdvice.mockImplementationOnce((_source, guides) => guides.map(g => ({ ...g, advice: [variant] })));
+    return planPage({ data, params: { share: "public", guide } });
+  };
+  const selected = await load("hero");
+  expect(mocks.loadGuideAdvice).toHaveBeenLastCalledWith(expect.anything(), [base], catalog);
+  expect(selected.props.location).toEqual({ share:"public", guide:"hero" });
+  expect(selected.props.workspace.readOnly).toBe(true);
+  expect(selected.props.guides).toHaveLength(1);
+  for (const slug of ["villain", "unlisted", ["hero", "villain"], ""]) {
+    const ignored = await load(slug);
+    expect(ignored.props.location).toEqual({ share:"public" });
+    expect(ignored.key).toBe(selected.key);
+  }
 });
 
 it("replaces a redacted shared run when the link changes and rejects mismatched scope and stale objective addresses", async () => {

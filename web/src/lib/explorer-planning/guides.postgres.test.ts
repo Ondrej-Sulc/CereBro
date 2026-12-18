@@ -1,7 +1,9 @@
 import { PrismaClient, type Prisma } from "@prisma/client";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { findQuest, loadQuestMap } from "../../../../src/data/game-quests";
+import { getRunChampions } from "../explorer-quest-runs/catalog";
 import { projectQuestSource } from "./graph";
+import { adviceDefinitionDigest, adviceSelect, loadGuideAdvice, type AdviceBinding } from "./guide-advice";
 import { findPlanGuide, validateGuidePick } from "./guide-rules";
 import { loadBoundPlanGuides, loadPlanGuides, planGuideSelect } from "./guides";
 import { legacyDefinitionDigest, type LegacyBindingEntry } from "./legacy-bindings";
@@ -11,6 +13,8 @@ const connection = process.env.EXPLORER_GUIDE_TEST_DATABASE_URL;
 const questId = "me_necropolis_quest";
 let source: PlanSource;
 let entries: LegacyBindingEntry[] = [];
+const reviewed = vi.hoisted(() => [] as AdviceBinding[]);
+vi.mock("./guide-advice-bindings", () => ({ reviewedGuideAdvice: reviewed }));
 
 // Only replace the static registry. All graph checks, visibility filters, SQL and projections run normally.
 vi.mock("./legacy-bindings", async original => {
@@ -44,6 +48,7 @@ async function isolated(check: (tx: Prisma.TransactionClient) => Promise<void>) 
     if (error !== rollback) throw error;
   } finally {
     entries = [];
+    reviewed.length = 0;
     await db.$disconnect();
   }
 }
@@ -73,6 +78,56 @@ describe.skipIf(!connection)("Explorer guide visibility and projections on Postg
       expect(changed).toHaveLength(6);
       expect(findPlanGuide(changed, gods.scopeKey)).toBeNull();
       expect(findPlanGuide(changed, "preset:deathless")?.requiredTeam?.members).toHaveLength(5);
+    });
+  }, 20_000);
+
+  it("shows a sparse public guide to guests without importing classic gameplay or exposing account data", async () => {
+    await isolated(async tx => {
+      const owner = await tx.player.create({ data: {
+        id: "private-profile", discordId: "987654321012345678", ingameName: "Private account", isBotAdmin: true,
+      } });
+      const createChampion = (name: string, isPlayable: boolean) => tx.champion.create({ data: {
+        name, shortName: name, class: "TECH", isPlayable, images: {}, fullAbilities: {}, obtainable: ["7"], gameId: name,
+      } });
+      const defender = await createChampion("grandmaster_blackorder", false);
+      const counter = await createChampion("example", true);
+      const quest = await tx.questPlan.create({ data: {
+        id: "original-plan", creatorId: owner.id, title: "Test | #Hero", status: "DRAFT",
+        teamLimit: null, requiredClasses: ["MUTANT"],
+        encounters: { create: {
+          id: "original-boss", sequence: 10, defenderId: defender.id, requiredClasses: ["SCIENCE"],
+          difficulty: "EASY", tips: "Initial", recommendedTags: ["Slow"],
+          recommendedChampions: { connect: [{ id: counter.id }, { id: defender.id }] },
+          videos: { create: { playerId: owner.id, videoUrl: "https://youtu.be/abcd1234XYZ?t=45&user=" + owner.discordId } },
+        } },
+      }, select: adviceSelect });
+      const placement = source.encounters.find(e => e.gameId === defender.gameId)!.id;
+      reviewed.push({
+        sourceKey: source.key, sourceVersion: source.version, questPlanId: quest.id,
+        definitionDigest: adviceDefinitionDigest(quest), scopes: { base: { placements: { "original-boss": placement } } },
+      });
+      const catalog = await getRunChampions(tx, null);
+      const guides = await loadPlanGuides(source, { db: tx });
+      const display = () => loadGuideAdvice(source, guides, catalog, tx);
+      expect(await display()).toEqual(guides);
+      await tx.questPlan.update({ where: { id: quest.id }, data: { status: "VISIBLE" } });
+      const [base] = await display();
+      expect(base.teamLimit).toBe(5);
+      expect(base.restrictions).toEqual(guides[0].restrictions);
+      expect(base.encounters).toEqual({});
+      expect(base.advice![0].restrictions?.requiredClasses).toEqual(["MUTANT"]);
+      expect(base.advice![0].encounters[placement]).toEqual({
+        headline: null, tips: "Initial", difficulty: "EASY", counterIds: [counter.id],
+        restrictions: expect.objectContaining({ requiredClasses: ["SCIENCE"] }),
+        recommendedTags: ["Slow"], videos: [{ url: "https://www.youtube.com/watch?v=abcd1234XYZ&t=45s" }],
+      });
+      expect(JSON.stringify(base)).not.toMatch(/987654321012345678|original-|Private|private-profile|discord|isBotAdmin/);
+      expect(await loadPlanGuides(source, { db: tx })).toEqual(guides);
+      await tx.questEncounter.update({ where: { id: "original-boss" }, data: { tips: "Updated" } });
+      expect((await display())[0].advice![0].encounters[placement].tips).toBe("Updated");
+      await tx.questPlan.update({ where: { id: quest.id }, data: { status: "ARCHIVED" } });
+      expect(await display()).toEqual(guides);
+      expect(await tx.explorerQuestRun.count()).toBe(0);
     });
   }, 20_000);
 

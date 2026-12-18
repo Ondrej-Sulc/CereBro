@@ -7,8 +7,24 @@ export type EncounterGuide = {
   counterIds: number[];
   /** Display-only advice from the original encounter, independent of eligibility. */
   recommendedTags?: string[];
+  /** Classic author assessment. It has no effect on fight or team rules. */
+  difficulty?: "EASY" | "NORMAL" | "HARD";
   videos: { url: string }[];
   restrictions: QuestSelectionRestrictions;
+};
+
+/** An optional, separately authored guide. Its identity and contents never become saved run rules. */
+export type GuideAdvice = {
+  key: string;
+  /** Public variant name, independent of the run and its objective. */
+  slug?: string;
+  /** Fresh, reviewed route only. Never includes a run, profile or share address. */
+  guideHref?: string;
+  /** Advice about the classic guide's team. Only PlanGuide restrictions govern a saved run. */
+  restrictions?: QuestSelectionRestrictions;
+  title: string;
+  videoUrl: string | null;
+  encounters: Record<string, EncounterGuide>;
 };
 
 /** Safe to serialize. A scope identifies rules, never a particular saved run. */
@@ -21,6 +37,8 @@ export type PlanGuide = {
   imageUrl: string | null;
   /** Canonical public video for the whole plan, independent of fight chapters. */
   videoUrl?: string | null;
+  /** One or more independently reviewed variants for this exact map and scope. */
+  advice?: GuideAdvice[];
   demo: boolean;
   /** Existing runs can still resolve this scope if a matching published objective takes its place. */
   hiddenFromPicker?: boolean;
