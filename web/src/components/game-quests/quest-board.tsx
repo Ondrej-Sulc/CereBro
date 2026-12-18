@@ -218,7 +218,7 @@ export function QuestBoard({ map, portraits, selected, pathIndex, onChoose, view
           {overviewOpen ? "Map key & overview" : "Map key"}
           <ChevronDown size={14} aria-hidden="true"/>
         </summary>
-        <div className={styles.legend}>
+        <div className={styles.legend} role="region" aria-label="Map symbols" tabIndex={fullscreen.fullscreen ? 0 : undefined}>
           {highlightRoute ? <>
             <span><i className={styles.selectedRoute}/>Selected route</span>
             <span><i className={styles.alternative}/>Other routes</span>

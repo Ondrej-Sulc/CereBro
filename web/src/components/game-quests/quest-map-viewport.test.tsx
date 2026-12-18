@@ -296,6 +296,26 @@ describe("quest map viewport controls", () => {
     expect(board.querySelector('svg[aria-label="Map overview"]')).toBeNull();
   });
 
+  it("keeps the fullscreen legend keyboard-scrollable independently of the overview", async () => {
+    size = { width: 544, height: 251 };
+    const host = await renderBoard();
+    const key = host.querySelector("summary")!;
+    const legend = () => host.querySelector<HTMLElement>('[aria-label="Map symbols"]')!;
+    await act(async () => button(host, "Enter full screen").click());
+    await act(async () => button(host, "Zoom in").click());
+    await act(async () => key.click());
+    const overview = host.querySelector<SVGSVGElement>('svg[aria-label="Map overview"]')!;
+    expect(legend()?.tabIndex).toBe(0);
+    expect(legend().contains(overview)).toBe(false);
+    legend().focus();
+    expect(document.activeElement).toBe(legend());
+    overview.focus();
+    expect(document.activeElement).toBe(overview);
+    await act(async () => button(host, "Exit full screen").click());
+    expect(legend().tabIndex).toBe(-1);
+    expect(key.closest("details")?.open).toBe(true);
+  });
+
   it("shows names only for selected, hovered or keyboard-focused encounters while keeping every native accessible label", async () => {
     const host=await renderBoard();
     const selected=map.encounters[0];
