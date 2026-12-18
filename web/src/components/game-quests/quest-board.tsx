@@ -25,6 +25,7 @@ import { questFeatureLocationLabel } from "@/lib/game-quests/feature-label";
 import { QuestMapFeatureMarker } from "./quest-map-features";
 import { getQuestPortalArtwork } from "@cerebro/core/data/game-quests/portal-artwork";
 import { questMapOverviewPaths } from "./quest-map-overview-paths";
+import { planBoardEdges } from "./planning/plan-path-geometry";
 import { PlanMapBadges } from "./planning/plan-map-badges";
 import type { PlanMap } from "./planning/plan-map";
 
@@ -45,7 +46,11 @@ export function QuestBoard({ map, portraits, selected, pathIndex, onChoose, view
   inspector?: ReactNode;
   plan?: PlanMap;
 }) {
-  const board = useMemo(() => regionBoardGeometry(map,spawnRegions), [map,spawnRegions]);
+  const planning = Boolean(plan);
+  const board = useMemo(() => {
+    const geometry = regionBoardGeometry(map,spawnRegions);
+    return planning ? { ...geometry, edges:planBoardEdges(geometry.edges) } : geometry;
+  }, [map,spawnRegions,planning]);
   const featuresByKey = useMemo(() => new Map(featureLocations.map(location => [coordinateKey(location.coordinate), location])), [featureLocations]);
   const uid = useId().replace(/:/g, "");
   const [hover, setHover] = useState<string | null>(null);
@@ -96,7 +101,7 @@ export function QuestBoard({ map, portraits, selected, pathIndex, onChoose, view
   const miniSelected=selectedPosition?board.point(selectedPosition):undefined;
   const miniScale = Math.min(136/board.width,150/board.height), miniWidth=board.width*miniScale, miniHeight=board.height*miniScale;
   const miniPortalSize = Math.max(18,Math.min(80,6/miniScale));
-  const miniPaths = useMemo(() => questMapOverviewPaths(board.edges, board.point), [board]);
+  const miniPaths = useMemo(() => questMapOverviewPaths(board.edges, board.point, planning), [board,planning]);
   const waypoints = useMemo(() => (selectedJunction ? [...waypointTiles.landmarks, selectedJunction] : waypointTiles.landmarks).map(tile => {
     const key = coordinateKey(tile.coordinate), [x, y] = board.point(tile.coordinate);
     return <QuestMapWaypoint key={key} markerScale={markerLayout.scales.get(key)??1} tile={tile} x={x} y={y} label={questPositionLabel(map, tile.coordinate)}

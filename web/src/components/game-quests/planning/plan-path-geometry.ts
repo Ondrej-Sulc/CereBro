@@ -16,6 +16,18 @@ type Lane = { segments: Segment[]; path: string };
 
 export const pathHitWidth = 44;
 
+/** Some captures record one destination in both links and portals. The
+ * route graph treats that pair as one step. Its straight chord can cover
+ * an unrelated selectable branch, so keep the portal geometry in Plan. */
+export function planBoardEdges(edges: readonly MapEdge[]): MapEdge[] {
+  const unique = new Map<string, MapEdge>();
+  for (const edge of edges) {
+    const key = `${coordinateKey(edge.from)}>${coordinateKey(edge.to)}`;
+    if (edge.portal || !unique.has(key)) unique.set(key,edge);
+  }
+  return [...unique.values()];
+}
+
 export function portalPath([ax,ay]:Coordinate, [bx,by]:Coordinate) {
   return `M${ax},${ay} Q${(ax+bx)/2+(by-ay)*.12},${(ay+by)/2-(bx-ax)*.12} ${bx},${by}`;
 }

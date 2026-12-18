@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Coordinate } from "@cerebro/core/domain/game-quests";
-import { buildPathTargets, nearestPath } from "./planning/plan-path-geometry";
+import { buildPathTargets, nearestPath, planBoardEdges } from "./planning/plan-path-geometry";
 
 const point = (coordinate: Coordinate) => coordinate;
 const lanes = [
@@ -17,6 +17,18 @@ describe("direct map path hits", () => {
       expect(nearestPath(segments,50,10,scale)).toBe(scale > 2.2 ? null : "ambiguous");
       expect(nearestPath(segments,50,-20/scale,scale)).toMatchObject({key:"0,0>100,0"});
       expect(nearestPath(segments,50,-24/scale,scale)).toBeNull();
+    }
+  });
+
+  it("renders a repeated destination as one portal, preserving reverse and distinct edges", () => {
+    const chord = lanes[0], portal = {...chord,portal:true};
+    const reverse = {from:chord.to,to:chord.from,portal:false};
+    for (const pair of [[chord,portal],[portal,chord],[chord,portal,portal]]) {
+      const input = [...pair, reverse, lanes[1]];
+      const before = JSON.stringify(input);
+      const edges = planBoardEdges(input);
+      expect(edges).toEqual([portal,reverse,lanes[1]]);
+      expect(JSON.stringify(input)).toBe(before);
     }
   });
 

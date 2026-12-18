@@ -22,6 +22,11 @@ it("batches overview connections by type without joining disconnected edges or c
   expect(JSON.stringify(edges)).toBe(before);
 });
 
+it("draws the planner’s curved portal instead of a chord through the chosen path", () => {
+  const edges = [{from:[0,0],to:[100,0],portal:true}] satisfies {from:Coordinate; to:Coordinate; portal:boolean}[];
+  expect(questMapOverviewPaths(edges,c => c,true)).toEqual([{portal:true,d:"M0,0 Q50,-12 100,0"}]);
+});
+
 it("keeps an empty overview empty", () => {
   expect(questMapOverviewPaths([], coordinate => coordinate)).toEqual([]);
 });

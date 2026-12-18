@@ -145,10 +145,9 @@ it("uses the nearest visible portal even if a different stroke received the tap 
   await act(async () => root!.render(board(describePlanMap(map,route,{},new Set(),choose,false,explain))));
   const receiver = host.querySelector('[data-plan-edge="0,0>12,0"]')!;
   const scale = .24, left = 47, top = 105;
-  Object.defineProperty(receiver.parentElement,"getScreenCTM",{value:() => ({
-    a:scale, b:0,
-    inverse:() => ({transformPoint:({x,y}:{x:number;y:number}) => ({x:(x-left)/scale,y:(y-top)/scale})}),
-  })});
+  // SVGMatrix exposes numeric coefficients in Chromium, without transformPoint.
+  const camera = {a:scale, b:0, c:0, d:scale, e:left, f:top};
+  Object.defineProperty(receiver.parentElement,"getScreenCTM",{value:() => camera});
   const pointer = (x:number,y:number) => act(async () => {
     receiver.dispatchEvent(new MouseEvent("click", {
       bubbles:true,detail:1,clientX:left+scale*x,clientY:top+scale*y,
@@ -161,5 +160,11 @@ it("uses the nearest visible portal even if a different stroke received the tap 
   expect(choose).toHaveBeenCalledExactlyOnceWith("0,0","0,12");
   await pointer(x,y);
   expect(explain).toHaveBeenCalledWith(expect.stringMatching(/zoom in/i));
+  camera.d = 0;
+  await pointer(x,y);
+  camera.d = scale;
+  camera.e = Infinity;
+  await pointer(x,y);
+  expect(explain).toHaveBeenCalledOnce();
   expect(choose).toHaveBeenCalledOnce();
 });

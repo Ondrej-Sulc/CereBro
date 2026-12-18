@@ -183,6 +183,35 @@ describe("planning on the actual Explorer map", () => {
     expect(actions.saveExplorerRun).not.toHaveBeenCalled();
   });
 
+  it("takes the third Epilogue path on a midpoint tap under its returning portal", async () => {
+    const props = await fixture("epilogue_ch01_q01");
+    if (props.scene.kind !== "quest") throw new Error("Expected quest map");
+    const {map} = props.scene;
+    const original = JSON.stringify(map);
+    const idOf = (gameId:string) => map.encounters.find(fight => fight.gameId === gameId)!.id;
+    await render(<PlanScreen {...props} location={{path:"0"}}/>);
+    expect(order()).toEqual([idOf("scarletwitch_current")]);
+
+    const step = get('[data-plan-edge="15,16>15,17"]');
+    const line = get('[data-from="15,16"][data-to="15,17"] [data-route-line]');
+    const mid = (axis:string) => (Number(line.getAttribute(axis+"1"))+Number(line.getAttribute(axis+"2")))/2;
+    const scale = .25;
+    Object.defineProperty(step.parentElement,"getScreenCTM",{value:() => ({
+      a:scale, b:0, c:0, d:scale, e:0, f:0,
+    })});
+    await act(async () => {step.dispatchEvent(new MouseEvent("click", {
+      bubbles:true,detail:1,clientX:mid("x")*scale,clientY:mid("y")*scale,
+    }));});
+    expect(order()).toEqual([idOf("hulkbuster_movie")]);
+    expect(new URL(location.href).searchParams.get("path")).toBe("2");
+    const portal = '[data-route-edge][data-from="15,21"][data-to="15,9"]';
+    expect(document.querySelectorAll(portal)).toHaveLength(1);
+    expect(get(portal).getAttribute("data-route-portal")).toBe("true");
+    expect(get(portal+" [data-route-line]").getAttribute("d")).toContain("Q");
+    expect(document.querySelectorAll('[data-plan-edge="15,21>15,9"]')).toHaveLength(1);
+    expect(JSON.stringify(map)).toBe(original);
+  });
+
   it("keeps the two forks independent and restores inactive picks when a player taps back", async () => {
     await render(<PlanScreen {...necro} location={{path:"2"}}/>);
     const original = order();

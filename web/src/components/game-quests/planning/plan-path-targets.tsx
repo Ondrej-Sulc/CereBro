@@ -27,8 +27,15 @@ export function PlanPathTargets({edges,point,plan}:Props) {
     }
     const camera = event.currentTarget.getScreenCTM();
     if (!camera) return null;
-    const local = camera.inverse().transformPoint({x:event.clientX, y:event.clientY});
-    return nearestPath(segments,local.x,local.y,Math.hypot(camera.a,camera.b));
+    // getScreenCTM can return an SVGMatrix without DOMMatrix.transformPoint.
+    // Invert the six shared coefficients, including the camera's pan offset.
+    const {a,b,c,d,e,f} = camera;
+    const determinant = a*d-b*c;
+    if (!Number.isFinite(determinant) || determinant === 0) return null;
+    const dx = event.clientX-e, dy = event.clientY-f;
+    const x = (d*dx-c*dy)/determinant, y = (a*dy-b*dx)/determinant;
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+    return nearestPath(segments,x,y,Math.hypot(a,b));
   }
 
   return <g fill="none" strokeLinecap="round" data-plan-paths="" role="group" aria-label="Map paths">
