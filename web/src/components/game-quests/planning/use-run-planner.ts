@@ -224,7 +224,7 @@ export function useRunPlanner(props:PlanScreenProps) {
     if (!canSave) return;
     if (!profileId) {
       try {
-        const {callbackUrl, loginUrl} = signInWithDraft(source, draft, otherDrafts);
+        const {callbackUrl, loginUrl} = signInWithDraft(source, draft, otherDrafts, fightGuides.advice);
         // Back from canceled authentication must land on the same recoverable
         // address, including when the browser discards this page from memory.
         window.history.replaceState(null, "", callbackUrl);

@@ -11,14 +11,19 @@ function preference(guide:PlanGuide) {
   return variants && variants.length > 1 ? "cerebro:guide:" + variants[0].key : null;
 }
 
-export function useFightGuides({guide,route}:Draft, {guides,scopeKey,workspace,location}:PlanScreenProps) {
+export function useFightGuides(draft:Draft, {guides,scopeKey,workspace,location}:PlanScreenProps) {
   const {champions,readOnly} = workspace;
+  // A refresh can replace or withdraw advice without remounting this draft.
+  // Take only the active objective and route from the draft, never old content.
+  const {route} = draft;
+  const guide = guides.find(option => option.scopeKey === draft.guide.scopeKey);
+  const variants = guide?.advice ?? [];
   const addressed = guides.find(option => option.scopeKey === scopeKey);
   const request = location.guide && addressed?.advice?.find(option => option.slug === location.guide)?.key;
   const [choices,setChoices] = useState({request, values:new Map<string,string>()});
-  const key = preference(guide);
+  const key = guide && preference(guide);
   const selected = (key && choices.request === request && choices.values.get(key)) || request;
-  const advice = guide.advice?.find(option => option.key === selected) ?? guide.advice?.[0];
+  const advice = variants.find(option => option.key === selected) ?? variants[0];
   useEffect(() => {
     // Keep the first render identical to the server even when restoring another variant.
     let active = true;
@@ -42,7 +47,7 @@ export function useFightGuides({guide,route}:Draft, {guides,scopeKey,workspace,l
   }, [guides,request,addressed]);
 
   function chooseAdvice(value:string) {
-    const option = guide.advice?.find(option => option.key === value);
+    const option = variants.find(option => option.key === value);
     if (!key || !option) return;
     setChoices(current => ({request,values:new Map(current.values).set(key,value)}));
     try { window.sessionStorage.setItem(key,value); }
@@ -62,6 +67,7 @@ export function useFightGuides({guide,route}:Draft, {guides,scopeKey,workspace,l
   const display = advice ?? guide;
   const guidance = useMemo(() => {
     const result = new Map<string,EncounterGuide>();
+    if (!display) return result;
     const playable = new Set(champions.map(champion => champion.id));
     for (const {id} of route.encounters) {
       const entry = display.encounters[id];
@@ -77,5 +83,5 @@ export function useFightGuides({guide,route}:Draft, {guides,scopeKey,workspace,l
     }
     return result;
   },[champions,route,display,advice]);
-  return {advice,chooseAdvice,guidance,guideVideo:display.videoUrl};
+  return {advice,variants,chooseAdvice,guidance,guideVideo:display?.videoUrl};
 }

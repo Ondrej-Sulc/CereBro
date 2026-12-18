@@ -389,6 +389,82 @@ describe("planning on the actual Explorer map", () => {
     } finally { sessionStorage.removeItem(storage); }
   });
 
+  it.each(["villain","hero"])("restores the active %s guide through guest sign-in without saving it", async active => {
+    const props = await fixture("realm3");
+    const route = startDraft(props.source,props.guides[0],[],{path:"13"}).route;
+    const fight = route.encounters[0];
+    const guest = {...props.workspace,profileId:null,signedIn:false,champions:[manual]};
+    const entry = {headline:null,tips:"Help",counterIds:[manual.id],videos:[],restrictions:{}};
+    props.guides[0].advice = ["hero","villain"].map(slug => ({
+      slug,key:"public-"+slug,title:slug,videoUrl:null,encounters:{[fight.id]:entry},
+    }));
+    const dropdown = () => get('[aria-label="Choose a fight guide"]') as HTMLSelectElement;
+    const storage = "cerebro:guide:public-hero";
+    try {
+      sessionStorage.setItem(storage,"public-hero");
+      window.history.replaceState(null,"","/quests/realm3?plan=1&path=13&guide=villain");
+      await render(<PlanScreen {...props} workspace={guest} location={{guide:"villain",path:"13"}}/>);
+      expect(dropdown().value).toBe("public-villain");
+      if (active === "hero") await act(async () => {
+        dropdown().value = "public-hero";
+        dropdown().dispatchEvent(new Event("change",{bubbles:true}));
+      });
+      await tap('[aria-label="Add one revive"]');
+      // Intercept the real callback at the navigation boundary. No OAuth or external page.
+      const navigation = vi.spyOn(window.history,"replaceState").mockImplementationOnce(() => {
+        throw new Error("Stop before leaving the test page");
+      });
+      await tap("[data-plan-save]");
+      const callback = new URL(String(navigation.mock.calls[0][2]),window.location.href);
+      navigation.mockRestore();
+      const nonce = callback.searchParams.get("resume")!;
+      expect(callback.searchParams.get("guide")).toBe(active);
+      expect(callback.href).not.toMatch(/public-|revives|championId|share=/);
+      expect(sessionStorage.getItem("explorer-plan:"+nonce)).not.toMatch(/public-|hero|villain|guide/i);
+      sessionStorage.setItem(storage,active === "hero" ? "public-villain" : "public-hero");
+      window.history.replaceState(null,"",callback);
+      await act(async () => root!.render(<PlanScreen {...props} key={"back-"+active}
+        location={Object.fromEntries(callback.searchParams)}/>));
+      expect(dropdown().value).toBe("public-"+active);
+      expect(get("[data-focused-fight]").textContent).toContain("Revives1");
+      expect(order()).toEqual(route.encounters.map(f => f.id));
+      expect(sessionStorage.getItem("explorer-plan:"+nonce)).toBeNull();
+    } finally { sessionStorage.removeItem(storage); }
+  });
+
+  it("renders edited and withdrawn guidance on refresh while retaining the same draft and active fight", async () => {
+    const props = await fixture("a05_ch01_q01");
+    const guide = props.guides[0];
+    const fight = startDraft(props.source,guide,[]).route.encounters[0];
+    const video = "https://www.youtube.com/watch?v=abcd1234XYZ";
+    const entry = {headline:null,tips:"Earlier strategy",counterIds:[manual.id],videos:[{url:video}],restrictions:{}};
+    const original = {key:"existing",slug:"hero",title:"Earlier title",videoUrl:video,encounters:{[fight.id]:entry}};
+    const fresh = {...original,title:"Current title",videoUrl:null,
+      encounters:{[fight.id]:{...entry,tips:"Current strategy",videos:[],counterIds:[champion.id]}}};
+    const view = (advice:typeof guide.advice) =>
+      <PlanScreen {...props} location={{guide:"hero"}} guides={[{...guide,advice}]}/>;
+    await render(view([original]));
+    await tap('[aria-label="Choose counter"]');
+    await tap('[aria-label="Owned fighter, 7 stars, owned rank 4"]');
+    await tap('[aria-label="View Manual fighter counter options"]');
+    await act(async () => root!.render(view([fresh])));
+    expect(document.body.textContent).not.toMatch(/Earlier title|Earlier strategy|Manual fighter|Video guide|Watch guide/);
+    expect(document.body.textContent).toContain("Current title");
+    expect(document.body.textContent).toContain("Current strategy");
+    expect(get('[aria-label="View Owned fighter counter options"]').textContent).toContain("Picked");
+    await tap('[aria-label^="Change counter"]');
+    const filter = [...document.querySelectorAll("dialog button")].find(button => button.textContent === "Suggested")!;
+    await act(async () => (filter as HTMLButtonElement).click());
+    await act(async () => root!.render(view(undefined)));
+    expect(document.querySelector("[data-guide-selector]")).toBeNull();
+    expect(document.body.textContent).not.toMatch(/Current title|Current strategy|Suggested|Fight guide/);
+    expect(get("dialog").textContent).toContain("Manual fighter");
+    await tap('[aria-label="Close dialog"]');
+    expect(get('[aria-label^="Change counter"]').textContent).toContain("Owned fighter");
+    expect(get("[data-focused-fight]").getAttribute("data-focused-fight")).toBe(fight.id);
+    expect(get("[data-plan-save]").hasAttribute("disabled")).toBe(false);
+  });
+
   it("distinguishes a Wheel author tag mismatch from a native seven-star restriction", async () => {
     const props = await fixture("me_wheelfate2025_1");
     const guide = props.guides[0];

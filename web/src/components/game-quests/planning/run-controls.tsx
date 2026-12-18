@@ -165,7 +165,7 @@ export function RunHeader({ planner, onViewGuide }: { planner:Planner; onViewGui
         : guide.scopeKey !== "base" && <strong>{guide.title}</strong>}
       <GuideFacts guide={guide} planner={planner}/>
       {planner.advice && <button className={s.guideJump} type="button" onClick={onViewGuide}>
-        <BookOpen size={14}/>{guide.advice && guide.advice.length > 1 ? `Fight guides · ${guide.advice.length}` : "View fight guide"}
+        <BookOpen size={14}/>{planner.variants.length > 1 ? `Fight guides · ${planner.variants.length}` : "View fight guide"}
       </button>}
       {planner.guideVideo && <GuideVideoLink url={planner.guideVideo}/>}
       {!readOnly && saved?.shareToken && <button type="button" className={s.smallAction} disabled={!canShare}

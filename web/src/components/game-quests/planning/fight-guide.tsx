@@ -15,9 +15,8 @@ type Props = { planner:Planner };
 type Catalog = ReadonlyMap<number,RunChampion>;
 
 export function GuideSelector({ planner }:Props) {
-  const { advice, guide, chooseAdvice, guidance, route } = planner;
+  const { advice, variants, chooseAdvice, guidance, route } = planner;
   if (!advice) return null;
-  const variants = guide.advice ?? [];
   const hints = adviceLabels(advice.restrictions);
   const hasRegions = route.encounters.some(fight => fight.kind === "region");
   const guidedRoute = !planner.readOnly && guidance.size < route.encounters.length && advice.guideHref;

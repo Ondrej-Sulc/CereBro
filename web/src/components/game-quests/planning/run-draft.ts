@@ -1,4 +1,4 @@
-import type { PlanGuide } from "@/lib/explorer-planning/guide-types";
+import type { GuideAdvice, PlanGuide } from "@/lib/explorer-planning/guide-types";
 import { resolveRoute, RouteError, selectRouteTarget } from "@/lib/explorer-planning/route";
 import type { PlanSource, ResolvedRoute, RouteChoices, RouteTarget } from "@/lib/explorer-planning/route-types";
 import { decodeState, encodeState } from "@/lib/explorer-quest-runs/state";
@@ -168,7 +168,9 @@ const draftKey = (nonce: string) => `explorer-plan:${nonce}`;
 const maxHandoffSize = 1_000_000;
 const handoffLifetime = 2 * 60 * 60 * 1000;
 
-export function signInWithDraft(source: PlanSource, draft: Draft, otherDrafts: ReadonlyMap<string, Draft>) {
+export function signInWithDraft(
+  source: PlanSource, draft: Draft, otherDrafts: ReadonlyMap<string, Draft>, advice?: GuideAdvice,
+) {
   const entries = [draft, ...[...otherDrafts.values()].filter(item => item.dirty)].map(item => {
     if (item.saved || item.copyOf) throw new Error("Open this run again after signing in.");
     return { scopeKey:item.guide.scopeKey, title:item.title, focus:item.focus, state:encodeState(progressOf(item)) };
@@ -178,7 +180,9 @@ export function signInWithDraft(source: PlanSource, draft: Draft, otherDrafts: R
   const resume = window.crypto.randomUUID();
   sessionStorage.setItem(draftKey(resume), payload);
   if (sessionStorage.getItem(draftKey(resume)) !== payload) throw new Error("Draft handoff unavailable.");
-  const callbackUrl = planHref(source, { objective:draft.guide.scopeKey, fight:draft.focus ?? undefined, resume });
+  // Only the active public variant travels in the address, never its key or contents.
+  const guide = advice?.slug === "hero" || advice?.slug === "villain" ? advice.slug : undefined;
+  const callbackUrl = planHref(source, { objective:draft.guide.scopeKey, fight:draft.focus ?? undefined, guide, resume });
   return { callbackUrl, loginUrl:`/api/auth/discord-login?${new URLSearchParams({ callbackUrl })}` };
 }
 

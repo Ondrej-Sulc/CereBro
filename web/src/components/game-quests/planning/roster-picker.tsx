@@ -38,13 +38,14 @@ export function RarityOptions({ label, copies, selectedStars, onChoose, onBlocke
 export function RosterPicker({ planner, kind, close }: { planner:Planner; kind:PickKind; close:()=>void }) {
   const { champions, draft, focused, guide, guidance, advice, limit, team, pick } = planner;
   const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState<Filter>("all");
+  const [selectedFilter, setFilter] = useState<Filter>("all");
   const [classFilter, setClassFilter] = useState("");
   const [more, setMore] = useState(24);
   const [why, setWhy] = useState<string | null>(null);
   const fight = kind === "synergy" ? null : focused;
   const suggestions = useMemo(() => new Set(kind === "counter" && fight
     ? guidance.get(fight.id)?.counterIds ?? [] : []), [fight, guidance, kind]);
+  const filter = selectedFilter === "suggested" && !suggestions.size ? "all" : selectedFilter;
   const picked = fight && kind !== "synergy" ? draft.selections[fight.id]?.[kind] : null;
   const classes = useMemo(() => [...new Set(champions.map(champion => champion.class))].sort(), [champions]);
   const candidates = useMemo(() => {
