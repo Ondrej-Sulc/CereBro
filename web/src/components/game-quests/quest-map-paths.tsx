@@ -1,5 +1,7 @@
 import { memo, type CSSProperties } from "react";
 import { coordinateKey, type Coordinate } from "@cerebro/core/domain/game-quests";
+import { portalPath } from "./planning/plan-path-geometry";
+import { PlanPathTargets } from "./planning/plan-path-targets";
 import type { PlanMap } from "./planning/plan-map";
 import styles from "./quest-map-paths.module.css";
 
@@ -14,7 +16,7 @@ type Props = {
   plan?: PlanMap;
 };
 
-/** Presentation only: each captured directed edge retains its original endpoints. */
+/** Visible paths and direct planner targets: each captured directed edge retains its original endpoints. */
 export const QuestMapPaths = memo(function QuestMapPaths({ edges, point, routeEdges, routePhases, highlightRoute, renderPulses = true, plan }: Props) {
   const portals = new Map<string, { coordinate: Coordinate; active: boolean }>();
   for (const edge of edges) {
@@ -26,7 +28,8 @@ export const QuestMapPaths = memo(function QuestMapPaths({ edges, point, routeEd
     }
   }
 
-  return <g className={styles.paths} aria-hidden="true" data-map-paths>
+  return <>
+    <g className={styles.paths} aria-hidden="true" data-map-paths>
     {edges.map((edge, index) => {
       const from = coordinateKey(edge.from), to = coordinateKey(edge.to), key = `${from}>${to}`;
       const [x1, y1] = point(edge.from), [x2, y2] = point(edge.to);
@@ -35,7 +38,7 @@ export const QuestMapPaths = memo(function QuestMapPaths({ edges, point, routeEd
         plan.requiredEdges.has(key) ? "required" : plan.recommendedEdges.has(key) ? "recommended" : "open";
       const Connection = edge.portal ? "path" : "line";
       const geometry = edge.portal
-        ? { d: `M${x1},${y1} Q${(x1 + x2) / 2 + (y2 - y1) * .12},${(y1 + y2) / 2 - (x2 - x1) * .12} ${x2},${y2}`, fill: "none" }
+        ? { d: portalPath([x1,y1],[x2,y2]), fill: "none" }
         : { x1, y1, x2, y2 };
       const color = edge.portal ? "#d2a4ff" : "#8dd9ff";
       const phase=routePhases.get(key)??0;
@@ -66,11 +69,6 @@ export const QuestMapPaths = memo(function QuestMapPaths({ edges, point, routeEd
           style={pulseStyle(4)} strokeDashoffset={phase+4}
           stroke={edge.portal ? "#fff4ff" : "#f4ffff"} strokeOpacity={active ? 1 : quiet ? .72 : .98} strokeWidth="1.8" strokeDasharray="4 56"
           strokeLinecap="round" vectorEffect="non-scaling-stroke"/></>}
-        {plan && !plan.readOnly && <Connection {...geometry} data-plan-edge={key} className={styles.planEdge}
-          stroke="transparent" strokeWidth="17" vectorEffect="non-scaling-stroke" pointerEvents="stroke"
-          onClick={() => plan.onEdge(from, to)}>
-          <title>{state === "locked" ? "Outside this objective" : active ? "Inspect this path" : "Take this path"}</title>
-        </Connection>}
       </g>;
     })}
     {[...portals].map(([key, portal]) => {
@@ -79,5 +77,7 @@ export const QuestMapPaths = memo(function QuestMapPaths({ edges, point, routeEd
         <circle cx={x} cy={y} r="21" fill="#a977ef" fillOpacity=".045"/>
       </g>;
     })}
-  </g>;
+    </g>
+    {plan && !plan.readOnly && <PlanPathTargets edges={edges} point={point} plan={plan}/>}
+  </>;
 });

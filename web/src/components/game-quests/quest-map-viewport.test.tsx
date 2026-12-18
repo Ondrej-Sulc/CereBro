@@ -272,6 +272,30 @@ describe("quest map viewport controls", () => {
     expect(dock!.contains(button(host,'Enter full screen'))).toBe(true);
   });
 
+  it("docks the zoomed overview with the map key outside the interactive map", async () => {
+    const host = await renderBoard();
+    const board = host.querySelector('[aria-label="Map and paths"]')!;
+    const canvas = board.querySelector('[aria-label="Scrollable quest map"]')!.parentElement!;
+    const key = board.querySelector('summary')!;
+    expect(key.textContent).toContain("Map key");
+    expect(key.textContent).not.toMatch(/overview/i);
+    await act(async () => button(host, "Zoom in").click());
+    const overview = board.querySelector('svg[aria-label="Map overview"]')!;
+    expect(overview).toBeTruthy();
+    expect(canvas.contains(overview)).toBe(false);
+    expect(key.textContent).toMatch(/overview/i);
+    expect(key.closest("footer")?.contains(overview)).toBe(true);
+    const manual = scale(host);
+    await act(async () => key.click());
+    expect(key.closest("details")?.open).toBe(true);
+    expect(overview.isConnected).toBe(true);
+    expect(scale(host)).toBe(manual);
+    await act(async () => button(host, "Fit map").click());
+    expect(scale(host)).toBeCloseTo(fit());
+    expect(key.closest("details")?.open).toBe(true);
+    expect(board.querySelector('svg[aria-label="Map overview"]')).toBeNull();
+  });
+
   it("shows names only for selected, hovered or keyboard-focused encounters while keeping every native accessible label", async () => {
     const host=await renderBoard();
     const selected=map.encounters[0];
@@ -404,6 +428,28 @@ describe("quest map viewport controls", () => {
       encounter.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
     });
     expect(choose).toHaveBeenCalledTimes(2);
+  });
+  it("ignores both clicks from a two-finger gesture without motion, then accepts a fresh tap", async () => {
+    define(Element.prototype, "setPointerCapture", { value: vi.fn() });
+    const choose = vi.fn();
+    const host = await renderBoard(choose);
+    const encounter = host.querySelector("[data-map-encounter]")!;
+    const click = () => encounter.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+    await act(async () => {
+      touchPointer(encounter, "pointerdown", 10, 10, 1);
+      touchPointer(encounter, "pointerdown", 50, 50, 2);
+      touchPointer(encounter, "pointerup", 50, 50, 2);
+      click();
+      touchPointer(encounter, "pointerup", 10, 10, 1);
+      click();
+    });
+    expect(choose).not.toHaveBeenCalled();
+    await act(async () => {
+      touchPointer(encounter, "pointerdown", 10, 10, 3);
+      touchPointer(encounter, "pointerup", 10, 10, 3);
+      click();
+    });
+    expect(choose).toHaveBeenCalledOnce();
   });
   it.each([{ width: 390, height: 560 }, { width: 980, height: 640 }])("starts with the whole map fitted at $width pixels", async viewport => {
     size = viewport;

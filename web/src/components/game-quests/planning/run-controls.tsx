@@ -4,13 +4,13 @@ import { useState } from "react";
 import Link from "next/link";
 import {
   ArrowLeft, ArrowUpRight, Check, ChevronDown, Copy, Flag, FolderOpen, Link2, LockKeyhole,
-  PencilLine, Plus, Route, Save, Share2, ShieldCheck, Star, Target, Unlink,
+  PencilLine, Plus, Save, Share2, ShieldCheck, Star, Target, Unlink,
 } from "lucide-react";
 import { RUN_TITLE_MAX } from "@/lib/explorer-quest-runs/types";
 import type { PlanGuide } from "@/lib/explorer-planning/guide-types";
 import { planHref } from "./run-draft";
 import { ObjectivePreview } from "./objective-preview";
-import { GuideVideoLink, PlanDialog, Portrait, guideLabels } from "./plan-ui";
+import { GuideVideoLink, PlanDialog, guideLabels } from "./plan-ui";
 import type { Planner } from "./use-run-planner";
 import s from "./plan.module.css";
 
@@ -173,45 +173,4 @@ export function RunHeader({ planner }: { planner:Planner }) {
     {dialog === "share" && <ShareRun planner={planner} close={close}/>}
     {dialog === "objectives" && <Objectives planner={planner} close={close}/>}
   </>;
-}
-
-export function RouteControl({ planner }: { planner:Planner }) {
-  const [open, setOpen] = useState(false);
-  const { source, route, guide, target, readOnly, recommend } = planner;
-  const forks = route.sections.filter(section => section.kind === "choice");
-  if (!forks.length) return <span className={s.straight}><Route size={16}/>Direct route</span>;
-  return <div className={s.routeControl}>
-    <button className={s.routeButton} type="button" aria-label="Route choices" onClick={() => setOpen(true)}>
-      <Route size={16}/>{forks.length} {forks.length === 1 ? "fork" : "forks"}<ChevronDown size={15}/>
-    </button>
-    {open && <PlanDialog close={() => setOpen(false)} title="Route choices">
-      <div className={s.dialogBody}>
-        {!readOnly && guide.recommendations.length > 0 && <div>
-          <h3 className={s.subheading}>Suggested routes</h3>
-          <div className={s.actionRow}>{guide.recommendations.map(suggestion =>
-            <button type="button" className={s.secondary} key={suggestion.slug} onClick={() => {recommend(suggestion.choices); setOpen(false);}}>
-              <Star size={14}/>{suggestion.title}
-            </button>)}</div>
-        </div>}
-        {forks.map(section => <section key={section.id} className={s.fork}>
-          <h3>{section.label}</h3>
-          {section.options.map(option => {
-            const required = guide.rules.required?.[section.id] === option.id;
-            const via = source.nodes[section.id]?.portals?.includes(option.id);
-            return <button key={option.id} type="button" disabled={option.locked || readOnly}
-              aria-pressed={option.selected} onClick={() => { target({from:section.id,to:option.id}); setOpen(false); }}>
-              <span><strong>{option.label}</strong>{via && <small>Portal</small>}
-                {option.locked && <small><LockKeyhole size={12}/>{option.lockedReason || "Locked"}</small>}
-                {required && <small><LockKeyhole size={12}/>Required</small>}
-                {option.recommended && <small><Star size={12}/>Recommended</small>}</span>
-              <span className={s.forkAvatars}>
-                {option.encounters.slice(0,4).map(fight => <Portrait key={fight.id} entry={fight} size={29}/>)}
-                {option.selected && <Check size={16}/>}
-              </span>
-            </button>;
-          })}
-        </section>)}
-      </div>
-    </PlanDialog>}
-  </div>;
 }

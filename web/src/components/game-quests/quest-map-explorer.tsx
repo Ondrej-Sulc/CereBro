@@ -2,7 +2,7 @@
 
 import { useEffect,useRef, useState } from "react";
 import Link from "next/link";
-import { Link2, Route } from "lucide-react";
+import { ChevronDown, Link2, Route } from "lucide-react";
 import { coordinateKey, routeEncounters, type Coordinate, type QuestMap } from "@cerebro/core/domain/game-quests";
 import { QuestModifierGroups } from "./quest-modifier-groups";
 import { QuestBoard } from "./quest-board";
@@ -92,12 +92,31 @@ export function QuestMapExplorer({ map, initialPath, initialNode, portraits = {}
     ...(highlightRoute && { path: String(pathIndex) }),
     ...(selectedRegion ? { region: selectedRegion.id } : selected !== coordinateKey(firstEntry ? entryCoordinate(firstEntry) : initial.coordinates[0]) || initialNode || highlightRoute ? { node: selected } : {}),
   });
+  const routes = map.paths.map(path => {
+    const count = layer ? mapDefenders(map, layer, path.index).length : routeEncounters(map, path.index).length;
+    const type = layer ? (count === 1 ? "defender" : "defenders") : (count === 1 ? "fight" : "fights");
+    return { index:path.index, label:`Route ${path.index + 1}`, detail:`${count} ${type}` };
+  });
+  const highlighted = highlightRoute ? routes.find(route => route.index === pathIndex) : undefined;
   return <div className={styles.explorer}>
-    <PlanEntry href={`/quests/${encodeURIComponent(map.questId)}?${planParams}`} />
     {map.modifierCoverage && map.modifierCoverage.applications > map.modifierCoverage.resolvedDefinitions && <p className={styles.coverageNote} data-modifier-coverage>All {map.modifierCoverage.applications} recorded modifier assignments are preserved. Their complete definitions and native icons were not captured.</p>}
     {!layer&&map.encounters.length===1&&map.encounters[0].final&&map.paths.length>1&&<p className={styles.coverageNote} data-encounter-coverage>This saved preview records only the final-boss placement. Other defenders are not established by this capture.</p>}
-    <QuestBoard className={styles.layout} mapClassName={styles.mapPanel} map={map} portraits={portraits} selected={selected} pathIndex={pathIndex} highlightRoute={highlightRoute} onChoose={choose} viewportRef={scrollRef} artwork={artwork} spawnRegions={layer} selectedRegion={selectedRegion?.id} onChooseRegion={chooseRegion} featureLocations={featureLocations} routeControl={
-          <label className={styles.routeControl} title="Highlight a recorded route"><Route size={16} aria-hidden="true"/><span className={styles.routeLabel}>Highlight route</span><select aria-label="Recorded routes" value={highlightRoute?pathIndex:""} onChange={e=>chooseRoute(e.target.value===""?null:Number(e.target.value))}><option value="">All paths</option>{map.paths.map(p=>{const count=layer?mapDefenders(map,layer,p.index).length:routeEncounters(map,p.index).length;return <option key={p.index} value={p.index}>Route {p.index+1} · {count} {layer?(count===1?'defender':'defenders'):(count===1?'fight':'fights')}</option>;})}</select></label>
+    <PlanEntry href={`/quests/${encodeURIComponent(map.questId)}?${planParams}`} />
+    <QuestBoard className={styles.layout} mapClassName={styles.mapPanel} map={map} portraits={portraits} selected={selected}
+      pathIndex={pathIndex} highlightRoute={highlightRoute} onChoose={choose} viewportRef={scrollRef} artwork={artwork}
+      spawnRegions={layer} selectedRegion={selectedRegion?.id} onChooseRegion={chooseRegion} featureLocations={featureLocations}
+      routeControl={
+        <label className={styles.routeControl} title="Highlight a recorded route" data-selected={highlighted ? true : undefined}>
+          <Route size={16} aria-hidden="true"/>
+          <span aria-hidden="true">{highlighted?.label ?? "All paths"}</span>
+          <span aria-hidden="true" className={styles.routeCount}>{highlighted?.detail ?? routes.length}</span>
+          <ChevronDown size={14} aria-hidden="true"/>
+          <select aria-label="Recorded routes" value={highlighted?.index ?? ""}
+            onChange={event => chooseRoute(event.target.value === "" ? null : Number(event.target.value))}>
+            <option value="">All paths</option>
+            {routes.map(route => <option key={route.index} value={route.index}>{route.label} · {route.detail}</option>)}
+          </select>
+        </label>
     } inspector={
       <section ref={inspectorRef} className={styles.inspector} aria-labelledby="coordinate-heading" aria-live="polite">
         <div className={styles.inspectorBody}>

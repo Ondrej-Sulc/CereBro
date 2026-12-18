@@ -27,15 +27,15 @@
 .workspace :is(button,a) > svg,.dialog :is(button,a) > svg { flex:none; }
 
 .header,.heading > a,.actions,.runBar,.facts,.facts > span,.routeSummary,.ribbon,.ribbon > span,.hint,
-.routeLegend,.routeLegend > span,.routeNotes summary,.end,.readOnly,.straight,.actionRow,.dialogTop,.teamHeader,
+.routeLegend,.routeLegend > span,.routeNotes summary,.end,.readOnly,.actionRow,.dialogTop,.teamHeader,
 .teamHeader h2,.teamMembers,.fightNav,.fightNav small,.defender,.revives,.listTitle,.order li > button,.guidance,
 .guidance > span,.videoLink,.objectiveName,.searchRow,.search,.filters,.copies,.championInfo small,.championInfo small span,
-.fork > button,.fork small,.forkAvatars,.runList a,.requiredTeam li {
+.runList a,.requiredTeam li {
   display:flex;
   align-items:center;
   gap:8px;
 }
-.header,.dialogTop,.teamHeader,.objectiveName,.runList a,.fork > button { justify-content:space-between; }
+.header,.dialogTop,.teamHeader,.objectiveName,.runList a { justify-content:space-between; }
 .header,.actions,.runBar,.facts,.routeSummary,.routeLegend,.teamMembers,.actionRow,.guidance,.filters,.copies,
 .championInfo small,.listTitle { flex-wrap:wrap; }
 .header { gap:13px 22px; }
@@ -110,11 +110,13 @@
   color:#cadcec;
   font-weight:550;
 }
-.ribbon > strong,.straight { color:var(--p-aqua); }
+.ribbon > strong { color:var(--p-aqua); }
 .ribbon svg { color:#668da8; }
 .routeLegend { gap:12px; color:var(--p-gold); }
 .routeLegend > span,.hint { gap:5px; }
-.routeLegend > span:first-child:has(+span) { color:var(--p-rose); }
+.routeLegend > span { color:var(--p-rose); }
+.routeLegend .smallAction { color:var(--p-gold); border-color:#655031; background:#28221c; }
+.routeLegend .smallAction:disabled { opacity:1; border-color:transparent; background:transparent; }
 .routeNotes[open] { flex-basis:100%; }
 .routeNotes summary,.details summary,.requiredTeam summary { color:#bcd8e9; cursor:pointer; font-weight:550; }
 .routeNotes p { margin:4px 0; }
@@ -130,16 +132,6 @@
 }
 .mapPanel,.panel,.floors { min-width:0; border-radius:15px; border:1px solid var(--p-line); background:var(--p-surface); }
 .mapPanel { overflow:hidden; }
-.routeControl { min-width:0; }
-.routeControl .routeButton,.straight {
-  color:var(--p-aqua);
-  width:auto;
-  min-height:40px;
-  white-space:nowrap;
-  font-size:12px;
-  font-weight:600;
-}
-.routeControl .routeButton { padding:0 10px; border-color:#275468; background:#0e2d40; }
 .layout[data-fullscreen=true] > :is(.mapPanel,.panel) { border-radius:0; height:100%; min-height:0; }
 .panel {
   height:calc(clamp(455px,calc(100dvh - 345px),790px) + 108px);
@@ -317,11 +309,11 @@
   font-size:14px;
 }
 .nameField input { width:100%; font-weight:400; }
-.subheading,.fork h3 { font-weight:600; font-size:13px; color:#c0d5e5; }
+.subheading { font-weight:600; font-size:13px; color:#c0d5e5; }
 .subheading + .actionRow { margin-top:9px; }
 .runList { display:grid; gap:6px; }
-.runList a,.fork > button { padding:10px 12px; text-align:left; border:1px solid var(--p-line); border-radius:10px; background:#0e1e30; }
-.runList a[aria-current=page],.fork > button[aria-pressed=true],.objectives > button[aria-pressed=true],.filters button[aria-pressed=true] {
+.runList a { padding:10px 12px; text-align:left; border:1px solid var(--p-line); border-radius:10px; background:#0e1e30; }
+.runList a[aria-current=page],.objectives > button[aria-pressed=true],.filters button[aria-pressed=true] {
   color:var(--p-aqua);
   border-color:#3c9eb5;
   background:#0c2e40;
@@ -342,7 +334,7 @@
   padding:14px;
   overflow:hidden;
 }
-.objectives > button:hover,.fork > button:hover:not(:disabled) { border-color:#65cce3; }
+.objectives > button:hover { border-color:#65cce3; }
 .objectiveCover,.preview { order:-1; width:calc(100% + 28px); max-width:none; margin:-14px -14px 2px; }
 .objectiveCover { height:auto; aspect-ratio:2.55; object-fit:cover; }
 .preview {
@@ -384,11 +376,6 @@
 .objectiveName { width:100%; font-size:16px; font-weight:680; }
 .objectives > button > small { color:var(--p-subtle); }
 .objectives > button > .facts { margin-top:auto; }
-.fork { display:grid; gap:6px; }
-.fork > button { width:100%; gap:10px; }
-.fork > button:disabled:not([aria-pressed=true]) { color:#91a5b6; background:#0a1322; }
-.fork small { font-size:11px; color:var(--p-gold); gap:5px; }
-.forkAvatars { gap:3px; flex-wrap:wrap; justify-content:flex-end; max-width:50%; }
 .pickerControls { display:grid; gap:9px; padding:14px 18px; border-bottom:1px solid var(--p-line); }
 .search { flex:1; padding-block:6px; color:var(--p-subtle); }
 .search input { flex:1; min-width:0; background:none; border:none; font-size:14px; outline:none; color:#e4edf7; }
@@ -446,8 +433,6 @@
   .ribbon,.ribbon > span { gap:4px; }
   .ribbon { padding-bottom:2px; }
   .hint { gap:4px; }
-  .routeControl .routeButton,.straight { font-size:11px; padding-inline:6px; gap:4px; }
-  .straight { white-space:normal; line-height:1.2; }
   .team,.focused,.location,.order,.floors { padding:12px; }
   .teamHeader .smallAction,.filters button { min-height:38px; }
   .fightNav button,.revives button { width:39px; min-height:38px; }
@@ -468,8 +453,6 @@
   .floorList { grid-template-columns:repeat(2,minmax(0,1fr)); }
 }
 @media (max-width:390px) {
-  .routeControl .routeButton > svg,.straight svg { display:none; }
-  .routeControl .routeButton { padding:0 5px; }
   .workspace { padding:9px; }
   .actions > :is(.primary,.secondary) { padding-inline:7px; }
   .actions > .secondary > svg { display:none; }

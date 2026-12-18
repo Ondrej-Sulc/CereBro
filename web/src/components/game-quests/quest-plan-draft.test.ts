@@ -9,9 +9,8 @@ import type { PlanGuide } from "@/lib/explorer-planning/guide-types";
 import type { PlanSource } from "@/lib/explorer-planning/route-types";
 import type { ExplorerRun } from "@/lib/explorer-quest-runs/types";
 import { describePlanMap } from "./planning/plan-map";
-import { planCallouts } from "./planning/plan-callouts";
+import { buildPathTargets, nearestPath } from "./planning/plan-path-geometry";
 import { regionBoardGeometry } from "./quest-spawn-region-presentation";
-import { questMapMarkerLayout } from "./quest-map-marker-layout";
 import { resolveRoute } from "@/lib/explorer-planning/route";
 import {
   addressedGuide, changeFight, planHref, progressOf, resumeGuestDrafts, routeThrough,
@@ -117,34 +116,42 @@ function ownerRun():ExplorerRun {
 }
 
 describe("exact scope addressing and saved routes", () => {
-  it.each([[1100,655,2],[800,495,2],[364,414,2],[364,414,9],[302,350,2]])(
-    "keeps all three Necropolis decisions inside the fitted camera at %i × %i, example %i",async (width,height,pathIndex) => {
-      const map = (await loadQuestMap("me_necropolis_quest"))!;
+  it.each(["me_necropolis_quest", "a07_ch01_q01"])(
+    "can select every path directly at phone fit and desktop zoom on %s", async id => {
+      const map = (await loadQuestMap(id))!;
+      const quest = projectQuestSource(findQuest(id)!,map);
       const board = regionBoardGeometry(map);
-      const scale = Math.min(width/board.width,height/board.height);
-      const markers = questMapMarkerLayout(map,board,[],scale);
-      const route = resolveRoute(source,{pathIndex});
-      const {branches} = describePlanMap(map,route,{},new Set(),vi.fn());
-      const rendered = branches.map(branch => ({...branch,portraits:branch.group === "Side" ? [] : ["a","b","c"]}));
-      const badges = planCallouts(rendered,board,scale,markers,[],{width,height},true);
-      expect(badges.map(group => group.choices.length)).toEqual([2,3,3]);
-      const insetX = (width-board.width*scale)/2, insetY = (height-board.height*scale)/2;
-      for (const [i,{box,compact}] of badges.entries()) {
-        expect(box.x+insetX).toBeGreaterThanOrEqual(0);
-        expect(box.y+insetY).toBeGreaterThanOrEqual(0);
-        expect(box.x+insetX+box.width).toBeLessThanOrEqual(width);
-        expect(box.y+insetY+box.height).toBeLessThanOrEqual(height);
-        expect(box.height).toBeGreaterThanOrEqual(44);
-        if (width === 1100) expect(compact).toBe(false);
-        if (width < 600) expect(compact).toBe(true);
-        for (const other of badges.slice(i+1).map(entry => entry.box)) {
-          expect(box.x+box.width < other.x || other.x+other.width < box.x ||
-            box.y+box.height < other.y || other.y+other.height < box.y).toBe(true);
+      const targets = buildPathTargets(board.edges, board.point);
+      const draft = startDraft(quest,basePlanGuide(quest),[]);
+      expect(targets.segments).toHaveLength(board.edges.length);
+      if (id === "a07_ch01_q01") {
+        expect(map.paths).toHaveLength(14);
+        expect(map.encounters).toHaveLength(39);
+      } else expect(map.encounters).toHaveLength(53);
+      for (const scale of [Math.min(302/board.width,350/board.height),1.75]) {
+        const reached = new Set<string>();
+        for (const segment of targets.segments) {
+          const [ax,ay] = segment.start, [bx,by] = segment.end;
+          const mx = (ax+bx)/2 + (segment.portal ? .06*(by-ay) : 0);
+          const my = (ay+by)/2 - (segment.portal ? .06*(bx-ax) : 0);
+          const hit = nearestPath(targets.segments, mx, my, scale);
+          // Violet portals cross ordinary lines on both maps. At the
+          // crossing require a second, clearer tap instead of rerouting.
+          if (hit === "ambiguous") continue;
+          expect(hit?.key).toBe(segment.key);
+          reached.add(segment.lane);
         }
-        for (const {x,y,radius} of markers.obstacles) {
-          expect(box.x+box.width < (x-radius)*scale || box.x > (x+radius)*scale ||
-            box.y+box.height < (y-radius)*scale || box.y > (y+radius)*scale).toBe(true);
-        }
+        // Every lane has an unambiguous segment, even on a narrow phone.
+        expect(reached).toEqual(new Set(targets.lanes.keys()));
+      }
+      for (const choice of describePlanMap(map,draft.route,{},new Set(),vi.fn()).branches) {
+        const key = choice.from + ">" + choice.to;
+        const lane = targets.lanes.get(key)!;
+        expect(lane).toBeTruthy();
+        expect(lane.path).toContain("M");
+        const tip = lane.segments.at(-1)!;
+        const next = routeThrough(quest,draft,{from:tip.from,to:tip.to});
+        expect(next.route.choices[choice.from]).toBe(choice.to);
       }
     });
 

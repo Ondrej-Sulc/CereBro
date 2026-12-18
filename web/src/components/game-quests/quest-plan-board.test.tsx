@@ -6,6 +6,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import type { Coordinate, QuestMap } from "@cerebro/core/domain/game-quests";
 import type { ResolvedRoute } from "@/lib/explorer-planning/route-types";
 import { QuestBoard } from "./quest-board";
+import { questBoardGeometry } from "@cerebro/core/domain/game-quests/board";
 import { describePlanMap, type PlanMap } from "./planning/plan-map";
 
 const coordinates: Coordinate[] = [[0,0],[12,0],[0,12],[12,12]];
@@ -40,7 +41,7 @@ afterEach(async () => {
   root = undefined; vi.unstubAllGlobals(); vi.restoreAllMocks();
 });
 
-it("expands the touched mobile fork without choosing, then acts on a deliberate second tap",async () => {
+it("selects paths on the first phone tap and ignores clicks left by drag and pinch",async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT",true);
   vi.stubGlobal("ResizeObserver",class { observe() {} disconnect() {} });
   vi.spyOn(HTMLElement.prototype,"clientWidth","get").mockReturnValue(364);
@@ -61,27 +62,31 @@ it("expands the touched mobile fork without choosing, then acts on a deliberate 
     expect(zoom()).toBeGreaterThan(initial);
     const viewport = host.querySelector<HTMLDivElement>('[aria-label="Scrollable quest map"]')!;
     viewport.setPointerCapture = vi.fn();
-    const drag = (name:string,x:number) => {
+    const drag = (name:string,x:number,pointerId=1) => {
       const event = new MouseEvent(name,{clientX:x,clientY:120,bubbles:true,button:0});
-      Object.defineProperty(event,"pointerId",{value:1});
+      Object.defineProperty(event,"pointerId",{value:pointerId});
       viewport.dispatchEvent(event);
     };
     await act(async () => {drag("pointerdown",140);drag("pointermove",80);drag("pointerup",80);});
     expect(viewport.setPointerCapture).toHaveBeenCalledWith(1);
-    await tap("[data-plan-expand]");
-    expect(host.querySelector("[data-plan-options]")).toBeNull();
+    const chooseLeft = () => tap('[data-plan-edge="0,0>0,12"]');
+    await chooseLeft();
+    expect(choose).not.toHaveBeenCalled();
     await tap('[title="Show the whole map"]');
     expect(zoom()).toBeCloseTo(initial);
-    await tap("[data-plan-expand]");
+    await act(async () => {
+      drag("pointerdown",130); drag("pointerdown",210,2);
+      drag("pointerup",130); drag("pointerup",210,2);
+    });
+    await chooseLeft();
     expect(choose).not.toHaveBeenCalled();
-    expect(host.querySelectorAll("[data-plan-options] [data-plan-branch]")).toHaveLength(2);
-    await tap('[data-plan-branch="0,0>12,0"]');
-    expect(choose).not.toHaveBeenCalled();
-    expect(explain).toHaveBeenCalledOnce();
-    expect(host.querySelector('[data-plan-options] [role="status"]')?.textContent).toContain("unavailable");
-    await tap('[data-plan-branch="0,0>0,12"]');
-    expect(choose).toHaveBeenCalledWith("0,0","0,12");
-    expect(host.querySelector("[data-plan-options]")).toBeNull();
+    await act(async () => {drag("pointerdown",160);drag("pointerup",160);});
+    await chooseLeft();
+    expect(choose).toHaveBeenCalledExactlyOnceWith("0,0","0,12");
+    expect(host.querySelector("[data-plan-expand],[data-plan-options],[data-plan-group],[data-plan-branch],dialog")).toBeNull();
+    await tap('[data-plan-edge="0,0>12,0"]');
+    expect(choose).toHaveBeenCalledOnce();
+    expect(explain).toHaveBeenCalledWith(expect.stringMatching(/unavailable/));
   } finally {HTMLElement.prototype.scrollTo = prior;}
 });
 
@@ -96,11 +101,13 @@ it("highlights a non-example walk on the actual portal and marks locked alternat
   expect(edge("0,12").getAttribute("data-plan-state")).toBe("required");
   expect(edge("12,0").getAttribute("data-route-selected")).toBe("false");
   expect(edge("12,0").getAttribute("data-plan-state")).toBe("locked");
-  expect(host.querySelector('[data-plan-branch][aria-disabled="true"]')?.textContent).toContain("Right");
+  expect(host.querySelector('[data-plan-path][aria-disabled="true"]')?.getAttribute("aria-label")).toContain("Right");
+  expect(host.querySelector('[data-plan-path][aria-pressed="true"]')?.getAttribute("aria-label")).toContain("required");
+  expect(host.querySelector("[data-plan-group],[data-plan-expand],[data-plan-options],[data-plan-branch]")).toBeNull();
   expect(host.querySelectorAll("[data-plan-edge]")).toHaveLength(4);
   expect(JSON.stringify(map)).toBe(before);
   host.innerHTML = renderToString(board({ ...plan, readOnly:true }));
-  expect(host.querySelector("[data-plan-edge], [data-plan-branch][role=button]")).toBeNull();
+  expect(host.querySelector("[data-plan-edge], [data-plan-path]")).toBeNull();
 });
 
 it("routes clicks and keyboard activation through the exact directed branch", async () => {
@@ -111,13 +118,48 @@ it("routes clicks and keyboard activation through the exact directed branch", as
   const host = document.createElement("div");
   root = createRoot(host);
   await act(async () => root!.render(board(describePlanMap(map, route, {}, new Set(), choose,false,explain))));
-  await act(async () => { host.querySelector('[data-plan-branch="0,0>12,0"]')!.dispatchEvent(new MouseEvent("click", {bubbles:true})); });
+  await act(async () => { host.querySelector('[data-plan-edge="0,0>12,0"]')!.dispatchEvent(new MouseEvent("click", {bubbles:true})); });
   expect(choose).not.toHaveBeenCalled();
   expect(explain).toHaveBeenCalledOnce();
-  const branch = host.querySelector('[data-plan-branch="0,0>0,12"]')!;
-  expect(branch.getAttribute("data-state")).toBe("recommended");
+  const branch = host.querySelector('[data-plan-path="0,0>0,12"]')!;
+  expect(branch.closest('[aria-hidden=true]')).toBeNull();
+  expect(branch.getAttribute("aria-label")).toContain("recommended");
+  expect(branch.getAttribute("role")).toBe("button");
+  expect(branch.getAttribute("tabindex")).toBe("0");
+  expect(branch.getAttribute("d")).toContain("Q");
+  expect(host.querySelectorAll("[data-plan-path]")).toHaveLength(2);
   await act(async () => { branch.dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles:true })); });
   expect(choose).toHaveBeenLastCalledWith("0,0", "0,12");
+  await act(async () => { branch.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles:true })); });
+  expect(choose).toHaveBeenCalledTimes(2);
   await act(async () => { host.querySelector('[data-plan-edge="0,12>12,12"]')!.dispatchEvent(new MouseEvent("click", { bubbles:true })); });
   expect(choose).toHaveBeenLastCalledWith("0,12", "12,12");
+});
+
+it("uses the nearest visible portal even if a different stroke received the tap after zoom and pan", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT",true);
+  vi.stubGlobal("ResizeObserver",class { observe() {} disconnect() {} });
+  const choose = vi.fn(), explain = vi.fn();
+  const host = document.createElement("div");
+  root = createRoot(host);
+  await act(async () => root!.render(board(describePlanMap(map,route,{},new Set(),choose,false,explain))));
+  const receiver = host.querySelector('[data-plan-edge="0,0>12,0"]')!;
+  const scale = .24, left = 47, top = 105;
+  Object.defineProperty(receiver.parentElement,"getScreenCTM",{value:() => ({
+    a:scale, b:0,
+    inverse:() => ({transformPoint:({x,y}:{x:number;y:number}) => ({x:(x-left)/scale,y:(y-top)/scale})}),
+  })});
+  const pointer = (x:number,y:number) => act(async () => {
+    receiver.dispatchEvent(new MouseEvent("click", {
+      bubbles:true,detail:1,clientX:left+scale*x,clientY:top+scale*y,
+    }));
+  });
+  const {point} = questBoardGeometry(map);
+  const [x,y] = point(coordinates[0]), [x1,y1] = point(coordinates[2]);
+  const t = .25, bend = .24*t*(1-t);
+  await pointer(x+(x1-x)*t+(y1-y)*bend, y+(y1-y)*t-(x1-x)*bend);
+  expect(choose).toHaveBeenCalledExactlyOnceWith("0,0","0,12");
+  await pointer(x,y);
+  expect(explain).toHaveBeenCalledWith(expect.stringMatching(/zoom in/i));
+  expect(choose).toHaveBeenCalledOnce();
 });

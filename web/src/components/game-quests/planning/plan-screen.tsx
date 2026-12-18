@@ -7,7 +7,7 @@ import { QuestBoard } from "../quest-board";
 import { FightPanel } from "./fight-panel";
 import { describePlanMap } from "./plan-map";
 import { Portrait } from "./plan-ui";
-import { RouteControl, RunHeader } from "./run-controls";
+import { RunHeader } from "./run-controls";
 import { useRunPlanner, type Planner } from "./use-run-planner";
 import type { PlanScreenProps, TowerScene } from "./scene";
 import s from "./plan.module.css";
@@ -23,7 +23,9 @@ function RouteSummary({ planner }: { planner:Planner }) {
   const notices = [...new Set([...source.notices, ...gates, ...swaps])];
   const unknown = guide.championRequirement && !guide.championRequirement.resolved;
   const required = Object.keys(guide.rules.required ?? {}).length > 0;
-  const recommended = Object.keys(guide.rules.recommended ?? {}).length > 0;
+  const suggested = !readOnly && guide.recommendations.length > 0;
+  const alternative = route.sections.some(section => section.kind === "choice" &&
+    section.options.some(option => !option.locked && !option.selected));
   return <section className={s.routeSummary} aria-label="Current route">
     <div className={s.ribbon} aria-live="polite">
       <strong>{route.encounters.length} {route.encounters.length === 1 ? "fight" : "fights"}</strong>
@@ -31,10 +33,16 @@ function RouteSummary({ planner }: { planner:Planner }) {
         <ChevronRight size={12}/>{label.text}
       </span>)}
     </div>
-    {source.ref.kind === "quest" && !readOnly && <span className={s.hint}><MousePointer2 size={13}/>Tap a fight or path to change your route</span>}
-    {(required || recommended) && <div className={s.routeLegend}>
-      {required && <span><LockKeyhole size={12}/>Required · pink dashes mark blocked paths</span>}
-      {recommended && <span><Star size={12}/>Suggested</span>}
+    {alternative && !readOnly && <span className={s.hint}><MousePointer2 size={13}/>Tap a path or fight to change your route</span>}
+    {(required || suggested) && <div className={s.routeLegend}>
+      {required && <span><LockKeyhole size={12}/>Pink dashes mark blocked paths</span>}
+      {suggested && guide.recommendations.map(option => {
+        const active = Object.entries(option.choices).every(([from,to]) => route.choices[from] === to);
+        return <button key={option.slug} type="button" className={s.smallAction}
+          disabled={!planner.canEdit || active} onClick={() => planner.recommend(option.choices)}>
+          <Star size={13}/>{active ? "Suggested" : "Use suggestion"} · {option.title}
+        </button>;
+      })}
     </div>}
     {(notices.length > 0 || unknown) && <details className={s.routeNotes}>
       <summary><Info size={14}/>{unknown ? "Check entry rules" : "Route notes"}{notices.length > 0 && ` · ${notices.length}`}</summary>
@@ -102,7 +110,7 @@ export function PlanScreen(props:PlanScreenProps) {
         plan={mapPlan} viewportRef={viewportRef} artwork={scene.artwork} featureLocations={scene.features}
         onChoose={coordinate => target({node:coordinateKey(coordinate)})} spawnRegions={scene.regions}
         selectedRegion={selectedRegion} onChooseRegion={encounterId => target({encounterId})}
-        routeControl={<RouteControl planner={planner}/>} inspector={inspector}/> :
+        inspector={inspector}/> :
       <div className={s.layout}><FloorTrack scene={scene} planner={planner}/>{inspector}</div>}
     {guide.rules.endEncounterId && <p className={s.end}><Flag size={14}/>Planning to {route.encounters.at(-1)?.name}</p>}
   </div>;

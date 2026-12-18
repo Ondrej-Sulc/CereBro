@@ -21,6 +21,26 @@ async function render(element: React.ReactNode) {
   return host;
 }
 describe("quest map controls", () => {
+  it("keeps the path filter beside map controls, including when a 7.1.1 route is selected", async () => {
+    const map = (await loadQuestMap("a07_ch01_q01"))!;
+    const host = await render(<QuestMapExplorer map={map}/>);
+    const tools = host.querySelector('[role="group"][aria-label="Map controls"]')!;
+    const route = host.querySelector<HTMLSelectElement>('[aria-label="Recorded routes"]')!;
+    expect(tools?.contains(route)).toBe(true);
+    expect(tools.querySelectorAll("button")).toHaveLength(4);
+    const canvas = host.querySelector('[aria-label="Scrollable quest map"]')!.parentElement!;
+    expect(tools.parentElement).toBe(canvas.parentElement);
+    expect(canvas.contains(tools)).toBe(false);
+    expect(route.options).toHaveLength(map.paths.length + 1);
+    const last = map.paths.at(-1)!;
+    await act(async () => {
+      route.value = String(last.index);
+      route.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    expect(route.selectedOptions[0].textContent).toContain(`Route ${last.index + 1}`);
+    const destination = host.querySelector('a[data-plan-entry]')!.getAttribute("href")!;
+    expect(new URL(destination, window.location.href).searchParams.get("path")).toBe(String(last.index));
+  });
   it("links an exact DB-bound NPC from its recorded map location without changing placement or classification", async () => {
     const map = (await loadQuestMap("me_pain2024_fin_ques2"))!, encounter = map.encounters.find(encounter => encounter.gameId === "ares")!, before = JSON.stringify(map);
     const portraits = projectQuestPortraits(map, [{ id: 809, gameId: "ares", name: "Ares", slug: "ares", class: "SKILL", images: { p_128: "/test/ares.png" } }]);

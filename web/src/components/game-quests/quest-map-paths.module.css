@@ -3,18 +3,24 @@
   isolation: isolate;
 }
 
-/* Directed connectors are also hit targets in Plan mode. The same choices
-   are available to keyboard users through map badges and the route menu. */
 .planEdge { cursor: pointer; }
-[data-plan-state="locked"] .planEdge { cursor: help; }
-[data-plan-state="locked"] .core { stroke: #b48d91; stroke-opacity: .38; stroke-dasharray: 3 4; }
-[data-plan-state="open"][data-route-muted] .core { stroke-opacity: .58; }
+.pathChoice { outline: none; stroke: transparent; }
+.pathChoice:focus-visible, .pathHover {
+  stroke: #f0fcff;
+  stroke-width: 3.5;
+}
+.pathChoice:focus-visible { stroke: #fff3a2; stroke-width: 5; }
+.pathChoice[data-locked=true]:focus-visible, .pathHover[data-locked=true] {
+  stroke: #ffabb7;
+  stroke-dasharray: 4 4;
+}
+[data-plan-state="locked"] .core { stroke: #b48d91; stroke-opacity: .6; stroke-dasharray: 3 4; }
+[data-plan-state="open"][data-route-muted] .core { stroke-opacity: .78; }
 [data-plan-state="recommended"] .core { stroke: #f6bd65; stroke-width: 1.8; stroke-opacity: .95; stroke-dasharray: 4 3; }
 [data-plan-state="required"] .glow { stroke: #91a7ff; stroke-width: 8; stroke-opacity: .48; }
-[data-plan-state][data-route-selected="true"] .core { stroke: #42e7fb; stroke-opacity: 1; stroke-width: 2.8; }
+[data-plan-state][data-route-selected="true"] .core { stroke: #42e7fb; stroke-opacity: 1; stroke-width: 3.2; }
 [data-plan-state][data-route-selected="true"][data-route-portal] .core { stroke: #d3b3ff; }
 [data-plan-state][data-route-selected="true"] .glow { stroke-width: 8; stroke-opacity: .34; }
-[data-plan-state]:hover .core { stroke: white; stroke-opacity: 1; stroke-width: 3; }
 
 .pulse,
 .pulseBody,

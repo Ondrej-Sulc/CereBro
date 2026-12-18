@@ -289,14 +289,29 @@ describe("planning on the actual Explorer map", () => {
     await tap(marker("ex_titania"));
     expect(order()).toEqual(locked);
     expect(get('[role="alert"]').textContent).toMatch(/objective/i);
-    await tap('[aria-label="Route choices"]');
-    expect(get("dialog").textContent).toContain("Required");
-    expect(get("dialog button[aria-pressed=false]").hasAttribute("disabled")).toBe(true);
-    await tap('[aria-label="Close dialog"]');
+    expect(document.querySelector('[aria-label="Route choices"], [data-plan-expand], [data-plan-options], [data-plan-branch], [data-plan-group]')).toBeNull();
+    await tap('[data-plan-edge="27,26>26,27"]');
+    expect(order()).toEqual(locked);
+    expect(get('[role="alert"]').textContent).toContain("requires a different branch");
+    expect(document.querySelector("dialog")).toBeNull();
     await tap('[aria-label^="Choose objective"]');
     await tap('[data-objective="base"]');
     expect(order()).toEqual(original);
     expect(get('[aria-label="Remove one revive"]').hasAttribute("disabled")).toBe(false);
+  });
+
+  it("keeps the optional full-route suggestion outside the map after switching branches", async () => {
+    await render(<PlanScreen {...necro} scopeKey="preset:ten-year-challenge"/>);
+    const original = order();
+    const suggestion = '[aria-label="Current route"] button';
+    expect(get(suggestion).textContent).toContain("Titania → Guardian");
+    expect(get(suggestion).hasAttribute("disabled")).toBe(true);
+    await tap('[data-plan-edge="27,26>28,27"]');
+    expect(order()[0]).not.toBe(original[0]);
+    expect(get(suggestion).hasAttribute("disabled")).toBe(false);
+    await tap(suggestion);
+    expect(order()).toEqual(original);
+    expect(document.querySelector("dialog,[data-plan-branch]")).toBeNull();
   });
 
   it("counts active seven-star challenge members, including synergies, and permits partial draft saves", async () => {

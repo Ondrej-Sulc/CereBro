@@ -2,7 +2,7 @@
 import { questEncounterPortrait } from "./quest-portrait";
 
 import { useId, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
-import { ChevronDown, Expand, Gift, LockKeyhole, Minus, PackageOpen, Plus, Scan, Shrink, UsersRound } from "lucide-react";
+import { ChevronDown, Expand, Map as MapIcon, Gift, LockKeyhole, Minus, PackageOpen, Plus, Scan, Shrink, UsersRound } from "lucide-react";
 import { coordinateKey, type Coordinate, type QuestMap, type QuestTile } from "@cerebro/core/domain/game-quests";
 import { questBoardLabels } from "@cerebro/core/domain/game-quests/board";
 import { questPathFlowDistances } from "@cerebro/core/domain/game-quests/path-flow";
@@ -25,7 +25,7 @@ import { questFeatureLocationLabel } from "@/lib/game-quests/feature-label";
 import { QuestMapFeatureMarker } from "./quest-map-features";
 import { getQuestPortalArtwork } from "@cerebro/core/data/game-quests/portal-artwork";
 import { questMapOverviewPaths } from "./quest-map-overview-paths";
-import { MapForkOptions, PlanMapBadges } from "./planning/plan-map-badges";
+import { PlanMapBadges } from "./planning/plan-map-badges";
 import type { PlanMap } from "./planning/plan-map";
 
 const portalSymbol = getQuestPortalArtwork("small");
@@ -49,7 +49,6 @@ export function QuestBoard({ map, portraits, selected, pathIndex, onChoose, view
   const featuresByKey = useMemo(() => new Map(featureLocations.map(location => [coordinateKey(location.coordinate), location])), [featureLocations]);
   const uid = useId().replace(/:/g, "");
   const [hover, setHover] = useState<string | null>(null);
-  const [expandedFork,setExpandedFork] = useState<string|null>(null);
   const [hoveredRegion,setHoveredRegion]=useState<string|null>(null);
   const [pulseRenderer, setPulseRenderer] = useState<'canvas' | 'svg'>('canvas');
   const boardRef = useRef<HTMLDivElement>(null);
@@ -109,22 +108,59 @@ export function QuestBoard({ map, portraits, selected, pathIndex, onChoose, view
     aria-modal={fullscreen.windowMode || undefined} aria-label={fullscreen.windowMode ? "Quest map full screen" : undefined}
     tabIndex={fullscreen.windowMode ? -1 : undefined}>
     <section id="quest-map" data-planning={plan ? true : undefined} className={`${styles.board} ${mapClassName ?? ''}`} style={{'--map-aspect':board.height/board.width} as CSSProperties} aria-label="Map and paths">
-    <div className={styles.controls}>
+    <div className={styles.controls} role="group" aria-label="Map controls">
       {routeControl}
+      {plan && !routeControl && <span className={styles.routeKey}>
+        <i aria-hidden="true"/>{plan.readOnly ? "Shared route" : "Your route"}
+      </span>}
+      {fullscreen.fullscreen && !inspector && !routeControl && onChooseRoute &&
+        <select aria-label="Full screen recorded route" value={pathIndex} onChange={e => onChooseRoute(Number(e.target.value))}>
+          {map.paths.map(route => <option key={route.index} value={route.index}>Route {route.index + 1}</option>)}
+        </select>}
       <div className={styles.viewTools} role="group" aria-label="Map view controls">
-        <div className={styles.zoom}><button aria-label="Zoom out" title="Zoom out" disabled={!canZoomOut} onClick={() => zoomBy(1 / 1.35)}><Minus size={15} /></button><output aria-label="Map zoom">{Math.round(scale * 100)}%</output><button aria-label="Zoom in" title="Zoom in" disabled={!canZoomIn} onClick={() => zoomBy(1.35)}><Plus size={15} /></button><button aria-pressed={fitting} disabled={!ready} title="Show the whole map" onClick={fitMap}><Scan size={15} /><span>Fit map</span></button></div>
-        <div className={styles.controlActions}><button data-map-fullscreen-toggle aria-label={fullscreen.fullscreen ? "Exit full screen" : "Enter full screen"} title={fullscreen.fullscreen ? "Exit full screen (Esc)" : "View map in full screen"} aria-pressed={fullscreen.fullscreen} disabled={fullscreen.busy} onClick={() => void fullscreen.toggle()}>{fullscreen.fullscreen ? <Shrink size={16} /> : <Expand size={16} />}<span>{fullscreen.fullscreen ? "Exit full screen" : "Full screen"}</span></button></div>
+        <div className={styles.zoom}>
+          <button type="button" aria-label="Zoom out" title="Zoom out" disabled={!canZoomOut} onClick={() => zoomBy(1 / 1.35)}>
+            <Minus size={17} aria-hidden="true"/>
+          </button>
+          <output aria-label="Map zoom">{Math.round(scale * 100)}%</output>
+          <button type="button" aria-label="Zoom in" title="Zoom in" disabled={!canZoomIn} onClick={() => zoomBy(1.35)}>
+            <Plus size={17} aria-hidden="true"/>
+          </button>
+        </div>
+        <button type="button" aria-label="Fit map" aria-pressed={fitting} disabled={!ready} title="Show the whole map" onClick={fitMap}>
+          <Scan size={17} aria-hidden="true"/><span>Fit map</span>
+        </button>
+        <button type="button" data-map-fullscreen-toggle aria-label={fullscreen.fullscreen ? "Exit full screen" : "Enter full screen"}
+          title={fullscreen.fullscreen ? "Exit full screen (Esc)" : "View map in full screen"} aria-pressed={fullscreen.fullscreen}
+          disabled={fullscreen.busy} onClick={() => void fullscreen.toggle()}>
+          {fullscreen.fullscreen ? <Shrink size={17} aria-hidden="true"/> : <Expand size={17} aria-hidden="true"/>}
+          <span>{fullscreen.fullscreen ? "Exit full screen" : "Full screen"}</span>
+        </button>
       </div>
     </div>
-    {fullscreen.fullscreen && !inspector && <div className={styles.fullscreenContext}>{!routeControl && onChooseRoute && <label>Route<select aria-label="Full screen recorded route" value={pathIndex} onChange={e => onChooseRoute(Number(e.target.value))}>{map.paths.map(route => <option key={route.index} value={route.index}>Route {route.index + 1}</option>)}</select></label>}<span aria-live="polite">{selectedLabel}</span></div>}
     <div className={styles.canvasWrap} style={artwork ? { backgroundImage: `linear-gradient(180deg,rgba(5,12,24,.76),rgba(4,10,20,.86)),url("${artwork.url}")` } : undefined}>
       <div ref={viewportRef} className={styles.viewport} role="region" aria-label="Scrollable quest map" aria-busy={!ready} tabIndex={0}
-        data-fitted-plan={plan && fitting || undefined}
-        onPointerDownCapture={event => {
-          if (expandedFork && !(event.target as Element).closest("[data-plan-expand]")) setExpandedFork(null);
-        }}
+        data-fitted={fitting || undefined} data-fitted-plan={plan && fitting || undefined}
         onScroll={onScroll}
-        onPointerDown={e => { if(e.button!==0)return;if(pointers.current.size===0)interruptZoom();suppressClick.current=false;pointers.current.set(e.pointerId,{x:e.clientX,y:e.clientY});const el=e.currentTarget;if(pointers.current.size===1)drag.current={x:e.clientX,y:e.clientY,left:el.scrollLeft,top:el.scrollTop,moved:false};if(pointers.current.size===2){const [a,b]=[...pointers.current.values()];pinch.current={distance:Math.hypot(a.x-b.x,a.y-b.y),x:(a.x+b.x)/2,y:(a.y+b.y)/2};el.setPointerCapture(e.pointerId);} }}
+        onPointerDown={event => {
+          if (event.button !== 0) return;
+          const el = event.currentTarget;
+          if (!pointers.current.size) {
+            interruptZoom();
+            suppressClick.current = false;
+          } else {
+            // Some devices dispatch a click for each lifted finger, even without movement.
+            suppressClick.current = true;
+          }
+          pointers.current.set(event.pointerId, { x:event.clientX, y:event.clientY });
+          if (pointers.current.size === 1) {
+            drag.current = { x:event.clientX, y:event.clientY, left:el.scrollLeft, top:el.scrollTop, moved:false };
+          } else if (pointers.current.size === 2) {
+            const [a,b] = [...pointers.current.values()];
+            pinch.current = { distance:Math.hypot(a.x-b.x,a.y-b.y), x:(a.x+b.x)/2, y:(a.y+b.y)/2 };
+            el.setPointerCapture(event.pointerId);
+          }
+        }}
         onPointerMove={e => { if(!pointers.current.has(e.pointerId))return;pointers.current.set(e.pointerId,{x:e.clientX,y:e.clientY});const el=e.currentTarget;
           if(pointers.current.size===2){const [a,b]=[...pointers.current.values()],distance=Math.hypot(a.x-b.x,a.y-b.y),x=(a.x+b.x)/2,y=(a.y+b.y)/2,old=pinch.current;if(old&&old.distance>0){const r=el.getBoundingClientRect();pinchZoom(scaleRef.current*distance/old.distance,{x:old.x-r.left,y:old.y-r.top,nextX:x-r.left,nextY:y-r.top});suppressClick.current=true;}pinch.current={distance,x,y};return;}
           const d=drag.current;if(d&&Math.hypot(e.clientX-d.x,e.clientY-d.y)>5){d.moved=true;suppressClick.current=true;el.setPointerCapture(e.pointerId);el.scrollTo({left:d.left-e.clientX+d.x,top:d.top-e.clientY+d.y});}
@@ -134,7 +170,10 @@ export function QuestBoard({ map, portraits, selected, pathIndex, onChoose, view
         // A touch starts with implicit capture on its SVG target. Losing that
         // child capture while the viewport takes over must not end the gesture.
         onLostPointerCapture={e=>{if(e.target===e.currentTarget)endPointer(e.pointerId);}}
-        onClickCapture={e => { if (suppressClick.current) { e.preventDefault(); e.stopPropagation();suppressClick.current=false; } }}
+        onClickCapture={e => { if (suppressClick.current) { e.preventDefault(); e.stopPropagation(); } }}
+        onKeyDownCapture={e => {
+          if (!pointers.current.size && (e.key === "Enter" || e.key === " ")) suppressClick.current = false;
+        }}
         onKeyDown={e => { if (e.target !== e.currentTarget) return; const amount = 100; if (e.key.startsWith("Arrow")) { e.preventDefault(); interruptZoom(); e.currentTarget.scrollBy({ left: e.key === "ArrowRight" ? amount : e.key === "ArrowLeft" ? -amount : 0, top: e.key === "ArrowDown" ? amount : e.key === "ArrowUp" ? -amount : 0 }); } }}>
         <div ref={frameRef} className={styles.sceneFrame} style={{ width: board.width * scale, height: board.height * scale }}>
         <svg ref={sceneRef} className={styles.scene} data-zoom={scale} data-board-ready={ready} role="group" aria-label={plan ? "Quest map, planned route highlighted" : highlightRoute ? `Quest map, recorded route ${pathIndex + 1} highlighted` : "Quest map, all paths"} width={board.width * scale} height={board.height * scale} viewBox={`0 0 ${board.width} ${board.height}`}>
@@ -162,16 +201,42 @@ export function QuestBoard({ map, portraits, selected, pathIndex, onChoose, view
           {spawnRegions&&onChooseRegion&&<QuestSpawnRegionMarkers map={map} layer={spawnRegions} point={board.point} selected={selectedRegion} hovered={hoveredRegion??undefined} pathIndex={pathIndex} highlightRoute={highlightRoute} plannedIds={plan?.encounters} onChoose={onChooseRegion} onHover={setHoveredRegion} uid={uid} labels={labels} labelScale={labelScale} markerScales={markerLayout.scales}
             featureLabel={coordinate=>{const feature=featuresByKey.get(coordinateKey(coordinate));return feature?questFeatureLocationLabel(feature):undefined;}}
             featureBadge={(coordinate,x,y,isSelected,active)=>{const feature=featuresByKey.get(coordinateKey(coordinate));return feature?<QuestMapFeatureMarker location={feature} x={x} y={y} compact selected={isSelected} active={active} onChoose={()=>onChoose(coordinate)}/>:null;}}/>}
-          {plan && <PlanMapBadges map={map} spawnRegions={spawnRegions} plan={plan} board={board} scale={scale} markers={markerLayout}
-            viewport={viewport} fitting={fitting} expanded={expandedFork}
-            expand={from => setExpandedFork(current => current === from ? null : from)}
-            labels={[...labels].filter(([id]) => id === hover || id === hoveredRegion || id === selectedRegion ||
-              map.encounters.some(e => e.id === id && coordinateKey(e.coordinate) === selected)).map(([, box]) => box)}/>}
+          {plan && <PlanMapBadges map={map} spawnRegions={spawnRegions} plan={plan} board={board} scale={scale} markers={markerLayout}/>}
         </svg>
         </div>
       </div>
-      {plan && expandedFork && <MapForkOptions key={expandedFork} plan={plan} expanded={expandedFork} close={() => setExpandedFork(null)}/>}
-      {overviewOpen && <div id={`${uid}-overview`} className={styles.navigator}><span>Overview</span><svg role="group" tabIndex={0} aria-label="Map overview" width={miniWidth} height={miniHeight} viewBox={`0 0 ${board.width} ${board.height}`} onClick={e => { interruptZoom();const rect=e.currentTarget.getBoundingClientRect();if(!rect.width||!rect.height)return;const x=(e.clientX-rect.left)/rect.width*board.width,y=(e.clientY-rect.top)/rect.height*board.height; viewportRef.current?.scrollTo({left:Math.max(0,Math.min(board.width*scaleRef.current-viewport.width,x*scaleRef.current-viewport.width/2)),top:Math.max(0,Math.min(board.height*scaleRef.current-viewport.height,y*scaleRef.current-viewport.height/2)),behavior:"smooth"}); }} onKeyDown={e=>{if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key))return;e.preventDefault();interruptZoom();const element=viewportRef.current;if(element)element.scrollTo({left:Math.max(0,Math.min(board.width*scaleRef.current-viewport.width,element.scrollLeft+(e.key==='ArrowRight'?viewport.width/2:e.key==='ArrowLeft'?-viewport.width/2:0))),top:Math.max(0,Math.min(board.height*scaleRef.current-viewport.height,element.scrollTop+(e.key==='ArrowDown'?viewport.height/2:e.key==='ArrowUp'?-viewport.height/2:0))),behavior:'smooth'});}}>
+    </div>
+    <footer className={styles.mapFooter}>
+      <details className={styles.mapKey}>
+        <summary>
+          <MapIcon size={15} aria-hidden="true"/>
+          {overviewOpen ? "Map key & overview" : "Map key"}
+          <ChevronDown size={14} aria-hidden="true"/>
+        </summary>
+        <div className={styles.legend}>
+          {highlightRoute ? <>
+            <span><i className={styles.selectedRoute}/>Selected route</span>
+            <span><i className={styles.alternative}/>Other routes</span>
+          </> : <span><i className={styles.alternative}/>Paths</span>}
+          <span><i className={styles.portal}/>Portal link</span>
+          {portalSymbol && <span><svg className={styles.portalLegend} width="14" height="14" aria-hidden="true">
+            <image href={portalSymbol.url} width="14" height="14"/>
+          </svg>Portal</span>}
+          <span><i className={styles.boss}/>Boss</span>
+          {featureLocations.some(location => location.gates.length > 0) && <span><LockKeyhole size={12} aria-hidden="true"/>Gate</span>}
+          {featureLocations.some(location => location.pickups.length > 0) && <span><Gift size={12} aria-hidden="true"/>Path reward</span>}
+          {featureLocations.some(location => Boolean(location.chests?.length)) && <span><PackageOpen size={12} aria-hidden="true"/>Chest</span>}
+          {featureLocations.some(location => Boolean(location.swaps?.length)) &&
+            <span><UsersRound size={12} color="#78ebe2" aria-hidden="true"/>Champion swap</span>}
+          {spawnRegions && <span><i className={styles.regionKey}/>Encounter region · ∼</span>}
+          <span>Badge = shared routes</span>
+        </div>
+      </details>
+      {selectedLabel && <span className={styles.selection} aria-live="polite" title={selectedLabel}>{selectedLabel}</span>}
+      {!overviewOpen && !selectedLabel && <span className={styles.hint}>
+        <span>Drag to pan · </span>Pinch<span> or scroll</span> to zoom
+      </span>}
+      {overviewOpen && <div id={`${uid}-overview`} className={styles.navigator}><svg role="group" tabIndex={0} aria-label="Map overview" width={miniWidth} height={miniHeight} viewBox={`0 0 ${board.width} ${board.height}`} onClick={e => { interruptZoom();const rect=e.currentTarget.getBoundingClientRect();if(!rect.width||!rect.height)return;const x=(e.clientX-rect.left)/rect.width*board.width,y=(e.clientY-rect.top)/rect.height*board.height; viewportRef.current?.scrollTo({left:Math.max(0,Math.min(board.width*scaleRef.current-viewport.width,x*scaleRef.current-viewport.width/2)),top:Math.max(0,Math.min(board.height*scaleRef.current-viewport.height,y*scaleRef.current-viewport.height/2)),behavior:"smooth"}); }} onKeyDown={e=>{if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key))return;e.preventDefault();interruptZoom();const element=viewportRef.current;if(element)element.scrollTo({left:Math.max(0,Math.min(board.width*scaleRef.current-viewport.width,element.scrollLeft+(e.key==='ArrowRight'?viewport.width/2:e.key==='ArrowLeft'?-viewport.width/2:0))),top:Math.max(0,Math.min(board.height*scaleRef.current-viewport.height,element.scrollTop+(e.key==='ArrowDown'?viewport.height/2:e.key==='ArrowUp'?-viewport.height/2:0))),behavior:'smooth'});}}>
         <title>Click to move around the map, or use arrow keys</title>
         {miniPaths.map((run,index)=><path key={index} data-overview-connections={run.portal?"portal":"normal"} d={run.d} fill="none" stroke={run.portal?"#ad85d0":"#6c91a7"} strokeWidth="4"/>)}{map.encounters.map(e=>{const [x,y]=board.point(e.coordinate);return <circle key={e.id} cx={x} cy={y} r="12" fill={questEncounterIsBoss(map,e)?"#efc772":!highlightRoute||routeKeys.has(coordinateKey(e.coordinate))?"#c5f4ff":"#677d8e"}/>;})}{featureLocations.map(location=>{
           const key=coordinateKey(location.coordinate),[x,y]=board.point(location.coordinate);
@@ -187,8 +252,7 @@ export function QuestBoard({ map, portraits, selected, pathIndex, onChoose, view
           </g>;
         })}{spawnRegions?.regions.map(region=>{const [x,y]=board.point(region.anchor);return <circle key={region.id} data-overview-region={region.id} cx={x} cy={y} r="11" fill="#6ddfc7" fillOpacity=".7"/>;})}{portalSymbol&&map.tiles.filter(tile=>tile.portals.length||tile.randomPortal||portalTargets.has(coordinateKey(tile.coordinate))).map(tile=>{const [x,y]=board.point(tile.coordinate);return <image key={`portal:${coordinateKey(tile.coordinate)}`} data-overview-portal href={portalSymbol.url} x={x-miniPortalSize/2} y={y-miniPortalSize/2} width={miniPortalSize} height={miniPortalSize} preserveAspectRatio="xMidYMid meet" pointerEvents="none"/>;})}{miniSelected&&<circle data-overview-selection cx={miniSelected[0]} cy={miniSelected[1]} r="19" fill="none" stroke="#f1fbff" strokeWidth="4"/>}<rect ref={overviewRef} data-overview-viewport x={viewport.x/scale} y={viewport.y/scale} width={Math.min(board.width,viewport.width/scale)} height={Math.min(board.height,viewport.height/scale)} fill="#77d8ff" fillOpacity=".12" stroke="#a6e5ff" strokeWidth="5" />
       </svg></div>}
-    </div>
-    <details className={styles.mapKey}><summary>Map key<ChevronDown size={13} aria-hidden="true"/></summary><div className={styles.legend}>{highlightRoute?<><span><i className={styles.selectedRoute}/>Selected route</span><span><i className={styles.alternative}/>Other routes</span></>:<span><i className={styles.alternative}/>Paths</span>}<span><i className={styles.portal}/>Portal link</span>{portalSymbol&&<span><svg className={styles.portalLegend} width="14" height="14" aria-hidden="true"><image href={portalSymbol.url} width="14" height="14"/></svg>Portal</span>}<span><i className={styles.boss}/>Boss</span>{featureLocations.some(location=>location.gates.length>0)&&<span><LockKeyhole size={12} aria-hidden="true"/>Gate</span>}{featureLocations.some(location=>location.pickups.length>0)&&<span><Gift size={12} aria-hidden="true"/>Path reward</span>}{featureLocations.some(location=>Boolean(location.chests?.length))&&<span><PackageOpen size={12} aria-hidden="true"/>Chest</span>}{featureLocations.some(location=>Boolean(location.swaps?.length))&&<span><UsersRound size={12} color="#78ebe2" aria-hidden="true"/>Champion swap</span>}{spawnRegions&&<span><i className={styles.regionKey}/>Encounter region · ∼</span>}<span>Badge = shared routes</span><p>Drag to pan · Pinch or scroll to zoom</p></div></details>
+    </footer>
     </section>
     {inspector}
   </div>;
