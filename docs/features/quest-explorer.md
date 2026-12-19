@@ -5,10 +5,14 @@
 Open any of the **234 quest maps** (184 Story, 50 Special) at `/quests` and choose **Plan a run**. Guests can start immediately. At `/quests/towers`, use **Plan block** on any of the **900 recorded blocks**. Floors follow a fixed order.
 
 1. Tap the path itself, a portal arc or a defender to choose a route. You can also press Tab to highlight each branch and Enter or Space to take it. Changing branches keeps compatible choices and remembers picks when you switch back. Try `/quests/me_necropolis_quest?plan=1&path=2` for Titania and Silver Surfer or `/quests/towers/class_mutant?block=1&plan=1` for a tower.
-2. Assign counters, pre-fights where allowed, synergies and revives. Published guides can add tips, recommended counters and videos. Every map works without a guide.
-3. Name or duplicate runs in **My runs**. **New run** starts another team for the same objective. Choose **Sign in to save** and finish Discord sign-in in the same tab. Browser storage can preserve drafts for two hours during sign-in. Select **Save run** for each draft you want on your active profile.
+2. Select a fight to compare owned champions, guide recommendations and picks from featured plans. Open the counter slot to search by champion or tag, or filter by roster, team or available recommendations. Choose a rarity, then add pre-fights where allowed, synergies and revives.
+3. Select the run name beside the save button to rename, duplicate or switch runs. A new run starts another team for the same objective. Guests can sign in through the save button and finish Discord sign-in in the same tab. Browser storage can preserve drafts for two hours during sign-in. Save each draft you want to keep on your active profile.
 4. If a save was uncertain, check **My Plans** at `/planning/quests` before retrying. **View saved details** shows a private, read-only record even if the map changes.
-5. After saving, choose **Share this run**, **Create link**, then **Copy link**. Anyone with this read-only link sees the run name, active route and picks. Other branches and your roster stay private. Later saves update the same link until you choose **Stop sharing**.
+5. After saving, open the sharing controls beside the run name, create a link and copy it. Anyone with this read-only link sees the run name, active route and picks. Other branches and your roster stay private. Later saves update the same link until you stop sharing.
+
+Open the details beside the quest title for the selected branches, route notes and any available fight guide or video. Every map works without a guide.
+
+Usage percentages come from shared Explorer runs and eligible Classic plans. Only active fights on the same quest and objective count. If 8 of 20 players who picked a counter for a fight chose one champion, its usage is 40%. Each account counts once per champion across runs. Players can try multiple champions, so totals can exceed 100%. A percentage appears only when at least three players chose that champion. Featured picks come from public Classic plans for the displayed guide.
 
 ### Necropolis objectives
 
