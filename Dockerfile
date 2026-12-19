@@ -2,7 +2,7 @@
 
 # ---- Base ----
 # Sets up Node.js, pnpm, and the basic monorepo structure.
-FROM node:20 AS base
+FROM node:24 AS base
 RUN npm install -g pnpm
 WORKDIR /usr/src/app
 
