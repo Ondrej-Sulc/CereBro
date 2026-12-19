@@ -1,6 +1,6 @@
 import type { CounterStats } from "@/lib/explorer-planning/guide-types";
 import type { RunChampion } from "@/lib/explorer-quest-runs/types";
-import { pickCandidates, type Filter, type PickCandidate, type PickKind } from "./pick-candidates";
+import { pickCandidates, type CopyFilter, type Filter, type PickCandidate, type PickKind } from "./pick-candidates";
 import type { Planner } from "./use-run-planner";
 
 type CounterEvidence = {
@@ -90,7 +90,7 @@ export function counterGroups(planner:Planner,champions:ReadonlyMap<number,RunCh
 }
 
 export function pickerRows(planner:Planner,kind:PickKind,filter:Filter,{byChampion}:Evidence,
-  matchesCopy?:(championId:number,stars:number)=>boolean) {
+  matchesCopy?:CopyFilter) {
   const {champions,draft,limit,advice,team} = planner;
   const pool = champions.filter(c => {
     switch (filter) {

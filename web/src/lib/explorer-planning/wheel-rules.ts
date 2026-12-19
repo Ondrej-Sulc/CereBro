@@ -84,7 +84,7 @@ export function wheelFightRequirement(guide: PlanGuide, encounterId?: string | n
 
 // These catalog names are unique across categories. Normalize only label formatting.
 // “Mighty Avengers” must never qualify a champion for “Avengers”.
-function tagName(name: string) {
+export function tagName(name: string) {
   return name.trim().replace(/^#\s*/, "").replace(/\s*:\s*|\s+/g, " ").toLowerCase();
 }
 

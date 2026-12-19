@@ -3,7 +3,7 @@
 import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Search, SlidersHorizontal } from "lucide-react";
 import { ChampionGrid } from "./champion-grid";
-import { wheelFightRequirement } from "@/lib/explorer-planning/wheel-rules";
+import { tagName, wheelFightRequirement } from "@/lib/explorer-planning/wheel-rules";
 import { hasConditionalRunEffects, matchesRunEffects, type RunEffectIndex } from "@/lib/explorer-quest-runs/effects";
 import { evidenceFor, pickerRows } from "./counter-list";
 import { fightAdviceLabels, PickSources } from "./counter-summary";
@@ -35,6 +35,7 @@ export function RosterPicker({ planner, kind, close, ownedOnly=false }: {
   const [preview,setPreview] = useState<number | null>(null);
   const fight = kind === "synergy" ? null : focused;
   const classes = useMemo(() => [...new Set(champions.map(champion => champion.class))].sort(), [champions]);
+  const tags = useMemo(() => new Map(champions.map(c => [c.id,c.tags.map(tagName)])),[champions]);
   const evidence = useMemo(() => evidenceFor(planner,kind),[planner,kind]);
   const filters: [Filter,string][] = [["all","All"]];
   if (champions.some(champion => champion.owned.length)) filters.push(["owned","My roster"]);
@@ -45,14 +46,19 @@ export function RosterPicker({ planner, kind, close, ownedOnly=false }: {
   const filter = filters.some(([id]) => id === selectedFilter) ? selectedFilter : "all";
   const candidates = useMemo(() => {
     if (!effects || !selected.length) return pickerRows(planner,kind,filter,evidence);
-    return pickerRows(planner,kind,filter,evidence,(id,stars) => matchesRunEffects(effects,id,stars,selected))
+    return pickerRows(planner,kind,filter,evidence,(id,stars,awakened) => matchesRunEffects(effects,id,stars,selected,awakened))
       .map(row => ({...row,conditional:hasConditionalRunEffects(effects,row.champion.id,selected)}));
   },[planner,kind,filter,evidence,effects,selected]);
-  const term = query.trim().replace(/^#/,"").toLowerCase();
+  const tagOnly = query.trimStart().startsWith("#");
+  const term = tagName(query);
+  // Decide exactness before filtering by roster, class or eligibility.
+  // Otherwise #Avengers could silently include Mighty Avengers on a smaller tab.
+  const exactTag = tagOnly && [...tags.values()].some(names => names.includes(term));
   const matches = candidates.filter(({ champion,hasEligible }) => {
     if (eligibleOnly && !hasEligible) return false;
     if (classFilter && champion.class !== classFilter) return false;
-    return !term || [champion.name, ...champion.tags].some(name => name.toLowerCase().includes(term));
+    if (!tagOnly && (!term || tagName(champion.name).includes(term))) return true;
+    return tags.get(champion.id)?.some(tag => exactTag ? tag === term : tag.includes(term));
   });
   const title = kind === "synergy" ? "Add a synergy champion" :
     `${kind === "counter" ? "Counter" : "Pre-fight"} for ${fight?.name ?? "this fight"}`;
@@ -130,8 +136,8 @@ export function RosterPicker({ planner, kind, close, ownedOnly=false }: {
     </div>
     {expanded ? <EffectFilters id={filtersId} index={effects} loaded={setEffects} selected={selected} toggle={toggle}
       count={matches.length} eligibleOnly={eligibleOnly} toggleEligible={toggleEligible} clear={clear} show={show}/> :
-    <div ref={body} className={s.dialogBody} key={JSON.stringify([filter,term,classFilter,selected,eligibleOnly])}>
-      {(activeCount > 0 || (!matches.length && (term || classFilter))) && <div className={f.active}>
+    <div ref={body} className={s.dialogBody} key={JSON.stringify([filter,tagOnly,term,classFilter,selected,eligibleOnly])}>
+      {(activeCount > 0 || (!matches.length && (query || classFilter))) && <div className={f.active}>
         <SelectedFilters index={effects} selected={selected} toggle={toggle} removeEligible={eligibleOnly ? toggleEligible : undefined}/>
         <button type="button" onClick={clear}>Clear filters</button>
       </div>}

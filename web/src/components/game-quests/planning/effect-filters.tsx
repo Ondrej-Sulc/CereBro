@@ -12,8 +12,18 @@ const groups = [
   {kind:"resistance",label:"Resistances",aliases:"resistant"},
 ] as const;
 
-function labelFor({kind,name}:RunEffect) {
-  return `${kind[0].toUpperCase()+kind.slice(1)} · ${name}`;
+function effectName({name,direction}:RunEffect) {
+  switch (direction) {
+    case "inflict": return "Inflicts "+name;
+    case "gain": return "Gains "+name;
+    case "unknown": return name+" · direction unknown";
+    default: return name;
+  }
+}
+
+function labelFor(effect:RunEffect) {
+  const {kind} = effect;
+  return `${kind[0].toUpperCase()+kind.slice(1)} · ${effectName(effect)}`;
 }
 
 type Selection = {
@@ -62,7 +72,7 @@ export function EffectFilters({id,index,selected,toggle,loaded,clear,show,count,
     ...group,
     ids:index?.effects.flatMap((effect,id) => {
       if (effect.kind !== group.kind) return [];
-      const terms = [effect.name,effect.kind,group.label,group.aliases].join(" ").toLowerCase();
+      const terms = [effectName(effect),effect.kind,group.label,group.aliases].join(" ").toLowerCase();
       return words.every(word => terms.includes(word)) ? [id] : [];
     }) ?? [],
   })).filter(group => group.ids.length);
@@ -94,7 +104,7 @@ export function EffectFilters({id,index,selected,toggle,loaded,clear,show,count,
           toggle(effectId);
           panel.current?.focus({preventScroll:true});
         }}/>
-        <p>Match all selected effects on one copy. Some require awakening or specific conditions. Synergy-only effects are excluded.</p>
+        <p>Match all effects on one copy. Signature-only effects exclude known unawakened copies. Other conditions may apply. Synergy-only effects are excluded.</p>
         {failed ? <div role="alert">
           Couldn’t load effects. You can still browse champions.
           <button type="button" className={s.secondary} onClick={() => {
@@ -110,7 +120,7 @@ export function EffectFilters({id,index,selected,toggle,loaded,clear,show,count,
               {group.ids.map(id => <label key={id}>
                 <input type="checkbox" checked={selected.includes(id)} aria-label={labelFor(index.effects[id])}
                   onChange={() => toggle(id)}/>
-                {index.effects[id].name}
+                {effectName(index.effects[id])}
               </label>)}
             </div>
           </fieldset>)}

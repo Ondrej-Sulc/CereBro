@@ -10,10 +10,10 @@ import { useRunPlanner } from "./planning/use-run-planner";
 vi.mock("@/app/actions/explorer-quest-runs", () => ({saveExplorerRun:vi.fn(),setExplorerRunShared:vi.fn()}));
 
 const roster:RunChampion[] = [
-  {...champions[0],name:"Alpha",tags:["Machine"]},
-  {...champions[1],name:"Bravo",owned:[{stars:6,rank:4}]},
-  {...champions[2],name:"Charlie",owned:[{stars:7,rank:2}]},
-  {...champions[2],id:4,name:"Delta"},
+  {...champions[0],name:"Alpha",tags:["Machine","Size: M","Defensive: Utility","Mighty Avengers","Female"]},
+  {...champions[1],name:"Bravo",owned:[{stars:6,rank:4}],tags:["Size: S","Defensive: Utility","Female"]},
+  {...champions[2],name:"Charlie",owned:[{stars:7,rank:2}],tags:["#Male"]},
+  {...champions[2],id:4,name:"Delta",tags:["Avengers"]},
 ];
 const plan = {...guide,encounters:{a:{
   headline:null,tips:null,videos:[],counterIds:[2,4],restrictions:{minStarLevel:7},
@@ -29,11 +29,11 @@ const effects = {
 };
 const request = vi.fn();
 
-function Fixture() {
+function Fixture({available=roster}:{available?:RunChampion[]}) {
   const [open,setOpen] = useState(false);
   const planner = useRunPlanner({source,guides:[plan],location:{fight:"a"},scopeKey:plan.scopeKey,
     scene:{kind:"tower",blockModifiers:[],floors:[]},
-    workspace:{readOnly:false,run:null,runs:[],profileId:"profile",signedIn:true,champions:roster}});
+    workspace:{readOnly:false,run:null,runs:[],profileId:"profile",signedIn:true,champions:available}});
   const pick = planner.selections.a?.counter;
   return <>
     <button id="browse" onClick={() => setOpen(true)}>Browse</button>
@@ -150,6 +150,90 @@ describe("Quest champion filters",() => {
     expect(results()).toContain("Charlie");
     expect(results()).toContain("Picked");
     expect(named("Filters").getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("uses displayed quest tags, preferring exact #tag matches across the entire catalog",async () => {
+    await enter("Find a champion","size   m");
+    expect(results()).toContain("Alpha");
+    expect(results()).not.toContain("Bravo");
+    await enter("Find a champion","Defensive Utility");
+    expect(results()).toContain("Alpha");
+    expect(results()).toContain("Bravo");
+    await enter("Find a champion"," #  Defensive  :  Utility ");
+    expect(results()).toContain("Bravo");
+    await enter("Find a champion","#Male");
+    expect(results()).toContain("Charlie");
+    expect(results()).not.toMatch(/Alpha|Bravo/);
+    await enter("Find a champion","#Avengers");
+    expect(results()).toBe("");
+    await click("All");
+    expect(results()).toContain("Delta");
+    expect(results()).not.toContain("Alpha");
+    await enter("Find a champion","#Aveng");
+    expect(results()).toContain("Alpha");
+    expect(results()).toContain("Delta");
+    await enter("Find a champion","#Alpha");
+    expect(results()).toBe("");
+    await enter("Find a champion","Alpha");
+    expect(results()).toContain("Alpha");
+  });
+
+  it("distinguishes gains, inflicted effects and unknown directions in search, labels and removable chips",async () => {
+    request.mockResolvedValueOnce({ok:true,json:async () => ({
+      effects:[
+        {kind:"ability",name:"Bleed",direction:"inflict"},
+        {kind:"ability",name:"Bleed",direction:"gain"},
+        {kind:"ability",name:"Bleed",direction:"unknown"},
+      ],
+      champions:{"1":[0],"2":[1],"3":[2]},
+    })});
+    await click(named("Filters"));
+    await enter("Find an effect","inflict bleed");
+    expect(named("Ability · Inflicts Bleed").parentElement?.textContent).toBe("Inflicts Bleed");
+    expect(document.querySelector('[aria-label="Ability · Gains Bleed"]')).toBeNull();
+    await click(named("Ability · Inflicts Bleed"));
+    await click("Show 1 champion");
+    expect(results()).toContain("Alpha");
+    await click(named("Remove Ability · Inflicts Bleed"));
+    await click(named("Filters"));
+    await enter("Find an effect","gain bleed");
+    expect(named("Ability · Gains Bleed").parentElement?.textContent).toBe("Gains Bleed");
+    expect(document.querySelector('[aria-label="Ability · Inflicts Bleed"]')).toBeNull();
+    await enter("Find an effect","unknown bleed");
+    await click(named("Ability · Bleed · direction unknown"));
+    await click("Show 1 champion");
+    expect(results()).toContain("Charlie");
+    expect(named("Remove Ability · Bleed · direction unknown")).toBeTruthy();
+  });
+
+  it("applies signature requirements per owned rarity, retaining manual and unknown copies conditionally",async () => {
+    const available:RunChampion[] = [
+      {...roster[0],owned:[{stars:7,rank:4,isAwakened:false},{stars:6,rank:4,isAwakened:true}]},
+      {...roster[1],owned:[{stars:6,rank:4,isAwakened:false}]},
+      roster[2],roster[3],
+    ];
+    await act(async () => root.render(<Fixture available={available}/>));
+    const all = {"1":[0],"2":[0],"3":[0],"4":[0]};
+    request.mockResolvedValueOnce({ok:true,json:async () => ({
+      effects:[{kind:"immunity",name:"Bleed"}],champions:all,requiresAwakening:all,
+    })});
+    await click(named("Filters"));
+    await click(named("Immunity · Bleed"));
+    await click("Show 2 champions");
+    expect(named("View Alpha counter options").textContent).toContain("6★ R4");
+    expect(results()).not.toMatch(/7★ R4|Bravo/);
+    expect(results()).toMatch(/Charlie.*Conditional/);
+    await click(named("Filters"));
+    await click(named("Eligible only"));
+    await click("Show 1 champion");
+    expect(results()).toContain("Charlie");
+    expect(results()).not.toContain("Alpha");
+    await click(named("Remove Eligible only"));
+    await click("All");
+    expect(named("View Delta counter options").textContent).toContain("Conditional");
+    const bravo = named("View Bravo counter options");
+    expect(bravo.textContent).toContain("Conditional");
+    expect(bravo.textContent).not.toContain("6★ R4");
   });
 
   it("can narrow to eligible copies and restore locked matches without clearing other filters",async () => {

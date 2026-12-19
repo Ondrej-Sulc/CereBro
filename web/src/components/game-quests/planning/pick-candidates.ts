@@ -14,9 +14,10 @@ import type { Planner } from "./use-run-planner";
 export type PickKind = "counter" | "prefight" | "synergy";
 export type Filter = "all" | "owned" | "team" | "suggested" | "featured" | "popular";
 export type PickCandidate = ReturnType<typeof candidate>;
+export type CopyFilter = (championId:number,stars:number,isAwakened?:boolean)=>boolean;
 type Options = {
   filter?:Filter;
-  matchesCopy?:(championId:number,stars:number)=>boolean;
+  matchesCopy?:CopyFilter;
   // The displayed subset may omit teammates that affect gate eligibility.
   route?:Pick<Planner,"source" | "champions" | "pairedPrefight" | "readOnly">;
 };
@@ -85,10 +86,10 @@ function candidate(champion: RunChampion, draft: Draft, kind: PickKind, occupied
   const onTeam = (stars:number) => teamCopies.has(championRarityKey(champion.id,stars)!);
   const exactTeam = filter === "team" && route && isEpochRoute(route.source);
   const rarities = runChampionStars(champion).filter(stars => {
-    if (matchesCopy && !matchesCopy(champion.id,stars)) return false;
-    if (filter === "owned") return champion.owned.some(owned => owned.stars === stars);
-    if (exactTeam) return onTeam(stars);
-    return true;
+    if (exactTeam && !onTeam(stars)) return false;
+    const owned = champion.owned.find(copy => copy.stars === stars);
+    if (filter === "owned" && !owned) return false;
+    return !matchesCopy || matchesCopy(champion.id,stars,owned?.isAwakened);
   });
   const copies = rarities.map(stars => {
     const entry = toRunRosterEntry(champion, stars);
