@@ -180,7 +180,7 @@ describe.skipIf(!connection)("Explorer guide visibility and projections on Postg
         } });
       await share(0);
       await share(1);
-      await share(5, { importedFromId: imported.id, shareToken: newShareToken("legacy") });
+      await share(5, { importedFromId: imported.id, sourceDigest: "a".repeat(64), shareToken: newShareToken("legacy") });
       await share(6, { shareToken: null });
       await share(6, { sourceVersion: "stale" });
       await share(6, { sourceRef: { kind: "quest", questId: "other" } });
