@@ -18,7 +18,11 @@ Open **My roster** to see your champions, including alternatives outside the gui
 
 Open a counter or pre-fight slot, or choose **Team → + Synergy** where allowed. Search by **Name or tag**, choose a class or switch between **All**, **My roster** and **Team** when available. The search and tabs stay in place as results change. The counter picker also offers **Recommended**, **Featured** and **Popular** when there are matching picks.
 
-Use **Filters** on any tab to combine **Abilities**, **Immunities** and **Resistances**. For example, in **My roster**, choose **Bleed** under **Immunities** and **Fury** under **Abilities**, then tap the button showing the match count. One owned copy must have both effects. Partial Bleed resistance doesn’t count as immunity. A **Conditional** effect may require awakening or a specific trigger. Synergy-only effects are excluded.
+Search using the words shown in the fight rules, such as **Size M** or **Defensive Utility**. Start with `#` to search tags only. A partial tag such as `#Aveng` finds both **Avengers** and **Mighty Avengers**. Once the term matches a full tag, such as `#Avengers`, only that tag qualifies, even if your roster has no matches.
+
+Use **Filters** on any tab to combine **Abilities**, **Immunities** and **Resistances**. In **My roster**, choose **Bleed** under **Immunities** and the ability you need under **Abilities**, then tap the button showing the match count. One owned copy must have both effects. When the direction is known, search for `inflict bleed` to find champions that cause Bleed or `gain fury` to find champions that gain Fury. Partial Bleed resistance doesn’t count as immunity.
+
+A **Conditional** effect may require awakening or a specific trigger. For signature-only effects the picker excludes copies known to be unawakened. Manual copies and copies with unknown awakening status can still appear as conditional matches. Synergy-only effects are excluded.
 
 Quest and path rules still apply to filtered results. Locked champions stay visible by default so you can check the reason. Turn on **Eligible only** to show champions with at least one matching copy you can use. **Clear filters** resets the search, class, effects and eligibility switch on the current tab.
 
@@ -235,6 +239,6 @@ Zoom, Fit map and Full screen float above the map. The minimap appears automatic
 
 ## Adaptive map markers — November 18
 
-At each zoom level, all defenders and encounter-region portraits on the map share one size. The tightest spacing between portraits, nearby features and map edges limits how large they can grow. Gates, pickups, chests, portals and starts can scale separately. Blank transit points do not constrain this sizing. The scale changes continuously with zoom, returns to the ordinary size at detail zoom, and is capped at six times the base map size for very large phone overviews.
+At each zoom level, all defenders and encounter-region portraits on the map share one size. The tightest spacing between portraits, nearby features and map edges limits how large they can grow. Gates, pickups, chests, portals and starts can scale separately. Blank transit points do not constrain this sizing. The shared portrait scale changes continuously with zoom, returns to ordinary size at detail zoom, and is capped at six times the base map size for very large phone overviews.
 
-One footprint represents each native location, including any co-located feature badge. Visuals and hit targets share the same center and scale. Selected and focused nameplates keep their screen-sized text and avoid enlarged footprints. Boss decoration, native portrait clipping, route endpoints, reward quantities, identities and source data remain intact. The overview minimap retains its separate sizing.
+One footprint represents each native location, including any co-located feature badge. Visuals and hit targets share the same center. Individual landmarks can shrink to avoid overlap while keeping their original hit areas. Selected and focused nameplates keep their screen-sized text and avoid enlarged footprints. Boss decoration, native portrait clipping, route endpoints, reward quantities, identities and source data remain intact. The overview minimap retains its separate sizing.
