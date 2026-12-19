@@ -1,0 +1,83 @@
+import { readAbilitySource } from "@cerebro/core/domain/ability-source";
+import { formatGameText } from "@cerebro/core/domain/champion-ability-text/renderer";
+import { getFromCache } from "@/lib/cache";
+import { isChampionKitSourceAvailableAtRarity, projectResistanceLinks } from "@/lib/champion-kit";
+import { attachResistances, getResistanceIndex } from "@/lib/data/champion-resistances";
+import { prisma } from "@/lib/prisma";
+import type { RunEffect, RunEffectIndex } from "./effects";
+
+const kinds = { ABILITY: "ability", IMMUNITY: "immunity", RESISTANCE: "resistance" } as const;
+const stars = [1, 2, 3, 4, 5, 6, 7];
+type Application = { conditional: boolean; stars: Set<number> };
+type Group = { effect: RunEffect; sources: Map<number, Application> };
+
+/** Match explicit role headings only. “Against a Defender” identifies the target. */
+function defenderOnly(condition: string) {
+  const heading = condition.replace(/^(?:signature(?:\s+ability)?|dupe|awakened)\s*[,;:–—-]\s*/i, "");
+  const defender = heading.match(/^(?:as\s+(?:(?:a|the)\s+)?defender|(?:when(?:ever)?|while)\s+defending|defender(?=[\s-]+only\b|:|$))\b/i);
+  if (!defender) return false;
+  const rest = heading.slice(defender[0].length).trimStart();
+  return !/^(?:and(?:\/or)?|or|\/|&|\+)\s*(?:(?:as|when|while)\s+)?(?:(?:an?|the)\s+)?attack(?:er|ing)\b/i.test(rest);
+}
+
+async function buildIndex(): Promise<RunEffectIndex> {
+  const [links, resistances] = await Promise.all([
+    prisma.championAbilityLink.findMany({
+      where: { champion: { isPlayable: true }, synergyChampions: { none: {} } },
+      select: {
+        id: true, championId: true, type: true, source: true, effectForm: true, effectDirection: true,
+        ability: { select: { name: true } },
+      },
+    }),
+    getResistanceIndex(),
+  ]);
+  // Verify the source again against the current links. The query already excludes all
+  // partner bindings, and most links have no resistance classification to check.
+  const resistanceIds = new Set(resistances.map(row => row.championAbilityLinkId));
+  const protectedLinks = links.filter(link => resistanceIds.has(link.id)).map(link => ({ ...link, synergyChampions: [] }));
+  const projected = projectResistanceLinks(attachResistances(protectedLinks, resistances));
+  const groups = new Map<string, Group>();
+  const ordinary = links.filter(link => !resistanceIds.has(link.id));
+  for (const link of [...ordinary, ...projected]) {
+    const condition = formatGameText(readAbilitySource(link).condition).replaceAll("_", " ").trim();
+    // Older sources can contain a synergy requirement even without a partner row.
+    if (/\bsynerg(?:y|ies)\b/i.test(condition) || defenderOnly(condition)) continue;
+    const kind = kinds[link.type];
+    const name = link.ability.name.trim();
+    if (!name) continue;
+    const key = kind + ":" + name;
+    const group: Group = groups.get(key) ?? { effect: { kind, name }, sources: new Map() };
+    const source = group.sources.get(link.championId) ?? { conditional: true, stars: new Set<number>() };
+    if (!condition || /^(?:always active|at all times)\.?$/i.test(condition)) source.conditional = false;
+    for (const star of stars) {
+      if (isChampionKitSourceAvailableAtRarity(link.source, star)) source.stars.add(star);
+    }
+    group.sources.set(link.championId, source);
+    groups.set(key, group);
+  }
+
+  const index: RunEffectIndex = { effects: [], champions: {} };
+  // Database iteration order must not affect IDs or results for repeated applications.
+  const sorted = [...groups.values()].sort(({ effect: a }, { effect: b }) =>
+    a.kind.localeCompare(b.kind, "en") || a.name.localeCompare(b.name, "en"));
+  for (const { effect, sources } of sorted) {
+    const id = index.effects.push(effect) - 1;
+    for (const [championId, source] of sources) {
+      (index.champions[championId] ??= []).push(id);
+      if (source.conditional) {
+        index.conditional ??= {};
+        (index.conditional[championId] ??= []).push(id);
+      }
+      if (source.stars.size !== stars.length) {
+        index.rarities ??= {};
+        (index.rarities[championId] ??= {})[id] = stars.filter(star => source.stars.has(star));
+      }
+    }
+  }
+  return index;
+}
+
+/** Cleared with the other public catalogs when champion data changes. */
+export function getRunEffectIndex() {
+  return getFromCache("all-champions-quest-effects-v1", 300, buildIndex);
+}

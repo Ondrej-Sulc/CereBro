@@ -1,0 +1,146 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { overviewSourceHash } from "@cerebro/core/domain/champion-overview-summary";
+import { resistanceEvidenceHash } from "@cerebro/core/domain/champion-resistance-classification";
+import { GET } from "@/app/api/champions/quest-effects/route";
+import { clearCache } from "@/lib/cache";
+import { hasConditionalRunEffects, loadRunEffects, matchesRunEffects, type RunEffectIndex } from "./effects";
+
+const db = vi.hoisted(() => ({ links: vi.fn(), resistances: vi.fn(), texts: vi.fn() }));
+vi.mock("@/lib/prisma", () => ({ prisma: {
+  championAbilityLink: { findMany: db.links },
+  championAbilityResistance: { findMany: db.resistances },
+  championAbilityText: { findMany: db.texts },
+} }));
+vi.mock("@/lib/logger", () => ({ default: { error: vi.fn() } }));
+
+const base = {
+  championId: 7, id: 1, abilityId: 12, ability: { name: "Bleed", description: "Unused" },
+  type: "ABILITY" as const, effectDirection: "INFLICT" as const, effectForm: "DEBUFF" as const,
+  source: "Inflict, Debuff, Special Attack 1", synergyChampions: [],
+};
+const protection = { ...base, id: 9, championId: 8, abilityId: 20, ability: { name: "Damage Reduction" },
+  source: "While blocking", effectDirection: "GAIN" as const, effectForm: "PASSIVE" as const };
+const template = { raw: "Reduced incoming Bleed potency while blocking" };
+const classified = {
+  championAbilityLinkId: protection.id, championAbilityLink: protection, effectId: base.abilityId,
+  effect: base.ability, mechanism: "POTENCY", percent: 100,
+  sourceHash: overviewSourceHash({ ...protection, name: protection.ability.name, synergyChampionIds: [] }),
+  evidence: { version: 1, records: [{ recordId: 101, templateHash: resistanceEvidenceHash(template) }] },
+};
+
+beforeEach(() => {
+  clearCache("all-champions-", true);
+  vi.resetAllMocks();
+  db.links.mockResolvedValue([]);
+  db.resistances.mockResolvedValue([]);
+  db.texts.mockResolvedValue([{ id: 101, championId: 8, template }]);
+});
+afterEach(() => { vi.unstubAllGlobals(); });
+
+describe("public planner kit index", () => {
+  it("uses only playable solo sources and stable, deduplicated IDs, keeping conditions separate", async () => {
+    const links = [
+      base, { ...base, id: 2, source: "Signature Ability: Inflict, Bleed" },
+      { ...base, id: 3, source: "Synergy: Team (7★) with Ally (7★): Inflict Shock", ability: { name: "Shock" } },
+      { ...base, id: 4, source: "Passive, Synergy: Team", ability: { name: "Poison" } },
+      { ...base, id: 5, type: "IMMUNITY", source: "Dupe" },
+      { ...base, id: 6, type: "IMMUNITY", source: "Always active" },
+      { ...base, id: 7, source: "As a defender", ability: { name: "Thorns" } },
+      protection,
+    ];
+    db.links.mockResolvedValue(links);
+    db.resistances.mockResolvedValue([classified]);
+    const [response, concurrent] = await Promise.all([GET(), GET()]);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Cache-Control")).toContain("public");
+    const body = await response.json();
+    expect(body).toEqual({
+      effects: [{ kind: "ability", name: "Bleed" }, { kind: "immunity", name: "Bleed" }, { kind: "resistance", name: "Bleed" }],
+      champions: { "7": [0, 1], "8": [2] }, conditional: { "7": [0], "8": [2] },
+    });
+    expect(await concurrent.json()).toEqual(body);
+    expect(db.links).toHaveBeenCalledOnce();
+    expect(db.links).toHaveBeenCalledWith({
+      where: { champion: { isPlayable: true }, synergyChampions: { none: {} } },
+      select: { id: true, championId: true, type: true, source: true, effectForm: true,
+        effectDirection: true, ability: { select: { name: true } } },
+    });
+    expect(db.resistances).toHaveBeenCalledOnce();
+    expect(db.texts).toHaveBeenCalledOnce();
+    clearCache("all-champions-", true);
+    db.links.mockResolvedValue([...links].reverse());
+    expect(await (await GET()).json()).toEqual(body);
+    expect(db.links).toHaveBeenCalledTimes(2);
+  });
+
+  it("never claims resistance from stale evidence or an altered source", async () => {
+    db.links.mockResolvedValue([protection]);
+    db.resistances.mockResolvedValue([classified]);
+    db.texts.mockResolvedValueOnce([{ id: 101, championId: 8, template: { raw: "Changed" } }]);
+    const expected = [{ kind: "ability", name: "Damage Reduction" }];
+    expect((await (await GET()).json()).effects).toEqual(expected);
+    clearCache("all-champions-", true);
+    db.links.mockResolvedValue([{ ...protection, source: "Different attack" }]);
+    expect((await (await GET()).json()).effects).toEqual(expected);
+  });
+
+  it("excludes explicit defender-only sources without dropping mixed roles or targets", async () => {
+    const defender = [
+      "As Defender", "When defending", "Defender only", "Signature Ability: As a defender",
+      "Dupe, Passive, As the Defender", "While defending, the attacker loses health.",
+      "[b]As a Defender[/b], the Attacker loses health.", "Defender-only: Gain Fury.",
+    ];
+    const available = [
+      "Against a Defender", "When the Defender is poisoned", "As an Attacker",
+      "As a Defender or as an Attacker", "As Defender/Attacker", "When defending and attacking",
+    ];
+    db.links.mockResolvedValue([...available, ...defender].map((source, i) =>
+      ({ ...base, source, id: i + 1, championId: i + 1 })));
+    const index = await (await GET()).json();
+    expect(index.champions).toEqual(Object.fromEntries(available.map((_, i) => [i + 1, [0]])));
+  });
+
+  it("returns a retryable failure without leaking errors or caching an outage as empty", async () => {
+    db.links.mockRejectedValueOnce(new Error("private diagnostic"));
+    const response = await GET();
+    expect(response.status).toBe(503);
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
+    expect(await response.json()).toEqual({ error: "Champion filters are unavailable" });
+    expect(await (await GET()).json()).toEqual({ effects: [], champions: {} });
+  });
+});
+
+describe("planner effect filters", () => {
+  const index: RunEffectIndex = {
+    effects: [{ kind: "ability", name: "Slow" }, { kind: "immunity", name: "Bleed" }, { kind: "resistance", name: "Bleed" }],
+    champions: { "1": [0, 1], "2": [0, 2] }, conditional: { "1": [1] },
+  };
+  it("matches all selected effects on one champion copy, independently of other filters", () => {
+    expect(matchesRunEffects(index, 1, 7, [0, 1])).toBe(true);
+    expect(matchesRunEffects(index, 2, 7, [0, 1])).toBe(false);
+    expect(matchesRunEffects(index, 2, 7, [2])).toBe(true);
+    expect(matchesRunEffects(index, 3, 7, [1])).toBe(false);
+    expect(matchesRunEffects(index, 3, 7, [])).toBe(true);
+    expect(hasConditionalRunEffects(index, 1, [1])).toBe(true);
+    expect(hasConditionalRunEffects(index, 1, [0])).toBe(false);
+    expect(hasConditionalRunEffects(index, 2, [0])).toBe(false);
+  });
+  it("cannot combine requirements that are available on different copies", () => {
+    const limited = { ...index, rarities: { "1": { "0": [6], "1": [7] } } };
+    expect(matchesRunEffects(limited, 1, 6, [0])).toBe(true);
+    expect(matchesRunEffects(limited, 1, 6, [0, 1])).toBe(false);
+    expect(matchesRunEffects(limited, 1, 7, [0, 1])).toBe(false);
+  });
+  it("shares only pending requests and allows retry after HTTP and malformed responses", async () => {
+    const fetch = vi.fn().mockResolvedValueOnce({ ok: false })
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ ...index, champions: { "1": [3] } }) })
+      .mockResolvedValue({ ok: true, json: async () => index });
+    vi.stubGlobal("fetch", fetch);
+    expect(fetch).not.toHaveBeenCalled();
+    await expect(loadRunEffects()).rejects.toThrow();
+    await expect(loadRunEffects()).rejects.toThrow();
+    expect(await Promise.all([loadRunEffects(), loadRunEffects()])).toEqual([index, index]);
+    expect(fetch).toHaveBeenCalledTimes(3);
+    expect(fetch).toHaveBeenCalledWith("/api/champions/quest-effects", { credentials: "omit", referrerPolicy: "no-referrer" });
+  });
+});
