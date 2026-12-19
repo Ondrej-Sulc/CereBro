@@ -89,7 +89,7 @@ export function QuestMapFeatureMarker({ location, x, y, selected, active, onChoo
   const slotX = (slot: string) => dimensions.positions.get(slot) ?? 0;
   const quantity = firstReward ? rewardAmount(firstReward) : "";
   const amountWidth = Math.max(28, Math.min(80, quantity.length * 5.5 + 12));
-  return <g className={compact ? styles.compact : styles.marker} transform={compact ? `translate(${x + 37} ${y + 35}) scale(.65)` : `translate(${x} ${y}) scale(${markerScale})`} role={compact ? undefined : "button"} tabIndex={compact ? undefined : 0}
+  return <g className={compact ? styles.compact : styles.marker} transform={compact ? `translate(${x + 37} ${y + 35}) scale(.65)` : `translate(${x} ${y})`} role={compact ? undefined : "button"} tabIndex={compact ? undefined : 0}
     aria-label={compact ? undefined : label} aria-pressed={compact ? undefined : selected} aria-hidden={compact || undefined} pointerEvents={compact ? "none" : undefined} data-coordinate={location.coordinate.join(",")}
     data-map-feature data-selected={selected} data-active={active} data-marker-scale={markerScale}
     onClick={compact ? undefined : onChoose} onKeyDown={compact ? undefined : event => {
@@ -98,8 +98,8 @@ export function QuestMapFeatureMarker({ location, x, y, selected, active, onChoo
       }
     }}>
     {!compact && <title>{label}</title>}
-    {!compact && <rect x={-dimensions.width / 2} y={-dimensions.height / 2 + 1} width={dimensions.width} height={dimensions.height} rx="10" fill="transparent" pointerEvents="all"/>}
-    <g aria-hidden="true" pointerEvents="none">
+    {!compact && <rect transform={`scale(${Math.max(1, markerScale)})`} x={-dimensions.width / 2} y={-dimensions.height / 2 + 1} width={dimensions.width} height={dimensions.height} rx="10" fill="transparent" pointerEvents="all"/>}
+    <g transform={compact ? undefined : `scale(${markerScale})`} aria-hidden="true" pointerEvents="none">
       {portal && <QuestPortalVisual x={0} y={0} radius={40} selected={selected} showCenter={false}/>}
       {location.gates.length > 0 && <g transform={`translate(${slotX("gate")} 0)`}>
         <QuestGateMarker gate={location.gates[0]}/>

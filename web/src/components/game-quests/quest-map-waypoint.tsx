@@ -64,8 +64,8 @@ export function QuestMapWaypoint({tile,x,y,label,active,selected,portalTarget,on
     aria-label={interactive?name:undefined} aria-pressed={interactive?selected:undefined} onClick={onChoose}
     onKeyDown={event=>{if(interactive&&(event.key==='Enter'||event.key===' ')){event.preventDefault();event.stopPropagation();onChoose();}}}>
     <title>{name}</title>
+    {interactive&&<circle cx={x} cy={y} r={(portal?26:20)*Math.max(1,displayScale)} fill="transparent" pointerEvents="all"/>}
     <g transform={`translate(${x} ${y}) scale(${displayScale}) translate(${-x} ${-y})`}>
-    {interactive&&<circle cx={x} cy={y} r={portal?26:20} fill="transparent" pointerEvents="all"/>}
     <g aria-hidden="true" pointerEvents="none" opacity={active||selected?1:.55}>
       {selected&&!portal&&<><circle cx={x} cy={y} r={interactive?24:12} fill="#97e9ff" fillOpacity=".06" stroke="#a3edff" strokeOpacity=".7" strokeWidth="1" vectorEffect="non-scaling-stroke"/><circle cx={x} cy={y} r={interactive?29:17} fill="none" stroke="#a3edff" strokeOpacity=".22" strokeWidth="1" strokeDasharray="2 5" vectorEffect="non-scaling-stroke"/></>}
       {portal?<QuestPortalVisual x={x} y={y} selected={selected}/>:tile.start?<>

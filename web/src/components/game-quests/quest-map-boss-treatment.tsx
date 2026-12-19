@@ -24,9 +24,7 @@ export function QuestMapBossCorona({ x, y, radius, selected }: { x: number; y: n
 }
 
 /** A screen-readable badge, bounded in map units to avoid covering nearby placements. */
-export function QuestMapBossEmblem({ x, y, labelUnit = 1 }: { x: number; y: number; labelUnit?: number }) {
-  const unit = Number.isFinite(labelUnit) && labelUnit > 0 ? labelUnit : 1;
-  const radius = Math.min(26, Math.max(5.5, 8 * unit));
+export function QuestMapBossEmblem({ x, y, radius }: { x: number; y: number; radius: number }) {
   return <g data-map-boss-emblem data-radius={radius} aria-hidden="true" pointerEvents="none" className={styles.emblem}
     transform={`translate(${x} ${y}) scale(${radius / 10})`}>
     <circle r="10" fill="#250f0a" stroke="#ffb967" strokeWidth="1" />

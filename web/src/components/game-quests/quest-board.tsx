@@ -18,7 +18,7 @@ import { QuestMapPaths } from "./quest-map-paths";
 import { QuestPathPulses } from "./quest-path-pulses";
 import { QuestMapEncounterMarker } from "./quest-map-encounter-marker";
 import { QuestMapJunctions, QuestMapWaypoint } from "./quest-map-waypoint";
-import { questMapMarkerLayout } from "./quest-map-marker-layout";
+import { PORTRAIT_RADIUS, questMapMarkerLayout } from "./quest-map-marker-layout";
 import styles from "./quest-board.module.css";
 import type { QuestMapFeatureLocation } from "@/lib/game-quests/map-features";
 import { questFeatureLocationLabel } from "@/lib/game-quests/feature-label";
@@ -189,7 +189,7 @@ export function QuestBoard({ map, portraits, selected, pathIndex, onChoose, view
         <svg ref={sceneRef} className={styles.scene} data-zoom={scale} data-board-ready={ready} role="group" aria-label={plan ? "Quest map, planned route highlighted" : highlightRoute ? `Quest map, recorded route ${pathIndex + 1} highlighted` : "Quest map, all paths"} width={board.width * scale} height={board.height * scale} viewBox={`0 0 ${board.width} ${board.height}`}>
           <title>{`Defender map. ${plan?"Cyan connections highlight the planned route.":highlightRoute?"Flowing blue-white connections highlight a recorded route.":"Blue-white connections show all paths."} Violet connections are portals. Dashed teal portraits represent encounter regions.`}</title>
           <defs>
-            {map.encounters.map((e, i) => { const [x, y] = board.point(e.coordinate); const radius = e.final ? 31 : 25; return <clipPath key={e.id} id={`${uid}-portrait-${i}`}><circle cx={x} cy={y} r={radius} /></clipPath>; })}
+            {map.encounters.map((e, i) => { const [x, y] = board.point(e.coordinate); return <clipPath key={e.id} id={`${uid}-portrait-${i}`}><circle cx={x} cy={y} r={PORTRAIT_RADIUS} /></clipPath>; })}
           </defs>
           <QuestMapPaths edges={board.edges} point={board.point} routeEdges={routeEdges} routePhases={routePhases} highlightRoute={highlightRoute} renderPulses={pulseRenderer==='svg'} plan={plan}/>
           <QuestPathPulses edges={board.edges} point={board.point} distances={flowDistances} selectedEdges={routeEdges} highlightRoute={highlightRoute}
@@ -197,18 +197,23 @@ export function QuestBoard({ map, portraits, selected, pathIndex, onChoose, view
           {spawnRegions&&<QuestSpawnRegionAreas map={map} layer={spawnRegions} point={board.point} selected={selectedRegion} hovered={hoveredRegion??undefined} pathIndex={pathIndex} highlightRoute={highlightRoute} plannedIds={plan?.encounters}/>}
           <QuestMapJunctions tiles={waypointTiles.junctions} point={board.point} routeKeys={highlightRoute ? routeKeys : undefined}
             selected={selectedJunction ? selected : undefined} onChoose={onChoose}/>
+          {/* Broad transparent feature targets sit under the portal and defender targets. */}
+          {featureLocations.filter(location=>!board.encounters.get(coordinateKey(location.coordinate))?.length&&!spawnRegions?.regions.some(region=>coordinateKey(region.anchor)===coordinateKey(location.coordinate))).map(location=>{
+            const key = coordinateKey(location.coordinate);
+            const [x,y] = markerLayout.featurePositions.get(key) ?? board.point(location.coordinate);
+            return <QuestMapFeatureMarker key={key} portal={portalKeys.has(key)} markerScale={markerLayout.scales.get(key)??1} location={location} x={x} y={y} selected={!selectedRegion&&selected===key} active={!highlightRoute||routeKeys.has(key)} onChoose={()=>onChoose(location.coordinate)}/>;
+          })}
           {waypoints}
           {map.encounters.map((encounter,index)=>{
             const key=coordinateKey(encounter.coordinate),[x,y]=board.point(encounter.coordinate),isSelected=!selectedRegion&&selected===key;
             return <QuestMapEncounterMarker key={encounter.id} encounter={encounter} portrait={questEncounterPortrait(encounter,portraits)} x={x} y={y} uid={uid} index={index}
-              boss={questEncounterIsBoss(map,encounter)} markerScale={markerLayout.scales.get(key)??1}
+              boss={questEncounterIsBoss(map,encounter)} markerScale={markerLayout.portraitScale} markerReach={markerLayout.portraitReach}
               selected={isSelected} active={!highlightRoute||routeKeys.has(key)} showLabel={isSelected||hover===encounter.id}
               labelBox={labels.get(encounter.id)} labelUnit={labelScale} portalTarget={portalTargets.has(key)} onChoose={()=>onChoose(encounter.coordinate)} onHover={hovered=>setHover(hovered?encounter.id:null)}
               featureBadge={featuresByKey.has(key)?<QuestMapFeatureMarker location={featuresByKey.get(key)!} x={x} y={y} compact selected={isSelected} active={!highlightRoute||routeKeys.has(key)} onChoose={()=>onChoose(encounter.coordinate)}/>:undefined}
               featureLabel={featuresByKey.has(key)?questFeatureLocationLabel(featuresByKey.get(key)!):undefined}/>;
           })}
-          {featureLocations.filter(location=>!board.encounters.get(coordinateKey(location.coordinate))?.length&&!spawnRegions?.regions.some(region=>coordinateKey(region.anchor)===coordinateKey(location.coordinate))).map(location=>{const key=coordinateKey(location.coordinate),[x,y]=board.point(location.coordinate);return <QuestMapFeatureMarker key={key} portal={portalKeys.has(key)} markerScale={markerLayout.scales.get(key)??1} location={location} x={x} y={y} selected={!selectedRegion&&selected===key} active={!highlightRoute||routeKeys.has(key)} onChoose={()=>onChoose(location.coordinate)}/>;})}
-          {spawnRegions&&onChooseRegion&&<QuestSpawnRegionMarkers map={map} layer={spawnRegions} point={board.point} selected={selectedRegion} hovered={hoveredRegion??undefined} pathIndex={pathIndex} highlightRoute={highlightRoute} plannedIds={plan?.encounters} onChoose={onChooseRegion} onHover={setHoveredRegion} uid={uid} labels={labels} labelScale={labelScale} markerScales={markerLayout.scales}
+          {spawnRegions&&onChooseRegion&&<QuestSpawnRegionMarkers map={map} layer={spawnRegions} point={board.point} selected={selectedRegion} hovered={hoveredRegion??undefined} pathIndex={pathIndex} highlightRoute={highlightRoute} plannedIds={plan?.encounters} onChoose={onChooseRegion} onHover={setHoveredRegion} uid={uid} labels={labels} labelScale={labelScale} markerScale={markerLayout.portraitScale}
             featureLabel={coordinate=>{const feature=featuresByKey.get(coordinateKey(coordinate));return feature?questFeatureLocationLabel(feature):undefined;}}
             featureBadge={(coordinate,x,y,isSelected,active)=>{const feature=featuresByKey.get(coordinateKey(coordinate));return feature?<QuestMapFeatureMarker location={feature} x={x} y={y} compact selected={isSelected} active={active} onChoose={()=>onChoose(coordinate)}/>:null;}}/>}
           {plan && <PlanMapBadges map={map} spawnRegions={spawnRegions} plan={plan} board={board} scale={scale} markers={markerLayout}/>}

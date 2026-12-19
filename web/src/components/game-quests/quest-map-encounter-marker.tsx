@@ -3,6 +3,7 @@ import type { QuestMap } from "@cerebro/core/domain/game-quests";
 import type { QuestMapLabelBox } from "@cerebro/core/domain/game-quests/board";
 import type { QuestPortrait } from "@/lib/game-quests/presentation";
 import { QuestMapNameplate } from "./quest-map-nameplate";
+import { PORTRAIT_RADIUS as portraitRadius, PORTRAIT_RING as radius, questMapCornerBadge } from "./quest-map-marker-layout";
 import { QuestMapBossCorona, QuestMapBossEmblem } from "./quest-map-boss-treatment";
 import { QuestPortalVisual } from "./quest-portal-visual";
 import styles from "./quest-map-encounter-marker.module.css";
@@ -12,21 +13,21 @@ type Props = {
   x: number; y: number; uid: string; index: number; selected: boolean; active: boolean;
   showLabel: boolean; labelBox?: QuestMapLabelBox; labelUnit: number; portalTarget?: boolean; boss?: boolean;
   onChoose: () => void; onHover: (hovered: boolean) => void;
-  featureBadge?: ReactNode; featureLabel?: string; markerScale?: number;
+  featureBadge?: ReactNode; featureLabel?: string; markerScale?: number; markerReach?: number;
 };
 
 /** A captured placement; all coordinates and identity remain owned by the map. */
-export function QuestMapEncounterMarker({ encounter: e, portrait, x, y, uid, index, selected, active, showLabel, labelBox, labelUnit, portalTarget, boss, onChoose, onHover, featureBadge, featureLabel, markerScale = 1 }: Props) {
+export function QuestMapEncounterMarker({ encounter: e, portrait, x, y, uid, index, selected, active, showLabel, labelBox, labelUnit, portalTarget, boss, onChoose, onHover, featureBadge, featureLabel, markerScale = 1, markerReach = Infinity }: Props) {
   const label = portrait?.name ?? e.champion?.name ?? e.name;
   const isBoss = boss ?? e.final;
-  const radius = e.final ? 33 : 27, portraitRadius = e.final ? 31 : 25;
   const accent = isBoss ? "#f2c56d" : portrait?.color ?? "#8daec6";
   const style = { "--marker-accent": accent } as CSSProperties;
   const coordinate = e.coordinate.join(",");
   const orbitalRadius = radius + 7;
   const bossUnit = (Number.isFinite(labelUnit) && labelUnit > 0 ? labelUnit : 1) / markerScale;
-  const bossBadgeRadius = Math.min(26, Math.max(5.5, 8 * bossUnit));
-  const bossBadgeOffset = (radius + Math.min(bossBadgeRadius * .3, 5)) / Math.SQRT2;
+  const badge = questMapCornerBadge(bossUnit, markerReach);
+  const bossBadgeOffset = badge.distance / Math.SQRT2;
+  const sharedOffset = Math.min(radius - 2, (markerReach - 9) / Math.SQRT2);
   return <g role="button" tabIndex={0} aria-pressed={selected}
     aria-label={`${label}, ${e.rarity} stars${isBoss ? e.final ? ", final boss" : ", boss" : ""}${e.pathIndices.length > 1 ? `, shared by ${e.pathIndices.length} recorded routes` : ""}${portalTarget?", portal destination":""}${featureLabel?`, ${featureLabel}`:""}`}
     data-coordinate={coordinate} data-map-coordinate={coordinate} data-map-encounter={e.id}
@@ -36,7 +37,7 @@ export function QuestMapEncounterMarker({ encounter: e, portrait, x, y, uid, ind
     onClick={onChoose} onKeyDown={event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onChoose(); } }}>
     <title>{`${label} · ${e.rarity}★${isBoss ? e.final ? " · Final boss" : " · Boss" : ""}`}</title>
     <g data-map-marker-visual transform={`translate(${x} ${y}) scale(${markerScale}) translate(${-x} ${-y})`}>
-    <circle data-map-hit-target aria-hidden="true" pointerEvents="all" cx={x} cy={y} r={radius + 7} fill="transparent" />
+    <circle data-map-hit-target aria-hidden="true" pointerEvents="all" cx={x} cy={y} r={Math.min(markerReach, e.final ? 40 : orbitalRadius)} fill="transparent" />
     <g aria-hidden="true" pointerEvents="none">
       <circle cx={x} cy={y + 2} r={radius + 2} fill="#010710" opacity=".92" />
       {isBoss && <QuestMapBossCorona x={x} y={y} radius={radius} selected={selected} />}
@@ -66,8 +67,8 @@ export function QuestMapEncounterMarker({ encounter: e, portrait, x, y, uid, ind
         <path d={`M${x - 9} ${y + radius - 4}h18`} stroke={e.final ? "#fff0c4" : "#c5ebff"} strokeOpacity=".22" strokeWidth=".6" />
         <text data-map-rarity x={x} y={y + radius + 4} textAnchor="middle" fill={e.final ? "#30200b" : "#e0f1fc"} fontSize="9" fontWeight="700">{e.rarity}★</text>
       </g>
-      {isBoss && <QuestMapBossEmblem x={x - bossBadgeOffset} y={y - bossBadgeOffset} labelUnit={bossUnit} />}
-      {e.pathIndices.length > 1 && <g data-map-shared-routes transform={`translate(${x + radius - 2} ${y - radius + 3})`}>
+      {isBoss && <QuestMapBossEmblem x={x - bossBadgeOffset} y={y - bossBadgeOffset} radius={badge.radius} />}
+      {e.pathIndices.length > 1 && <g data-map-shared-routes transform={`translate(${x + sharedOffset} ${y - sharedOffset})`}>
         <circle r="8" fill="#0a2032" stroke="#6488a1" strokeWidth=".9" />
         <text y="3" textAnchor="middle" fill="#d4eafa" fontSize="8" fontWeight="650">{e.pathIndices.length}</text>
       </g>}
