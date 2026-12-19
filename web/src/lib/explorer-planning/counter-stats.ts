@@ -11,6 +11,7 @@ export type ClassicCounterGuide = {
   quest: LegacyDefinition;
   placements: Record<string, string>;
   key: string;
+  definitionDigest: string;
 };
 
 type Candidate = { scope: string; classic: string | null; choices: RouteChoices };
@@ -77,7 +78,7 @@ function sharedRuns(source: PlanSource, guides: PlanGuide[]) {
   `;
 }
 
-function publicPlans(definitions: ClassicCounterGuide[]) {
+function publicPlans(definitions: ClassicCounterGuide[], hasRunTable: boolean) {
   return Prisma.sql`
     SELECT p.id, p."playerId", p."isFeatured", p."questPlanId" AS classic,
            COALESCE(jsonb_object_agg(c."questRouteSectionId", c."questRoutePathId")
@@ -87,7 +88,7 @@ function publicPlans(definitions: ClassicCounterGuide[]) {
     LEFT JOIN "PlayerQuestRouteChoice" c ON c."playerQuestPlanId" = p.id
     WHERE p."questPlanId" IN (${Prisma.join(definitions.map(entry => entry.quest.id))})
       AND p."scopeKey" = 'base' AND p."questObjectiveId" IS NULL
-      AND NOT EXISTS (SELECT FROM "ExplorerQuestRun" r WHERE r."importedFromId" = p.id)
+      ${hasRunTable ? Prisma.sql`AND NOT EXISTS (SELECT FROM "ExplorerQuestRun" r WHERE r."importedFromId" = p.id)` : Prisma.empty}
       AND EXISTS (SELECT FROM "PlayerQuestEncounter" e
                   WHERE e."playerQuestPlanId" = p.id AND e."selectedChampionId" IS NOT NULL)
     GROUP BY p.id
@@ -98,9 +99,14 @@ type Db = Pick<Prisma.TransactionClient, "$queryRaw">;
 
 async function counterTotals(
   db: Db, source: PlanSource, guides: PlanGuide[], definitions: ClassicCounterGuide[],
+  hasRunTable = true,
 ): Promise<Total[]> {
-  const runs = sharedRuns(source, guides);
-  const plans = definitions.length ? publicPlans(definitions) : null;
+  // The Classic-only reader has no Explorer scopes. Keep both paths on the same
+  // active-route, account and suppression logic without reading any run state.
+  const runs = guides.length ? sharedRuns(source, guides) : Prisma.sql`
+    SELECT NULL::text AS "playerId", NULL::text AS scope, NULL::jsonb AS choices, NULL::jsonb AS state
+    WHERE false`;
+  const plans = definitions.length ? publicPlans(definitions, hasRunTable) : null;
   // Only distinct junction decisions leave PostgreSQL. No player identities, share addresses,
   // run blobs or individual counters are needed to verify which placements are active.
   const routes = await db.$queryRaw<Candidate[]>(Prisma.sql`
@@ -179,6 +185,18 @@ function statsFor(rows: Total[], variant?: string) {
     if (!stats.picks.length && !stats.featuredIds.length) fights.delete(id);
   }
   return fights.size ? { counterStats: Object.fromEntries(fights) } : {};
+}
+
+/** Operator-only input to the dated beta preview. The Classic database can predate
+ * the Explorer migration. If the run table exists, always exclude linked plans. */
+export async function publishedClassicCounters(db: Db, source: PlanSource, definitions: ClassicCounterGuide[]) {
+  const [schema] = await db.$queryRaw<{ hasRuns: boolean }[]>`
+    SELECT to_regclass('"ExplorerQuestRun"') IS NOT NULL AS "hasRuns"`;
+  const rows = await counterTotals(db, source, [], definitions, schema.hasRuns);
+  return Object.fromEntries(definitions.map(({ key, placements }) => {
+    const mapped = new Set(Object.values(placements));
+    return [key, statsFor(rows.filter(row => mapped.has(row.fight)), key).counterStats ?? {}];
+  }));
 }
 
 export async function withCounterStats(

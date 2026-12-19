@@ -7,6 +7,8 @@ export type CounterStats = {
   playerCount: number | null;
   picks: { championId: number; playerCount: number }[];
   featuredIds: number[];
+  /** Beta only. UTC capture time when this fight's figures and Featured flags come from Classic. */
+  classicSnapshotAt?: string;
 };
 
 export type EncounterGuide = {

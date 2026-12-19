@@ -1,7 +1,10 @@
 import type { Prisma } from "@prisma/client";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { champions, guide, objective, source } from "../explorer-quest-runs/test-fixtures";
-import { adviceDefinitionDigest, loadGuideAdvice, type AdviceBinding, type AdviceDefinition } from "./guide-advice";
+import { classicSnapshotKey, decodeClassicSnapshot, encodeClassicSnapshot } from "./classic-snapshot";
+import {
+  adviceDefinitionDigest, loadGuideAdvice, projectPublishedGuideAdvice, type AdviceBinding, type AdviceDefinition,
+} from "./guide-advice";
 import { guideHref } from "./guide-href";
 import { enforcedRules, validateGuidePick } from "./guide-rules";
 import { getLegacyBinding } from "./legacy-bindings";
@@ -40,6 +43,101 @@ function setup() {
   const load = () => loadGuideAdvice(source, guides, champions, db);
   return { quest, fight: quest.encounters[0], entry, findMany, query, db, load };
 }
+
+describe("dated Classic fight evidence", () => {
+  beforeEach(() => {
+    entries.length = 0;
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("NEXT_PUBLIC_DEPLOYMENT_TIER", "beta");
+    vi.stubEnv("RAILWAY_ENVIRONMENT_NAME", "beta");
+    vi.stubEnv("RAILWAY_GIT_BRANCH", "dev");
+    vi.stubEnv("NEXT_PUBLIC_APP_ENV", undefined);
+    vi.stubEnv("APP_ENV", undefined);
+    vi.stubEnv("VERCEL_ENV", undefined);
+  });
+  afterEach(() => { vi.unstubAllEnvs(); });
+
+  function fixture() {
+    const { db, query, quest } = setup();
+    const { classic } = projectPublishedGuideAdvice(source, guides, champions, [quest]);
+    const key = classic[0].key;
+    const now = Date.now();
+    const capturedAt = new Date(now).toISOString();
+    const fight = { playerCount: 6, picks: [{ championId: 1, playerCount: 4 }], featuredIds: [2] };
+    const encode = (statistics = fight) =>
+      encodeClassicSnapshot(source, classic, champions, capturedAt, { [key]: { c: statistics } });
+    const value = encode();
+    const findUnique = vi.fn().mockResolvedValue({ value });
+    const client = { ...db, systemConfig: { findUnique } as unknown as Prisma.TransactionClient["systemConfig"] };
+    const load = () => loadGuideAdvice(source, guides, champions, client);
+    const live = (scope: string, placement: string) => [null, 3].map(champion => ({
+      scope, fight: placement, champion, users: 3, featured: [key],
+    }));
+    query.mockResolvedValueOnce([{ scope: "base", choices: {}, classic: "original" }])
+      .mockResolvedValueOnce([...live("base", "a"), ...live("base", "c"), ...live(preset.scopeKey, "c")]);
+    return { load, findUnique, classic, now, key, value, fight, capturedAt, encode, quest };
+  }
+
+  it("uses a single dated population for a reviewed fight and preserves local evidence everywhere else", async () => {
+    const { load, findUnique, capturedAt, fight } = fixture();
+    const [base, challenge] = await load();
+    expect(findUnique).toHaveBeenCalledWith({ where: { key: classicSnapshotKey(source.key) }, select: { value: true } });
+    const live = { playerCount: 3, picks: [{ championId: 3, playerCount: 3 }] };
+    expect(base.advice![0].counterStats).toEqual({
+      c: { ...fight, classicSnapshotAt: capturedAt }, a: { ...live, featuredIds: [3] },
+    });
+    expect(challenge.counterStats).toEqual({ c: { ...live, featuredIds: [] } });
+  });
+
+  it.each([
+    ["RAILWAY_ENVIRONMENT_NAME", "production"], ["RAILWAY_ENVIRONMENT_NAME", "staging"],
+    ["RAILWAY_ENVIRONMENT_NAME", undefined], ["NEXT_PUBLIC_DEPLOYMENT_TIER", undefined],
+    ["NEXT_PUBLIC_DEPLOYMENT_TIER", "production"], ["RAILWAY_GIT_BRANCH", "main"], ["APP_ENV", "production"],
+  ])("never reads the snapshot in a conflicting deployment (%s = %s)", async (name, value) => {
+    vi.stubEnv(name, value);
+    vi.stubEnv("VERCEL_ENV", "preview");
+    const { load, findUnique } = fixture();
+    expect((await load())[0].advice![0].counterStats?.c).toEqual({
+      playerCount: 3, picks: [{ championId: 3, playerCount: 3 }], featuredIds: [3],
+    });
+    expect(findUnique).not.toHaveBeenCalled();
+  });
+
+  it("requires the whole active mapping, fresh immutable capture time and exact playable game identities", () => {
+    const { now, capturedAt, classic, value, key } = fixture();
+    const read = (age: number) => decodeClassicSnapshot(value, source, classic, champions, now + age);
+    expect(read(-1)).toBeNull();
+    expect(read(72 * 3600000 - 1)?.capturedAt).toBe(capturedAt);
+    expect(read(72 * 3600000)).toBeNull();
+    expect(decodeClassicSnapshot(value, { ...source, version: "changed" }, classic, champions)).toBeNull();
+    expect(decodeClassicSnapshot(value, { ...source, key: "quest:other" }, classic, champions)).toBeNull();
+    expect(decodeClassicSnapshot(value, source, [{ ...classic[0], placements: { old: "c" } }], champions)).toBeNull();
+    expect(decodeClassicSnapshot(value, source, [{ ...classic[0], definitionDigest: "new" }], champions)).toBeNull();
+    expect(decodeClassicSnapshot(value, source, classic, champions.slice(1))).toBeNull();
+    expect(decodeClassicSnapshot(value, source, classic, [...champions, champions[1]])).toBeNull();
+    const shifted = champions.map(c => ({ ...c, id: c.id + 100 }));
+    expect(decodeClassicSnapshot(value, source, classic, shifted)?.variants[key].c).toEqual({
+      playerCount: 6, picks: [{ championId: 101, playerCount: 4 }], featuredIds: [102], classicSnapshotAt: capturedAt,
+    });
+    expect(value).not.toMatch(/original|private|test-|playerId|championId|discord|avatar|tips|owned/);
+  });
+
+  it("rejects malformed, crossed and impossible counts and never imports an empty population", async () => {
+    const { encode, load, findUnique, classic, key, capturedAt, fight, value } = fixture();
+    const decode = (raw: string) => decodeClassicSnapshot(raw, source, classic, champions);
+    expect(() => encode({ ...fight, picks: [{ championId: 1, playerCount: 2 }] })).toThrow();
+    expect(decode(encode({ ...fight, playerCount: 3 }))).toBeNull();
+    expect(decode(encode({ ...fight, picks: [...fight.picks, ...fight.picks] }))).toBeNull();
+    expect(decode(encode({ ...fight, featuredIds: [2, 2] }))).toBeNull();
+    expect(decode(encode({ ...fight, picks: [] }))).toBeNull();
+    expect(decode(encodeClassicSnapshot(source, classic, champions, capturedAt, { [key]: {} }))).toBeNull();
+    expect(decode(encodeClassicSnapshot(source, classic, champions, capturedAt, { [key]: { a: fight } }))).toBeNull();
+    expect(decode(value.replace('"playerCount":6', '"playerCount":9'))).toBeNull();
+    expect(decode(value.replace('"featured":', '"private":"sensitive","featured":'))).toBeNull();
+    findUnique.mockResolvedValueOnce({ value: "invalid" });
+    expect((await load())[0].advice![0].counterStats?.c.playerCount).toBe(3);
+  });
+});
 
 describe("optional classic advice in Explorer", () => {
   beforeEach(() => { entries.length = 0; });

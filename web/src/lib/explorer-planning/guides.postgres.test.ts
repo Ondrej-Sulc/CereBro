@@ -6,8 +6,9 @@ import { checkedState, newShareToken } from "../explorer-quest-runs/records";
 import { decodeState, encodeState, RunError } from "../explorer-quest-runs/state";
 import { guide, objective, progress, source as map } from "../explorer-quest-runs/test-fixtures";
 import { readableCounterState } from "./counter-state";
+import { publishedClassicCounters } from "./counter-stats";
 import { projectQuestSource } from "./graph";
-import { adviceDefinitionDigest, adviceSelect, loadGuideAdvice, type AdviceBinding } from "./guide-advice";
+import { adviceDefinitionDigest, adviceSelect, loadGuideAdvice, projectPublishedGuideAdvice, type AdviceBinding } from "./guide-advice";
 import { findPlanGuide, validateGuidePick } from "./guide-rules";
 import { loadBoundPlanGuides, loadPlanGuides, planGuideSelect } from "./guides";
 import { legacyDefinitionDigest, type LegacyBindingEntry } from "./legacy-bindings";
@@ -209,6 +210,14 @@ describe.skipIf(!connection)("Explorer guide visibility and projections on Postg
       expect(await variants()).toEqual([first, other].map(c => ({ a: { ...both, featuredIds: [c.id] } })));
       expect(JSON.stringify(await load())).not.toMatch(/account-|profile-|original-|private-|name-|discord|dr1|lg1/);
 
+      // The preview has no Explorer contributions, no linked Classic copy and no
+      // repeated profile votes, even if those inputs would clear the threshold.
+      const { classic: definitions } = projectPublishedGuideAdvice(map, [guide], catalog,
+        await tx.questPlan.findMany({ where: { status: "VISIBLE" }, select: adviceSelect }));
+      const preview = await publishedClassicCounters(tx, map, definitions);
+      expect(Object.values(preview)).toEqual([first, other].map(c => ({ a: { ...hidden, featuredIds: [c.id] } })));
+      expect(JSON.stringify(preview)).not.toMatch(/account-|profile-|original-|private-|name-|discord|dr1|lg1/);
+
       await tx.explorerQuestRun.updateMany({ where: { playerId: shared.playerId }, data: { shareToken: null } });
       expect(await variants()).toEqual([first, other].map(c => ({ a: { ...hidden, featuredIds: [c.id] } })));
       await tx.questPlan.update({ where: { id: "original-villain" }, data: { status: "ARCHIVED" } });
@@ -324,6 +333,18 @@ describe.skipIf(!connection)("Explorer guide visibility and projections on Postg
         a: { playerCount: null, picks: [], featuredIds: [defender.id] },
         b: active(3),
       });
+      const { classic } = projectPublishedGuideAdvice(map, [guide], catalog, [definition]);
+      const expected = await display();
+      expect(Object.values(await publishedClassicCounters(tx, map, classic))).toEqual([expected]);
+      // Simulate the original Classic schema in this disposable rollback transaction.
+      await tx.$executeRaw`ALTER TABLE "ExplorerQuestRun" RENAME TO "TestOnlyMissingExplorerRun"`;
+      expect(Object.values(await publishedClassicCounters(tx, map, classic))).toEqual([expected]);
+      await tx.playerQuestPlan.updateMany({ data: { isFeatured: false } });
+      expect(Object.values(await publishedClassicCounters(tx, map, classic))).toEqual([
+        { b: { ...active(3), featuredIds: [] } },
+      ]);
+      await tx.questPlan.update({ where: { id: questPlanId }, data: { status: "ARCHIVED" } });
+      expect(Object.values(await publishedClassicCounters(tx, map, classic))).toEqual([{}]);
     });
   }, 20_000);
 

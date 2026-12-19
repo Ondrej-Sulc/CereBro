@@ -1,6 +1,8 @@
 import { createHash } from "node:crypto";
 import type { Prisma } from "@prisma/client";
+import { isBetaEnvironment } from "../deployment-tier";
 import type { QuestSelectionRestrictions } from "../player-quest-selection";
+import { classicSnapshotKey, decodeClassicSnapshot } from "./classic-snapshot";
 import { withCounterStats, type ClassicCounterGuide } from "./counter-stats";
 import { reviewedGuideAdvice } from "./guide-advice-bindings";
 import { guideHref, publicGuideSlug } from "./guide-href";
@@ -111,57 +113,103 @@ function projectVariant(
   };
 }
 
+/** The snapshot operator and the planner must agree on every published variant. */
+export function projectPublishedGuideAdvice(
+  source: PlanSource, guides: PlanGuide[], champions: readonly { id: number }[],
+  quests: AdviceDefinition[],
+) {
+  const entries = matchingEntries(source, guides);
+  const classic: ClassicCounterGuide[] = [];
+  const definitions = new Map(quests.filter(q => q.status === "VISIBLE").map(q => [q.id, q]));
+  const playable = new Set(champions.map(champion => champion.id));
+  const display = guides.map(guide => {
+    const scope = guide.scopeKey;
+    // Leave fully authored guides in charge of their own content.
+    if ((scope !== "base" && !scope.startsWith("preset:")) || guide.videoUrl ||
+        guide.advice?.length || Object.values(guide.encounters).some(carriesAdvice)) return guide;
+    const candidates = entries.filter(entry => Object.hasOwn(entry.scopes, scope));
+    if (!candidates.length) return guide;
+    const { views } = legalViews(source, guide.rules);
+    const reachable = new Set(views.flatMap(view => [...view.keys()].flatMap(id => source.nodes[id].encounterIds)));
+    const placements = new Map(source.encounters.filter(e => reachable.has(e.id)).map(e => [e.id, e]));
+    const advice: GuideAdvice[] = [];
+    for (const entry of candidates) {
+      const quest = definitions.get(entry.questPlanId);
+      if (!quest || candidates.filter(other => other.questPlanId === entry.questPlanId).length !== 1 ||
+          adviceDefinitionDigest(quest) !== entry.definitionDigest) continue;
+      const variant = projectVariant(entry, quest, scope, placements, playable, source);
+      if (!variant) continue;
+      advice.push(variant);
+      // Classic never published objective picks. Pass only reviewed base placements to
+      // the optional aggregate, including mapped fights with no individual tips.
+      if (scope === "base") classic.push({
+        quest, placements: entry.scopes.base.placements, key: variant.key, definitionDigest: entry.definitionDigest,
+      });
+    }
+    return advice.length ? { ...guide, advice } : guide;
+  });
+  return { display, classic };
+}
+
+function matchingEntries(source: PlanSource, guides: PlanGuide[]) {
+  return reviewedGuideAdvice.filter(entry => entry.sourceKey === source.key &&
+    entry.sourceVersion === source.version && guides.some(g => Object.hasOwn(entry.scopes, g.scopeKey)));
+}
+
+type GuideClient = Pick<Prisma.TransactionClient, "questPlan" | "$queryRaw"> &
+  Partial<Pick<Prisma.TransactionClient, "systemConfig">>;
+
+function betaPreviewEnabled() {
+  // An explicit production tier takes priority over a conflicting branch or preview flag.
+  const tiers = [process.env.APP_ENV, process.env.NEXT_PUBLIC_APP_ENV, process.env.VERCEL_ENV];
+  return process.env.NEXT_PUBLIC_DEPLOYMENT_TIER === "beta" && isBetaEnvironment() &&
+    process.env.RAILWAY_ENVIRONMENT_NAME === "beta" &&
+    process.env.RAILWAY_GIT_BRANCH !== "main" && !tiers.some(tier => /^prod(uction)?$/i.test(tier?.trim() ?? ""));
+}
+
 /** Render-time only, after authentication, route and run validation. Public content is never cached
  * across requests or used in the migration, save, rule or sharing code paths. */
 export async function loadGuideAdvice(
-  source: PlanSource, guides: PlanGuide[], champions: readonly { id: number }[],
-  db?: Pick<Prisma.TransactionClient, "questPlan" | "$queryRaw">,
+  source: PlanSource, guides: PlanGuide[], champions: readonly { id: number; gameId?: string | null }[],
+  db?: GuideClient,
 ): Promise<PlanGuide[]> {
-  const entries = reviewedGuideAdvice.filter(entry => entry.sourceKey === source.key &&
-    entry.sourceVersion === source.version && guides.some(g => Object.hasOwn(entry.scopes, g.scopeKey)));
   const client = db ?? (await import("../prisma")).prisma;
-  const classic: ClassicCounterGuide[] = [];
-  let display = guides;
+  let published;
   try {
-    const ids = [...new Set(entries.map(entry => entry.questPlanId))];
+    const ids = [...new Set(matchingEntries(source, guides).map(entry => entry.questPlanId))];
     const quests = ids.length ? await client.questPlan.findMany({
       where: { status: "VISIBLE", id: { in: ids } }, select: adviceSelect,
     }) : [];
-    const definitions = new Map(quests.filter(q => q.status === "VISIBLE").map(q => [q.id, q]));
-    const playable = new Set(champions.map(champion => champion.id));
-    display = guides.map(guide => {
-      const scope = guide.scopeKey;
-      // Leave fully authored guides in charge of their own content.
-      if ((scope !== "base" && !scope.startsWith("preset:")) || guide.videoUrl ||
-          guide.advice?.length || Object.values(guide.encounters).some(carriesAdvice)) return guide;
-      const candidates = entries.filter(entry => Object.hasOwn(entry.scopes, scope));
-      if (!candidates.length) return guide;
-      const { views } = legalViews(source, guide.rules);
-      const reachable = new Set(views.flatMap(view => [...view.keys()].flatMap(id => source.nodes[id].encounterIds)));
-      const placements = new Map(source.encounters.filter(e => reachable.has(e.id)).map(e => [e.id, e]));
-      const advice: GuideAdvice[] = [];
-      for (const entry of candidates) {
-        const quest = definitions.get(entry.questPlanId);
-        if (!quest || candidates.filter(other => other.questPlanId === entry.questPlanId).length !== 1 ||
-            adviceDefinitionDigest(quest) !== entry.definitionDigest) continue;
-        const variant = projectVariant(entry, quest, scope, placements, playable, source);
-        if (!variant) continue;
-        advice.push(variant);
-        // Classic never published objective picks. Pass only reviewed base placements to
-        // the optional aggregate, including mapped fights with no individual tips.
-        if (scope === "base") classic.push({ quest, placements: entry.scopes.base.placements, key: variant.key });
-      }
-      return advice.length ? { ...guide, advice } : guide;
-    });
+    published = projectPublishedGuideAdvice(source, guides, champions, quests);
   } catch {
     // The main planner remains usable if this optional read fails. Never log query arguments or row contents.
     console.warn("Explorer guide advice could not be loaded.");
     return guides;
   }
+  const { display, classic } = published;
+  let snapshot = null;
+  if (classic.length && betaPreviewEnabled() && client.systemConfig) {
+    try {
+      const row = await client.systemConfig.findUnique({
+        where: { key: classicSnapshotKey(source.key) }, select: { value: true },
+      });
+      if (row) snapshot = decodeClassicSnapshot(row.value, source, classic, champions);
+    } catch {
+      console.warn("Explorer Classic preview could not be loaded.");
+    }
+  }
+  let live = display;
   try {
-    return await withCounterStats(client, source, display, classic);
+    live = await withCounterStats(client, source, display, classic);
   } catch {
     console.warn("Explorer counter statistics could not be loaded.");
-    return display;
   }
+  if (!snapshot) return live;
+  // Replace only whole fights, never combine counts or flags from two populations.
+  const { variants } = snapshot;
+  return live.map(guide => guide.scopeKey !== "base" ? guide : {
+    ...guide, advice: guide.advice?.map(variant => ({
+      ...variant, counterStats: { ...variant.counterStats, ...variants[variant.key] },
+    })),
+  });
 }
