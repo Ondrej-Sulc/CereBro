@@ -28,7 +28,7 @@ function fightEvidence(recommended:number[], stats?:CounterStats) {
       }
     }
   }
-  return {byChampion,total};
+  return {byChampion,total,classicSnapshotAt:stats?.classicSnapshotAt};
 }
 
 export function evidenceFor(planner:Planner,kind:PickKind) {
@@ -63,7 +63,7 @@ function addEvidence(candidates:PickCandidate[],byChampion:Evidence["byChampion"
 // the private roster. A counter appears once, carrying all of its sources.
 export function counterGroups(planner:Planner,champions:ReadonlyMap<number,RunChampion>) {
   const {draft,advice,limit,readOnly} = planner;
-  const {byChampion,total} = evidenceFor(planner,"counter");
+  const {byChampion,total,classicSnapshotAt} = evidenceFor(planner,"counter");
   const pool = [...byChampion.keys()].flatMap(id => {
     const champion = champions.get(id);
     return champion ? [readOnly ? {...champion,owned:[]} : champion] : [];
@@ -74,11 +74,12 @@ export function counterGroups(planner:Planner,champions:ReadonlyMap<number,RunCh
   const {candidates} = pickCandidates(pool,draft,"counter",limit,advice,{route:planner});
   const rows = addEvidence(candidates,byChampion);
   const named = rows.slice(0,namedCount);
-  const alternatives = rows.slice(named.length).filter(row => row.owned).sort(byRoster);
+  const alternatives = rows.slice(named.length).filter(row => row.owned)
+    .sort((a,b) => priority(a)-priority(b) || byRoster(a,b));
   const compare = (a:CounterRow,b:CounterRow) => (readOnly ? 0 : priority(a)-priority(b)) || byEvidence(a,b);
   named.sort(compare);
   return {
-    named, total, hasRoster:roster.length > 0, owned:rows.filter(row => row.owned).length,
+    named, total, classicSnapshotAt, hasRoster:roster.length > 0, owned:rows.filter(row => row.owned).length,
     recommended:named.filter(row => row.recommended),
     featured:named.filter(row => !row.recommended && row.featured),
     popular:named.filter(row => !row.recommended && !row.featured && row.players)

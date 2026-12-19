@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
+import { memo, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { Check, ChevronDown, LockKeyhole } from "lucide-react";
 import type { RunPick } from "@/lib/explorer-quest-runs/types";
 import type { CounterRow } from "./counter-list";
@@ -24,6 +24,7 @@ function RarityOptions({ label, copies, selectedStars, onChoose, onBlocked, outs
   onChoose:(stars:number)=>void; onBlocked:(message:string)=>void;
 }) {
   const [expanded,setExpanded] = useState(false);
+  const teamId = useId();
   const locked = copies.filter(copy => !copy.owned && copy.error);
   const visible = copies.filter(copy => copy.owned || !copy.error);
   const toggle = `${expanded ? "Hide" : "Show"} ${locked.length} locked ${locked.length === 1 ? "rarity" : "rarities"} for ${label}`;
@@ -33,6 +34,7 @@ function RarityOptions({ label, copies, selectedStars, onChoose, onBlocked, outs
     return <button key={copy.stars} type="button" data-owned={copy.owned}
       aria-disabled={Boolean(copy.error)} aria-pressed={selected}
       aria-label={copy.error ? `${description}, ${copy.error}` : description}
+      aria-describedby={copy.teamCopy ? teamId+"-"+copy.stars : undefined}
       title={copy.error ?? description}
       onClick={() => {
         if (copy.error) { onBlocked(`${label} · ${copy.stars}★ — ${copy.error}`); return; }
@@ -40,6 +42,7 @@ function RarityOptions({ label, copies, selectedStars, onChoose, onBlocked, outs
       }}>
       {copy.error ? <LockKeyhole size={11}/> : selected ? <Check size={12}/> : null}
       {copy.stars}★<small>{copy.owned ? `R${copy.rank}` : "Manual"}</small>
+      {copy.teamCopy && <small id={teamId+"-"+copy.stars}>On team</small>}
       {!outside && copy.outside && <small className={s.outside}>Outside guide</small>}
     </button>;
   }
@@ -116,7 +119,7 @@ function CopyOptions({planner,kind,row,picked,close,onPicked}:Item) {
           setWhy(""); setStars(value);
         }}
         onBlocked={message => {setWhy(message);setStars(null);}}/>
-      {copies.some(c => !c.owned) && <p className={s.subtle}>Manual copies are hypothetical.</p>}
+      {copies.some(c => !c.owned && !c.error) && <p className={s.subtle}>Manual copies are hypothetical.</p>}
       {(copy?.outside || row.outside) && <p className={s.guideHints}>Outside guide · This copy is allowed for your run.</p>}
       {why && <p role="status" className={s.warning}>{why}</p>}
       {losesPrefight && <p role="status" className={s.warning}>Replacing this counter also clears its pre-fight.</p>}
@@ -133,19 +136,21 @@ function CopyOptions({planner,kind,row,picked,close,onPicked}:Item) {
 }
 
 type GridControls = Controls & {
+  ownedOnly?:boolean;
   total?:number | null;
-  preview:number | null;
   setPreview:(id:number | null)=>void;
 };
 
-function ChampionTile({row,planner,kind,total,preview,setPreview,onPicked}:GridControls & {row:CounterRow}) {
+const ChampionTile = memo(function ChampionTile({
+  row,planner,kind,total,open,setPreview,onPicked,ownedOnly,
+}:GridControls & {row:CounterRow; open:boolean}) {
   const {champion,copies} = row;
   const {readOnly,canEdit,focused,profileId,selections,team} = planner;
   const trigger = useRef<HTMLButtonElement>(null);
   const id = useId();
   const picked = focused && kind !== "synergy" ? selections[focused.id]?.[kind] ?? null : null;
-  const active = picked?.championId === champion.id;
-  const open = preview === champion.id;
+  const active = picked?.championId === champion.id &&
+    (picked.stars == null || copies.some(copy => copy.stars === picked.stars));
   // Only a single unambiguous owned copy can be assigned from the tile.
   // Never pick a manual rarity or clear a paired pre-fight with one tap.
   const only = copies.length === 1 ? copies[0] : null;
@@ -153,7 +158,7 @@ function ChampionTile({row,planner,kind,total,preview,setPreview,onPicked}:GridC
   const direct = onPicked && !picked && !paired && only?.owned && !only.error && !only.outside;
   const role = kind === "prefight" ? "pre-fight" : kind;
   const summary = <CounterSummary row={row} total={total} guest={!profileId} readOnly={readOnly}
-    inTeam={team.has(champion.id)} picked={active} selectedStars={active ? picked.stars : null} catalog={!!onPicked}/>;
+    inTeam={team.has(champion.id)} picked={active} selectedStars={active ? picked.stars : null} ownedOnly={ownedOnly}/>;
   function close() {
     setPreview(null);
     trigger.current?.focus({preventScroll:true});
@@ -186,10 +191,12 @@ function ChampionTile({row,planner,kind,total,preview,setPreview,onPicked}:GridC
         row={row} picked={picked} close={close} onPicked={onPicked}/>
     </li>}
   </>;
-}
+});
 
-export function ChampionGrid({rows,label,...controls}:GridControls & { rows:CounterRow[]; label:string }) {
-  return <ul className={c.grid} aria-label={label}>
-    {rows.map(row => <ChampionTile key={row.champion.id} row={row} {...controls}/>)}
+export function ChampionGrid({id,rows,label,preview,...controls}:GridControls & {
+  id?:string; rows:CounterRow[]; label:string; preview:number | null;
+}) {
+  return <ul id={id} className={c.grid} aria-label={label}>
+    {rows.map(row => <ChampionTile key={row.champion.id} row={row} open={preview === row.champion.id} {...controls}/>)}
   </ul>;
 }

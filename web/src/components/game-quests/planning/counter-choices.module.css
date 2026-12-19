@@ -74,6 +74,17 @@
 .recommended,.outside { color:var(--p-gold); }
 .featured { color:#d5b9ff; }
 .popular { color:var(--p-aqua); }
+.morePopular {
+  display:flex;
+  align-items:center;
+  margin-left:auto;
+  min-height:40px;
+  font-size:12px;
+  font-weight:550;
+  gap:4px;
+}
+.morePopular:hover { text-decoration:underline; }
+.morePopular[aria-expanded=true] svg { transform:rotate(180deg); }
 .owned { color:#82e7d4; }
 .blocked { color:var(--p-rose); }
 .browse {
@@ -89,6 +100,17 @@
   border-radius:9px;
 }
 .browse:hover:not(:disabled) { background:#173850; }
+.otherGuide {
+  display:flex;
+  align-items:center;
+  gap:6px;
+  min-height:42px;
+  color:var(--p-aqua);
+  font-size:12px;
+  font-weight:600;
+  text-align:left;
+}
+.otherGuide:hover { text-decoration:underline; }
 .usageNote { font-size:12px; color:#b5ccde; }
 .usageNote button { min-height:34px; text-align:left; font-variant-numeric:tabular-nums; }
 .usageNote button:hover { color:var(--p-aqua); }
@@ -97,6 +119,12 @@
 .usageNote[data-compact=true] > button { justify-content:center; width:36px; min-height:40px; border-radius:8px; }
 .usageNote[data-compact=true] > div { flex-basis:100%; order:1; }
 .rules:empty { display:none; }
+.filters[data-count] { gap:5px; }
+.filters[data-count] button { padding:5px 7px; min-height:40px; }
+@media (max-width:415px) {
+  .filters[data-count="6"] { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); }
+  .filters[data-count="6"] button { padding-inline:3px; }
+}
 
 /* Keep spare cells empty in a short group, so portraits line up across
    sections. Dense flow fills the rest of the open tile's row before the tray. */
@@ -185,7 +213,10 @@ button.tile:hover:not(:disabled),button.tile[aria-expanded=true] { border-color:
 }
 .ownership,.info .featured { font-size:11px; font-weight:540; gap:2px; }
 .ownership { color:#bfccdc; font-variant-numeric:tabular-nums; }
-.ownership b { white-space:nowrap; font-weight:700; }
+.copyLabel,.copyLabel b { display:flex; align-items:center; justify-content:center; gap:2px; }
+.copyLabel { flex-wrap:wrap; gap:1px 3px; }
+.copyLabel b { white-space:nowrap; font-weight:700; }
+.ownership[data-owned-only=true] { margin-top:auto; font-size:12px; }
 @media (max-width:620px) {
   .soloRule { padding-inline:12px; }
   .usageNote button { min-height:38px; }

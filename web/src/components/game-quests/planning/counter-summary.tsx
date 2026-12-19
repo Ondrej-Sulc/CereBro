@@ -22,14 +22,19 @@ export function fightAdviceLabels({guide,advice}:Planner,id:string) {
   });
 }
 
-export function PickSources({rows,total,guided,compact=false}:{
-  rows:CounterRow[];total?:number|null;guided:boolean;compact?:boolean;
+export function PickSources({rows,total,guided,compact=false,classicSnapshotAt}:{
+  rows:CounterRow[];total?:number|null;guided:boolean;compact?:boolean;classicSnapshotAt?:string;
 }) {
   const [open,setOpen] = useState(false);
   const id = useId();
   const players = total && total >= 3 && rows.some(row => row.players) ? total : null;
-  if (!players && !guided && !rows.some(row => row.featured)) return null;
-  const label = players ? `Picks & usage · ${players.toLocaleString("en-US")} players` : "How picks work";
+  const featured = rows.some(row => row.featured);
+  if (!players && !guided && !featured) return null;
+  const date = classicSnapshotAt && (players || featured)
+    ? new Date(classicSnapshotAt).toLocaleDateString("en-GB",{dateStyle:"medium",timeZone:"UTC"}) : null;
+  const counts = players && players.toLocaleString("en-US")+" players";
+  const label = date ? `Classic · ${date} UTC${counts ? " · "+counts : ""}` :
+    counts ? "Usage · "+counts : "How picks work";
   return <div className={c.usageNote} data-compact={compact}>
     <button type="button" aria-label={label} title={compact ? label : undefined}
       aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>
@@ -39,8 +44,9 @@ export function PickSources({rows,total,guided,compact=false}:{
     <div id={id} hidden={!open}>
       {open && <>
         {guided && <p>The star marks a champion the guide author recommends for this fight.</p>}
-        <p>Featured picks come from public plans by this guide’s featured players.</p>
-        <p>Percentages show the share of players who picked each counter for this fight in public or shared plans.
+        <p>Featured picks come from public Classic plans by this guide’s featured players.</p>
+        <p>Percentages show the share of players who chose each counter for this fight in {date ?
+          "Classic plans across the published guides" : "public or shared plans"}.
           A player can use different counters on different runs. Only picks by at least three players show a percentage.</p>
       </>}
     </div>
@@ -62,22 +68,22 @@ type SummaryProps = {
   readOnly?:boolean;
   picked?:boolean;
   selectedStars?:number | null;
+  ownedOnly?:boolean;
   inTeam?:boolean;
-  catalog?:boolean;
 };
 
-function Ownership({row,guest,selectedStars}:Pick<SummaryProps,"row"|"guest"|"selectedStars">) {
+function Ownership({row,guest,selectedStars,ownedOnly}:Pick<SummaryProps,"row"|"guest"|"selectedStars"|"ownedOnly">) {
   const owned = row.copies.filter(copy => copy.owned);
   const selected = row.copies.find(copy => copy.stars === selectedStars);
   const best = owned.find(copy => copy.stars === selectedStars) ??
     owned.find(copy => !copy.error && !copy.outside) ?? owned.find(copy => !copy.error) ?? owned[0];
   const manual = row.copies.find(copy => !copy.owned && !copy.error && !copy.outside);
-  return <span className={c.ownership}>
-    {best ? <span className={best.error ? c.blocked : c.owned}>
-      Owned · <b>{best.stars}★ R{best.rank}</b>
+  return <span className={c.ownership} data-owned-only={ownedOnly}>
+    {best ? <span className={`${c.copyLabel} ${best.error ? c.blocked : c.owned}`}>
+      <span className={ownedOnly ? "sr-only" : undefined}>Owned<span className="sr-only"> · </span></span>
+      <b>{best.error && <LockKeyhole size={11} aria-label="Locked"/>}{best.stars}★ R{best.rank}</b>
     </span> : !guest && <span>Not in roster</span>}
-    {best?.error && row.hasEligible && <span className={c.blocked}>Owned locked</span>}
-    {(best?.outside || row.outside) && <span className={c.outside}>Outside guide</span>}
+    {(selected?.outside ?? best?.outside ?? row.outside) && <span className={c.outside}>Outside guide</span>}
     {!row.hasEligible ? <span className={c.blocked}>Unavailable</span> :
       selected && !selected.owned ? <span>Manual {selected.stars}★</span> :
       !best ? guest && <span>Manual</span> :
@@ -86,10 +92,11 @@ function Ownership({row,guest,selectedStars}:Pick<SummaryProps,"row"|"guest"|"se
 }
 
 /** Same attribution and usage whether browsing the fight or searching the catalog. */
-export function CounterSummary({row,total,guest,readOnly,picked,selectedStars,inTeam,catalog}:SummaryProps) {
+export function CounterSummary({row,total,guest,readOnly,picked,selectedStars,inTeam,ownedOnly}:SummaryProps) {
   const {champion,recommended,featured,copies} = row;
-  const suggested = recommended && (!catalog || (row.hasEligible && !row.outside));
   const owned = copies.filter(copy => copy.owned).length;
+  const onTeam = copies.filter(copy => copy.teamCopy);
+  const showTeam = inTeam && (copies[0]?.teamCopy === undefined || onTeam.length > 0);
   const className = champion.class[0]+champion.class.slice(1).toLowerCase();
   const color = getChampionClassColors(champion.class).color;
   return <>
@@ -100,8 +107,8 @@ export function CounterSummary({row,total,guest,readOnly,picked,selectedStars,in
         <Image src={CLASS_ICONS[champion.class]} width={15} height={15} alt={className} unoptimized/>
       </span>
       <span className={c.marks}>
-        {suggested && <span className={c.recommended} title="Recommended by the guide">
-          <Star fill="currentColor" size={13}/><span className="sr-only">{catalog ? "Suggested" : "Recommended"}</span>
+        {recommended && <span className={c.recommended} title="Recommended by the guide">
+          <Star fill="currentColor" size={13}/><span className="sr-only">Recommended</span>
         </span>}
         {!readOnly && row.reason && <span className={c.blocked} title={row.reason}>
           <LockKeyhole size={13}/><span className="sr-only">{row.reason}</span>
@@ -110,11 +117,11 @@ export function CounterSummary({row,total,guest,readOnly,picked,selectedStars,in
       </span>
       <Usage players={row.players} total={total}/>
       {picked ? <span className={c.picked}><Check size={12} strokeWidth={3}/>Picked</span> :
-        inTeam && <span className={c.inTeam}>On team</span>}
+        showTeam && <span className={c.inTeam}>{onTeam.length === 1 ? `Team ${onTeam[0].stars}★` : "On team"}</span>}
     </span>
     <span className={c.info}>
       <strong title={champion.name}>{champion.name}</strong>
-      {!readOnly && <Ownership row={row} guest={guest} selectedStars={selectedStars}/>}
+      {!readOnly && <Ownership row={row} guest={guest} selectedStars={selectedStars} ownedOnly={ownedOnly}/>}
       {featured && <span className={c.featured}><Sparkles size={11}/>Featured</span>}
     </span>
   </>;

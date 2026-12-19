@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Search } from "lucide-react";
 import { ChampionGrid } from "./champion-grid";
 import { wheelFightRequirement } from "@/lib/explorer-planning/wheel-rules";
@@ -20,6 +20,8 @@ export function RosterPicker({ planner, kind, close, ownedOnly=false }: {
   const [selectedFilter, setFilter] = useState<Filter>(ownedOnly || kind === "synergy" ? "owned" : "all");
   const [classFilter, setClassFilter] = useState("");
   const [more, setMore] = useState(24);
+  const body = useRef<HTMLDivElement>(null);
+  const focusIndex = useRef<number | null>(null);
   const [preview,setPreview] = useState<number | null>(null);
   const fight = kind === "synergy" ? null : focused;
   const classes = useMemo(() => [...new Set(champions.map(champion => champion.class))].sort(), [champions]);
@@ -27,7 +29,7 @@ export function RosterPicker({ planner, kind, close, ownedOnly=false }: {
   const filters: [Filter,string][] = [["all","All"]];
   if (champions.some(champion => champion.owned.length)) filters.push(["owned","My roster"]);
   if (team.size) filters.push(["team","Team"]);
-  if (champions.some(c => evidence.byChampion.get(c.id)?.recommended)) filters.push(["suggested","Suggested"]);
+  if (champions.some(c => evidence.byChampion.get(c.id)?.recommended)) filters.push(["suggested","Recommended"]);
   if (champions.some(c => evidence.byChampion.get(c.id)?.featured)) filters.push(["featured","Featured"]);
   if (champions.some(c => evidence.byChampion.get(c.id)?.players)) filters.push(["popular","Popular"]);
   const filter = filters.some(([id]) => id === selectedFilter) ? selectedFilter : "all";
@@ -49,6 +51,16 @@ export function RosterPicker({ planner, kind, close, ownedOnly=false }: {
     ...adviceLabels(advice.restrictions),...fightAdviceLabels(planner,fight.id),
   ].filter(label => !nativeSeven || label !== "7★") : [];
 
+  // Keyboard activation must enter the newly revealed page, even when
+  // its last button disappears. A touch scroll keeps its current position.
+  useLayoutEffect(() => {
+    if (focusIndex.current == null) return;
+    const first = body.current?.querySelectorAll<HTMLButtonElement>("li[data-eligible] > button")[focusIndex.current];
+    focusIndex.current = null;
+    first?.focus({preventScroll:true});
+    first?.scrollIntoView?.({block:"nearest"});
+  },[more]);
+
   function reset() {
     setMore(24);
     setPreview(null);
@@ -66,12 +78,12 @@ export function RosterPicker({ planner, kind, close, ownedOnly=false }: {
           {classes.map(c => <option key={c} value={c}>{c[0]+c.slice(1).toLowerCase()}</option>)}
         </select>
       </div>
-      {filters.length > 1 && <div className={s.filters} role="group" aria-label="Champion filters">
+      {filters.length > 1 && <div className={`${s.filters} ${c.filters}`} data-count={filters.length} role="group" aria-label="Champion filters">
         {filters.map(([id,label]) => <button key={id} type="button" aria-pressed={filter === id}
           onClick={() => {setFilter(id); reset();}}>{label}</button>)}
       </div>}
     </div>
-    <div className={s.dialogBody} key={JSON.stringify([filter,term,classFilter])}>
+    <div ref={body} className={s.dialogBody} key={JSON.stringify([filter,term,classFilter])}>
       <div className={c.rules}>
         {wheel && <p className={s.rules}>{wheel}</p>}
         {kind === "prefight" && planner.solo && <p className={s.rules}>Use the same champion and star level as the counter.</p>}
@@ -79,13 +91,16 @@ export function RosterPicker({ planner, kind, close, ownedOnly=false }: {
         {guide.championRequirement && !guide.championRequirement.resolved &&
           <p className={s.subtle}>Unverified rule · {guide.championRequirement.label}</p>}
         {guideHints.length > 0 && <p className={s.subtle}>For this guide · {guideHints.join(" · ")}</p>}
-        <PickSources rows={matches} total={evidence.total}
+        <PickSources rows={matches} total={evidence.total} classicSnapshotAt={evidence.classicSnapshotAt}
           guided={kind === "counter" && !!fight && planner.guidance.has(fight.id)}/>
       </div>
       {!matches.length && <p className={s.empty}>No champions match these filters.</p>}
       <ChampionGrid label="Available champions" rows={matches.slice(0,more)} planner={planner}
-        kind={kind} preview={preview} setPreview={setPreview} total={evidence.total} onPicked={close}/>
-      {matches.length > more && <button type="button" className={s.secondary} onClick={() => setMore(n => n + 36)}>More champions · {matches.length - more} left</button>}
+        kind={kind} preview={preview} setPreview={setPreview} total={evidence.total} onPicked={close} ownedOnly={filter === "owned"}/>
+      {matches.length > more && <button type="button" className={s.secondary} onClick={event => {
+        focusIndex.current = event.detail === 0 ? more : null;
+        setMore(n => n+36);
+      }}>More champions · {matches.length - more} left</button>}
     </div>
   </PlanDialog>;
 }

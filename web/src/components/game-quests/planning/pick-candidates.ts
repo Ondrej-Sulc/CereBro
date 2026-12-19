@@ -1,12 +1,13 @@
 import { validateGuidePick } from "@/lib/explorer-planning/guide-rules";
-import { routeEligibilityConflict } from "@/lib/explorer-planning/route-eligibility";
+import { isEpochRoute, routeEligibilityConflict } from "@/lib/explorer-planning/route-eligibility";
 import { runChampionStars, toRunRosterEntry } from "@/lib/explorer-quest-runs/champion";
 import {
-  unlimitedSwapsSelectionConflictReason, validateRosterEntryForQuestSelection,
+  championRarityKey, unlimitedSwapsSelectionConflictReason, validateRosterEntryForQuestSelection,
   type QuestSelectionAssignment, type QuestSelectionRosterEntry,
 } from "@/lib/player-quest-selection";
 import type { GuideAdvice } from "@/lib/explorer-planning/guide-types";
-import type { RunChampion } from "@/lib/explorer-quest-runs/types";
+import type { RouteEncounter } from "@/lib/explorer-planning/route-types";
+import type { RunChampion, RunPick } from "@/lib/explorer-quest-runs/types";
 import { activeTeam, type Draft } from "./run-draft";
 import type { Planner } from "./use-run-planner";
 
@@ -18,6 +19,28 @@ type Options = {
   // The displayed subset may omit teammates that affect gate eligibility.
   route?:Pick<Planner,"source" | "champions" | "pairedPrefight" | "readOnly">;
 };
+
+// Epoch counts copies. Other teams keep one slot per champion, even if a
+// different star level is assigned later on the route.
+export function teamSlots(draft:Draft, byCopy:boolean) {
+  const slots = new Map<string,{pick:RunPick;fight?:RouteEncounter;synergy:boolean}>();
+  function add(pick:RunPick,fight?:RouteEncounter) {
+    const rarity = byCopy ? championRarityKey(pick.championId,pick.stars) : null;
+    const key = rarity ?? String(pick.championId);
+    const slot = slots.get(key);
+    if (!slot) slots.set(key,{pick,fight,synergy:!fight});
+    else if (!fight) slot.synergy = true;
+  }
+  for (const fight of draft.route.encounters) {
+    const row = draft.selections[fight.id];
+    if (row?.counter) add(row.counter,fight);
+    if (row?.prefight) add(row.prefight,fight);
+  }
+  for (const championId of draft.synergyChampionIds) {
+    add({championId,stars:draft.synergyStars[championId] ?? null});
+  }
+  return slots;
+}
 
 /** Advisory fit is separate from the rules that actually govern an assignment. */
 export function fitsAdvice(advice:GuideAdvice, fight:string, entry:QuestSelectionRosterEntry) {
@@ -32,16 +55,18 @@ export function pickCandidates(champions: RunChampion[], draft: Draft, kind: Pic
     fightId:draft.focus, role:kind, pairedPrefight:options.route?.pairedPrefight,
   } : undefined;
   const occupied = activeTeam(draft, replacing);
+  const teamCopies = options.route && isEpochRoute(options.route.source) ? teamSlots(draft,true) : null;
   const swaps = draft.guide.unlimitedSwaps ? draft.route.encounters.map(({id}) => {
     const counter = draft.selections[id]?.counter;
     return {questEncounterId:id, selectedChampionId:counter?.championId, selectedChampionStars:counter?.stars};
   }) : null;
   return { occupied, candidates:champions.map(champion =>
-    candidate(champion, draft, kind, occupied, limit, swaps, advice, options)) };
+    candidate(champion, draft, kind, occupied, limit, swaps, advice, options, teamCopies)) };
 }
 
 function candidate(champion: RunChampion, draft: Draft, kind: PickKind, occupied: Set<number>, limit: number,
-  swaps:QuestSelectionAssignment[] | null, advice:GuideAdvice | undefined, {filter,route}:Options) {
+  swaps:QuestSelectionAssignment[] | null, advice:GuideAdvice | undefined, {filter,route}:Options,
+  teamCopies:ReturnType<typeof teamSlots> | null) {
   const role = kind === "counter" ? "prefight" : "counter";
   const fight = kind !== "synergy" ? draft.focus : null;
   let reason: string | null = null;
@@ -54,8 +79,12 @@ function candidate(champion: RunChampion, draft: Draft, kind: PickKind, occupied
   }
   // Calculate the summary from the visible copies. A manual 7★ cannot
   // qualify an owned 6★ when browsing only the player's roster.
-  const rarities = runChampionStars(champion).filter(stars =>
-    filter !== "owned" || champion.owned.some(owned => owned.stars === stars));
+  const onTeam = (stars:number) => teamCopies?.has(championRarityKey(champion.id,stars)!);
+  const rarities = runChampionStars(champion).filter(stars => {
+    if (filter === "owned") return champion.owned.some(owned => owned.stars === stars);
+    if (filter === "team" && teamCopies) return onTeam(stars);
+    return true;
+  });
   const copies = rarities.map(stars => {
     const entry = toRunRosterEntry(champion, stars);
     const check = validateGuidePick(draft.guide, entry, fight, kind);
@@ -71,7 +100,7 @@ function candidate(champion: RunChampion, draft: Draft, kind: PickKind, occupied
         role:kind,fightId:fight,pick:{championId:champion.id,stars},
       }) : null);
     const outside = !blocked && kind === "counter" && !!fight && !!advice && !fitsAdvice(advice,fight,entry);
-    return { stars, rank:entry.rank, owned:!entry.isUnowned, outside, error:blocked };
+    return { stars, teamCopy:onTeam(stars), rank:entry.rank, owned:!entry.isUnowned, outside, error:blocked };
   }).sort((a,b) => Number(b.owned)-Number(a.owned) || b.stars-a.stars);
   const hasEligible = copies.some(copy => !copy.error);
   const outside = copies.some(copy => copy.outside) && !copies.some(copy => !copy.error && !copy.outside);

@@ -9,13 +9,12 @@ import { RUN_REVIVES_MAX, type RunChampion, type RunPick } from "@/lib/explorer-
 import type { RouteEncounter } from "@/lib/explorer-planning/route-types";
 import { hasSingleUseCounters, isEpochRoute } from "@/lib/explorer-planning/route-eligibility";
 import { wheelFightRequirement } from "@/lib/explorer-planning/wheel-rules";
-import { championRarityKey } from "@/lib/player-quest-selection";
 import { NodeReader } from "./node-reader";
 import { championLabel, Portrait, restrictionLabels } from "./plan-ui";
 import { RosterPicker } from "./roster-picker";
 import { CounterChoices } from "./counter-choices";
 import { FightGuide, GuideSelector } from "./fight-guide";
-import { pickCandidates, type PickKind } from "./pick-candidates";
+import { pickCandidates, teamSlots, type PickKind } from "./pick-candidates";
 import { emptySelection } from "./run-draft";
 import type { PlanScreenProps } from "./scene";
 import type { Planner } from "./use-run-planner";
@@ -56,34 +55,12 @@ function RequiredTeam({ planner, champions }: { planner:Planner; champions:Champ
   </details>;
 }
 
-// Epoch counts copies. Other teams keep one slot per champion, even if a
-// different star level is assigned later on the route.
-function teamSlots({draft,route}:Planner, byCopy:boolean) {
-  const slots = new Map<string,{pick:RunPick;fight?:RouteEncounter;synergy:boolean}>();
-  function add(pick:RunPick,fight?:RouteEncounter) {
-    const rarity = byCopy ? championRarityKey(pick.championId,pick.stars) : null;
-    const key = rarity ?? String(pick.championId);
-    const slot = slots.get(key);
-    if (!slot) slots.set(key,{pick,fight,synergy:!fight});
-    else if (!fight) slot.synergy = true;
-  }
-  for (const fight of route.encounters) {
-    const row = draft.selections[fight.id];
-    if (row?.counter) add(row.counter,fight);
-    if (row?.prefight) add(row.prefight,fight);
-  }
-  for (const championId of draft.synergyChampionIds) {
-    add({championId,stars:draft.synergyStars[championId] ?? null});
-  }
-  return slots;
-}
-
 function Team({ planner, champions, choose, show }: {
   planner:Planner; champions:Champions; choose:Chooser; show:(fight:RouteEncounter)=>void;
 }) {
   const { limit, draft, canEdit, tooMany, readOnly } = planner;
   const byCopy = isEpochRoute(planner.source);
-  const team = teamSlots(planner,byCopy);
+  const team = teamSlots(draft,byCopy);
   const soloRule = hasSingleUseCounters(planner.source)
     ? "Solo fights · One use per champion and star level." : "One champion per fight.";
   if (planner.solo && !team.size && !draft.guide.requiredTeam && !planner.conflict) {
