@@ -22,15 +22,15 @@ export async function getRunChampions(
     profileId
       ? db.roster.findMany({
           where: { playerId: profileId, ...(ids && { championId: { in: ids } }) },
-          select: { championId: true, stars: true, rank: true },
+          select: { championId: true, stars: true, rank: true, isAwakened: true },
           orderBy: [{ stars: "desc" }, { rank: "desc" }],
         })
       : [],
   ]);
   const roster = new Map<number, RunChampion["owned"]>();
-  for (const { championId, stars, rank } of owned) {
+  for (const { championId, stars, rank, isAwakened } of owned) {
     const copies = roster.get(championId) ?? [];
-    copies.push({ stars, rank });
+    copies.push({ stars, rank, isAwakened });
     roster.set(championId, copies);
   }
   return champions.map(champion => {

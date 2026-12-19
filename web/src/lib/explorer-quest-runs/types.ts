@@ -52,7 +52,7 @@ export type RunChampion = {
   tags: string[];
   tagRefs: { id: number; name: string }[];
   obtainable: number[];
-  owned: { stars: number; rank: number }[];
+  owned: { stars: number; rank: number; isAwakened?: boolean }[];
 };
 
 export type RunWorkspace = {

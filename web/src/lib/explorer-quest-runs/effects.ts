@@ -8,18 +8,24 @@ export type RunEffectIndex = {
   champions: Record<string, number[]>;
   /** Effects for which every recorded solo source has an activation condition. */
   conditional?: Record<string, number[]>;
+  /** Kit requirements only. The awakening status of an owned copy stays private. */
+  requiresAwakening?: Record<string, number[]>;
   /** Champion ID → effect ID → available stars, omitted for unrestricted sources. */
   rarities?: Record<string, Record<string, number[]>>;
 };
 
-export function matchesRunEffects(index: RunEffectIndex, championId: number, stars: number, selected: readonly number[]) {
+export function matchesRunEffects(
+  index: RunEffectIndex, championId: number, stars: number, selected: readonly number[], isAwakened?: boolean,
+) {
   const available = index.champions[championId];
   const restrictions = index.rarities?.[championId];
-  return selected.every(id => available?.includes(id) && (!restrictions?.[id] || restrictions[id].includes(stars)));
+  const unavailable = isAwakened === false ? index.requiresAwakening?.[championId] : undefined;
+  return selected.every(id => available?.includes(id) && !unavailable?.includes(id) &&
+    (!restrictions?.[id] || restrictions[id].includes(stars)));
 }
 
 export function hasConditionalRunEffects(index: RunEffectIndex, championId: number, selected: readonly number[]) {
-  return selected.some(id => index.conditional?.[championId]?.includes(id));
+  return selected.some(id => index.conditional?.[championId]?.includes(id) || index.requiresAwakening?.[championId]?.includes(id));
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -35,11 +41,12 @@ function isRunEffect(effect: unknown): effect is RunEffect {
 
 function isRunEffectIndex(index: unknown): index is RunEffectIndex {
   if (!isRecord(index)) return false;
-  const { effects, champions, conditional, rarities } = index;
+  const { effects, champions, conditional, requiresAwakening, rarities } = index;
   if (!Array.isArray(effects) || !effects.every(isRunEffect)) return false;
   const effectIds = (entries: unknown) => isRecord(entries) && Object.values(entries).every(ids =>
     Array.isArray(ids) && ids.every(id => Number.isInteger(id) && id >= 0 && id < effects.length));
   return effectIds(champions) && (conditional === undefined || effectIds(conditional)) &&
+    (requiresAwakening === undefined || effectIds(requiresAwakening)) &&
     (rarities === undefined || (isRecord(rarities) && Object.values(rarities).every(byEffect =>
       isRecord(byEffect) && Object.values(byEffect).every(stars => Array.isArray(stars) && stars.every(Number.isInteger)))));
 }

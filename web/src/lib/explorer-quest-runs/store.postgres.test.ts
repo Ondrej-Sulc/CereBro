@@ -177,6 +177,7 @@ describe.skipIf(!process.env.EXPLORER_RUN_TEST_DATABASE_URL)("Explorer run stora
     const anon = await getRunWorkspace(source);
     expect(anon).toMatchObject({ signedIn: false, profileId: null, runs: [], run: null });
     expect(anon?.champions.every(c => c.owned.length === 0)).toBe(true);
+    expect(JSON.stringify(anon)).not.toContain("isAwakened");
     expect(await saveExplorerRun(draft)).toMatchObject({ ok: false, code: "auth" });
     expect(await prisma.explorerQuestRun.count()).toBe(0);
     session.player = "player";
@@ -185,7 +186,8 @@ describe.skipIf(!process.env.EXPLORER_RUN_TEST_DATABASE_URL)("Explorer run stora
     const data = await getRunWorkspace(source, { run: saved.id });
     expect(data?.run).toEqual(saved);
     expect(data?.champions.map(c => c.id)).toEqual([1, 2, 3]);
-    expect(data?.champions[0].owned).toEqual([{ stars: 7, rank: 2 }]);
+    expect(data?.champions[0].owned).toEqual([{ stars: 7, rank: 2, isAwakened: true }]);
+    expect(JSON.stringify(saved)).not.toContain("isAwakened");
     expect(data?.champions[1].owned).toEqual([]);
     expect(await prisma.questPlan.count()).toBe(0);
     session.player = null;
@@ -301,7 +303,7 @@ describe.skipIf(!process.env.EXPLORER_RUN_TEST_DATABASE_URL)("Explorer run stora
     expect(output?.run?.selections).toEqual({ a: progress.selections.a });
     expect(output?.run?.inactiveChoices).toEqual({});
     expect(output?.champions.every(champion => !champion.owned.length)).toBe(true);
-    for (const secret of [share, saved.id, "987654321012345678", "Private player", "sourceDigest"]) {
+    for (const secret of [share, saved.id, "987654321012345678", "Private player", "sourceDigest", "isAwakened"]) {
       expect(JSON.stringify(output)).not.toContain(secret);
     }
     expect(await getRunWorkspace(source, { share, run: saved.id })).toBeNull();

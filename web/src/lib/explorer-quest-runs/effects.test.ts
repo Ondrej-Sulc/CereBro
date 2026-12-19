@@ -3,10 +3,14 @@ import { overviewSourceHash } from "@cerebro/core/domain/champion-overview-summa
 import { resistanceEvidenceHash } from "@cerebro/core/domain/champion-resistance-classification";
 import { GET } from "@/app/api/champions/quest-effects/route";
 import { clearCache } from "@/lib/cache";
+import { prisma } from "@/lib/prisma";
+import { getRunChampions } from "./catalog";
 import { hasConditionalRunEffects, loadRunEffects, matchesRunEffects, type RunEffectIndex } from "./effects";
 
-const db = vi.hoisted(() => ({ links: vi.fn(), resistances: vi.fn(), texts: vi.fn() }));
+const db = vi.hoisted(() => ({ links: vi.fn(), resistances: vi.fn(), texts: vi.fn(), champions: vi.fn(), roster: vi.fn() }));
 vi.mock("@/lib/prisma", () => ({ prisma: {
+  champion: { findMany: db.champions },
+  roster: { findMany: db.roster },
   championAbilityLink: { findMany: db.links },
   championAbilityResistance: { findMany: db.resistances },
   championAbilityText: { findMany: db.texts },
@@ -99,6 +103,7 @@ describe("public planner kit index", () => {
       ],
       champions: { "7": [0, 1], "8": [0], "9": [1], "10": [2], "11": [3], "13": [4] },
       conditional: { "7": [1], "9": [1] },
+      requiresAwakening: { "9": [1] },
     });
     expect(matchesRunEffects(index, 7, 7, [0, 1])).toBe(true);
     expect(matchesRunEffects(index, 8, 7, [1])).toBe(false);
@@ -106,6 +111,52 @@ describe("public planner kit index", () => {
     clearCache("all-champions-", true);
     db.links.mockResolvedValue([...links].reverse());
     expect(await (await GET()).json()).toEqual(index);
+  });
+
+  it("requires awakening only for exclusively signature sources of that effect and direction", async () => {
+    db.links.mockResolvedValue([
+      { ...base, source: "Signature Ability: Inflict, Debuff" },
+      { ...base, id: 2, source: "Always active", effectDirection: "GAIN" },
+      { ...base, id: 3, source: "Awakened", type: "IMMUNITY" },
+      { ...base, id: 4, source: "Dupe, Passive", type: "IMMUNITY" },
+      { ...base, id: 5, championId: 8, type: "IMMUNITY", source: "Dupe" },
+      { ...base, id: 6, championId: 8, type: "IMMUNITY", source: "During Special Attack 1" },
+      { ...base, id: 7, championId: 9, source: "When the opponent is awakened" },
+    ]);
+    const index = await (await GET()).json();
+    expect(index.requiresAwakening).toEqual({ "7": [1, 2] });
+    expect(index.conditional).toEqual({ "7": [1, 2], "8": [2], "9": [1] });
+    expect(matchesRunEffects(index, 7, 7, [1, 2], true)).toBe(true);
+    expect(matchesRunEffects(index, 7, 6, [1], false)).toBe(false);
+    expect(matchesRunEffects(index, 7, 6, [2], false)).toBe(false);
+    expect(matchesRunEffects(index, 7, 6, [0], false)).toBe(true);
+    expect(matchesRunEffects(index, 7, 5, [1, 2])).toBe(true);
+    expect(hasConditionalRunEffects(index, 7, [1, 2])).toBe(true);
+    expect(matchesRunEffects(index, 8, 6, [2], false)).toBe(true);
+    expect(matchesRunEffects(index, 9, 6, [1], false)).toBe(true);
+    expect(db.roster).not.toHaveBeenCalled();
+    expect(JSON.stringify(index)).not.toContain("isAwakened");
+  });
+
+  it("projects flags on the private profile's exact copies and skips the roster for a public request", async () => {
+    db.champions.mockResolvedValue([{ id: 7, name: "Example", tags: [], obtainable: ["5-star"] }]);
+    db.roster.mockResolvedValue([
+      { championId: 7, stars: 7, rank: 2, isAwakened: true, sigLevel: 20 },
+      { championId: 7, stars: 6, rank: 3, isAwakened: false, sigLevel: 0 },
+    ]);
+    const [guest] = await getRunChampions(prisma, null);
+    expect(guest.owned).toEqual([]);
+    expect(db.roster).not.toHaveBeenCalled();
+    const [owner] = await getRunChampions(prisma, "active");
+    expect(owner.owned).toEqual([{ stars: 7, rank: 2, isAwakened: true }, { stars: 6, rank: 3, isAwakened: false }]);
+    expect(db.roster).toHaveBeenCalledWith({
+      where: { playerId: "active" },
+      select: { championId: true, stars: true, rank: true, isAwakened: true },
+      orderBy: [{ stars: "desc" }, { rank: "desc" }],
+    });
+    const [shared] = await getRunChampions(prisma, null);
+    expect(shared.owned).toEqual([]);
+    expect(db.roster).toHaveBeenCalledOnce();
   });
 
   it("never claims resistance from stale evidence or an altered source", async () => {
@@ -188,5 +239,12 @@ describe("planner effect filters", () => {
     const effects = ["gain", "inflict", "unknown"].map(direction => ({ kind: "ability", name: "Bleed", direction }));
     fetch.mockResolvedValueOnce({ ok: true, json: async () => ({ effects, champions: {} }) });
     expect((await loadRunEffects()).effects).toEqual(effects);
+  });
+  it("validates the public awakening requirements as effect IDs", async () => {
+    const data = { ...index, requiresAwakening: { "1": [0] } };
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce({ ok: true, json: async () => ({ ...index, requiresAwakening: { "1": [3] } }) })
+      .mockResolvedValueOnce({ ok: true, json: async () => data }));
+    await expect(loadRunEffects()).rejects.toThrow();
+    expect(hasConditionalRunEffects(await loadRunEffects(), 1, [0])).toBe(true);
   });
 });

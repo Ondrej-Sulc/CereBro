@@ -1,7 +1,7 @@
 import { readAbilitySource } from "@cerebro/core/domain/ability-source";
 import { formatGameText } from "@cerebro/core/domain/champion-ability-text/renderer";
 import { getFromCache } from "@/lib/cache";
-import { isChampionKitSourceAvailableAtRarity, projectResistanceLinks } from "@/lib/champion-kit";
+import { isChampionKitSourceAvailableAtRarity, projectResistanceLinks, summarizeChampionKitSource } from "@/lib/champion-kit";
 import { attachResistances, getResistanceIndex } from "@/lib/data/champion-resistances";
 import { prisma } from "@/lib/prisma";
 import type { RunEffect, RunEffectIndex } from "./effects";
@@ -9,7 +9,7 @@ import type { RunEffect, RunEffectIndex } from "./effects";
 const kinds = { ABILITY: "ability", IMMUNITY: "immunity", RESISTANCE: "resistance" } as const;
 const directions = { GAIN: "gain", INFLICT: "inflict", UNKNOWN: "unknown" } as const;
 const stars = [1, 2, 3, 4, 5, 6, 7];
-type Application = { conditional: boolean; stars: Set<number> };
+type Application = { conditional: boolean; requiresAwakening: boolean; stars: Set<number> };
 type Group = { effect: RunEffect; sources: Map<number, Application> };
 
 /** Match explicit role headings only. “Against a Defender” identifies the target. */
@@ -52,8 +52,10 @@ async function buildIndex(): Promise<RunEffectIndex> {
     if (kind === "ability" && metadata.effectDirection !== "UNKNOWN") directionalNames.add(name);
     const key = kind + ":" + (effect.direction ?? "") + ":" + name;
     const group: Group = groups.get(key) ?? { effect, sources: new Map() };
-    const source = group.sources.get(link.championId) ?? { conditional: true, stars: new Set<number>() };
+    const source = group.sources.get(link.championId) ?? { conditional: true, requiresAwakening: true, stars: new Set<number>() };
     if (!condition || /^(?:always active|at all times)\.?$/i.test(condition)) source.conditional = false;
+    // A single other source (including an unrecorded one) rules out a signature-only requirement.
+    if (source.requiresAwakening && summarizeChampionKitSource(condition) !== "Signature ability") source.requiresAwakening = false;
     for (const star of stars) {
       if (isChampionKitSourceAvailableAtRarity(link.source, star)) source.stars.add(star);
     }
@@ -77,6 +79,10 @@ async function buildIndex(): Promise<RunEffectIndex> {
         index.conditional ??= {};
         (index.conditional[championId] ??= []).push(id);
       }
+      if (source.requiresAwakening) {
+        index.requiresAwakening ??= {};
+        (index.requiresAwakening[championId] ??= []).push(id);
+      }
       if (source.stars.size !== stars.length) {
         index.rarities ??= {};
         (index.rarities[championId] ??= {})[id] = stars.filter(star => source.stars.has(star));
@@ -88,5 +94,5 @@ async function buildIndex(): Promise<RunEffectIndex> {
 
 /** Cleared with the other public catalogs when champion data changes. */
 export function getRunEffectIndex() {
-  return getFromCache("all-champions-quest-effects-v2", 300, buildIndex);
+  return getFromCache("all-champions-quest-effects-v3", 300, buildIndex);
 }
