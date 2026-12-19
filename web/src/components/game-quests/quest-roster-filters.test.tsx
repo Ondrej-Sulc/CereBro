@@ -190,6 +190,37 @@ describe("Quest champion filters",() => {
     expect(bleed.checked).toBe(false);
   });
 
+  it("reveals only the clipped edge of keyboard-focused filters and leaves pointer and oversize chips alone",async () => {
+    await click(named("Filters"));
+    for (const effect of ["Immunity · Bleed","Ability · Fury","Resistance · Bleed"]) await click(named(effect));
+    const strip = named("Selected filters");
+    const first = named("Remove Immunity · Bleed");
+    const second = named("Remove Ability · Fury");
+    // jsdom has no layout or input modality. Use the measured phone strip widths.
+    let width = 422;
+    Object.defineProperty(strip,"clientWidth",{get:() => width});
+    Object.defineProperties(first,{offsetLeft:{value:0},offsetWidth:{value:130}});
+    Object.defineProperties(second,{offsetLeft:{value:136},offsetWidth:{value:192}});
+    const keyboard = vi.spyOn(first,"matches").mockReturnValue(true);
+    vi.spyOn(second,"matches").mockReturnValue(true);
+    strip.scrollLeft = 45;
+    first.focus();
+    expect(strip.scrollLeft).toBe(0);
+    width = 294;
+    second.focus();
+    expect(strip.scrollLeft).toBe(34);
+    keyboard.mockReturnValue(false);
+    first.focus();
+    expect(strip.scrollLeft).toBe(34);
+    strip.scrollLeft = 60;
+    second.focus();
+    expect(strip.scrollLeft).toBe(60);
+    keyboard.mockReturnValue(true);
+    width = 110;
+    first.focus();
+    expect(strip.scrollLeft).toBe(60);
+  });
+
   it("uses displayed quest tags, preferring exact #tag matches across the entire catalog",async () => {
     await enter("Find a champion","size   m");
     expect(results()).toContain("Alpha");

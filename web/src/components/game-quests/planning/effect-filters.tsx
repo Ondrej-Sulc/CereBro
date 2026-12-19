@@ -47,13 +47,22 @@ export function SelectedFilters({index,selected,toggle,removeEligible,strip=fals
     if (removed.current !== null) {
       const next = buttons[removed.current] ?? buttons[buttons.length-1];
       (next ?? row).focus({preventScroll:true});
-      row.scrollLeft = next?.offsetLeft ?? 0;
+      if (!next || next.offsetWidth > row.clientWidth) row.scrollLeft = next?.offsetLeft ?? 0;
       removed.current = null;
     } else if (selected.length > lastCount.current) {
       row.scrollLeft = buttons[buttons.length-1].offsetLeft;
     }
     lastCount.current = selected.length;
   },[selected,strip]);
+
+  function reveal(button:HTMLButtonElement) {
+    const row = chips.current;
+    if (!strip || !row || !button.matches(":focus-visible") || button.offsetWidth > row.clientWidth) return;
+    const left = button.offsetLeft;
+    const right = left + button.offsetWidth;
+    if (left < row.scrollLeft) row.scrollLeft = left;
+    else if (right > row.scrollLeft + row.clientWidth) row.scrollLeft = right - row.clientWidth;
+  }
 
   if (!strip && !removeEligible && !selected.length) return null;
   return <div ref={chips} className={f.chips} role="group" aria-label="Selected filters"
@@ -65,7 +74,7 @@ export function SelectedFilters({index,selected,toggle,removeEligible,strip=fals
     {index && selected.map((id,position) => {
       const effect = index.effects[id];
       const label = labelFor(effect);
-      return <button key={id} type="button" aria-label={"Remove "+label} onClick={() => {
+      return <button key={id} type="button" aria-label={"Remove "+label} onFocus={event => reveal(event.currentTarget)} onClick={() => {
         if (strip) removed.current = position;
         toggle(id);
       }}>
