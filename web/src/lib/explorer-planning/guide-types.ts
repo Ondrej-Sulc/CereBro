@@ -1,6 +1,14 @@
 import type { QuestSelectionQuest, QuestSelectionRestrictions } from "../player-quest-selection";
 import type { PlanSource, RouteChoices, RouteRules } from "./route-types";
 
+/** Distinct accounts with active counters at this placement. An account can try several
+ * champions. No denominator is published when all champion counts are suppressed. */
+export type CounterStats = {
+  playerCount: number | null;
+  picks: { championId: number; playerCount: number }[];
+  featuredIds: number[];
+};
+
 export type EncounterGuide = {
   headline: string | null;
   tips: string | null;
@@ -16,6 +24,8 @@ export type EncounterGuide = {
 /** An optional, separately authored guide. Its identity and contents never become saved run rules. */
 export type GuideAdvice = {
   key: string;
+  /** Shared fight totals, with featured picks specific to this published variant. */
+  counterStats?: Record<string, CounterStats>;
   /** Public variant name, independent of the run and its objective. */
   slug?: string;
   /** Fresh, reviewed route only. Never includes a run, profile or share address. */
@@ -30,6 +40,8 @@ export type GuideAdvice = {
 /** Safe to serialize. A scope identifies rules, never a particular saved run. */
 export type PlanGuide = {
   scopeKey: string;
+  /** Display only. Keyed by exact placement, region or floor within this scope. */
+  counterStats?: Record<string, CounterStats>;
   slug: string;
   title: string;
   shortTitle: string | null;
@@ -49,6 +61,7 @@ export type PlanGuide = {
   /** Full challenge roster, distinct from a team size cap. Drafts may be incomplete. */
   requiredTeam?: { stars: number; members: { gameId: string; name: string }[] };
   championRequirement?: PlanSource["championRequirement"];
+  wheelRules?: import("./wheel-rules").WheelRules;
   restrictions: QuestSelectionQuest;
   rules: RouteRules;
   recommendations: { slug: string; title: string; choices: RouteChoices }[];

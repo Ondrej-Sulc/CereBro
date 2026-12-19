@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import type { QuestSelectionRestrictions } from "../player-quest-selection";
+import { withCounterStats, type ClassicCounterGuide } from "./counter-stats";
 import { reviewedGuideAdvice } from "./guide-advice-bindings";
 import { guideHref, publicGuideSlug } from "./guide-href";
 import {
@@ -114,21 +115,21 @@ function projectVariant(
  * across requests or used in the migration, save, rule or sharing code paths. */
 export async function loadGuideAdvice(
   source: PlanSource, guides: PlanGuide[], champions: readonly { id: number }[],
-  db?: Pick<Prisma.TransactionClient, "questPlan">,
+  db?: Pick<Prisma.TransactionClient, "questPlan" | "$queryRaw">,
 ): Promise<PlanGuide[]> {
   const entries = reviewedGuideAdvice.filter(entry => entry.sourceKey === source.key &&
     entry.sourceVersion === source.version && guides.some(g => Object.hasOwn(entry.scopes, g.scopeKey)));
-  if (!entries.length) return guides;
-
+  const client = db ?? (await import("../prisma")).prisma;
+  const classic: ClassicCounterGuide[] = [];
+  let display = guides;
   try {
-    const client = db ?? (await import("../prisma")).prisma;
     const ids = [...new Set(entries.map(entry => entry.questPlanId))];
-    const quests = await client.questPlan.findMany({
+    const quests = ids.length ? await client.questPlan.findMany({
       where: { status: "VISIBLE", id: { in: ids } }, select: adviceSelect,
-    });
+    }) : [];
     const definitions = new Map(quests.filter(q => q.status === "VISIBLE").map(q => [q.id, q]));
     const playable = new Set(champions.map(champion => champion.id));
-    return guides.map(guide => {
+    display = guides.map(guide => {
       const scope = guide.scopeKey;
       // Leave fully authored guides in charge of their own content.
       if ((scope !== "base" && !scope.startsWith("preset:")) || guide.videoUrl ||
@@ -144,7 +145,11 @@ export async function loadGuideAdvice(
         if (!quest || candidates.filter(other => other.questPlanId === entry.questPlanId).length !== 1 ||
             adviceDefinitionDigest(quest) !== entry.definitionDigest) continue;
         const variant = projectVariant(entry, quest, scope, placements, playable, source);
-        if (variant) advice.push(variant);
+        if (!variant) continue;
+        advice.push(variant);
+        // Classic never published objective picks. Pass only reviewed base placements to
+        // the optional aggregate, including mapped fights with no individual tips.
+        if (scope === "base") classic.push({ quest, placements: entry.scopes.base.placements, key: variant.key });
       }
       return advice.length ? { ...guide, advice } : guide;
     });
@@ -152,5 +157,11 @@ export async function loadGuideAdvice(
     // The main planner remains usable if this optional read fails. Never log query arguments or row contents.
     console.warn("Explorer guide advice could not be loaded.");
     return guides;
+  }
+  try {
+    return await withCounterStats(client, source, display, classic);
+  } catch {
+    console.warn("Explorer counter statistics could not be loaded.");
+    return display;
   }
 }

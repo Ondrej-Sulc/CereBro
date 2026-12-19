@@ -35,13 +35,75 @@ function setup() {
   };
   entries.push(entry);
   const findMany = vi.fn(async () => [quest]);
-  const db = { questPlan: { findMany } } as unknown as Pick<Prisma.TransactionClient, "questPlan">;
+  const query = vi.fn().mockResolvedValue([]);
+  const db = { questPlan: { findMany }, $queryRaw: query } as unknown as Pick<Prisma.TransactionClient, "questPlan" | "$queryRaw">;
   const load = () => loadGuideAdvice(source, guides, champions, db);
-  return { quest, fight: quest.encounters[0], entry, findMany, db, load };
+  return { quest, fight: quest.encounters[0], entry, findMany, query, db, load };
 }
 
 describe("optional classic advice in Explorer", () => {
   beforeEach(() => { entries.length = 0; });
+
+  it("uses one route probe for a whole map without contributions, even without authored advice", async () => {
+    const { load, findMany, query } = setup();
+    entries.length = 0;
+    expect(await load()).toEqual(guides);
+    expect(findMany).not.toHaveBeenCalled();
+    expect(query).toHaveBeenCalledTimes(1);
+  });
+
+  it("uses one aggregate across routes and objectives and only forwards counts and playable IDs", async () => {
+    const { load, query } = setup();
+    const row = { scope: "base", fight: "c", users: 3, featured: [], privateId };
+    query.mockResolvedValueOnce([
+      { scope: "base", choices: { start: "right", right: "c" }, classic: null },
+      { scope: "base", choices: { start: "left", left: "a" }, classic: null },
+      { scope: preset.scopeKey, choices: { start: "right", right: "c" }, classic: null },
+      { scope: "base", choices: {}, classic: "original" },
+    ]).mockResolvedValueOnce([
+      { ...row, champion: null, users: 4 }, { ...row, champion: 1 },
+      { ...row, scope: preset.scopeKey, champion: null }, { ...row, scope: preset.scopeKey, champion: 2 },
+    ]);
+    const [base, challenge] = await load();
+    expect(query).toHaveBeenCalledTimes(2);
+    expect(base.advice![0].counterStats).toEqual({ c: {
+      playerCount: 4, picks: [{ championId: 1, playerCount: 3 }], featuredIds: [],
+    } });
+    expect(challenge.counterStats).toEqual({ c: {
+      playerCount: 3, picks: [{ championId: 2, playerCount: 3 }], featuredIds: [],
+    } });
+    expect(JSON.stringify([base, challenge])).not.toContain(privateId);
+  });
+
+  it("skips invalid routes and never displays partial figures when the route budget is exhausted", async () => {
+    const { load, query } = setup();
+    query.mockResolvedValueOnce([{ scope: "base", choices: { start: "missing" }, classic: null }]);
+    expect((await load())[0].advice![0].counterStats).toBeUndefined();
+    expect(query).toHaveBeenCalledTimes(1);
+    query.mockResolvedValueOnce(Array.from({ length: 1025 }, () =>
+      ({ scope: "base", choices: { start: "left", left: "a" }, classic: null })));
+    expect((await load())[0].advice![0].counterStats).toBeUndefined();
+    expect(query).toHaveBeenCalledTimes(2);
+  });
+
+  it.each(["route probe", "aggregate"])("preserves recommendations if the %s fails without logging query details", async step => {
+    const { load, query } = setup();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    try {
+      if (step === "aggregate") {
+        query.mockResolvedValueOnce([{ scope: "base", choices: { start: "left", left: "a" }, classic: null }]);
+      }
+      query.mockRejectedValueOnce(new Error(privateId));
+      const [base] = await load();
+      expect(base.advice![0].encounters.c.counterIds).toEqual([2, 1]);
+      expect(base.advice![0].counterStats).toBeUndefined();
+      expect(query).toHaveBeenCalledTimes(step === "aggregate" ? 2 : 1);
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(JSON.stringify(warn.mock.calls)).not.toContain(privateId);
+    } finally {
+      warn.mockRestore();
+    }
+  });
 
   it("uses only the reviewed occurrence, preserving native eligibility and all unreviewed scopes", async () => {
     const { load, findMany } = setup();

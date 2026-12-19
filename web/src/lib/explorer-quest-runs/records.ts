@@ -108,7 +108,7 @@ export function verifyCurrentSource(source: PlanSource, row: RunRecord): Explore
 
 // Pin what the player could see when they saved. A later endpoint edit must
 // never make previously dormant decisions appear on an existing public link.
-function ruleDigest(source: PlanSource, guide: PlanGuide, route: ResolvedRoute) {
+export function ruleDigest(source: PlanSource, guide: PlanGuide, route: ResolvedRoute) {
   return createHash("sha256").update(JSON.stringify([
     1, source.key, source.version, guide.scopeKey, enforcedRules(guide),
     route.encounters.map(fight => fight.id),

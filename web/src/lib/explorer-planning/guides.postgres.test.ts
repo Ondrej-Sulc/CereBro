@@ -2,6 +2,8 @@ import { PrismaClient, type Prisma } from "@prisma/client";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { findQuest, loadQuestMap } from "../../../../src/data/game-quests";
 import { getRunChampions } from "../explorer-quest-runs/catalog";
+import { checkedState, newShareToken } from "../explorer-quest-runs/records";
+import { guide, objective, progress, source as map } from "../explorer-quest-runs/test-fixtures";
 import { projectQuestSource } from "./graph";
 import { adviceDefinitionDigest, adviceSelect, loadGuideAdvice, type AdviceBinding } from "./guide-advice";
 import { findPlanGuide, validateGuidePick } from "./guide-rules";
@@ -57,6 +59,166 @@ describe.skipIf(!connection)("Explorer guide visibility and projections on Postg
   beforeAll(async () => {
     source = projectQuestSource(findQuest(questId)!, (await loadQuestMap(questId))!);
   });
+
+  it("counts accounts across current shared runs and reviewed public variants without identifying anyone", async () => {
+    await isolated(async tx => {
+      const makeChampion = (name: string, isPlayable = true) => tx.champion.create({ data: {
+        name, shortName: name, class: "TECH", isPlayable, images: {}, fullAbilities: {}, obtainable: ["6"], gameId: name,
+      } });
+      const first = await makeChampion("first");
+      const other = await makeChampion("other");
+      const npc = await makeChampion("repeated", false);
+      const catalog = await getRunChampions(tx, null);
+      const profiles = ["one", "one", "two", "three", "four", "five", "six"].map((user, i) =>
+        ({ id: "profile-" + i, ingameName: "name-" + i, discordId: "account-" + user }));
+      await tx.player.createMany({ data: profiles });
+
+      for (const slug of ["hero", "villain"]) {
+        const id = "original-" + slug;
+        const quest = await tx.questPlan.create({ data: {
+          id, title: slug, status: "VISIBLE", creatorId: profiles[2].id,
+          encounters: { create: {
+            id: id + "-fight", sequence: 1, defenderId: npc.id, tips: "Advice",
+            recommendedChampions: { connect: [{ id: other.id }] },
+          } },
+        }, select: adviceSelect });
+        reviewed.push({
+          sourceKey: map.key, sourceVersion: map.version, questPlanId: id, slug,
+          definitionDigest: adviceDefinitionDigest(quest), scopes: { base: { placements: { [id + "-fight"]: "a" } } },
+        });
+      }
+      const classic = (person: number, slug: string, championId: number, isFeatured: boolean, scopeKey = "base") => {
+        const questPlanId = "original-" + slug;
+        return tx.playerQuestPlan.create({ data: {
+          playerId: profiles[person].id, questPlanId, scopeKey, isFeatured,
+          encounters: { create: {
+            questEncounterId: questPlanId + "-fight", selectedChampionId: championId, selectedChampionStars: 6,
+          } },
+        } });
+      };
+      await classic(0, "hero", first.id, true);
+      await classic(1, "villain", first.id, false);
+      await classic(2, "villain", first.id, false);
+      await classic(4, "villain", other.id, true);
+      await classic(5, "villain", npc.id, true);
+      await classic(6, "hero", other.id, true, "objective:private");
+      const imported = await classic(5, "hero", other.id, true);
+
+      const picks = (championId: number) => ({ counter: { championId, stars: 6 }, prefight: null, revivesUsed: 0 });
+      const stateFor = (id: number) => checkedState(map, guide, {
+        ...progress, selections: {
+          a: { ...picks(id), prefight: { championId: id === first.id ? other.id : first.id, stars: 6 } },
+          d: picks(other.id),
+        },
+      }, catalog);
+      const state = stateFor(first.id);
+      const share = (person: number, changes: Partial<Prisma.ExplorerQuestRunUncheckedCreateInput> = {}) =>
+        tx.explorerQuestRun.create({ data: {
+          playerId: profiles[person].id, scopeKey: "base", sourceKey: map.key, sourceRef: map.ref,
+          sourceVersion: map.version, title: "private-name", state, shareToken: newShareToken("direct"), ...changes,
+        } });
+      await share(0);
+      await share(1);
+      await share(5, { importedFromId: imported.id, shareToken: newShareToken("legacy") });
+      await share(6, { shareToken: null });
+      await share(6, { sourceVersion: "stale" });
+      await share(6, { sourceRef: { kind: "quest", questId: "other" } });
+      await share(6, { sourceKey: "quest:other" });
+      await share(6, { state: { ...state, ruleDigest: "0".repeat(64) } });
+      await share(6, { state: { ...state, choices: { start: "right", right: "d" } } });
+      await share(6, { state: { ...state, version: 99 } });
+      await share(6, { state: { ...state, selections: { a: { counter: { championId: first.id, stars: 6 } } } } });
+      await share(6, { state: { ...state, selections: { a: picks(first.id) }, inactiveChoices: null } });
+      await share(6, { shareToken: "dr1-incomplete" });
+      const load = () => loadGuideAdvice(map, [guide, objective], catalog, tx);
+      const variants = async () => (await load())[0].advice!.map(v => v.counterStats);
+      const hidden = { playerCount: null, picks: [] };
+      expect(await variants()).toEqual([first, other].map(c => ({ a: { ...hidden, featuredIds: [c.id] } })));
+
+      const shared = await share(3);
+      const popular = { playerCount: 4, picks: [{ championId: first.id, playerCount: 3 }] };
+      expect(await variants()).toEqual([first, other].map(c => ({ a: { ...popular, featuredIds: [c.id] } })));
+      await share(3);
+      await share(0, { state: stateFor(other.id) });
+      await share(3, { state: stateFor(other.id) });
+      const both = { ...popular, picks: [...popular.picks, { championId: other.id, playerCount: 3 }] };
+      expect(await variants()).toEqual([first, other].map(c => ({ a: { ...both, featuredIds: [c.id] } })));
+      expect(JSON.stringify(await load())).not.toMatch(/account-|profile-|original-|private-|name-|discord|dr1|lg1/);
+
+      await tx.explorerQuestRun.updateMany({ where: { playerId: shared.playerId }, data: { shareToken: null } });
+      expect(await variants()).toEqual([first, other].map(c => ({ a: { ...hidden, featuredIds: [c.id] } })));
+      await tx.questPlan.update({ where: { id: "original-villain" }, data: { status: "ARCHIVED" } });
+      expect(await variants()).toEqual([{ a: { ...hidden, featuredIds: [first.id] } }]);
+      await tx.questEncounter.update({ where: { id: "original-hero-fight" }, data: { sequence: 2 } });
+      expect(await load()).toEqual([guide, objective]);
+
+      // The exact same occurrence and champion on another objective never changes the base fight totals.
+      const scoped = checkedState(map, objective, {
+        choices: { start: "right", right: "c" }, inactiveChoices: {}, selections: { c: picks(other.id) }, synergyChampionIds: [],
+      }, catalog);
+      const baseC = checkedState(map, guide, {
+        choices: scoped.choices, inactiveChoices: {}, selections: { c: picks(first.id) }, synergyChampionIds: [],
+      }, catalog);
+      await share(4, { state: baseC });
+      for (const person of [0, 3, 5]) await share(person, { scopeKey: objective.scopeKey, state: scoped });
+      const [base, challenge] = await load();
+      expect(base.counterStats).toBeUndefined();
+      expect(challenge.counterStats).toEqual({ c: {
+        playerCount: 3, picks: [{ championId: other.id, playerCount: 3 }], featuredIds: [],
+      } });
+      expect((await loadGuideAdvice(map, [guide], catalog, tx))[0].counterStats).toBeUndefined();
+    });
+  }, 20_000);
+
+  it("includes only active Classic branches, honoring ordered defaults and excluding inactive featured picks", async () => {
+    await isolated(async tx => {
+      const createChampion = (name: string) => tx.champion.create({ data: {
+        name, shortName: name, class: "TECH", isPlayable: true, images: {}, fullAbilities: {}, obtainable: ["6"], gameId: name,
+      } });
+      const defender = await createChampion("repeated");
+      const other = await createChampion("other");
+      const quest = await tx.questPlan.create({ data: {
+        title: "Test", status: "VISIBLE", routeSections: { create: {
+          id: "fork", order: 0, title: "Fork", paths: { create: [
+            { id: "left-path", order: 2, title: "A" }, { id: "right-path", order: 1, title: "B" },
+          ] },
+        } },
+      } });
+      const questPlanId = quest.id;
+      for (const [sequence, path] of ["left", "right"].entries()) {
+        await tx.questEncounter.create({ data: {
+          id: path, sequence, questPlanId, defenderId: defender.id, tips: path, routePathId: path + "-path",
+        } });
+      }
+      const definition = await tx.questPlan.findUniqueOrThrow({ where: { id: questPlanId }, select: adviceSelect });
+      reviewed.push({
+        sourceKey: map.key, sourceVersion: map.version, questPlanId, definitionDigest: adviceDefinitionDigest(definition),
+        scopes: { base: { placements: { left: "a", right: "b" } } },
+      });
+      for (let i = 0; i < 3; i++) {
+        const player = await tx.player.create({ data: { discordId: "user-" + i, ingameName: "name-" + i } });
+        await tx.playerQuestPlan.create({ data: {
+          id: "plan-" + i, playerId: player.id, questPlanId, isFeatured: true,
+          encounters: { create: [
+            { questEncounterId: "left", selectedChampionId: defender.id },
+            { questEncounterId: "right", selectedChampionId: other.id },
+          ] },
+        } });
+      }
+      const catalog = await getRunChampions(tx, null);
+      const display = async () => (await loadGuideAdvice(map, [guide], catalog, tx))[0].advice![0].counterStats;
+      expect(await display()).toEqual({ b: {
+        playerCount: 3, picks: [{ championId: other.id, playerCount: 3 }], featuredIds: [other.id],
+      } });
+      await tx.playerQuestRouteChoice.create({ data: {
+        playerQuestPlanId: "plan-0", questRouteSectionId: "fork", questRoutePathId: "left-path",
+      } });
+      expect(await display()).toEqual({
+        a: { playerCount: null, picks: [], featuredIds: [defender.id] },
+        b: { playerCount: null, picks: [], featuredIds: [other.id] },
+      });
+    });
+  }, 20_000);
 
   it("uses only current server tags and removes the affected scopes if tag definitions are unavailable", async () => {
     await isolated(async tx => {
