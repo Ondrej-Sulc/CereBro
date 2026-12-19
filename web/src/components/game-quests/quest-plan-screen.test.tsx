@@ -96,6 +96,87 @@ function record(input:SaveRunInput,id:string):ExplorerRun {
 }
 
 describe("planning on the actual Explorer map", () => {
+  it("keeps the Wheel quest, current run and save action in focus with one guide and notes disclosure", async () => {
+    const props = await fixture("me_wheelfate2025_1");
+    const video = "https://www.youtube.com/watch?v=abcd1234XYZ";
+    props.guides[0].advice = [{key:"wheel",title:"Wheel guide",videoUrl:video,encounters:{}}];
+    await render(<PlanScreen {...props}/>);
+    expect(get("header h1").textContent).toBe("What Goes Around");
+    expect(get('header a[href="/quests/me_wheelfate2025_1"]').textContent).toBe("Wheel of Fate · Round and Round");
+    expect(get('header [aria-label^="My runs"]').textContent).toContain("Run 1");
+    expect(get("header [data-plan-save]").textContent).toBe("Save run");
+    expect(get('[aria-label="Map controls"]').textContent).toContain("13 fights");
+    expect(document.querySelector('header [aria-label="New run"],header [aria-label="Choose objective"]')).toBeNull();
+    const trigger = "header button[aria-expanded]";
+    const toggle = get(trigger);
+    expect(toggle.textContent).toBe("Guide & notes");
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    const details = document.getElementById(toggle.getAttribute("aria-controls")!)!;
+    expect(details.hidden).toBe(true);
+    await tap(trigger);
+    expect(details.hidden).toBe(false);
+    expect(details.querySelector("a")?.href).toBe(video);
+    expect(details.querySelectorAll("a")).toHaveLength(1);
+    expect(details.textContent).toContain(props.source.notices[0]);
+    expect(details.textContent).not.toContain("Fights");
+    const jump = details.querySelector("button")!;
+    expect(jump.textContent).toBe("View fight guide");
+    await act(async () => jump.click());
+    expect(document.activeElement).toBe(get("[data-guide-selector]"));
+    expect(order()).toHaveLength(13);
+    expect(actions.saveExplorerRun).not.toHaveBeenCalled();
+  });
+
+  it("keeps a custom run name available, labels each run action and guards unsaved picks", async () => {
+    const props = await fixture("a05_ch01_q01");
+    const draft = startDraft(props.source,props.guides[0],[]);
+    const title = "A".repeat(100);
+    const run = record({...progressOf(draft),title,profileId:"profile",ref:props.source.ref,
+      sourceVersion:props.source.version,scopeKey:"base"},"current");
+    await render(<PlanScreen {...props} workspace={{...props.workspace,run,runs:[run]}}/>);
+    const menu = 'header [aria-label^="My runs"]';
+    expect(get(menu).textContent).toContain(title);
+    expect(get(menu).getAttribute("aria-haspopup")).toBe("dialog");
+    expect(get("[data-plan-save]").textContent).toBe("Saved");
+    await tap('[aria-label="Add one revive"]');
+    expect(get(menu).textContent).toContain("Unsaved");
+    await tap(menu);
+    expect((get("dialog input") as HTMLInputElement).value).toBe(title);
+    expect(get("dialog").textContent).toMatch(/Rename/);
+    expect(get("dialog").textContent).toMatch(/Switch runs/);
+    expect(get("dialog").textContent).toMatch(/Duplicate/);
+    expect(get("dialog a[aria-current=page]").getAttribute("href")).toContain("run=current");
+    const confirm = vi.spyOn(window,"confirm").mockReturnValue(false);
+    await tap('dialog [aria-label="New run"]');
+    expect(confirm).toHaveBeenCalledOnce();
+    expect(get("dialog")).toBeTruthy();
+    await tap('[aria-label="Close dialog"]');
+    expect(get('[aria-label="Remove one revive"]').hasAttribute("disabled")).toBe(false);
+    expect(actions.saveExplorerRun).not.toHaveBeenCalled();
+  });
+
+  it("locks run controls while saving and keeps the recovery action with a stale draft", async () => {
+    const props = await fixture("a05_ch01_q01");
+    let finish!: () => void;
+    actions.saveExplorerRun.mockReturnValueOnce(new Promise(resolve => {
+      finish = () => resolve({ok:false,code:"stale",error:"The map changed."});
+    }));
+    await render(<PlanScreen {...props}/>);
+    await tap('[aria-label="Add one revive"]');
+    await tap("[data-plan-save]");
+    expect(get("[data-plan-save]").textContent).toBe("Saving…");
+    expect(get("[data-plan-save]").hasAttribute("disabled")).toBe(true);
+    expect(get('header [aria-label^="My runs"]').hasAttribute("disabled")).toBe(true);
+    await act(async () => finish());
+    const error = get('header [role="alert"]');
+    expect(error.textContent).toContain("The map changed.");
+    expect(error.querySelector("a")?.getAttribute("href")).toBe("/planning/quests");
+    expect(get("[data-plan-save]").textContent).toBe("Retry save");
+    expect(get('header [aria-label^="My runs"]').hasAttribute("disabled")).toBe(false);
+    expect(get('[aria-label="Remove one revive"]').hasAttribute("disabled")).toBe(false);
+    expect(actions.saveExplorerRun).toHaveBeenCalledOnce();
+  });
+
   it("keeps a single plan guide visible across fights and links to distinct chapter times privately",async () => {
     const props = await fixture("a05_ch01_q01");
     const guide = props.guides[0];
@@ -150,7 +231,7 @@ describe("planning on the actual Explorer map", () => {
     const details = get(selector).closest("details")!;
     expect(details.open).toBe(true);
     expect(details.querySelector("summary")?.textContent).toBe("Fight guide");
-    expect(details.textContent).toContain("Manual fighter");
+    expect(get('[data-focused-fight] [data-recommended=true]').textContent).toContain("Manual fighter");
     expect(get(selector).textContent).toBe("Power control");
     await tap('[aria-label="Choose counter"]');
     expect(get("dialog").textContent).toContain("Tech");
@@ -216,7 +297,8 @@ describe("planning on the actual Explorer map", () => {
     expect(get("[data-focused-fight]").textContent).toContain("Revives2");
     expect(actions.saveExplorerRun).not.toHaveBeenCalled();
     await tap('[aria-label="Next fight"]');
-    expect(get("[data-focused-fight]").textContent).not.toMatch(/Fight guide|Black Cat|Counter the special/);
+    expect(get("[data-focused-fight]").textContent).not.toMatch(/Fight guide|Counter the special/);
+    expect(document.querySelector('[data-focused-fight] [data-recommended=true]')).toBeNull();
     expect(get("[data-focused-fight]").textContent).toContain("6★+");
   });
 
@@ -248,7 +330,6 @@ describe("planning on the actual Explorer map", () => {
     expect(document.querySelector('[aria-label="Use Manual fighter as counter"]')).toBeNull();
     await tap(owned);
     await tap('[aria-label="Owned fighter, 7 stars, owned rank 4"]');
-    await tap(choose);
     expect(get('[aria-label^="Change counter"]').textContent).toContain("Owned fighter");
     expect(get('[aria-label="Team on this route"]').textContent).toContain("1 / 1");
   });
@@ -275,7 +356,7 @@ describe("planning on the actual Explorer map", () => {
     const sharedGuide = {...guide,advice:[{key:"shared",title:"Test guide",videoUrl:null,
       guideHref:"/quests/a05_ch01_q01?plan=1&path=1",encounters:guide.encounters}]};
     await act(async () => root!.render(<PlanScreen key="shared" {...props} guides={[sharedGuide]} workspace={shared}/>));
-    const box = get('[data-focused-fight] details[open]');
+    const box = get('[data-focused-fight] [aria-label="Counter choices"]');
     expect(box.textContent).toContain("Black Cat");
     expect(box.textContent).not.toMatch(/Owned|Manual|R5/);
     expect(box.querySelector('[aria-label$=" counter options"]')).toBeNull();
@@ -297,7 +378,8 @@ describe("planning on the actual Explorer map", () => {
     expect(selector.querySelector("select")).toBeNull();
     expect(get("[data-focused-fight]").textContent).not.toContain("Use the opening");
     expect(get('[data-fight-id="'+route[1].id+'"]').textContent).toContain("Guide");
-    const jump = [...document.querySelectorAll("button")].find(button => button.textContent === "View fight guide")!;
+    await tap("header button[aria-expanded]");
+    const jump = [...document.querySelectorAll("header button")].find(button => button.textContent === "View fight guide")!;
     await act(async () => jump.click());
     expect(document.activeElement).toBe(selector);
     const link = get("[data-guide-selector] a");
@@ -352,6 +434,7 @@ describe("planning on the actual Explorer map", () => {
       expect(dropdown().title).toBe("The Ordeal | #Villain");
       expect(guide.advice[1].title).toBe("The Ordeal | #Villian");
       expect(text()).not.toMatch(/Block|Owned fighter|Hard|Unrelated/);
+      expect(get('[data-focused-fight] [data-recommended=true]').textContent).toContain("Manual fighter");
       expect(text()).toContain("Guide rating · Easy");
       expect(text()).toContain("Evade");
       expect(links()).toEqual(["Video guide 1 at 00:45"]);
@@ -469,16 +552,17 @@ describe("planning on the actual Explorer map", () => {
     expect(get("[data-plan-save]").hasAttribute("disabled")).toBe(false);
   });
 
-  it("distinguishes a Wheel author tag mismatch from a native seven-star restriction", async () => {
-    const props = await fixture("me_wheelfate2025_1");
+  it("distinguishes optional guide tags from a required seven-star restriction", async () => {
+    const props = await fixture("a05_ch01_q01");
     const guide = props.guides[0];
-    const fight = props.source.encounters.find(f => f.gameId === "ladydeathstrike")!;
+    guide.championRequirement = {resolved:true,groups:[["t7"]],label:"7★ required"};
+    const fight = startDraft(props.source,guide,[]).route.encounters[0];
     const tags = [{id:15,name:"Size M"},{id:18,name:"Metal"}];
     const terrax = {...champion,name:"Terrax"};
     const partial = {...champion,id:3,name:"One tag",tagRefs:tags.slice(0,1)};
     const match = {...champion,id:4,name:"Matched",tagRefs:tags};
     const rare = {...champion,id:5,name:"Six only",tagRefs:tags,obtainable:[6],owned:[{stars:6,rank:5}]};
-    guide.advice = [{key:"wheel",title:"Wheel 01",videoUrl:null,encounters:{[fight.id]:{
+    guide.advice = [{key:"example",title:"Example guide",videoUrl:null,encounters:{[fight.id]:{
       headline:null,tips:null,counterIds:[terrax.id,partial.id,rare.id,match.id],videos:[],
       restrictions:{requiredTags:tags,requiredTagMode:"ALL"},
     }}}];
@@ -487,17 +571,20 @@ describe("planning on the actual Explorer map", () => {
     expect(get("[data-focused-fight]").textContent).toContain("For this fight · #Size M + #Metal");
     const cards = [...document.querySelectorAll('[aria-label$=" counter options"]')];
     expect(cards.map(card => card.textContent)).toEqual([
-      "MatchedOwned · 7★","TerraxOutside guide","One tagOutside guide","Six onlyUnavailable",
+      expect.stringContaining("MatchedOwned · 7★ R4"), expect.stringContaining("TerraxOwned · 7★ R4Outside guide"),
+      expect.stringContaining("One tagOwned · 7★ R4Outside guide"), expect.stringContaining("Six onlyOwned · 6★ R5Unavailable"),
     ]);
     await tap('[aria-label="View Six only counter options"]');
     expect(get('[data-focused-fight]').textContent).toContain(guide.championRequirement!.label);
     expect(document.querySelector('[aria-label="Use Six only as counter"]')).toBeNull();
     await tap('[aria-label="View Terrax counter options"]');
-    expect(document.querySelector('[aria-label="Use Terrax as counter"]')).toBeNull();
-    expect(get('[data-focused-fight]').textContent).toContain("Outside this guide");
+    const select = '[aria-label="Terrax, 7 stars, owned rank 4, outside guide"]';
+    expect(get(select).getAttribute("aria-disabled")).toBe("false");
+    await tap(select);
+    expect(get('[aria-label="Use Terrax as counter"]').hasAttribute("disabled")).toBe(false);
+    expect(get('[aria-label="Counter options for Terrax"]').textContent).toContain("Outside guide");
     await tap('[aria-label="Cancel counter change"]');
     await tap('[aria-label="Choose counter"]');
-    const select = '[aria-label="Terrax, 7 stars, owned rank 4, outside guide"]';
     await tap(select);
     expect(get('[data-focused-fight]').textContent).toContain("Terrax 7★ is outside this guide");
     expect(get('[aria-label="View Terrax counter options"]').textContent).not.toContain("Picked");
@@ -505,8 +592,9 @@ describe("planning on the actual Explorer map", () => {
   });
 
   it.each(["native","advisory"])("summarizes only visible owned rarities under a %s seven-star rule", async mode => {
-    const props = await fixture(mode === "native" ? "me_wheelfate2025_1" : "a05_ch01_q01");
+    const props = await fixture("a05_ch01_q01");
     const guide = props.guides[0];
+    if (mode === "native") guide.championRequirement = {resolved:true,groups:[["t7"]],label:"7★ required"};
     const first = startDraft(props.source,guide,[]).route.encounters[0];
     const fighter = {...champion,owned:[{stars:6,rank:4}]};
     guide.advice = [{key:"test",title:"Seven stars",videoUrl:null,restrictions:{minStarLevel:7},
@@ -548,12 +636,12 @@ describe("planning on the actual Explorer map", () => {
     await render(<PlanScreen {...props} workspace={{...props.workspace,champions:[fighter]}}/>);
     expect(get("[data-guide-selector]").textContent).toContain("For this guide · 7★ · #Hero");
     const preview = '[aria-label="View Owned fighter counter options"]';
-    expect(get(preview).textContent).toBe("Owned fighterManual");
+    expect(get(preview).textContent).toContain("Owned · 6★ R4Outside guideManual 7★");
     await tap(preview);
     const lower = '[aria-label^="Owned fighter, 6 stars, owned rank 4, outside guide"]';
-    expect(get(lower).getAttribute("aria-disabled")).toBe("true");
+    expect(get(lower).getAttribute("aria-disabled")).toBe("false");
     await tap(lower);
-    expect(get('[aria-label="Use Owned fighter as counter"]').hasAttribute("disabled")).toBe(true);
+    expect(get('[aria-label="Use Owned fighter as counter"]').hasAttribute("disabled")).toBe(false);
     await tap('[aria-label="Owned fighter, 7 stars, hypothetical"]');
     await tap('[aria-label="Use Owned fighter as counter"]');
     expect(get('[aria-label^="Change counter"]').textContent).toContain("7★ · Manual");
@@ -645,12 +733,17 @@ describe("planning on the actual Explorer map", () => {
     await render(<PlanScreen {...necro} location={{path:"2"}}/>);
     const original = order();
     expect(original).toHaveLength(15);
+    await tap("header button[aria-expanded]");
+    const route = () => get('header [aria-label="Route notes"] [aria-live="polite"]').textContent;
+    const originalRoute = route();
+    expect(originalRoute).toContain("Path 3");
     expect(original[0]).toBe(idOf("ex_titania"));
     await tap(marker("ex_titania"));
     await tap('[aria-label="Choose counter"]');
     await tap('[aria-label="Owned fighter, 7 stars, owned rank 4"]');
     expect(get("[data-focused-fight]").textContent).toContain("7★ R4");
     await tap('[data-plan-edge="24,23>24,22"]');
+    expect(route()).not.toBe(originalRoute);
     expect(order()[7]).not.toBe(original[7]);
     expect(order().slice(0,7)).toEqual(original.slice(0,7));
     await tap('[data-plan-edge="24,23>23,23"]');
@@ -660,6 +753,7 @@ describe("planning on the actual Explorer map", () => {
     expect(get('[aria-label="Team on this route"]').textContent).toContain("0 / 5");
     await tap(marker("ex_titania"));
     expect(order()).toEqual(original);
+    expect(route()).toBe(originalRoute);
     expect(get("[data-focused-fight]").textContent).toContain("Owned fighter");
     expect(get('[aria-label="Team on this route"]').textContent).toContain("1 / 5");
   });
@@ -807,6 +901,7 @@ describe("planning on the actual Explorer map", () => {
     await tap('[aria-label="Owned fighter, 7 stars, owned rank 4"]');
     await tap("[data-plan-save]");
     expect(new URL(location.href).searchParams.get("run")).toBe("id-1");
+    await tap('[aria-label^="My runs"]');
     await tap('[aria-label="New run"]');
     expect(new URL(location.href).searchParams.has("run")).toBe(false);
     await tap(marker("ex_jubilee"));
@@ -820,7 +915,7 @@ describe("planning on the actual Explorer map", () => {
     expect(one.choices["27,26"]).not.toBe(two.choices["27,26"]);
     expect(one.selections[idOf("ex_titania")].counter.championId).toBe(1);
     expect(two.selections).toEqual({});
-    await tap('[title="Edit run name"]');
+    await tap('[aria-label^="My runs"]');
     expect(get('dialog a[href$="run=id-1"]').textContent).toContain(one.title);
     expect(get('dialog a[href$="run=id-2"]').textContent).toContain(two.title);
   });
@@ -832,6 +927,9 @@ describe("planning on the actual Explorer map", () => {
       scopeKey:"base", profileId:"test"},"shared");
     const workspace = {...necro.workspace, run, profileId:null, signedIn:false, readOnly:true, champions:[]};
     await render(<PlanScreen {...necro} guides={[guides[0]]} workspace={workspace} location={{share:"opaque"}}/>);
+    expect(document.querySelector('header [aria-label^="My runs"],header [aria-label="Share this run"]')).toBeNull();
+    expect(get('header a[href*="plan=1"]').getAttribute("href")).toBe(source.explorerHref + "?plan=1&objective=base");
+    expect(get("header").textContent).toContain("Run shared");
     const before = order();
     await tap(marker("ex_jubilee"));
     expect(order()).toEqual(before);
@@ -855,7 +953,7 @@ describe("planning on the actual Explorer map", () => {
     actions.saveExplorerRun.mockImplementation(async (input:SaveRunInput) => ({ok:true,run:record(input,"fresh")}));
     await render(<PlanScreen {...necro} workspace={{...necro.workspace,run,runs:[run]}} scopeKey={guide.scopeKey}/>);
     expect(order()).not.toContain(hidden.id);
-    await tap('[title="Edit run name"]');
+    await tap('[aria-label^="My runs"]');
     const duplicate = [...document.querySelectorAll("dialog button")].find(b => b.textContent === "Duplicate")!;
     await act(async () => { (duplicate as HTMLButtonElement).click(); });
     expect(document.querySelector('[aria-label="Share this run"]')).toBeNull();
@@ -993,7 +1091,7 @@ describe("planning on the actual Explorer map", () => {
     await tap("[data-plan-save]");
     expect(actions.saveExplorerRun.mock.calls[1][0]).toEqual(sent);
     expect(new URL(location.href).searchParams.get("run")).toBe("existing");
-    await tap('[title="Edit run name"]');
+    await tap('[aria-label^="My runs"]');
     const duplicate = [...document.querySelectorAll("dialog button")].find(b => b.textContent === "Duplicate")!;
     await act(async () => { (duplicate as HTMLButtonElement).click(); });
     await tap("[data-plan-save]");
@@ -1017,7 +1115,7 @@ describe("planning on the actual Explorer map", () => {
     await render(<PlanScreen {...props} workspace={{...props.workspace,run:saved,runs:[saved]}} location={{run:saved.id}}/>);
     await tap('[aria-label="Choose counter"]');
     await tap('[aria-label="Owned fighter, 7 stars, owned rank 4"]');
-    await tap('[title="Edit run name"]');
+    await tap('[aria-label^="My runs"]');
     const input = get("dialog input");
     await act(async () => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value")!.set!.call(input,"Private changes");
@@ -1033,7 +1131,7 @@ describe("planning on the actual Explorer map", () => {
     expect(actions.saveExplorerRun).not.toHaveBeenCalled();
     expect(get("dialog button:not([aria-label])").hasAttribute("disabled")).toBe(true);
     await tap('[aria-label="Close dialog"]');
-    expect(get('[title="Edit run name"]').textContent).toContain("Private changes");
+    expect(get('[aria-label^="My runs"]').textContent).toContain("Private changes");
     expect(get('[aria-label="Share this run"]').hasAttribute("disabled")).toBe(true);
     expect(get("[data-focused-fight]").textContent).toContain("Owned fighter");
     await tap("[data-plan-save]");

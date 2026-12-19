@@ -319,5 +319,9 @@
   stroke:#62edfc; stroke-width:2; vector-effect:non-scaling-stroke;
 }
 @container (max-width:600px) {
-  .board[data-planning] .viewport { height:clamp(315px,49dvh,530px); }
+  /* A wide route fits at full width. Keep room for the markers and panning
+     without forcing a half-screen of empty space around a shallow map. */
+  .board[data-planning] .viewport {
+    height:clamp(240px,calc(100cqw * var(--map-aspect) + 32px),clamp(315px,49dvh,530px));
+  }
 }
