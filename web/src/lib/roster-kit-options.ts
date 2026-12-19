@@ -5,9 +5,7 @@ type Link = { type: string; ability: Effect; resistances?: KitResistance[] };
 export type RosterEffectOption = { id: string | number; name: string; iconUrl?: string; color?: string };
 export type ProtectionOption = RosterEffectOption & { resistanceOnly?: boolean };
 
-/** Pickers describe the same current projection used by the roster matcher. */
-export function rosterKitOptions(links: Link[]) {
-  const projected = projectResistanceLinks(links);
+export function rosterKitIcons(links: Link[]) {
   const icons = new Map<string, { iconUrl: string; color: string }>();
   const rememberIcon = (effect: Effect) => {
     const iconUrl = effect.iconUrl?.trim();
@@ -18,6 +16,13 @@ export function rosterKitOptions(links: Link[]) {
     // Read the target directly: a projected resistance may inherit omitted fields from its parent ability.
     for (const resistance of link.resistances ?? []) rememberIcon(resistance.effect);
   }
+  return icons;
+}
+
+/** Pickers describe the same current projection used by the roster matcher. */
+export function rosterKitOptions(links: Link[]) {
+  const projected = projectResistanceLinks(links);
+  const icons = rosterKitIcons(links);
   const names = (type: string) => new Set(projected.filter(link => link.type === type).map(link => link.ability.name));
   const immunityNames = names('IMMUNITY');
   const options = (values: Set<string>): RosterEffectOption[] => [...values].sort((a, b) => a.localeCompare(b)).map(name => ({ id: name, name, ...icons.get(name) }));

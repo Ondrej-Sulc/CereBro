@@ -70,7 +70,7 @@ describe("public planner kit index", () => {
     expect(db.links).toHaveBeenCalledWith({
       where: { champion: { isPlayable: true }, synergyChampions: { none: {} } },
       select: { id: true, championId: true, type: true, source: true, effectForm: true,
-        effectDirection: true, ability: { select: { name: true } } },
+        effectDirection: true, ability: { select: { name: true, iconUrl: true } } },
     });
     expect(db.resistances).toHaveBeenCalledOnce();
     expect(db.texts).toHaveBeenCalledOnce();
@@ -78,6 +78,21 @@ describe("public planner kit index", () => {
     db.links.mockResolvedValue([...links].reverse());
     expect(await (await GET()).json()).toEqual(body);
     expect(db.links).toHaveBeenCalledTimes(2);
+  });
+
+  it("shares only the target icon across effects, including an ability without a direction", async () => {
+    const iconUrl = "/effects/bleed.svg";
+    db.links.mockResolvedValue([
+      { ...base, effectDirection: "UNKNOWN", source: null },
+      { ...base, id: 2, type: "IMMUNITY" },
+      { ...protection, ability: { ...protection.ability, iconUrl: "/effects/reduction.svg" } },
+    ]);
+    db.resistances.mockResolvedValue([{ ...classified, effect: { ...base.ability, iconUrl } }]);
+    expect((await (await GET()).json()).effects).toEqual([
+      { kind: "ability", name: "Bleed", iconUrl },
+      { kind: "immunity", name: "Bleed", iconUrl },
+      { kind: "resistance", name: "Bleed", iconUrl },
+    ]);
   });
 
   it("distinguishes gains, inflicted effects and unknown sources independently of input order", async () => {

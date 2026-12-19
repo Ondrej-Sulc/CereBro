@@ -4,6 +4,7 @@ import { getFromCache } from "@/lib/cache";
 import { isChampionKitSourceAvailableAtRarity, projectResistanceLinks, summarizeChampionKitSource } from "@/lib/champion-kit";
 import { attachResistances, getResistanceIndex } from "@/lib/data/champion-resistances";
 import { prisma } from "@/lib/prisma";
+import { rosterKitIcons } from "@/lib/roster-kit-options";
 import type { RunEffect, RunEffectIndex } from "./effects";
 
 const kinds = { ABILITY: "ability", IMMUNITY: "immunity", RESISTANCE: "resistance" } as const;
@@ -27,7 +28,7 @@ async function buildIndex(): Promise<RunEffectIndex> {
       where: { champion: { isPlayable: true }, synergyChampions: { none: {} } },
       select: {
         id: true, championId: true, type: true, source: true, effectForm: true, effectDirection: true,
-        ability: { select: { name: true } },
+        ability: { select: { name: true, iconUrl: true } },
       },
     }),
     getResistanceIndex(),
@@ -36,10 +37,12 @@ async function buildIndex(): Promise<RunEffectIndex> {
   // partner bindings, and most links have no resistance classification to check.
   const resistanceIds = new Set(resistances.map(row => row.championAbilityLinkId));
   const protectedLinks = links.filter(link => resistanceIds.has(link.id)).map(link => ({ ...link, synergyChampions: [] }));
-  const projected = projectResistanceLinks(attachResistances(protectedLinks, resistances));
+  const attached = attachResistances(protectedLinks, resistances);
+  const projected = projectResistanceLinks(attached);
   const groups = new Map<string, Group>();
   const directionalNames = new Set<string>();
   const ordinary = links.filter(link => !resistanceIds.has(link.id));
+  const icons = rosterKitIcons([...ordinary, ...attached]);
   for (const link of [...ordinary, ...projected]) {
     const metadata = readAbilitySource(link);
     const condition = formatGameText(metadata.condition).replaceAll("_", " ").trim();
@@ -71,8 +74,10 @@ async function buildIndex(): Promise<RunEffectIndex> {
     (a.direction ?? "").localeCompare(b.direction ?? "", "en"));
   for (const { effect, sources } of sorted) {
     // An unrecorded direction needs its own label only alongside a known one.
-    const id = index.effects.push(effect.direction === "unknown" && !directionalNames.has(effect.name)
-      ? { kind: "ability", name: effect.name } : effect) - 1;
+    if (effect.direction === "unknown" && !directionalNames.has(effect.name)) delete effect.direction;
+    const icon = icons.get(effect.name);
+    if (icon) effect.iconUrl = icon.iconUrl;
+    const id = index.effects.push(effect) - 1;
     for (const [championId, source] of sources) {
       (index.champions[championId] ??= []).push(id);
       if (source.conditional) {
@@ -94,5 +99,5 @@ async function buildIndex(): Promise<RunEffectIndex> {
 
 /** Cleared with the other public catalogs when champion data changes. */
 export function getRunEffectIndex() {
-  return getFromCache("all-champions-quest-effects-v3", 300, buildIndex);
+  return getFromCache("all-champions-quest-effects-v4", 300, buildIndex);
 }

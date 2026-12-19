@@ -91,6 +91,9 @@
 }
 .eligible span { margin-left:auto; font-weight:400; font-size:12px; color:#b6cadd; }
 .checks input,.eligible input { width:17px; height:17px; flex:none; accent-color:var(--p-aqua); }
+.icon { width:16px; height:16px; flex:none; background:currentColor; }
+.checks label,.chips button { overflow-wrap:anywhere; }
+.chips button svg { flex:none; }
 .checks label:hover,.chips button:hover,.kinds button:hover { border-color:#78cbe7; }
 .actions,.active,.chips {
   display:flex;

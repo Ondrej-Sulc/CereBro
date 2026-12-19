@@ -2,6 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ListChecks, Search, X } from "lucide-react";
+import { gameIconMaskUrl } from "@/lib/game-icon-url";
 import { loadRunEffects, type RunEffect, type RunEffectIndex } from "@/lib/explorer-quest-runs/effects";
 import s from "./plan.module.css";
 import f from "./effect-filters.module.css";
@@ -24,6 +25,12 @@ function effectName({name,direction}:RunEffect) {
 function labelFor(effect:RunEffect) {
   const {kind} = effect;
   return `${kind[0].toUpperCase()+kind.slice(1)} · ${effectName(effect)}`;
+}
+
+function EffectIcon({effect:{iconUrl}}:{effect:RunEffect}) {
+  if (!iconUrl) return null;
+  const mask = `url(${JSON.stringify(gameIconMaskUrl(iconUrl))}) center / contain no-repeat`;
+  return <span aria-hidden="true" className={f.icon} style={{mask,WebkitMask:mask}}/>;
 }
 
 type Selection = {
@@ -78,7 +85,7 @@ export function SelectedFilters({index,selected,toggle,removeEligible,strip=fals
         if (strip) removed.current = position;
         toggle(id);
       }}>
-        {label}<X size={14} aria-hidden="true"/>
+        <EffectIcon effect={effect}/>{label}<X size={14} aria-hidden="true"/>
       </button>;
     })}
   </div>;
@@ -155,7 +162,7 @@ export function EffectFilters({id,index,selected,toggle,loaded,clear,show,count,
               {group.ids.map(id => <label key={id}>
                 <input type="checkbox" checked={selected.includes(id)} aria-label={labelFor(index.effects[id])}
                   onChange={() => toggle(id)}/>
-                {effectName(index.effects[id])}
+                <EffectIcon effect={index.effects[id]}/>{effectName(index.effects[id])}
               </label>)}
             </div>
           </fieldset>)}

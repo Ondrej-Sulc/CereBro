@@ -1,6 +1,7 @@
-export type RunEffect =
+export type RunEffect = { iconUrl?: string } & (
   | { kind: "ability"; name: string; direction?: "gain" | "inflict" | "unknown" }
-  | { kind: "immunity" | "resistance"; name: string; direction?: never };
+  | { kind: "immunity" | "resistance"; name: string; direction?: never }
+);
 
 /** IDs are positions in this response's dictionary. Never persist them with a run. */
 export type RunEffectIndex = {
@@ -34,6 +35,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function isRunEffect(effect: unknown): effect is RunEffect {
   if (!isRecord(effect) || typeof effect.name !== "string") return false;
+  if (effect.iconUrl !== undefined && typeof effect.iconUrl !== "string") return false;
   const { kind, direction } = effect;
   if (kind === "ability") return direction === undefined || direction === "gain" || direction === "inflict" || direction === "unknown";
   return (kind === "immunity" || kind === "resistance") && direction === undefined;
