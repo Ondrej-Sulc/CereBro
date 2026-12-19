@@ -18,17 +18,18 @@ import h from "./run-header.module.css";
 type Control = { planner:Planner; close:()=>void };
 const labelOf = (guide:PlanGuide) => guide.shortTitle || guide.title;
 
-function GuideFacts({ guide, planner, showSuggestions = true }: { guide:PlanGuide; planner:Planner; showSuggestions?:boolean }) {
+function GuideFacts({ guide, planner, inPicker = false }: { guide:PlanGuide; planner:Planner; inPicker?:boolean }) {
   const end = planner.source.encounters.find(fight => fight.id === guide.rules.endEncounterId);
   const required = Object.entries(guide.rules.required ?? {});
-  const names = required.map(([from,to]) => planner.source.nodes[from]?.labels?.[to]).filter(Boolean);
+  const names = inPicker ? required.map(([from,to]) => planner.source.nodes[from]?.labels?.[to]).filter(Boolean) : [];
+  const lockLabel = !inPicker ? "Path locked" : names.length === required.length
+    ? `${names.join(" → ")} required` : `${required.length} required`;
   const labels = guideLabels(guide);
-  const suggested = showSuggestions && guide.recommendations.length > 0;
+  const suggested = (inPicker || planner.readOnly) && guide.recommendations.length > 0;
   if (!labels.length && !required.length && !end && !suggested) return null;
   return <span className={s.facts}>
     {labels.map(label => <span key={label}>{label}</span>)}
-    {required.length > 0 && <span data-tone="required"><LockKeyhole size={12}/>{names.length === required.length
-      ? `${names.join(" → ")} required` : `${required.length} required`}</span>}
+    {required.length > 0 && <span data-tone="required"><LockKeyhole size={12}/>{lockLabel}</span>}
     {end && <span data-tone="end"><Flag size={12}/>Ends at {end.name}</span>}
     {suggested && <span data-tone="suggested"><Star size={12}/>{guide.recommendations.length} suggested</span>}
   </span>;
@@ -50,7 +51,7 @@ function Objectives({ planner, close }: Control) {
             {option.scopeKey === "base" && !option.description && <span className={s.baseInfo}>
               Plan your own run with the quest’s standard rules.
             </span>}
-            <GuideFacts planner={planner} guide={option}/>
+            <GuideFacts planner={planner} guide={option} inPicker/>
             {option.requiredTeam ? <small>All {option.requiredTeam.members.length} required · {option.requiredTeam.stars}★</small>
               : option.unlimitedSwaps ? <small>Unlimited swaps</small>
               : option.teamLimit != null && <small>Team of up to {option.teamLimit}</small>}
@@ -200,7 +201,7 @@ function RouteOptions({ planner, onObjectives }: { planner:Planner; onObjectives
       aria-haspopup="dialog" onClick={onObjectives} disabled={!canEdit} aria-label={`Choose objective, ${guide.title}`}>
       <Target size={17}/>{labelOf(guide)}<ChevronDown size={16}/>
     </button> : guide.scopeKey !== "base" && <strong>{guide.title}</strong>}
-    <GuideFacts guide={guide} planner={planner} showSuggestions={readOnly}/>
+    <GuideFacts guide={guide} planner={planner}/>
     {guide.demo && <span className={s.warning}>Local preview</span>}
     {required && <span className={h.locked}><LockKeyhole size={14}/>Pink dashes mark blocked paths</span>}
   </div>;

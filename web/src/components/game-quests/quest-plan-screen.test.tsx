@@ -837,7 +837,8 @@ describe("planning on the actual Explorer map", () => {
     expect(order()).toHaveLength(7);
     expect(order()[0]).toBe(idOf("ex_jubilee"));
     expect(order().at(-1)).toBe(idOf("ex_sunspot"));
-    expect(get("header").textContent).toContain("Right → Path 4 required");
+    expect(get('header [data-tone="required"]').textContent).toBe("Path locked");
+    expect(get("header").textContent).not.toContain("Path 4");
     expect(get('[aria-label="Map controls"]').textContent).toContain("7 fights");
     expect(get('[data-from="27,26"][data-to="28,27"]').getAttribute("data-plan-state")).toBe("required");
     expect(get('[data-from="27,26"][data-to="26,27"]').getAttribute("data-plan-state")).toBe("locked");
@@ -855,6 +856,21 @@ describe("planning on the actual Explorer map", () => {
     await tap('[data-objective="base"]');
     expect(order()).toEqual(original);
     expect(get('[aria-label="Remove one revive"]').hasAttribute("disabled")).toBe(false);
+  });
+
+  it("shows a compact lock, team rule and endpoint instead of the path in a shared plan header", async () => {
+    const {source,guides} = necro;
+    const guide = guides.find(option => option.slug === "carinas-challengers")!;
+    const draft = startDraft(source,guide,[]);
+    const run = record({...progressOf(draft), title:"Short run", ref:source.ref, sourceVersion:source.version,
+      scopeKey:guide.scopeKey, profileId:"test"},"shared");
+    const workspace = {...necro.workspace, run, profileId:null, signedIn:false, readOnly:true, champions:[]};
+    await render(<PlanScreen {...necro} guides={[guide]} scopeKey={guide.scopeKey} workspace={workspace} location={{share:"opaque"}}/>);
+    const header = get("header").textContent;
+    expect(header).toContain("Path locked");
+    expect(header).toContain("Carina's Challengers");
+    expect(header).toContain("Ends at " + draft.route.encounters.at(-1)!.name);
+    expect(header).not.toMatch(/Selected route|Path 4/);
   });
 
   it("keeps optional path suggestions inside collapsed notes and usable after switching branches", async () => {
