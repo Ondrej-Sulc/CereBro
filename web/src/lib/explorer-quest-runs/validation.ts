@@ -1,6 +1,7 @@
 import { validateGuidePick } from "../explorer-planning/guide-rules";
 import type { PlanGuide } from "../explorer-planning/guide-types";
 import { resolveRoute } from "../explorer-planning/route";
+import { isEpochRoute, isSoloRoute, routeEditConflict } from "../explorer-planning/route-eligibility";
 import { RouteError } from "../explorer-planning/route-graph";
 import type { PlanSource } from "../explorer-planning/route-types";
 import { championRarityKey } from "../player-quest-selection";
@@ -46,11 +47,14 @@ function checkPick(
   saved?: RunPick | null,
 ) {
   const champion = champions.get(pick.championId);
+  const unchanged = samePick(pick, saved);
   if (!champion || pick.stars == null || !runChampionStars(champion).includes(pick.stars)) {
-    if (samePick(pick, saved)) return;
+    if (unchanged) return;
     invalid("Choose a playable champion and an owned or obtainable rarity.");
   }
-  const decision = validateGuidePick(guide, toRunRosterEntry(champion, pick.stars), id, role);
+  const decision = validateGuidePick(guide, toRunRosterEntry(champion, pick.stars), id, role, {
+    preserveWheelPick: unchanged, preserveTowerPick: unchanged,
+  });
   if (!decision.valid) invalid(decision.reason);
 }
 
@@ -60,6 +64,7 @@ export function validatedRun(
   progress: RunProgress,
   catalog: RunChampion[],
   previous?: RunProgress,
+  options: { recheckEligibility?: boolean } = {},
 ) {
   const route = resolveRunRoute(source, guide, progress);
   const inactiveChoices = { ...progress.inactiveChoices };
@@ -77,6 +82,10 @@ export function validatedRun(
 
   const champions = new Map(catalog.map(champion => [champion.id, champion]));
   const active = new Set(route.encounters.map(fight => fight.id));
+  const solo = isSoloRoute(source);
+  // Only edits of an existing run may keep its old eligibility exceptions.
+  // Private branch memory and unrelated legacy layouts keep their original handling.
+  const recheck = options.recheckEligibility && (solo || isEpochRoute(source) || !!guide.towerRestriction);
   const available = new Set(route.availableNodes.flatMap(node => source.nodes[node].encounterIds));
   const team = new Set(progress.synergyChampionIds);
   if (Object.keys(progress.synergyStars ?? {}).some(key => String(Number(key)) !== key || !team.has(Number(key)))) {
@@ -85,7 +94,7 @@ export function validatedRun(
   for (const id of team) {
     const champion = champions.get(id);
     const rarity = progress.synergyStars?.[id];
-    const unchanged = previous?.synergyChampionIds.includes(id) && previous.synergyStars?.[id] === rarity;
+    const unchanged = !recheck && previous?.synergyChampionIds.includes(id) && previous.synergyStars?.[id] === rarity;
     const stars = champion ? runChampionStars(champion) : [];
     if (!champion || !stars.length || (rarity != null && !stars.includes(rarity))) {
       if (unchanged) continue;
@@ -93,7 +102,9 @@ export function validatedRun(
     }
     if (rarity == null && !unchanged) invalid("Choose a rarity for this synergy champion.");
     const candidates = rarity == null ? stars : [rarity];
-    if (!candidates.some(star => validateGuidePick(guide, toRunRosterEntry(champion, star), null, "synergy").valid)) {
+    if (!candidates.some(star => validateGuidePick(guide, toRunRosterEntry(champion, star), null, "synergy", {
+      preserveTowerPick: unchanged,
+    }).valid)) {
       invalid("This synergy champion does not meet the objective requirements.");
     }
   }
@@ -128,18 +139,23 @@ export function validatedRun(
         if (consumed.has(key)) invalid("This champion rarity is already used on this route.");
         consumed.add(key);
       }
-    } else if (counter && prefight && counter.championId === prefight.championId) {
+    } else if (!solo && counter && prefight && counter.championId === prefight.championId) {
       invalid("Choose different champions for the counter and pre-fight.");
     }
     for (const role of ["counter", "prefight"] as const) {
       const pick = selection[role];
       if (!pick) continue;
-      checkPick(guide, champions, id, role, pick, saved?.[role]);
+      checkPick(guide, champions, id, role, pick, recheck && active.has(id) ? undefined : saved?.[role]);
       if (active.has(id)) team.add(pick.championId);
     }
   }
   const limit = Math.min(source.teamLimit ?? Infinity, guide.teamLimit ?? Infinity);
   if (team.size > limit) invalid(`The active route allows up to ${limit} champions.`);
+  const conflict = routeEditConflict(source, {
+    route, selections, synergyChampionIds: progress.synergyChampionIds, synergyStars: progress.synergyStars,
+    saved: options.recheckEligibility ? undefined : previous,
+  }, catalog);
+  if (conflict) invalid(conflict);
   const validated: RunProgress = {
     choices: route.choices,
     inactiveChoices,

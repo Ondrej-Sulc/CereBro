@@ -93,7 +93,7 @@ export async function saveRun(db: PrismaClient, playerId: string, value: SaveRun
     const guide = await currentGuide(tx, source, input.scopeKey, row?.importedFrom, row?.sourceDigest);
     if (row && previous) verifyPinnedRoute(source, guide, previous, row);
     const champions = await getRunChampions(tx, playerId, assignmentChampionIds(input));
-    const state = checkedState(source, guide, input, champions, previous);
+    const state = checkedState(source, guide, input, champions, previous, { recheckEligibility: !!input.copyOf });
     if (row && input.id) {
       return updateRun(tx, { id: row.id, playerId, revision: row.revision }, { state, title: input.title });
     }
@@ -123,7 +123,7 @@ export async function setRunShared(db: PrismaClient, playerId: string, value: Se
       const guide = await currentGuide(tx, source, run.scopeKey, row.importedFrom, row.sourceDigest);
       verifyPinnedRoute(source, guide, run, row);
       const champions = await getRunChampions(tx, playerId, assignmentChampionIds(run));
-      validateRunProgress(source, guide, run, champions, run);
+      validateRunProgress(source, guide, run, champions, run, { recheckEligibility: true });
     }
     return updateRun(tx, { id: row.id, playerId, revision: row.revision }, {
       shareToken: input.shared ? row.shareToken ?? newShareToken("direct") : null,
@@ -165,7 +165,7 @@ async function prepareImport(
     throw new RunError("invalid", "The imported assignments do not match the original plan.");
   }
   const catalog = await getRunChampions(tx, input.playerId, assignmentChampionIds(input));
-  const state = checkedState(source, guide, input, catalog, input);
+  const state = checkedState(source, guide, input, catalog, input, { recheckEligibility: true });
   const existing = await tx.explorerQuestRun.findUnique({
     where: { importedFromId: original.id },
     select: { id: true, playerId: true, scopeKey: true, sourceVersion: true, sourceKey: true, sourceDigest: true },
