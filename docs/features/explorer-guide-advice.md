@@ -2,6 +2,8 @@
 
 The planner reads published Classic guides from the current environment. Authors can update tips, counters, tags and video chapters in Classic. A guide can add advice without changing a player's route, picks or eligibility. [Player migration](explorer-plan-migration.md) requires its own mapping and review.
 
+Switching between Hero and Villain advice changes the recommendations. Either guide still lets you pick any eligible copy, including one marked **Outside guide**. **Suggested** filters the list to champions the author recommends. Quest, route and objective rules still apply. For example, [Wheel of Fate's 7★ and fight-specific tag requirements](quest-explorer.md#choosing-an-eligible-counter) apply even if no guide is published.
+
 ## Reviewed coverage
 
 These are relative links for a fresh plan. In paired guides, change `guide=hero` to `guide=villain` for the other variant. An environment can show only the variants it has published.

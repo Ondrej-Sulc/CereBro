@@ -8,9 +8,19 @@ Open any of the **234 quest maps** (184 Story, 50 Special) at `/quests` and choo
 2. Select a fight to compare owned champions, guide recommendations and picks from featured plans. Open the counter slot to search by champion or tag, or filter by roster, team or available recommendations. Choose a rarity, then add pre-fights where allowed, synergies and revives.
 3. Select the run name beside the save button to rename, duplicate or switch runs. A new run starts another team for the same objective. Guests can sign in through the save button and finish Discord sign-in in the same tab. Browser storage can preserve drafts for two hours during sign-in. Save each draft you want to keep on your active profile.
 4. If a save was uncertain, check **My Plans** at `/planning/quests` before retrying. **View saved details** shows a private, read-only record even if the map changes.
-5. After saving, open the sharing controls beside the run name, create a link and copy it. Anyone with this read-only link sees the run name, active route and picks. Other branches and your roster stay private. Later saves update the same link until you stop sharing.
+5. After saving, open the sharing controls beside the run name, create a link and copy it. Anyone with this read-only link sees the run name, active route and picks. Other branches and your roster stay private. While shared, your active counter picks can contribute to anonymous usage percentages. Later saves update the same link until you stop sharing.
 
 Open the details beside the quest title for the selected branches, route notes and any available fight guide or video. Every map works without a guide.
+
+### Choosing an eligible counter
+
+The number beside **My roster** counts owned champions with at least one eligible copy for this fight. Open it to see owned rarities and ranks, including blocked copies and the reasons they are locked. **Manual** copies are hypothetical. **Outside guide** means the copy is allowed even though it falls outside the author's advice.
+
+- **Wheel of Fate** requires a 7★ champion with every tag listed for that fight, even without a guide. Against Gorr in *Comes Around*, the same champion needs both Size M and Defensive Utility. This applies to owned and manual picks.
+- **Wheel of Fate and The Crucible** use one champion at a time on the reviewed layouts. When swapping between fights, use each champion and star level combination only once on the active route. A pre-fight must use the counter's own copy. There is no separate synergy slot.
+- **Tower** restrictions depend on the block. Both Stellar-Forged Goblin blocks require 7★ Green Goblin (Stellar-Forged). In Saga Showcase, block 1 requires #Meteor attackers and block 4 requires #Water attackers.
+
+### Counter usage
 
 Usage percentages come from shared Explorer runs and eligible Classic plans. Only active fights on the same quest and objective count. If 8 of 20 players who picked a counter for a fight chose one champion, its usage is 40%. Each account counts once per champion across runs. Players can try multiple champions, so totals can exceed 100%. A percentage appears only when at least three players chose that champion. Featured picks come from public Classic plans for the displayed guide.
 
