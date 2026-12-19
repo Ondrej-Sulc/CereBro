@@ -11,7 +11,7 @@ import { activeTeam, type Draft } from "./run-draft";
 import type { Planner } from "./use-run-planner";
 
 export type PickKind = "counter" | "prefight" | "synergy";
-export type Filter = "all" | "owned" | "team" | "suggested" | "featured";
+export type Filter = "all" | "owned" | "team" | "suggested" | "featured" | "popular";
 export type PickCandidate = ReturnType<typeof candidate>;
 type Options = {
   filter?:Filter;

@@ -1,7 +1,10 @@
 import { useId, useState } from "react";
-import { Check, Info, Sparkles, Star } from "lucide-react";
+import Image from "next/image";
+import { Check, Info, LockKeyhole, Sparkles, Star, UserRound } from "lucide-react";
+import { CLASS_ICONS } from "@/app/profile/roster/constants";
+import { getChampionClassColors } from "@/lib/championClassHelper";
 import type { CounterRow } from "./counter-list";
-import { adviceLabels, Portrait } from "./plan-ui";
+import { adviceLabels } from "./plan-ui";
 import type { Planner } from "./use-run-planner";
 import c from "./counter-choices.module.css";
 
@@ -58,42 +61,61 @@ type SummaryProps = {
   guest:boolean;
   readOnly?:boolean;
   picked?:boolean;
+  selectedStars?:number | null;
   inTeam?:boolean;
   catalog?:boolean;
 };
 
-function Ownership({row,guest}:{row:CounterRow;guest:boolean}) {
+function Ownership({row,guest,selectedStars}:Pick<SummaryProps,"row"|"guest"|"selectedStars">) {
   const owned = row.copies.filter(copy => copy.owned);
-  const best = owned.find(copy => !copy.error && !copy.outside) ?? owned.find(copy => !copy.error) ?? owned[0];
+  const selected = row.copies.find(copy => copy.stars === selectedStars);
+  const best = owned.find(copy => copy.stars === selectedStars) ??
+    owned.find(copy => !copy.error && !copy.outside) ?? owned.find(copy => !copy.error) ?? owned[0];
   const manual = row.copies.find(copy => !copy.owned && !copy.error && !copy.outside);
   return <span className={c.ownership}>
-    {best ? <span className={!best.error ? c.owned : undefined}>
-      Owned · {best.stars}★ R{best.rank}{owned.length > 1 && ` +${owned.length-1}`}
+    {best ? <span className={best.error ? c.blocked : c.owned}>
+      Owned · <b>{best.stars}★ R{best.rank}</b>
     </span> : !guest && <span>Not in roster</span>}
-    {best?.error && row.hasEligible && !best.outside && <span className={c.blocked}>Locked</span>}
+    {best?.error && row.hasEligible && <span className={c.blocked}>Owned locked</span>}
     {(best?.outside || row.outside) && <span className={c.outside}>Outside guide</span>}
     {!row.hasEligible ? <span className={c.blocked}>Unavailable</span> :
-      !best ? <span>Manual</span> : (best.error || best.outside) && manual && <span>Manual {manual.stars}★</span>}
+      selected && !selected.owned ? <span>Manual {selected.stars}★</span> :
+      !best ? guest && <span>Manual</span> :
+      (best.error || best.outside) && manual && <span>Manual {manual.stars}★</span>}
   </span>;
 }
 
-/** Same attribution and usage whether browsing the shortlist or searching the catalog. */
-export function CounterSummary({row,total,guest,readOnly,picked,inTeam,catalog}:SummaryProps) {
-  const {champion,recommended,featured} = row;
+/** Same attribution and usage whether browsing the fight or searching the catalog. */
+export function CounterSummary({row,total,guest,readOnly,picked,selectedStars,inTeam,catalog}:SummaryProps) {
+  const {champion,recommended,featured,copies} = row;
   const suggested = recommended && (!catalog || (row.hasEligible && !row.outside));
+  const owned = copies.filter(copy => copy.owned).length;
+  const className = champion.class[0]+champion.class.slice(1).toLowerCase();
+  const color = getChampionClassColors(champion.class).color;
   return <>
-    <Portrait entry={champion} size={40}/>
-    <span className={c.info}>
-      <strong>{champion.name}</strong>
-      {!readOnly && <Ownership row={row} guest={guest}/>}
-      <span className={c.sources}>
-        {picked && <span className={c.owned}><Check size={12}/>Picked</span>}
-        {catalog && <span>{champion.class[0]+champion.class.slice(1).toLowerCase()}</span>}
-        {inTeam && !picked && <span>On team</span>}
-        {suggested && <span className={c.recommended}><Star size={12}/>{catalog ? "Suggested" : "Recommended"}</span>}
-        {featured && <span className={c.featured}><Sparkles size={12}/>Featured</span>}
+    <span className={c.art} style={{backgroundImage:`linear-gradient(145deg,${color}55,#0a1727)`}}>
+      {champion.imageUrl ? <Image className={c.portrait} src={champion.imageUrl} width={128} height={128}
+        alt="" unoptimized/> : <UserRound size={32} aria-hidden="true"/>}
+      <span className={c.classIcon} title={className}>
+        <Image src={CLASS_ICONS[champion.class]} width={15} height={15} alt={className} unoptimized/>
       </span>
+      <span className={c.marks}>
+        {suggested && <span className={c.recommended} title="Recommended by the guide">
+          <Star fill="currentColor" size={13}/><span className="sr-only">{catalog ? "Suggested" : "Recommended"}</span>
+        </span>}
+        {!readOnly && row.reason && <span className={c.blocked} title={row.reason}>
+          <LockKeyhole size={13}/><span className="sr-only">{row.reason}</span>
+        </span>}
+        {!readOnly && owned > 1 && <span className={c.owned} title={`${owned} owned copies`}>+{owned-1}</span>}
+      </span>
+      <Usage players={row.players} total={total}/>
+      {picked ? <span className={c.picked}><Check size={12} strokeWidth={3}/>Picked</span> :
+        inTeam && <span className={c.inTeam}>On team</span>}
     </span>
-    <Usage players={row.players} total={total}/>
+    <span className={c.info}>
+      <strong title={champion.name}>{champion.name}</strong>
+      {!readOnly && <Ownership row={row} guest={guest} selectedStars={selectedStars}/>}
+      {featured && <span className={c.featured}><Sparkles size={11}/>Featured</span>}
+    </span>
   </>;
 }

@@ -38,7 +38,8 @@ export function evidenceFor(planner:Planner,kind:PickKind) {
 
 function priority(row:CounterRow) {
   if (!row.hasEligible) return 4;
-  return (row.owned ? 0 : 2) + Number(row.outside);
+  if (row.owned) return Number(!row.copies.some(copy => copy.owned && !copy.error && !copy.outside));
+  return 2 + Number(row.outside);
 }
 
 function byRoster(a:CounterRow,b:CounterRow) {
@@ -58,9 +59,9 @@ function addEvidence(candidates:PickCandidate[],byChampion:Evidence["byChampion"
   return candidates.map(candidate => ({...candidate,...(byChampion.get(candidate.champion.id) ?? empty)}));
 }
 
-// Keep the public order independent of the private roster. Preserve guide
-// order on ties. The compact view reserves room for each source when possible.
-export function counterPreview(planner:Planner,champions:ReadonlyMap<number,RunChampion>) {
+// Preserve guide order on ties and keep the public order independent of
+// the private roster. A counter appears once, carrying all of its sources.
+export function counterGroups(planner:Planner,champions:ReadonlyMap<number,RunChampion>) {
   const {draft,advice,limit,readOnly} = planner;
   const {byChampion,total} = evidenceFor(planner,"counter");
   const pool = [...byChampion.keys()].flatMap(id => {
@@ -76,21 +77,14 @@ export function counterPreview(planner:Planner,champions:ReadonlyMap<number,RunC
   const alternatives = rows.slice(named.length).filter(row => row.owned).sort(byRoster);
   const compare = (a:CounterRow,b:CounterRow) => (readOnly ? 0 : priority(a)-priority(b)) || byEvidence(a,b);
   named.sort(compare);
-  const options = [...named,...alternatives.slice(0,4)];
-  const preview = new Set<CounterRow>();
-  const include = (row?:CounterRow) => {if (row && preview.size < 4) preview.add(row);};
-  // The assigned counter is already visible above the list. Reserve the
-  // roster slot for a replacement, even if it is also a named pick.
-  const current = draft.focus ? draft.selections[draft.focus]?.counter?.championId : undefined;
-  const replacement = (row:CounterRow) => row.owned && row.champion.id !== current;
-  include(alternatives.find(replacement) ?? named.find(replacement) ?? alternatives[0] ?? named.find(row => row.owned));
-  include(named.find(row => row.recommended));
-  include(named.find(row => row.featured));
-  include(named.filter(row => row.players).sort((a,b) => (b.players ?? 0)-(a.players ?? 0))[0]);
-  options.forEach(include);
-  const first = options.filter(row => preview.has(row)).sort(compare);
-  const all = [...first,...named.filter(row => !preview.has(row))];
-  return {first,all,total,owned:rows.filter(row => row.owned).length,hasRoster:roster.length > 0};
+  return {
+    named, total, hasRoster:roster.length > 0, owned:rows.filter(row => row.owned).length,
+    recommended:named.filter(row => row.recommended),
+    featured:named.filter(row => !row.recommended && row.featured),
+    popular:named.filter(row => !row.recommended && !row.featured && row.players)
+      .sort((a,b) => (b.players ?? 0)-(a.players ?? 0)),
+    alternatives,
+  };
 }
 
 export function pickerRows(planner:Planner,kind:PickKind,filter:Filter,{byChampion}:Evidence) {
@@ -101,11 +95,13 @@ export function pickerRows(planner:Planner,kind:PickKind,filter:Filter,{byChampi
       case "owned": return c.owned.length > 0;
       case "suggested": return byChampion.get(c.id)?.recommended;
       case "featured": return byChampion.get(c.id)?.featured;
+      case "popular": return !!byChampion.get(c.id)?.players;
       default: return true;
     }
   });
   const {candidates,occupied} = pickCandidates(pool,draft,kind,limit,advice,{filter,route:planner});
   const rows = addEvidence(candidates,byChampion);
+  if (filter === "popular") return rows.sort((a,b) => (b.players ?? 0)-(a.players ?? 0) || priority(a)-priority(b));
   return rows.sort((a,b) => priority(a)-priority(b)
     || Number(occupied.has(b.champion.id))-Number(occupied.has(a.champion.id))
     || byEvidence(a,b) || byRoster(a,b));
