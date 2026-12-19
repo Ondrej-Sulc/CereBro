@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { ruleDigest } from "../explorer-quest-runs/records";
 import { projectPublicBaseRoute } from "../quest-plan-links";
+import { readableCounterState } from "./counter-state";
 import type { CounterStats, PlanGuide } from "./guide-types";
 import type { LegacyDefinition } from "./legacy-bindings";
 import { resolveRoute, RouteError } from "./route";
@@ -62,16 +63,16 @@ function approveRoute(
 // contribute. Direct shares have no Classic import or opt-in to a particular advice variant.
 function sharedRuns(source: PlanSource, guides: PlanGuide[]) {
   return Prisma.sql`
-    SELECT r."playerId", r."scopeKey" AS scope, r.state->'choices' AS choices,
-           r.state->>'ruleDigest' AS digest, r.state->'selections' AS picks
+    SELECT r."playerId", r."scopeKey" AS scope, r.state->'choices' AS choices, r.state
     FROM "ExplorerQuestRun" r
     WHERE r."sourceKey" = ${source.key} AND r."sourceVersion" = ${source.version}
       AND r."sourceRef" = ${JSON.stringify(source.ref)}::jsonb
       AND r."scopeKey" IN (${Prisma.join(guides.map(guide => guide.scopeKey))})
-      AND r."importedFromId" IS NULL AND r."shareToken" ~ '^dr1[A-Za-z0-9_-]{40}$'
+      AND r."importedFromId" IS NULL AND r."shareToken" LIKE 'dr1%'
+      AND length(r."shareToken") = 43 AND r."shareToken" !~ '[^A-Za-z0-9_-]'
       AND r.state->'version' = '1'::jsonb AND jsonb_typeof(r.state->'choices') = 'object'
       AND jsonb_typeof(r.state->'inactiveChoices') = 'object' AND jsonb_typeof(r.state->'synergyChampionIds') = 'array'
-      AND r.state->>'ruleDigest' ~ '^[0-9a-f]{64}$'
+      AND r.state ? 'ruleDigest'
       AND jsonb_typeof(r.state->'selections') = 'object' AND r.state->'selections' <> '{}'::jsonb
   `;
 }
@@ -108,27 +109,24 @@ async function counterTotals(
     LIMIT ${maxRoutes + 1}
   `);
   if (!routes.length || routes.length > maxRoutes) return [];
-  const approved = routes.map(row => approveRoute(source, guides, definitions, row))
-    .filter((row): row is Approved => row !== null);
-  if (!approved.length) return [];
+  // Retain rejected route keys too. They cannot contribute, but seeing them again is
+  // different from discovering a previously unseen walk between the two reads.
+  const examined = routes.map(row => approveRoute(source, guides, definitions, row) ?? row);
+  if (!examined.some(row => "fights" in row)) return [];
 
-  const picks: Prisma.Sql[] = [];
-  if (approved.some(row => row.classic === null)) picks.push(Prisma.sql`
-    SELECT r.scope, s.key AS fight, s.value->'counter'->>'championId' AS champion,
+  const picks = [Prisma.sql`
+    SELECT r.scope, s.key AS fight, split_part(s.value->'counter'->>'championId', '.', 1) AS champion,
            r."playerId", NULL::text AS variant
-    FROM (${runs}) r
-    JOIN approved a ON a.classic IS NULL AND a.scope = r.scope AND a.choices = r.choices AND a.digest = r.digest
+    FROM runs r
+    JOIN examined a ON a.classic IS NULL AND a.scope = r.scope AND a.choices = r.choices AND a.digest = r.digest
     CROSS JOIN LATERAL jsonb_each(r.picks) s
-    WHERE a.fights ? s.key AND jsonb_typeof(s.value->'prefight') IN ('object', 'null')
-      AND jsonb_typeof(s.value->'revivesUsed') = 'number' AND s.value->>'revivesUsed' ~ '^[0-9]{1,2}$'
-      AND jsonb_typeof(s.value->'counter'->'championId') = 'number'
-      AND jsonb_typeof(s.value->'counter'->'stars') = 'number' AND s.value->'counter'->>'stars' ~ '^[1-7]$'
-  `);
-  if (plans && approved.some(row => row.classic !== null)) picks.push(Prisma.sql`
+    WHERE a.fights ? s.key AND s.value->'counter' <> 'null'::jsonb
+  `];
+  if (plans) picks.push(Prisma.sql`
     SELECT a.scope, a.fights->>e."questEncounterId" AS fight, e."selectedChampionId"::text AS champion,
            p."playerId", CASE WHEN p."isFeatured" THEN a.variant END AS variant
-    FROM (${plans}) p
-    JOIN approved a ON a.classic = p.classic AND a.choices = p.choices
+    FROM plans p
+    JOIN examined a ON a.classic = p.classic AND a.choices = p.choices
     JOIN "PlayerQuestEncounter" e ON e."playerQuestPlanId" = p.id AND e."questPlanId" = p.classic
     WHERE a.fights ? e."questEncounterId" AND e."selectedChampionId" IS NOT NULL
   `);
@@ -136,9 +134,20 @@ async function counterTotals(
   // The account identity spans profiles and both planners. One user can have tried more
   // than one counter. Count them once per placement, and once per placement/champion pair.
   return db.$queryRaw<Total[]>(Prisma.sql`
-    WITH approved AS (
-      SELECT * FROM jsonb_to_recordset(${JSON.stringify(approved)}::jsonb)
+    WITH examined AS (
+      SELECT * FROM jsonb_to_recordset(${JSON.stringify(examined)}::jsonb)
         AS a(scope text, classic text, choices jsonb, fights jsonb, digest text, variant text)
+    ), runs AS MATERIALIZED (
+      SELECT r.scope, r.choices, r."playerId", r.state->>'ruleDigest' AS digest, r.state->'selections' AS picks
+      FROM (${runs}) r WHERE ${readableCounterState}
+    ), ${plans ? Prisma.sql`plans AS MATERIALIZED (${plans}),` : Prisma.empty}
+    changed AS (
+      SELECT DISTINCT r.scope FROM runs r
+      WHERE NOT EXISTS (SELECT FROM examined a WHERE a.classic IS NULL AND a.scope = r.scope AND a.choices = r.choices)
+      ${plans ? Prisma.sql`
+        UNION SELECT 'base' FROM plans p
+        WHERE NOT EXISTS (SELECT FROM examined a WHERE a.classic = p.classic AND a.choices = p.choices)
+      ` : Prisma.empty}
     ), picks AS (${Prisma.join(picks, ' UNION ALL ')}), totals AS (
       SELECT s.scope, s.fight, c.id AS champion, COUNT(DISTINCT p."discordId")::int AS users,
              array_remove(array_agg(DISTINCT s.variant), NULL) AS featured
@@ -147,8 +156,9 @@ async function counterTotals(
       JOIN "Player" p ON p.id = s."playerId" AND p."discordId" <> ''
       GROUP BY GROUPING SETS ((s.scope, s.fight, c.id), (s.scope, s.fight))
     )
-    SELECT scope, fight, champion, CASE WHEN users >= ${minimumUsers} THEN users END AS users, featured
-    FROM totals WHERE users >= ${minimumUsers} OR (champion IS NOT NULL AND cardinality(featured) > 0)
+    SELECT t.scope, fight, champion, CASE WHEN changed.scope IS NULL AND users >= ${minimumUsers} THEN users END AS users, featured
+    FROM totals t LEFT JOIN changed ON changed.scope = t.scope
+    WHERE (changed.scope IS NULL AND users >= ${minimumUsers}) OR (champion IS NOT NULL AND cardinality(featured) > 0)
     ORDER BY users DESC NULLS LAST, champion
   `);
 }

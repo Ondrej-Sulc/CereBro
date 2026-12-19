@@ -3,7 +3,9 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import { findQuest, loadQuestMap } from "../../../../src/data/game-quests";
 import { getRunChampions } from "../explorer-quest-runs/catalog";
 import { checkedState, newShareToken } from "../explorer-quest-runs/records";
+import { decodeState, encodeState, RunError } from "../explorer-quest-runs/state";
 import { guide, objective, progress, source as map } from "../explorer-quest-runs/test-fixtures";
+import { readableCounterState } from "./counter-state";
 import { projectQuestSource } from "./graph";
 import { adviceDefinitionDigest, adviceSelect, loadGuideAdvice, type AdviceBinding } from "./guide-advice";
 import { findPlanGuide, validateGuidePick } from "./guide-rules";
@@ -17,6 +19,22 @@ let source: PlanSource;
 let entries: LegacyBindingEntry[] = [];
 const reviewed = vi.hoisted(() => [] as AdviceBinding[]);
 vi.mock("./guide-advice-bindings", () => ({ reviewedGuideAdvice: reviewed }));
+
+// Make a real write between the route probe and the aggregate, without racing a timer.
+function afterProbe(tx: Prisma.TransactionClient, change: () => Promise<unknown>) {
+  let first = true;
+  return {
+    questPlan: tx.questPlan,
+    async $queryRaw(query: Prisma.Sql) {
+      const rows = await tx.$queryRaw(query);
+      if (first) {
+        first = false;
+        await change();
+      }
+      return rows;
+    },
+  } as unknown as Pick<Prisma.TransactionClient, "questPlan" | "$queryRaw">;
+}
 
 // Only replace the static registry. All graph checks, visibility filters, SQL and projections run normally.
 vi.mock("./legacy-bindings", async original => {
@@ -59,6 +77,49 @@ describe.skipIf(!connection)("Explorer guide visibility and projections on Postg
   beforeAll(async () => {
     source = projectQuestSource(findQuest(questId)!, (await loadQuestMap(questId))!);
   });
+
+  it("applies the same whole-state shape checks in PostgreSQL as the shared run decoder", async () => {
+    await isolated(async tx => {
+      const state = encodeState(progress);
+      const { a } = progress.selections;
+      const digest = "f".repeat(64);
+      const cases = [
+        state, { ...state, ruleDigest: digest, createDigest: digest, synergyStars: { "1": 7 } },
+        { ...state, selections: { a: { ...a, counter: { championId: 1, stars: null }, prefight: null } } },
+        { ...state, synergyChampionIds: Array.from({ length: 1000 }, (_, i) => i + 1) },
+        null, [], {}, { ...state, extra: true }, { ...state, version: "1" },
+        { ...state, createDigest: null }, { ...state, ruleDigest: digest + "f" },
+        { ...state, choices: [] }, { ...state, inactiveChoices: null }, { ...state, selections: "invalid" },
+        ...[0, 1.5, 2147483648, "1", null, 2147483647].map(id => ({ ...state, synergyChampionIds: [id] })),
+        { ...state, synergyChampionIds: [1, 1] }, { ...state, synergyChampionIds: {} },
+        { ...state, synergyChampionIds: Array.from({ length: 1001 }, (_, i) => i + 1) },
+        ...[null, [], { "1": "7" }, { "2": 8 }].map(synergyStars => ({ ...state, synergyStars })),
+        ...["", "constructor", "__proto__", "prototype", "\n", "\u0080", "💡".repeat(256), "💡".repeat(257)].flatMap(key => [
+          { ...state, choices: { [key]: "x" } }, { ...state, inactiveChoices: { x: key } },
+          { ...state, selections: { [key]: a } }, { ...state, synergyStars: { [key]: 1 } },
+        ]),
+        ...[{}, null, { ...a, extra: true }, { ...a, revivesUsed: 99 }, { ...a, revivesUsed: 100 },
+          { ...a, revivesUsed: -1 }, { ...a, revivesUsed: "1" }, { ...a, revivesUsed: 0.1 }]
+          .map(d => ({ ...state, selections: { a, d } })),
+        ...[{}, [], { championId: 1 }, { championId: 1, stars: 0 }, { championId: 0, stars: 6 },
+          { championId: 1.5, stars: 6 }, { championId: 1, stars: 7, extra: 1 }].flatMap(pick =>
+          ["counter", "prefight"].map(role => ({ ...state, selections: { a, d: { ...a, [role]: pick } } }))),
+      ];
+      const results = await tx.$queryRaw<{ valid: boolean }[]>`
+        SELECT (${readableCounterState}) IS TRUE AS valid
+        FROM jsonb_array_elements(${JSON.stringify(cases)}::jsonb) WITH ORDINALITY AS r(state, ordinal)
+        ORDER BY r.ordinal`;
+      expect(results).toHaveLength(cases.length);
+      for (const [i, state] of cases.entries()) {
+        let valid = true;
+        try { decodeState(state); } catch (error) {
+          if (!(error instanceof RunError)) throw error;
+          valid = false;
+        }
+        expect(results[i].valid, "stored state fixture " + i).toBe(valid);
+      }
+    });
+  }, 20_000);
 
   it("counts accounts across current shared runs and reviewed public variants without identifying anyone", async () => {
     await isolated(async tx => {
@@ -127,6 +188,9 @@ describe.skipIf(!connection)("Explorer guide visibility and projections on Postg
       await share(6, { state: { ...state, ruleDigest: "0".repeat(64) } });
       await share(6, { state: { ...state, choices: { start: "right", right: "d" } } });
       await share(6, { state: { ...state, version: 99 } });
+      await share(6, { state: { ...state, synergyChampionIds: [first.id, first.id] } });
+      await share(6, { state: { ...state, selections: { a: { ...picks(first.id), prefight: {} } } } });
+      await share(6, { state: { ...state, selections: { ...state.selections, d: { ...picks(first.id), revivesUsed: 100 } } } });
       await share(6, { state: { ...state, selections: { a: { counter: { championId: first.id, stars: 6 } } } } });
       await share(6, { state: { ...state, selections: { a: picks(first.id) }, inactiveChoices: null } });
       await share(6, { shareToken: "dr1-incomplete" });
@@ -170,6 +234,46 @@ describe.skipIf(!connection)("Explorer guide visibility and projections on Postg
     });
   }, 20_000);
 
+  it("suppresses incomplete boss totals on a new walk but still counts unaffected objectives and respects revocation", async () => {
+    await isolated(async tx => {
+      const [x, y] = await Promise.all(["X", "Y"].map(name => tx.champion.create({ data: {
+        name, shortName: name, class: "TECH", isPlayable: true, images: {}, fullAbilities: {}, obtainable: ["6"],
+      } })));
+      const catalog = await getRunChampions(tx, null);
+      const right = { start: "right", right: "c" };
+      const saved = (championId: number, choices = progress.choices, scoped = false) => checkedState(
+        map, scoped ? objective : guide, {
+          choices, inactiveChoices: {}, synergyChampionIds: [],
+          selections: { [scoped ? "c" : "boss"]: { counter: { championId, stars: 6 }, prefight: null, revivesUsed: 0 } },
+        }, catalog);
+      for (let i = 0; i < 4; i++) {
+        const player = await tx.player.create({ data: { discordId: "user-" + i, ingameName: "name-" + i } });
+        const common = { playerId: player.id, sourceKey: map.key, sourceRef: map.ref, sourceVersion: map.version, title: "Test" };
+        await tx.explorerQuestRun.create({ data: {
+          ...common, id: "run-" + i, scopeKey: "base", state: saved(i === 3 ? y.id : x.id), shareToken: newShareToken("direct"),
+        } });
+        if (i < 3) await tx.explorerQuestRun.create({ data: {
+          ...common, scopeKey: objective.scopeKey, state: saved(y.id, right, true), shareToken: newShareToken("direct"),
+        } });
+      }
+      const display = (db: Parameters<typeof loadGuideAdvice>[3] = tx) => loadGuideAdvice(map, [guide, objective], catalog, db);
+      const boss = { playerCount: 4, picks: [{ championId: x.id, playerCount: 3 }], featuredIds: [] };
+      const before = await display();
+      expect(before[0].counterStats).toEqual({ boss });
+      expect(before[1].counterStats?.c.playerCount).toBe(3);
+      const switched = await display(afterProbe(tx, () => tx.explorerQuestRun.update({
+        where: { id: "run-3" }, data: { state: saved(y.id, right) },
+      })));
+      expect(switched[0].counterStats).toBeUndefined();
+      expect(switched[1].counterStats).toEqual(before[1].counterStats);
+      expect((await display())[0].counterStats).toEqual({ boss });
+      const revoked = await display(afterProbe(tx, () => tx.explorerQuestRun.update({
+        where: { id: "run-3" }, data: { shareToken: null },
+      })));
+      expect(revoked[0].counterStats).toEqual({ boss: { ...boss, playerCount: 3 } });
+    });
+  }, 20_000);
+
   it("includes only active Classic branches, honoring ordered defaults and excluding inactive featured picks", async () => {
     await isolated(async tx => {
       const createChampion = (name: string) => tx.champion.create({ data: {
@@ -195,7 +299,7 @@ describe.skipIf(!connection)("Explorer guide visibility and projections on Postg
         sourceKey: map.key, sourceVersion: map.version, questPlanId, definitionDigest: adviceDefinitionDigest(definition),
         scopes: { base: { placements: { left: "a", right: "b" } } },
       });
-      for (let i = 0; i < 3; i++) {
+      for (let i = 0; i < 4; i++) {
         const player = await tx.player.create({ data: { discordId: "user-" + i, ingameName: "name-" + i } });
         await tx.playerQuestPlan.create({ data: {
           id: "plan-" + i, playerId: player.id, questPlanId, isFeatured: true,
@@ -206,16 +310,19 @@ describe.skipIf(!connection)("Explorer guide visibility and projections on Postg
         } });
       }
       const catalog = await getRunChampions(tx, null);
-      const display = async () => (await loadGuideAdvice(map, [guide], catalog, tx))[0].advice![0].counterStats;
-      expect(await display()).toEqual({ b: {
-        playerCount: 3, picks: [{ championId: other.id, playerCount: 3 }], featuredIds: [other.id],
-      } });
-      await tx.playerQuestRouteChoice.create({ data: {
+      const display = async (db: Parameters<typeof loadGuideAdvice>[3] = tx) =>
+        (await loadGuideAdvice(map, [guide], catalog, db))[0].advice![0].counterStats;
+      const active = (count: number) => ({
+        playerCount: count, picks: [{ championId: other.id, playerCount: count }], featuredIds: [other.id],
+      });
+      expect(await display()).toEqual({ b: active(4) });
+      const switched = await display(afterProbe(tx, () => tx.playerQuestRouteChoice.create({ data: {
         playerQuestPlanId: "plan-0", questRouteSectionId: "fork", questRoutePathId: "left-path",
-      } });
+      } })));
+      expect(switched).toEqual({ b: { playerCount: null, picks: [], featuredIds: [other.id] } });
       expect(await display()).toEqual({
         a: { playerCount: null, picks: [], featuredIds: [defender.id] },
-        b: { playerCount: null, picks: [], featuredIds: [other.id] },
+        b: active(3),
       });
     });
   }, 20_000);
