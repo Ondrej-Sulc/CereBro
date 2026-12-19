@@ -14,7 +14,9 @@ The map highlights your route in cyan. Open the details beside the quest title f
 
 ### Choosing an eligible counter
 
-The number beside **My roster** counts owned champions with at least one eligible copy for this fight. Open it to see owned rarities and ranks, including blocked copies and the reasons they are locked. **Manual** copies are hypothetical. **Outside guide** means the copy is allowed even though it falls outside the author's advice.
+Open a counter or pre-fight slot, or choose **Team → + Synergy** where allowed. Search the portrait grid by champion or tag, filter by class, or switch between **All**, **My roster** and **Team** when available. Only the fight’s counter picker offers **Recommended**, **Featured** and **Popular** when there are matching picks.
+
+Portraits show the star level and rank of owned copies. Tap a portrait to pick a copy or check why it’s locked. **My roster** counts champions with an eligible owned copy for this fight. **Manual** copies are hypothetical. **Outside guide** means the rules allow the copy even though the guide doesn’t recommend it.
 
 - **Wheel of Fate** requires a 7★ champion with every tag listed for that fight, even without a guide. Against Gorr in *Comes Around*, the same champion needs both Size M and Defensive Utility. This applies to owned and manual picks.
 - **Wheel of Fate and The Crucible** use one champion at a time on the reviewed layouts. When swapping between fights, use each champion and star level combination only once on the active route. A pre-fight must use the counter's own copy. There is no separate synergy slot.
@@ -22,7 +24,11 @@ The number beside **My roster** counts owned champions with at least one eligibl
 
 ### Counter usage
 
+**Popular picks** shows up to four more champions by usage, skipping those already shown under **Recommended** or **Featured**. Choose **Show all** to expand the list or **Show fewer** to collapse it.
+
 Usage percentages come from shared Explorer runs and eligible Classic plans. Only active fights on the same quest and objective count. If 8 of 20 players who picked a counter for a fight chose one champion, its usage is 40%. Each account counts once per champion across runs. Players can try multiple champions, so totals can exceed 100%. A percentage appears only when at least three players chose that champion. Featured picks come from public Classic plans for the displayed guide.
+
+On beta only, a UTC date marks fights using a [Classic preview](explorer-classic-preview.md) for usage and Featured picks. The preview expires 72 hours after capture.
 
 ### Necropolis objectives
 
