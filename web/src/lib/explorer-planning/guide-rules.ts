@@ -13,14 +13,24 @@ const towerClasses = new Map<string, ChampionClass>([
   ["tech", "TECH"], ["mystic", "MYSTIC"], ["science", "SCIENCE"], ["chemical", "SCIENCE"],
 ]);
 
+export function towerAttackerRestriction({ ref, heroRestrictions, encounters }:
+  Pick<PlanSource, "ref" | "heroRestrictions" | "encounters">): PlanGuide["towerRestriction"] {
+  if (ref.kind === "tower" && ref.towerId === "event_ggsfa1" && (ref.blockNumber === 1 || ref.blockNumber === 2) &&
+      encounters.length === 1 && encounters[0].kind === "floor" && heroRestrictions === "green_goblin_stellar:t7") {
+    return { gameId: "green_goblin_stellar", stars: 7, label: "7★ Green Goblin (Stellar-Forged)" };
+  }
+}
+
 export function basePlanGuide(source: PlanSource): PlanGuide {
   const towerClass = source.ref.kind === "tower" && towerClasses.get(source.heroRestrictions ?? "");
+  const towerRestriction = towerAttackerRestriction(source);
   const wheelRules = wheelRulesForSource(source);
   return {
     scopeKey: "base", slug: "base", title: "Base Quest", shortTitle: null,
     description: null, imageUrl: null, demo: false, teamLimit: source.teamLimit,
     allowPrefights: true, rules: {}, recommendations: [], encounters: {},
     ...(source.championRequirement && { championRequirement: source.championRequirement }),
+    ...(towerRestriction && { towerRestriction }),
     ...(wheelRules && { wheelRules }),
     restrictions: { teamLimit: source.teamLimit, ...(towerClass && { requiredClasses: [towerClass] }) },
   };
@@ -43,7 +53,7 @@ function normalizedRestrictions(scope?: QuestSelectionRestrictions | null) {
 }
 
 /** Stable eligibility for the import digest and equivalent-card detection. Excludes display and suggestions.
- * The native Wheel layout is already pinned by source version. Keep its existing saved links valid. */
+ * The native Wheel layout and Tower heroRestrictions are pinned by source version. Keep saved links valid. */
 export function enforcedRules(guide: PlanGuide): string {
   const requirement = guide.championRequirement;
   return JSON.stringify([
@@ -84,7 +94,7 @@ export function validateGuidePick(
   entry: GuidePick,
   encounterId?: string | null,
   kind: "counter" | "prefight" | "synergy" = "counter",
-  options?: { preserveWheelPick?: boolean },
+  options?: { preserveWheelPick?: boolean; preserveTowerPick?: boolean },
 ): QuestSelectionValidation {
   if (entry.championId !== entry.champion.id || entry.champion.isPlayable === false) {
     return { valid: false, reason: "Choose a playable champion." };
@@ -95,6 +105,10 @@ export function validateGuidePick(
   }
   if (kind === "prefight" && !guide.allowPrefights) {
     return { valid: false, reason: "This plan does not allow prefights." };
+  }
+  const tower = guide.towerRestriction;
+  if (tower && !options?.preserveTowerPick && (entry.champion.gameId !== tower.gameId || entry.stars !== tower.stars)) {
+    return { valid: false, reason: `Choose ${tower.label}.` };
   }
   const team = guide.requiredTeam;
   if (team && (entry.stars !== team.stars || !team.members.some(member => member.gameId === entry.champion.gameId))) {

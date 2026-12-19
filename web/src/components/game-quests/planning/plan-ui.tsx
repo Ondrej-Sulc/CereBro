@@ -78,7 +78,10 @@ export function restrictionLabels(rules?: QuestSelectionRestrictions | null) {
 }
 
 export function guideLabels(guide: PlanGuide) {
-  return [...new Set([...restrictionLabels(guide.restrictions), ...restrictionLabels(guide.restrictions.objective)])];
+  return [...new Set([
+    ...(guide.towerRestriction ? [guide.towerRestriction.label] : []),
+    ...restrictionLabels(guide.restrictions), ...restrictionLabels(guide.restrictions.objective),
+  ])];
 }
 
 export function adviceLabels(rules?: QuestSelectionRestrictions) {

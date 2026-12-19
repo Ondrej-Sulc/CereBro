@@ -6,6 +6,7 @@ import type { TowerBlockView } from "../game-towers/types";
 import { coordinateKey } from "../../../../src/domain/game-quests";
 import { questEncounterIsBoss } from "../../../../src/domain/game-quests/boss-display";
 import { questChampionPortrait } from "../game-quests/champion-binding";
+import { towerAttackerRestriction } from "./guide-rules";
 import { questSourceTitle, towerSourceTitle } from "./route-title";
 import type { PlanSource, PlanSourceRef, RouteEncounter, RouteNode } from "./route-types";
 
@@ -179,12 +180,22 @@ export function projectTowerSource({ tower, block, floors }: TowerSourceView): P
     tech: "Tech", mystic: "Mystic", science: "Science", chemical: "Science",
   }));
   const restrictedClass = classes.get(heroRestrictions);
+  const restrictionLabel = towerAttackerRestriction({ ref, heroRestrictions, encounters })?.label;
+  // The game names both Alliance Wars tags, but the planner has no verified membership snapshot.
+  const sagaTag = tower.id === "challenge_saga" && (
+    block.blockNumber === 1 && heroRestrictions === "aw_meteor" ? "Meteor" :
+    block.blockNumber === 4 && heroRestrictions === "aw_water" ? "Water" : null
+  );
+  const notices: string[] = [];
+  if (restrictedClass) notices.push(`${restrictedClass} attackers only.`);
+  else if (restrictionLabel) notices.push(`${restrictionLabel} only.`);
+  else if (sagaTag) notices.push(`Check the #${sagaTag} attacker restriction in game.`);
+  else if (heroRestrictions) notices.push("This block has an attacker restriction. Check the block rules.");
   return versioned({
     ref, key, explorerHref, teamLimit: null,
     title: towerSourceTitle(tower.name, block.blockNumber),
     ...(heroRestrictions && { heroRestrictions }),
-    notices: heroRestrictions ? [restrictedClass ? `${restrictedClass} attackers only.` :
-      "This block has an attacker restriction. Check the block rules."] : [],
+    notices,
     start: nodeIds[0], end: nodeIds[nodeIds.length - 1], nodes, encounters, examples: [],
   }, block.source.responseSha256);
 }

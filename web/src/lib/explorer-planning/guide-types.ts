@@ -61,6 +61,7 @@ export type PlanGuide = {
   /** Full challenge roster, distinct from a team size cap. Drafts may be incomplete. */
   requiredTeam?: { stars: number; members: { gameId: string; name: string }[] };
   championRequirement?: PlanSource["championRequirement"];
+  towerRestriction?: { gameId: string; stars: number; label: string };
   wheelRules?: import("./wheel-rules").WheelRules;
   restrictions: QuestSelectionQuest;
   rules: RouteRules;
