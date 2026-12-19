@@ -16,6 +16,7 @@ export type Filter = "all" | "owned" | "team" | "suggested" | "featured" | "popu
 export type PickCandidate = ReturnType<typeof candidate>;
 type Options = {
   filter?:Filter;
+  matchesCopy?:(championId:number,stars:number)=>boolean;
   // The displayed subset may omit teammates that affect gate eligibility.
   route?:Pick<Planner,"source" | "champions" | "pairedPrefight" | "readOnly">;
 };
@@ -67,7 +68,7 @@ export function pickCandidates(champions: RunChampion[], draft: Draft, kind: Pic
 }
 
 function candidate(champion: RunChampion, draft: Draft, kind: PickKind, occupied: Set<number>, limit: number,
-  swaps:QuestSelectionAssignment[] | null, advice:GuideAdvice | undefined, {filter,route}:Options,
+  swaps:QuestSelectionAssignment[] | null, advice:GuideAdvice | undefined, {filter,route,matchesCopy}:Options,
   teamCopies:ReturnType<typeof teamSlots>) {
   const role = kind === "counter" ? "prefight" : "counter";
   const fight = kind !== "synergy" ? draft.focus : null;
@@ -84,6 +85,7 @@ function candidate(champion: RunChampion, draft: Draft, kind: PickKind, occupied
   const onTeam = (stars:number) => teamCopies.has(championRarityKey(champion.id,stars)!);
   const exactTeam = filter === "team" && route && isEpochRoute(route.source);
   const rarities = runChampionStars(champion).filter(stars => {
+    if (matchesCopy && !matchesCopy(champion.id,stars)) return false;
     if (filter === "owned") return champion.owned.some(owned => owned.stars === stars);
     if (exactTeam) return onTeam(stars);
     return true;

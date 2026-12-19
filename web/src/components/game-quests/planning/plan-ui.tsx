@@ -34,8 +34,8 @@ export function GuideVideoLink({ url, position }: { url:string; position?:number
   </a>;
 }
 
-export function PlanDialog({ title, children, close, large = false }: {
-  title: string; children:ReactNode; close:()=>void; large?:boolean;
+export function PlanDialog({ title, children, close, large = false, picker, back }: {
+  title: string; children:ReactNode; close:()=>void; large?:boolean; picker?:boolean; back?:()=>void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
@@ -49,13 +49,35 @@ export function PlanDialog({ title, children, close, large = false }: {
       if (before instanceof HTMLElement) before.focus({preventScroll:true});
     };
   }, []);
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    const dialog = ref.current;
+    if (!picker || !viewport || !dialog) return;
+    // On mobile the keyboard can shorten the visual viewport without
+    // changing dvh. Leave pinch zoom to the browser.
+    function resize() {
+      if (!viewport || !dialog) return;
+      const height = viewport.scale === 1 ? viewport.height : window.innerHeight;
+      const top = viewport.scale === 1 ? viewport.offsetTop : 0;
+      dialog.style.setProperty("--picker-height",height+"px");
+      dialog.style.setProperty("--picker-top",top+"px");
+      dialog.style.setProperty("--picker-bottom",Math.max(0,window.innerHeight-height-top)+"px");
+    }
+    resize();
+    viewport.addEventListener("resize",resize);
+    viewport.addEventListener("scroll",resize);
+    return () => {
+      viewport.removeEventListener("resize",resize);
+      viewport.removeEventListener("scroll",resize);
+    };
+  },[picker]);
   // The map's compact toolbar and scrolling inspector must not clip a picker.
-  return createPortal(<dialog ref={ref} aria-labelledby={titleId} className={`${s.dialog} ph-no-capture ph-mask`} data-large={large}
+  return createPortal(<dialog ref={ref} aria-labelledby={titleId} className={`${s.dialog} ph-no-capture ph-mask`} data-large={large} data-picker={picker}
     onKeyDown={event => {
       // The fullscreen map has its own Escape handler and Tab loop.
       if (event.key === "Escape" || event.key === "Tab") event.stopPropagation();
     }}
-    onCancel={event => {event.preventDefault(); close();}}
+    onCancel={event => {event.preventDefault(); (back ?? close)();}}
     onClick={event => {if (event.target === event.currentTarget) close();}}>
     <div className={s.dialogSurface}>
       <header className={s.dialogTop}>

@@ -1,0 +1,128 @@
+"use client";
+
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Search, X } from "lucide-react";
+import { loadRunEffects, type RunEffect, type RunEffectIndex } from "@/lib/explorer-quest-runs/effects";
+import s from "./plan.module.css";
+import f from "./effect-filters.module.css";
+
+const groups = [
+  {kind:"immunity",label:"Immunities",aliases:"immune"},
+  {kind:"ability",label:"Abilities",aliases:""},
+  {kind:"resistance",label:"Resistances",aliases:"resistant"},
+] as const;
+
+function labelFor({kind,name}:RunEffect) {
+  return `${kind[0].toUpperCase()+kind.slice(1)} · ${name}`;
+}
+
+type Selection = {
+  index:RunEffectIndex | null;
+  selected:number[];
+  toggle:(id:number)=>void;
+};
+
+export function SelectedFilters({index,selected,toggle,removeEligible}:Selection & {removeEligible?:()=>void}) {
+  if (!removeEligible && !selected.length) return null;
+  return <div className={f.chips} role="group" aria-label="Selected filters">
+    {removeEligible && <button type="button" aria-label="Remove Eligible only" onClick={removeEligible}>
+      Eligible only<X size={14} aria-hidden="true"/>
+    </button>}
+    {index && selected.map(id => {
+      const effect = index.effects[id];
+      const label = labelFor(effect);
+      return <button key={id} type="button" aria-label={"Remove "+label} onClick={() => toggle(id)}>
+        {label}<X size={14} aria-hidden="true"/>
+      </button>;
+    })}
+  </div>;
+}
+
+export function EffectFilters({id,index,selected,toggle,loaded,clear,show,count,eligibleOnly,toggleEligible}:Selection & {
+  id:string; loaded:(index:RunEffectIndex)=>void; clear:()=>void; show:()=>void; count:number;
+  eligibleOnly:boolean; toggleEligible:()=>void;
+}) {
+  const [query,setQuery] = useState("");
+  const [kind,setKind] = useState<RunEffect["kind"] | "all">("all");
+  const [failed,setFailed] = useState(false);
+  const [attempt,setAttempt] = useState(0);
+  const panel = useRef<HTMLElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  // Keep the keyboard closed on touch devices until the user chooses to search.
+  useLayoutEffect(() => { panel.current?.focus({preventScroll:true}); },[attempt]);
+  useEffect(() => {
+    if (index) return;
+    let active = true;
+    loadRunEffects().then(data => { if (active) loaded(data); },() => { if (active) setFailed(true); });
+    return () => { active = false; };
+  },[index,loaded,attempt]);
+
+  const words = query.trim().toLowerCase().split(/\s+/);
+  const visible = groups.filter(group => kind === "all" || kind === group.kind).map(group => ({
+    ...group,
+    ids:index?.effects.flatMap((effect,id) => {
+      if (effect.kind !== group.kind) return [];
+      const terms = [effect.name,effect.kind,group.label,group.aliases].join(" ").toLowerCase();
+      return words.every(word => terms.includes(word)) ? [id] : [];
+    }) ?? [],
+  })).filter(group => group.ids.length);
+
+  function toTop() {
+    if (list.current) list.current.scrollTop = 0;
+  }
+  return <section id={id} ref={panel} tabIndex={-1} aria-label="Filter by effects" className={f.panel}>
+    <div ref={list} className={f.scroller}>
+      <div className={f.tools}>
+        <label className={s.search}><Search size={16} aria-hidden="true"/>
+          <input type="search" aria-label="Find an effect" value={query} placeholder="Find an effect, e.g. Bleed"
+            onChange={event => {setQuery(event.target.value); toTop();}}/>
+        </label>
+        <div className={f.kinds} role="group" aria-label="Effect type">
+          <button type="button" aria-label="All effects" aria-pressed={kind === "all"}
+            onClick={() => {setKind("all"); toTop();}}>All</button>
+          {groups.map(group => <button key={group.kind} type="button" aria-pressed={kind === group.kind}
+            onClick={() => {setKind(group.kind); toTop();}}>{group.label}</button>)}
+        </div>
+      </div>
+      <div className={f.options}>
+        <label className={f.eligible}>
+          <input type="checkbox" checked={eligibleOnly} aria-label="Eligible only" onChange={toggleEligible}/>
+          Eligible only
+          <span>Hide locked champions</span>
+        </label>
+        <SelectedFilters index={index} selected={selected} toggle={effectId => {
+          toggle(effectId);
+          panel.current?.focus({preventScroll:true});
+        }}/>
+        <p>Match all selected effects on one copy. Some require awakening or specific conditions. Synergy-only effects are excluded.</p>
+        {failed ? <div role="alert">
+          Couldn’t load effects. You can still browse champions.
+          <button type="button" className={s.secondary} onClick={() => {
+            setFailed(false);
+            setAttempt(attempt+1);
+          }}>Retry</button>
+        </div> : !index ? <p role="status">Loading effects…</p> :
+          !index.effects.length ? <p role="status">No effects are listed yet.</p> :
+          !visible.length ? <p role="status">No effects match. Try a different name or effect type.</p> :
+          visible.map(group => <fieldset key={group.kind}>
+            <legend>{group.label}</legend>
+            <div className={f.checks}>
+              {group.ids.map(id => <label key={id}>
+                <input type="checkbox" checked={selected.includes(id)} aria-label={labelFor(index.effects[id])}
+                  onChange={() => toggle(id)}/>
+                {index.effects[id].name}
+              </label>)}
+            </div>
+          </fieldset>)}
+      </div>
+    </div>
+    <div className={f.actions}>
+      <button type="button" className={s.secondary} onClick={() => {
+        setQuery(""); setKind("all"); toTop(); clear();
+      }}>Clear filters</button>
+      <span aria-live="polite">
+        <button type="button" className={s.primary} onClick={show}>Show {count} {count === 1 ? "champion" : "champions"}</button>
+      </span>
+    </div>
+  </section>;
+}

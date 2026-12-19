@@ -82,7 +82,7 @@ function Ownership({row,guest,selectedStars,ownedOnly}:Pick<SummaryProps,"row"|"
     {best ? <span className={`${c.copyLabel} ${best.error ? c.blocked : c.owned}`}>
       <span className={ownedOnly ? "sr-only" : undefined}>Owned<span className="sr-only"> · </span></span>
       <b>{best.error && <LockKeyhole size={11} aria-label="Locked"/>}{best.stars}★ R{best.rank}</b>
-    </span> : !guest && <span>Not in roster</span>}
+    </span> : !guest && <span>{row.champion.owned.length ? "Other rarity owned" : "Not in roster"}</span>}
     {(selected?.outside ?? best?.outside ?? row.outside) && <span className={c.outside}>Outside guide</span>}
     {!row.hasEligible ? <span className={c.blocked}>Unavailable</span> :
       selected && !selected.owned ? <span>Manual {selected.stars}★</span> :
@@ -124,6 +124,7 @@ export function CounterSummary({row,total,guest,readOnly,picked,selectedStars,in
     <span className={c.info}>
       <strong title={champion.name}>{champion.name}</strong>
       {!readOnly && <Ownership row={row} guest={guest} selectedStars={selectedStars} ownedOnly={ownedOnly}/>}
+      {row.conditional && <small className={c.outside} title="A selected effect requires specific conditions">Conditional</small>}
       {featured && <span className={c.featured}><Sparkles size={11}/>Featured</span>}
     </span>
   </>;

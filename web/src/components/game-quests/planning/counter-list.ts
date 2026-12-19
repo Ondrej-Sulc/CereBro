@@ -7,6 +7,7 @@ type CounterEvidence = {
   recommended:boolean;
   featured:boolean;
   players?:number;
+  conditional?:boolean;
 };
 export type CounterRow = PickCandidate & CounterEvidence;
 
@@ -88,7 +89,8 @@ export function counterGroups(planner:Planner,champions:ReadonlyMap<number,RunCh
   };
 }
 
-export function pickerRows(planner:Planner,kind:PickKind,filter:Filter,{byChampion}:Evidence) {
+export function pickerRows(planner:Planner,kind:PickKind,filter:Filter,{byChampion}:Evidence,
+  matchesCopy?:(championId:number,stars:number)=>boolean) {
   const {champions,draft,limit,advice,team} = planner;
   const pool = champions.filter(c => {
     switch (filter) {
@@ -100,8 +102,9 @@ export function pickerRows(planner:Planner,kind:PickKind,filter:Filter,{byChampi
       default: return true;
     }
   });
-  const {candidates,occupied} = pickCandidates(pool,draft,kind,limit,advice,{filter,route:planner});
-  const rows = addEvidence(candidates,byChampion);
+  const {candidates,occupied} = pickCandidates(pool,draft,kind,limit,advice,{filter,route:planner,matchesCopy});
+  const visible = matchesCopy ? candidates.filter(candidate => candidate.copies.length) : candidates;
+  const rows = addEvidence(visible,byChampion);
   if (filter === "popular") return rows.sort((a,b) => (b.players ?? 0)-(a.players ?? 0) || priority(a)-priority(b));
   return rows.sort((a,b) => priority(a)-priority(b)
     || Number(occupied.has(b.champion.id))-Number(occupied.has(a.champion.id))

@@ -1,16 +1,19 @@
 "use client";
 
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Search } from "lucide-react";
+import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Search, SlidersHorizontal } from "lucide-react";
 import { ChampionGrid } from "./champion-grid";
 import { wheelFightRequirement } from "@/lib/explorer-planning/wheel-rules";
+import { hasConditionalRunEffects, matchesRunEffects, type RunEffectIndex } from "@/lib/explorer-quest-runs/effects";
 import { evidenceFor, pickerRows } from "./counter-list";
 import { fightAdviceLabels, PickSources } from "./counter-summary";
+import { EffectFilters, SelectedFilters } from "./effect-filters";
 import type { Filter, PickKind } from "./pick-candidates";
 import { PlanDialog, adviceLabels, guideLabels, restrictionLabels } from "./plan-ui";
 import type { Planner } from "./use-run-planner";
 import s from "./plan.module.css";
 import c from "./counter-choices.module.css";
+import f from "./effect-filters.module.css";
 
 export function RosterPicker({ planner, kind, close, ownedOnly=false }: {
   planner:Planner; kind:PickKind; close:()=>void; ownedOnly?:boolean;
@@ -19,6 +22,13 @@ export function RosterPicker({ planner, kind, close, ownedOnly=false }: {
   const [query, setQuery] = useState("");
   const [selectedFilter, setFilter] = useState<Filter>(ownedOnly || kind === "synergy" ? "owned" : "all");
   const [classFilter, setClassFilter] = useState("");
+  const [effects,setEffects] = useState<RunEffectIndex | null>(null);
+  const [selected,setSelected] = useState<number[]>([]);
+  const [eligibleOnly,setEligibleOnly] = useState(false);
+  const activeCount = selected.length + Number(eligibleOnly);
+  const [expanded,setExpanded] = useState(false);
+  const filtersId = useId();
+  const trigger = useRef<HTMLButtonElement>(null);
   const [more, setMore] = useState(24);
   const body = useRef<HTMLDivElement>(null);
   const focusIndex = useRef<number | null>(null);
@@ -33,9 +43,14 @@ export function RosterPicker({ planner, kind, close, ownedOnly=false }: {
   if (champions.some(c => evidence.byChampion.get(c.id)?.featured)) filters.push(["featured","Featured"]);
   if (champions.some(c => evidence.byChampion.get(c.id)?.players)) filters.push(["popular","Popular"]);
   const filter = filters.some(([id]) => id === selectedFilter) ? selectedFilter : "all";
-  const candidates = useMemo(() => pickerRows(planner,kind,filter,evidence),[planner,kind,filter,evidence]);
+  const candidates = useMemo(() => {
+    if (!effects || !selected.length) return pickerRows(planner,kind,filter,evidence);
+    return pickerRows(planner,kind,filter,evidence,(id,stars) => matchesRunEffects(effects,id,stars,selected))
+      .map(row => ({...row,conditional:hasConditionalRunEffects(effects,row.champion.id,selected)}));
+  },[planner,kind,filter,evidence,effects,selected]);
   const term = query.trim().replace(/^#/,"").toLowerCase();
-  const matches = candidates.filter(({ champion }) => {
+  const matches = candidates.filter(({ champion,hasEligible }) => {
+    if (eligibleOnly && !hasEligible) return false;
     if (classFilter && champion.class !== classFilter) return false;
     return !term || [champion.name, ...champion.tags].some(name => name.toLowerCase().includes(term));
   });
@@ -66,24 +81,60 @@ export function RosterPicker({ planner, kind, close, ownedOnly=false }: {
     setPreview(null);
   }
 
-  return <PlanDialog title={title} close={close}>
+  function toggle(id:number) {
+    setSelected(current => current.includes(id) ? current.filter(effect => effect !== id) : [...current,id]);
+    reset();
+    if (!expanded) trigger.current?.focus({preventScroll:true});
+  }
+  function toggleEligible() {
+    setEligibleOnly(current => !current);
+    reset();
+    if (!expanded) trigger.current?.focus({preventScroll:true});
+  }
+  function clear() {
+    setQuery("");
+    setClassFilter("");
+    setSelected([]);
+    setEligibleOnly(false);
+    reset();
+    if (!expanded) trigger.current?.focus({preventScroll:true});
+  }
+  function show() {
+    setExpanded(false);
+    trigger.current?.focus({preventScroll:true});
+  }
+
+  return <PlanDialog title={title} close={close} picker back={expanded ? show : undefined}>
     <div className={s.pickerControls}>
       <div className={s.searchRow}>
         <label className={s.search}><Search size={16} aria-hidden="true"/>
-          <input type="search" aria-label="Find a champion" value={query} placeholder="Champion or tag"
+          <input type="search" aria-label="Find a champion" value={query} placeholder="Name or tag"
             onChange={event => { setQuery(event.target.value); reset(); }}/>
         </label>
         <select aria-label="Champion class" value={classFilter} onChange={event => { setClassFilter(event.target.value); reset(); }}>
           <option value="">All classes</option>
           {classes.map(c => <option key={c} value={c}>{c[0]+c.slice(1).toLowerCase()}</option>)}
         </select>
+        <button ref={trigger} type="button" aria-label="Filters" aria-expanded={expanded}
+          aria-describedby={activeCount ? filtersId+"-count" : undefined} title="Filter by eligibility, ability, immunity or resistance"
+          aria-controls={expanded ? filtersId : undefined} className={`${s.secondary} ${f.trigger}`}
+          onClick={() => {if (expanded) show(); else {reset(); setExpanded(true);}}}>
+          <SlidersHorizontal size={16} aria-hidden="true"/>Filters
+          {activeCount > 0 && <span id={filtersId+"-count"}>{activeCount}<span className="sr-only"> active</span></span>}
+        </button>
       </div>
       {filters.length > 1 && <div className={`${s.filters} ${c.filters}`} data-count={filters.length} role="group" aria-label="Champion filters">
         {filters.map(([id,label]) => <button key={id} type="button" aria-pressed={filter === id}
           onClick={() => {setFilter(id); reset();}}>{label}</button>)}
       </div>}
     </div>
-    <div ref={body} className={s.dialogBody} key={JSON.stringify([filter,term,classFilter])}>
+    {expanded ? <EffectFilters id={filtersId} index={effects} loaded={setEffects} selected={selected} toggle={toggle}
+      count={matches.length} eligibleOnly={eligibleOnly} toggleEligible={toggleEligible} clear={clear} show={show}/> :
+    <div ref={body} className={s.dialogBody} key={JSON.stringify([filter,term,classFilter,selected,eligibleOnly])}>
+      {(activeCount > 0 || (!matches.length && (term || classFilter))) && <div className={f.active}>
+        <SelectedFilters index={effects} selected={selected} toggle={toggle} removeEligible={eligibleOnly ? toggleEligible : undefined}/>
+        <button type="button" onClick={clear}>Clear filters</button>
+      </div>}
       <div className={c.rules}>
         {wheel && <p className={s.rules}>{wheel}</p>}
         {kind === "prefight" && planner.solo && <p className={s.rules}>Use the same champion and star level as the counter.</p>}
@@ -94,13 +145,13 @@ export function RosterPicker({ planner, kind, close, ownedOnly=false }: {
         <PickSources rows={matches} total={evidence.total} classicSnapshotAt={evidence.classicSnapshotAt}
           guided={kind === "counter" && !!fight && planner.guidance.has(fight.id)}/>
       </div>
-      {!matches.length && <p className={s.empty}>No champions match these filters.</p>}
+      {!matches.length && <p role="status" className={s.empty}>No champions match these filters.</p>}
       <ChampionGrid label="Available champions" rows={matches.slice(0,more)} planner={planner}
         kind={kind} preview={preview} setPreview={setPreview} total={evidence.total} onPicked={close} ownedOnly={filter === "owned"}/>
       {matches.length > more && <button type="button" className={s.secondary} onClick={event => {
         focusIndex.current = event.detail === 0 ? more : null;
         setMore(n => n+36);
       }}>More champions · {matches.length - more} left</button>}
-    </div>
+    </div>}
   </PlanDialog>;
 }
