@@ -5,16 +5,22 @@
 Open any of the **234 quest maps** (184 Story, 50 Special) at `/quests` and choose **Plan a run**. Guests can start immediately. At `/quests/towers`, use **Plan block** on any of the **900 recorded blocks**. Floors follow a fixed order.
 
 1. Tap the path itself, a portal arc or a defender to choose a route. You can also press Tab to highlight each branch and Enter or Space to take it. Changing branches keeps compatible choices and remembers picks when you switch back. Try `/quests/me_necropolis_quest?plan=1&path=2` for Titania and Silver Surfer or `/quests/towers/class_mutant?block=1&plan=1` for a tower.
-2. Select a fight to compare owned champions, guide recommendations and picks from featured plans. Open the counter slot to search by champion or tag, or filter by roster, team or available recommendations. Choose a rarity, then add pre-fights where allowed, synergies and revives.
+2. Select a fight to see its requirements and any guide notes above **Choose counter**. For longer notes, **Read full strategy** reveals the remaining tips and any suggested tags or video links. Compare the picks, choose a rarity, then add pre-fights where allowed, synergies and revives.
 3. Select the run name beside the save button to rename, duplicate or switch runs. A new run starts another team for the same objective. Guests can sign in through the save button and finish Discord sign-in in the same tab. Browser storage can preserve drafts for two hours during sign-in. Save each draft you want to keep on your active profile.
 4. If a save was uncertain, check **My Plans** at `/planning/quests` before retrying. **View saved details** shows a private, read-only record even if the map changes.
 5. After saving, open the sharing controls beside the run name, create a link and copy it. Anyone with this read-only link sees the run name, active route and picks. Other branches and your roster stay private. While shared, your active counter picks can contribute to anonymous usage percentages. Later saves update the same link until you stop sharing.
 
-The map highlights your route in cyan. Open the details beside the quest title for route notes, optional path suggestions and any available fight guide or video. Every map works without a guide.
+The map highlights your route in cyan. At each zoom level, all defenders on a map have equally sized portraits. Open the details beside the quest title for route notes, optional path suggestions and any available fight guide or video. Every map works without a guide.
 
 ### Choosing an eligible counter
 
-Open a counter or pre-fight slot, or choose **Team → + Synergy** where allowed. Search the portrait grid by champion or tag, filter by class, or switch between **All**, **My roster** and **Team** when available. Only the fight’s counter picker offers **Recommended**, **Featured** and **Popular** when there are matching picks.
+Open **My roster** to see your champions, including alternatives outside the guide. The fight panel previews up to four eligible roster champions only when there are no **Recommended**, **Featured** or **Popular** picks.
+
+Open a counter or pre-fight slot, or choose **Team → + Synergy** where allowed. Search by **Name or tag**, choose a class or switch between **All**, **My roster** and **Team** when available. The search and tabs stay in place as results change. The counter picker also offers **Recommended**, **Featured** and **Popular** when there are matching picks.
+
+Use **Filters** on any tab to combine **Abilities**, **Immunities** and **Resistances**. For example, in **My roster**, choose **Bleed** under **Immunities** and **Fury** under **Abilities**, then tap the button showing the match count. One owned copy must have both effects. Partial Bleed resistance doesn’t count as immunity. A **Conditional** effect may require awakening or a specific trigger. Synergy-only effects are excluded.
+
+Quest and path rules still apply to filtered results. Locked champions stay visible by default so you can check the reason. Turn on **Eligible only** to show champions with at least one matching copy you can use. **Clear filters** resets the search, class, effects and eligibility switch on the current tab.
 
 Portraits show the star level and rank of owned copies. Tap a portrait to pick a copy or check why it’s locked. **My roster** counts champions with an eligible owned copy for this fight. **Manual** copies are hypothetical. **Outside guide** means the rules allow the copy even though the guide doesn’t recommend it.
 
@@ -229,6 +235,6 @@ Zoom, Fit map and Full screen float above the map. The minimap appears automatic
 
 ## Adaptive map markers — November 18
 
-Defenders, encounter-region portraits, gates, pickups, chests, portals and starts scale independently from the terrain at overview zoom. Sparse placements approach a 44px portrait width; nearby important markers and map edges limit growth. Blank transit points do not constrain this sizing. The scale changes continuously with zoom, returns to the ordinary size at detail zoom, and is capped at six times the base map size for very large phone overviews.
+At each zoom level, all defenders and encounter-region portraits on the map share one size. The tightest spacing between portraits, nearby features and map edges limits how large they can grow. Gates, pickups, chests, portals and starts can scale separately. Blank transit points do not constrain this sizing. The scale changes continuously with zoom, returns to the ordinary size at detail zoom, and is capped at six times the base map size for very large phone overviews.
 
 One footprint represents each native location, including any co-located feature badge. Visuals and hit targets share the same center and scale. Selected and focused nameplates keep their screen-sized text and avoid enlarged footprints. Boss decoration, native portrait clipping, route endpoints, reward quantities, identities and source data remain intact. The overview minimap retains its separate sizing.
