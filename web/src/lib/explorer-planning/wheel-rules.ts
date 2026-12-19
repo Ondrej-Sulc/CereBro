@@ -92,6 +92,10 @@ export function wheelPickError(guide: PlanGuide, entry: QuestSelectionRosterEntr
   const required = fightTags(guide, encounterId);
   if (!required) return null;
   const tags = entry.champion.tags?.map(tag => tagName(tag.name)) ?? [];
-  return entry.stars === 7 && required.every(name => tags.includes(tagName(name)))
-    ? null : wheelFightRequirement(guide, encounterId);
+  const missing = required.filter(name => !tags.includes(tagName(name)));
+  const rarity = entry.stars === 7 ? null : "Requires a 7★ copy.";
+  if (!missing.length) return rarity;
+  const label = missing.join(" and ").replaceAll(":", "");
+  const reason = missing.length === 1 ? `Missing the ${label} tag.` : `Missing both the ${label} tags.`;
+  return rarity ? `${rarity} ${reason}` : reason;
 }

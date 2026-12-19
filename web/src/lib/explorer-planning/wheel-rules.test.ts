@@ -12,7 +12,7 @@ import { basePlanGuide, validateGuidePick } from "./guide-rules";
 import type { GuideAdvice } from "./guide-types";
 import { loadPlanGuides } from "./guides";
 import { resolveRoute } from "./route";
-import { isWheelLayout, wheelFightRequirement } from "./wheel-rules";
+import { isWheelLayout, wheelFightRequirement, wheelPickError } from "./wheel-rules";
 
 // Independently exercise the catalog spellings in actual route order, including each final boss.
 const chapters = [
@@ -74,7 +74,7 @@ describe("Wheel of Fate fight requirements", () => {
       for (const omitted of required) {
         const partial = champion(index + 1, required.filter(name => name !== omitted));
         expect(validateGuidePick(guide, toRunRosterEntry(partial, 7), id)).toEqual({
-          valid: false, reason: wheelFightRequirement(guide, id),
+          valid: false, reason: `Missing the ${omitted.replaceAll(":", "")} tag.`,
         });
       }
       return fighter;
@@ -83,11 +83,26 @@ describe("Wheel of Fate fight requirements", () => {
     expect(ruleDigest(source, guide, route)).toBe(ruleDigest(source, { ...guide, wheelRules: undefined }, route));
   });
 
+  it("explains only what a copy lacks and keeps the full Lady Deathstrike requirement in the heading", async () => {
+    const source = await wheel(1);
+    const guide = basePlanGuide(source);
+    const fight = resolveRoute(source).encounters[2].id;
+    const reason = (tags: string[], stars = 7) =>
+      wheelPickError(guide, toRunRosterEntry(champion(1, tags), stars), fight);
+    expect(wheelFightRequirement(guide, fight)).toBe("Choose a 7★ champion with both the Size M and Metal tags.");
+    expect(reason(["Size: M", "Metal"])).toBeNull();
+    expect(reason(["Size: M"])).toBe("Missing the Metal tag.");
+    expect(reason(["Metal"])).toBe("Missing the Size M tag.");
+    expect(reason(["Size: L"])).toBe("Missing both the Size M and Metal tags.");
+    expect(reason(["Size M", "Metal"], 6)).toBe("Requires a 7★ copy.");
+    expect(reason(["Metal"], 6)).toBe("Requires a 7★ copy. Missing the Size M tag.");
+  });
+
   it("uses the same rules in the picker and on save with or without conflicting Classic advice", async () => {
     const source = await wheel(2);
     const base = basePlanGuide(source);
     const fight = resolveRoute(source).encounters[0].id;
-    const reason = "Choose a 7★ champion with both the Size M and Defensive Utility tags.";
+    const heading = "Choose a 7★ champion with both the Size M and Defensive Utility tags.";
     const catalog = [
       { ...champion(1, [" #SIZE: M ", "Defensive:Utility"]), obtainable: [6] }, champion(2, ["Size: M"]),
       champion(3, ["Size M", "Defensive Utility"], false), champion(4, ["Defensive: Utility"], false),
@@ -101,7 +116,7 @@ describe("Wheel of Fate fight requirements", () => {
     };
     for (const advice of [undefined, classic]) {
       const guide = { ...base, advice: advice && [advice] };
-      expect(wheelFightRequirement(guide, fight)).toBe(reason);
+      expect(wheelFightRequirement(guide, fight)).toBe(heading);
       const draft = startDraft(source, guide, [], { fight });
       const limit = teamLimit(source, guide);
       const { candidates } = pickCandidates(catalog, draft, "counter", limit, advice);
@@ -115,7 +130,7 @@ describe("Wheel of Fate fight requirements", () => {
         expect(save(id).selections[fight]).toEqual(selection(id));
         expect(() => save(id, 6)).toThrow(/7★/);
       }
-      for (const id of [2, 4]) {
+      for (const [id, reason] of [[2, "Missing the Defensive Utility tag."], [4, "Missing the Size M tag."]] as const) {
         expect(candidates[id - 1].reason).toBe(reason);
         expect(() => save(id)).toThrow(reason);
       }
@@ -148,7 +163,7 @@ describe("Wheel of Fate fight requirements", () => {
       validateRunProgress(source, guide, { ...old, selections }, catalog, old, { recheckEligibility });
     const kept = { [gorr.id]: { ...selection(1), revivesUsed: 2 }, [dazzler.id]: selection(3) };
     expect(edit(kept).selections).toEqual(kept);
-    expect(() => edit(kept, true)).toThrow(/7★.*2024/);
+    expect(() => edit(kept, true)).toThrow("Missing the 2024 tag.");
     expect(() => edit({ [gorr.id]: selection(3) })).toThrow(/2024/);
     expect(() => edit({ [gorr.id]: selection(1, 6) })).toThrow(/7★/);
     expect(() => edit({ [dazzler.id]: selection(1) })).toThrow(/2021/);
