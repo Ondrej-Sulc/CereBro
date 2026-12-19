@@ -13,11 +13,19 @@ const towerClasses = new Map<string, ChampionClass>([
   ["tech", "TECH"], ["mystic", "MYSTIC"], ["science", "SCIENCE"], ["chemical", "SCIENCE"],
 ]);
 
-export function towerAttackerRestriction({ ref, heroRestrictions, encounters }:
-  Pick<PlanSource, "ref" | "heroRestrictions" | "encounters">): PlanGuide["towerRestriction"] {
-  if (ref.kind === "tower" && ref.towerId === "event_ggsfa1" && (ref.blockNumber === 1 || ref.blockNumber === 2) &&
+export function towerAttackerRestriction(
+  { ref, heroRestrictions, encounters }: Pick<PlanSource, "ref" | "heroRestrictions" | "encounters">,
+): PlanGuide["towerRestriction"] {
+  if (ref.kind !== "tower") return;
+  if (ref.towerId === "event_ggsfa1" && (ref.blockNumber === 1 || ref.blockNumber === 2) &&
       encounters.length === 1 && encounters[0].kind === "floor" && heroRestrictions === "green_goblin_stellar:t7") {
     return { gameId: "green_goblin_stellar", stars: 7, label: "7★ Green Goblin (Stellar-Forged)" };
+  }
+  // These literal hero restrictions map to unique Alliance Wars tag names in tags.json.
+  // Membership comes from each champion's current tags. Other blocks only apply tactic modifiers.
+  if (ref.towerId === "challenge_saga") {
+    if (ref.blockNumber === 1 && heroRestrictions === "aw_meteor") return { tag: "Meteor", label: "#Meteor attackers" };
+    if (ref.blockNumber === 4 && heroRestrictions === "aw_water") return { tag: "Water", label: "#Water attackers" };
   }
 }
 
@@ -107,8 +115,14 @@ export function validateGuidePick(
     return { valid: false, reason: "This plan does not allow prefights." };
   }
   const tower = guide.towerRestriction;
-  if (tower && !options?.preserveTowerPick && (entry.champion.gameId !== tower.gameId || entry.stars !== tower.stars)) {
-    return { valid: false, reason: `Choose ${tower.label}.` };
+  if (tower && !options?.preserveTowerPick) {
+    if ("tag" in tower) {
+      if (!entry.champion.tags?.some(tag => tag.name === tower.tag)) {
+        return { valid: false, reason: `Choose a champion with the #${tower.tag} tag.` };
+      }
+    } else if (entry.champion.gameId !== tower.gameId || entry.stars !== tower.stars) {
+      return { valid: false, reason: `Choose ${tower.label}.` };
+    }
   }
   const team = guide.requiredTeam;
   if (team && (entry.stars !== team.stars || !team.members.some(member => member.gameId === entry.champion.gameId))) {

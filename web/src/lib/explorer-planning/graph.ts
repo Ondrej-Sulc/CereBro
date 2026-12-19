@@ -181,15 +181,9 @@ export function projectTowerSource({ tower, block, floors }: TowerSourceView): P
   }));
   const restrictedClass = classes.get(heroRestrictions);
   const restrictionLabel = towerAttackerRestriction({ ref, heroRestrictions, encounters })?.label;
-  // The game names both Alliance Wars tags, but the planner has no verified membership snapshot.
-  const sagaTag = tower.id === "challenge_saga" && (
-    block.blockNumber === 1 && heroRestrictions === "aw_meteor" ? "Meteor" :
-    block.blockNumber === 4 && heroRestrictions === "aw_water" ? "Water" : null
-  );
   const notices: string[] = [];
   if (restrictedClass) notices.push(`${restrictedClass} attackers only.`);
   else if (restrictionLabel) notices.push(`${restrictionLabel} only.`);
-  else if (sagaTag) notices.push(`Check the #${sagaTag} attacker restriction in game.`);
   else if (heroRestrictions) notices.push("This block has an attacker restriction. Check the block rules.");
   return versioned({
     ref, key, explorerHref, teamLimit: null,

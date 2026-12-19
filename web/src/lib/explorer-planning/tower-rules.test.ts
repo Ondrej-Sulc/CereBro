@@ -25,6 +25,13 @@ async function goblinBlock(blockNumber: number) {
   return projectTowerSource({ tower, block, floors: [...block.floors] });
 }
 
+async function sagaBlock(blockNumber: number) {
+  const tower = { id: "challenge_saga", name: "Saga Showcase", blockNumbers: [1, 2, 3, 4, 5, 6] };
+  const block = await challengeBlock(tower.id, blockNumber);
+  if (!block) throw new Error("Missing Saga block");
+  return projectTowerSource({ tower, block, floors: [...block.floors] });
+}
+
 function progress(fight: string, championId: number, stars: number): RunProgress {
   return {
     choices: {}, inactiveChoices: {}, synergyChampionIds: [],
@@ -75,13 +82,41 @@ describe("Tower attacker restrictions", () => {
     ]) expect(basePlanGuide({ ...source, ...change }).towerRestriction).toBeUndefined();
   });
 
-  it.each([[1, "Meteor"], [2, ""], [3, ""], [4, "Water"], [5, ""], [6, ""]] as const)(
-    "names only the recorded Saga restriction on block %i without guessing tag membership", async (number, tag) => {
-      const tower = { id: "challenge_saga", name: "Saga Showcase", blockNumbers: [1, 2, 3, 4, 5, 6] };
-      const block = await challengeBlock(tower.id, number);
-      if (!block) throw new Error("Missing Saga block");
-      const source = projectTowerSource({ tower, block, floors: [...block.floors] });
-      expect(source.notices).toEqual(tag ? [`Check the #${tag} attacker restriction in game.`] : []);
-      expect(basePlanGuide(source).towerRestriction).toBeUndefined();
-    });
+  it.each([
+    { block: 1, tag: "Meteor", other: "Water", version: "0daffd5e711f7aa268a716ff55e5af23167488d78506475d1d28fcff746d5da7" },
+    { block: 4, tag: "Water", other: "Meteor", version: "b867a673431869eeeeea371e116e5a49102aba3a31fdc2f9f43115f8a8ab36f2" },
+  ])("checks current #$tag membership on every floor of Saga block $block", async ({ block, tag, other, version }) => {
+    const source = await sagaBlock(block);
+    const guide = basePlanGuide(source);
+    const route = resolveRoute(source);
+    const reason = `Choose a champion with the #${tag} tag.`;
+    // Same class for every candidate. Synthetic IDs exercise live tags independent of any fixed release roster.
+    const champions = [[tag], [other], [], [tag, other], [`${tag}fall`]].map((tags, i): RunChampion => ({
+      ...stellar, gameId: `test_${i}`, id: i + 1, class: "MYSTIC", tags,
+      tagRefs: tags.map(name => ({ name, id: name === tag ? 10 : 20 })),
+      owned: i === 0 || i === 2 ? [{ stars: 6, rank: 4 }] : [],
+    }));
+    const draft = startDraft(source, guide, [], { fight: route.encounters[0].id });
+    const { candidates } = pickCandidates(champions, draft, "counter", teamLimit(source, guide));
+    expect(candidates.map(c => c.reason)).toEqual([null, reason, reason, null, reason]);
+    expect(guideLabels(guide)).toEqual([`#${tag} attackers`]);
+    expect(source.notices).toEqual([`#${tag} attackers only.`]);
+    expect(source.version).toBe(version);
+    expect(ruleDigest(source, guide, route)).toBe(ruleDigest(source, { ...guide, towerRestriction: undefined }, route));
+    for (const { id } of route.encounters) {
+      const save = (champion: number, stars: number) =>
+        validateRunProgress(source, guide, progress(id, champion, stars), champions);
+      expect(save(1, 6)).toEqual(progress(id, 1, 6));
+      expect(save(4, 7)).toEqual(progress(id, 4, 7));
+      expect(() => save(2, 7)).toThrow(reason);
+      expect(() => save(3, 6)).toThrow(reason);
+    }
+    expect(basePlanGuide({ ...source, heroRestrictions: `aw_${other.toLowerCase()}` }).towerRestriction).toBeUndefined();
+  });
+
+  it.each([2, 3, 5, 6])("does not mistake the tactic modifiers in Saga block %i for gates", async number => {
+    const source = await sagaBlock(number);
+    expect(source.notices).toEqual([]);
+    expect(basePlanGuide(source).towerRestriction).toBeUndefined();
+  });
 });
