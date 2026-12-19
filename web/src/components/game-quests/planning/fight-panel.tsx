@@ -7,8 +7,9 @@ import {
 import { ReviveOrbIcon } from "@/components/planning/encounter-card/revive-control";
 import { RUN_REVIVES_MAX, type RunChampion, type RunPick } from "@/lib/explorer-quest-runs/types";
 import type { RouteEncounter } from "@/lib/explorer-planning/route-types";
-import { hasSingleUseCounters } from "@/lib/explorer-planning/route-eligibility";
+import { hasSingleUseCounters, isEpochRoute } from "@/lib/explorer-planning/route-eligibility";
 import { wheelFightRequirement } from "@/lib/explorer-planning/wheel-rules";
+import { championRarityKey } from "@/lib/player-quest-selection";
 import { NodeReader } from "./node-reader";
 import { championLabel, Portrait, restrictionLabels } from "./plan-ui";
 import { RosterPicker } from "./roster-picker";
@@ -55,10 +56,34 @@ function RequiredTeam({ planner, champions }: { planner:Planner; champions:Champ
   </details>;
 }
 
+// Epoch counts copies. Other teams keep one slot per champion, even if a
+// different star level is assigned later on the route.
+function teamSlots({draft,route}:Planner, byCopy:boolean) {
+  const slots = new Map<string,{pick:RunPick;fight?:RouteEncounter;synergy:boolean}>();
+  function add(pick:RunPick,fight?:RouteEncounter) {
+    const rarity = byCopy ? championRarityKey(pick.championId,pick.stars) : null;
+    const key = rarity ?? String(pick.championId);
+    const slot = slots.get(key);
+    if (!slot) slots.set(key,{pick,fight,synergy:!fight});
+    else if (!fight) slot.synergy = true;
+  }
+  for (const fight of route.encounters) {
+    const row = draft.selections[fight.id];
+    if (row?.counter) add(row.counter,fight);
+    if (row?.prefight) add(row.prefight,fight);
+  }
+  for (const championId of draft.synergyChampionIds) {
+    add({championId,stars:draft.synergyStars[championId] ?? null});
+  }
+  return slots;
+}
+
 function Team({ planner, champions, choose, show }: {
   planner:Planner; champions:Champions; choose:Chooser; show:(fight:RouteEncounter)=>void;
 }) {
-  const { team, limit, draft, route, canEdit, tooMany, readOnly } = planner;
+  const { limit, draft, canEdit, tooMany, readOnly } = planner;
+  const byCopy = isEpochRoute(planner.source);
+  const team = teamSlots(planner,byCopy);
   const soloRule = hasSingleUseCounters(planner.source)
     ? "Solo fights · One use per champion and star level." : "One champion per fight.";
   if (planner.solo && !team.size && !draft.guide.requiredTeam && !planner.conflict) {
@@ -71,20 +96,20 @@ function Team({ planner, champions, choose, show }: {
         <button className={s.smallAction} type="button" disabled={!canEdit} onClick={() => choose("synergy")}><Plus size={14}/>Synergy</button>}
     </div>
     <div className={s.teamMembers}>
-      {[...team].map(id => {
-        const champion = champions.get(id);
-        const fight = route.encounters.find(e => {
-          const picks = draft.selections[e.id];
-          return picks?.counter?.championId === id || picks?.prefight?.championId === id;
-        });
-        const synergy = draft.synergyChampionIds.includes(id);
-        const title = championLabel(champion);
-        return <div key={id} className={s.teamSlot} title={title}>
+      {[...team].map(([key,{pick,fight,synergy}]) => {
+        const champion = champions.get(pick.championId);
+        const stars = pick.stars ? `${pick.stars} stars` : "rarity unknown";
+        const title = championLabel(champion)+(byCopy ? ", "+stars : "");
+        const portrait = <>
+          <Portrait entry={champion} size={40}/>
+          {byCopy && <span className={c.teamStars} aria-hidden="true">{pick.stars ?? "?"}★</span>}
+        </>;
+        return <div key={key} className={s.teamSlot} title={title}>
           {fight ? <button type="button" aria-label={`Show first fight for ${title}`} onClick={() => show(fight)}>
-            <Portrait entry={champion} size={40}/></button>
-            : <span aria-label={title}><Portrait entry={champion} size={40}/></span>}
+            {portrait}</button>
+            : <span role="img" aria-label={title}>{portrait}</span>}
           {synergy && !readOnly && <button className={s.removeSynergy} aria-label={`Remove ${title} from synergies`} type="button"
-            disabled={!canEdit} onClick={() => planner.removeSynergy(id)}><X size={12}/></button>}
+            disabled={!canEdit} onClick={() => planner.removeSynergy(pick.championId)}><X size={12}/></button>}
         </div>;
       })}
       {Number.isFinite(limit) && Array.from({length:Math.max(0, Math.min(7,limit) - team.size)}, (_,index) =>
@@ -97,7 +122,7 @@ function Team({ planner, champions, choose, show }: {
       <p className={s.subtle}>{planner.source.simultaneousTeamLimit} at a time · {planner.source.swapCoverage === "captured" ? "Swaps available" : "Swap locations unverified"}</p>}
     <RequiredTeam planner={planner} champions={champions}/>
     {planner.conflict && <p className={s.warning} role="alert">{planner.conflict}</p>}
-    {tooMany && <p className={s.warning} role="alert">This route uses {team.size} champions. Remove {team.size - limit} before saving.</p>}
+    {tooMany && <p className={s.warning} role="alert">This route uses {planner.team.size} champions. Remove {planner.team.size - limit} before saving.</p>}
   </section>;
 }
 

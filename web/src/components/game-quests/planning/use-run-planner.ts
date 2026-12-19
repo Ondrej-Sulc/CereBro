@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { saveExplorerRun, setExplorerRunShared } from "@/app/actions/explorer-quest-runs";
 import type { PlanGuide } from "@/lib/explorer-planning/guide-types";
 import { RouteError } from "@/lib/explorer-planning/route";
-import { isSoloRoute, routeEligibilityConflict } from "@/lib/explorer-planning/route-eligibility";
+import { isSoloRoute, routeEditConflict, routeEligibilityConflict } from "@/lib/explorer-planning/route-eligibility";
 import type { RouteChoices, RouteTarget } from "@/lib/explorer-planning/route-types";
 import type { ExplorerRun, RunPick, RunResult, RunSelection } from "@/lib/explorer-quest-runs/types";
 import {
@@ -36,10 +36,13 @@ export function useRunPlanner(props:PlanScreenProps) {
   const tooMany = team.size > limit;
   const solo = isSoloRoute(source);
   const pairedPrefight = solo || !!guide.unlimitedSwaps;
-  const conflict = swapConflict(draft) ?? (readOnly ? null : routeEligibilityConflict(source,draft,champions));
+  const swapIssue = swapConflict(draft);
+  const conflict = swapIssue ?? (readOnly ? null : routeEligibilityConflict(source,draft,champions));
   const canEdit = !readOnly && !busy;
   const unsaved = draft.dirty || [...otherDrafts.values()].some(entry => entry.dirty);
-  const canSave = canEdit && !tooMany && !conflict && (!saved || draft.dirty) && Boolean(draft.title.trim());
+  // An owner can keep an unchanged old assignment while correcting other picks.
+  const canSave = canEdit && !tooMany && !swapIssue && (!saved || draft.dirty) && Boolean(draft.title.trim())
+    && !routeEditConflict(source,draft,champions);
   const canShare = !!saved && canEdit && (!draft.dirty || !!saved.shareToken) && !guide.demo;
 
   useEffect(() => {

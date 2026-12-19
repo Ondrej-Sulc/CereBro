@@ -1,3 +1,17 @@
+.teamStars {
+  position:absolute;
+  right:-3px;
+  bottom:-3px;
+  padding:2px 4px;
+  border:1px solid #456681;
+  border-radius:5px;
+  color:var(--p-gold);
+  background:#081421;
+  font-size:11px;
+  font-weight:650;
+  line-height:1;
+  pointer-events:none;
+}
 .compactGuide[data-guide-selector] { padding-block:9px; }
 .compactGuide[data-guide-selector] > div:first-child > :is(svg,span) { flex:none; }
 .compactGuide[data-guide-selector] strong { font-size:13px; }

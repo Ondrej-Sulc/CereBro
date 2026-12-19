@@ -7,6 +7,8 @@ import { projectQuestSource } from "@/lib/explorer-planning/graph";
 import { basePlanGuide } from "@/lib/explorer-planning/guide-rules";
 import { champions, guide, source } from "@/lib/explorer-quest-runs/test-fixtures";
 import type { RunChampion } from "@/lib/explorer-quest-runs/types";
+import { validateRunProgress } from "@/lib/explorer-quest-runs/validation";
+import { saveExplorerRun } from "@/app/actions/explorer-quest-runs";
 import type { PlanGuide } from "@/lib/explorer-planning/guide-types";
 import { FightPanel } from "./planning/fight-panel";
 import { progressOf, startDraft } from "./planning/run-draft";
@@ -33,7 +35,10 @@ const published:PlanGuide = {
 function PlannerFixture(props:PlanScreenProps) {
   const panelRef = useRef<HTMLElement>(null);
   const planner = useRunPlanner(props);
-  return <FightPanel planner={planner} scene={props.scene} focusMap={() => {}} panelRef={panelRef}/>;
+  return <>
+    <FightPanel planner={planner} scene={props.scene} focusMap={() => {}} panelRef={panelRef}/>
+    <button type="button" data-save disabled={!planner.canSave} onClick={() => void planner.save()}>Save</button>
+  </>;
 }
 
 let root:Root;
@@ -46,6 +51,7 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount());
   document.body.replaceChildren();
+  vi.resetAllMocks();
   vi.unstubAllGlobals();
 });
 
@@ -283,7 +289,7 @@ describe("Explorer counter choices",() => {
     expect(row("First").textContent).toContain("Owned · 7★ R3");
     expect(document.querySelector('[aria-label="View My other champion counter options"]')).toBeNull();
     await tap('[aria-label^="Browse my roster"]');
-    expect(find("dialog li[data-eligible=false]").textContent).toContain("Size M and Defensive Utility");
+    expect(find("dialog li[data-eligible=false]").textContent).toContain("Defensive Utility");
     expect(find('dialog [aria-label^="First, 6 stars"]').getAttribute("aria-disabled")).toBe("true");
     await tap('dialog [aria-label="First, 7 stars, owned rank 3"]');
     expect(find('[aria-label^="Change counter"]').textContent).toContain("7★ R3");
@@ -341,5 +347,83 @@ describe("Explorer counter choices",() => {
     expect(find('dialog li[data-eligible=false]').textContent).toContain("SCIENCE or TECH");
     await tap('dialog [aria-label="First, 7 stars, owned rank 3"]');
     expect(find('[aria-label^="Change counter"]').textContent).toContain("First");
+  });
+
+  it("counts Epoch slots by copy and takes each portrait to its exact first fight",async () => {
+    const id = "me_pain2024_fin_quest";
+    const map = projectQuestSource(findQuest(id)!,(await loadQuestMap(id))!);
+    const plan = basePlanGuide(map);
+    const draft = startDraft(map,plan,[],{path:"0"});
+    const [a,b,c,d] = draft.route.encounters;
+    const science = {...roster[0],class:"SCIENCE" as const};
+    const tech = roster[3];
+    const extra = {...tech,id:8,name:"Extra"};
+    const catalog = [science,tech,extra];
+    const row = (championId:number,stars:number) => ({counter:{championId,stars},prefight:null,revivesUsed:0});
+    const run = {...progressOf(draft),id:"epoch",revision:1,ref:map.ref,sourceVersion:map.version,scopeKey:"base",
+      title:"Epoch",updatedAt:"2026-01-01T10:00:00Z",shareToken:null,
+      synergyChampionIds:[science.id],synergyStars:{[science.id]:7},
+      selections:{[a.id]:row(science.id,6),[b.id]:row(science.id,7),[c.id]:row(tech.id,7)}};
+    await render(plan,{champions:catalog,run},map,{fight:d.id});
+    const team = find('[aria-label="Team on this route"]');
+    expect(team.querySelector("h2")?.textContent).toContain("3 / 3");
+    expect(team.textContent).toContain("6★");
+    expect(team.textContent?.match(/7★/g)).toHaveLength(2);
+    expect(team.querySelector('[aria-label="Remove First, 6 stars from synergies"]')).toBeNull();
+    await tap('[aria-label="Remove First, 7 stars from synergies"]');
+    expect(team.querySelector("h2")?.textContent).toContain("3 / 3");
+    await tap('[aria-label^="Browse my roster"]');
+    expect(find('dialog li[data-eligible=false]').textContent).toContain("Extra");
+    expect(find('dialog li[data-eligible=false]').textContent).toContain("three champion copies");
+    await tap('dialog [aria-label="First, 6 stars, owned rank 5"]');
+    expect(team.querySelector("h2")?.textContent).toContain("3 / 3");
+    vi.mocked(saveExplorerRun).mockImplementationOnce(async input => ({
+      ok:true,run:{...run,...validateRunProgress(map,plan,{...input,inactiveChoices:input.inactiveChoices ?? {}},catalog,run),revision:2},
+    }));
+    await tap("[data-save]");
+    expect(saveExplorerRun).toHaveBeenCalledOnce();
+    expect(find("[data-save]").hasAttribute("disabled")).toBe(true);
+    for (const [stars,fight] of [[6,a],[7,b]] as const) {
+      await tap(`[aria-label="Show first fight for First, ${stars} stars"]`);
+      expect(find("[data-focused-fight]").dataset.focusedFight).toBe(fight.id);
+    }
+    await tap('[aria-label="Remove counter"]');
+    expect(team.querySelector("h2")?.textContent).toContain("2 / 3");
+    await tap('[aria-label^="Browse my roster"]');
+    await tap('dialog [aria-label="Extra, 7 stars, owned rank 2"]');
+    expect(team.querySelector("h2")?.textContent).toContain("3 / 3");
+  });
+
+  it("keeps ordinary teams counted by champion even when a different rarity is used later",async () => {
+    await render(guide);
+    for (const stars of [7,6]) {
+      await tap('[aria-label="Choose counter"]');
+      await tap(`dialog [aria-label^="First, ${stars} stars"]`);
+      if (stars === 7) await tap('[aria-label="Next fight"]');
+    }
+    expect(find('[aria-label="Team on this route"] h2').textContent).toContain("1 / 2");
+    expect(find('[aria-label="Show first fight for First"]')).toBeTruthy();
+  });
+
+  it("flags an invalid old Epoch pick, allows unchanged owner edits and offers a legal repair",async () => {
+    const id = "me_pain2024_fin_quest";
+    const map = projectQuestSource(findQuest(id)!,(await loadQuestMap(id))!);
+    const plan = basePlanGuide(map);
+    const draft = startDraft(map,plan,[],{path:"0"});
+    const fight = draft.route.encounters[0].id;
+    const wrong = {...roster[1],owned:[{stars:7,rank:3}]};
+    await render(plan,{champions:[roster[0],wrong],run:{
+      ...progressOf(draft),id:"old",revision:1,ref:map.ref,sourceVersion:map.version,scopeKey:"base",
+      title:"Old",updatedAt:"2026-01-01T10:00:00Z",shareToken:null,
+      selections:{[fight]:{counter:{championId:wrong.id,stars:7},prefight:null,revivesUsed:0}},
+    }},map,{fight});
+    expect(find('[aria-label="Team on this route"] [role="alert"]').textContent).toContain("SCIENCE or TECH");
+    await tap('[aria-label="Add one revive"]');
+    expect(find("[data-save]").hasAttribute("disabled")).toBe(false);
+    await tap('[aria-label^="Change counter"]');
+    expect(find('dialog li[data-eligible=false]').textContent).toContain("Second");
+    await tap('dialog [aria-label="First, 7 stars, owned rank 3"]');
+    expect(document.querySelector('[role="alert"]')).toBeNull();
+    expect(find("[data-save]").hasAttribute("disabled")).toBe(false);
   });
 });
