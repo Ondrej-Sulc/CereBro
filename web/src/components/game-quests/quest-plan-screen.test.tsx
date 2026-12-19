@@ -246,7 +246,7 @@ describe("planning on the actual Explorer map", () => {
     expect(get("[data-focused-fight]").textContent).not.toMatch(/Fight guide|Suggested tags/);
   });
 
-  it("surfaces guidance on the matching fights and previews a replacement without touching the saved picks", async () => {
+  it("puts the matched strategy before both the counter action and grid without touching saved picks", async () => {
     const props = await fixture("a05_ch02_q01");
     const guide = props.guides[0];
     const draft = startDraft(props.source,guide,[]);
@@ -272,8 +272,12 @@ describe("planning on the actual Explorer map", () => {
     const cards = () => [...document.querySelectorAll('[aria-label^="View "][aria-label$=" counter options"]')];
     const box = get('[data-focused-fight] details[open]');
     expect(box.textContent).toContain("Counter the special");
+    for (const target of ['[aria-label^="Change counter"]','[aria-label="Counter choices"]']) {
+      expect(box.compareDocumentPosition(get(target)) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
     expect(box.querySelector("em")?.textContent).toBe("Punish");
     expect([...box.querySelectorAll("strong")].some(el => el.textContent === "Bait")).toBe(true);
+    await tap('[aria-label="Read full strategy"]');
     expect(box.querySelector("img,script,iframe")).toBeNull();
     expect(box.textContent).toContain("<img src=x onerror=alert(1)>");
     expect(get('[data-fight-id="'+first.id+'"]').textContent).toContain("Guide");
@@ -343,14 +347,26 @@ describe("planning on the actual Explorer map", () => {
     const guide = props.guides[0];
     const first = startDraft(props.source,guide,[]).route.encounters[0];
     guide.encounters[first.id] = {
-      headline:"Advice",tips:"- Bait the special.\n".repeat(18)+"Final note",counterIds:[manual.id],videos:[],restrictions:{},
+      headline:"Advice",tips:"- **Bait** the special.\n\n- *Punish* safely.\n" + "- More detail.\n".repeat(16) + "Final note",
+      counterIds:[manual.id],videos:[],restrictions:{},
     };
     const guest = {...props.workspace,profileId:null,signedIn:false,champions:[manual]};
     await render(<PlanScreen {...props} workspace={guest}/>);
     const toggle = '[aria-label="Read full strategy"]';
-    expect(get(toggle).getAttribute("aria-expanded")).toBe("false");
+    const button = get(toggle) as HTMLButtonElement;
+    expect(button.getAttribute("aria-expanded")).toBe("false");
+    const strategy = document.getElementById(button.getAttribute("aria-controls")!)!;
+    expect(strategy.querySelector("strong")?.textContent).toBe("Bait");
+    expect(strategy.querySelector("em")?.textContent).toBe("Punish");
+    expect(strategy.textContent).not.toMatch(/More detail|Final note/);
+    expect(button.compareDocumentPosition(get('[aria-label="Choose counter"]')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    button.focus();
     await tap(toggle);
-    expect(get("[data-focused-fight]").textContent).toContain("Final note");
+    expect(strategy.textContent).toContain("Final note");
+    expect(button.getAttribute("aria-expanded")).toBe("true");
+    expect(document.activeElement === button).toBe(true);
+    await tap('[aria-label="Collapse strategy"]');
+    expect(strategy.textContent).not.toContain("Final note");
     await tap('[aria-label="View Manual fighter counter options"]');
     await tap('[aria-label="Manual fighter, 6 stars, hypothetical"]');
     await tap('[aria-label="Use Manual fighter as counter"]');
@@ -360,6 +376,8 @@ describe("planning on the actual Explorer map", () => {
     const sharedGuide = {...guide,advice:[{key:"shared",title:"Test guide",videoUrl:null,
       guideHref:"/quests/a05_ch01_q01?plan=1&path=1",encounters:guide.encounters}]};
     await act(async () => root!.render(<PlanScreen key="shared" {...props} guides={[sharedGuide]} workspace={shared}/>));
+    await tap(toggle);
+    expect(get("[data-focused-fight]").textContent).toContain("Final note");
     const box = get('[data-focused-fight] [aria-label="Counter choices"]');
     expect(box.textContent).toContain("Black Cat");
     expect(box.textContent).not.toMatch(/Owned|Manual|R5/);

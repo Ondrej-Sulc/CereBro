@@ -96,7 +96,7 @@ describe("Explorer counter choices",() => {
 
   it("combines recommendations, marked picks, ownership and this fight's usage once per champion",async () => {
     await render();
-    expect(document.querySelectorAll('[aria-label$=" counter options"]')).toHaveLength(4);
+    expect(document.querySelectorAll('[aria-label$=" counter options"]')).toHaveLength(3);
     expect(row("First").textContent).toMatch(/Owned · 7★ R3/);
     expect(row("First").textContent).toContain("Recommended");
     expect(row("First").textContent).toContain("Featured");
@@ -105,7 +105,8 @@ describe("Explorer counter choices",() => {
     expect(row("Second").textContent).not.toContain("%");
     expect(row("Third").textContent).toContain("75%");
     expect(row("Third").textContent).not.toMatch(/Recommended|Featured/);
-    expect(row("My other champion").textContent).not.toMatch(/Recommended|Featured|%/);
+    expect(find('[aria-label="Counter choices"]').textContent).not.toMatch(/From my roster|My other champion/);
+    expect(find('[aria-label="Browse my roster · 2 eligible champions"]')).toBeTruthy();
     expect(find("[data-focused-fight]").textContent).toContain("20 players");
     const sources = find('[aria-label="Counter choices"] button[aria-controls]');
     expect(sources.getAttribute("aria-expanded")).toBe("false");
@@ -129,7 +130,9 @@ describe("Explorer counter choices",() => {
       {championId:1,playerCount:2},{championId:3,playerCount:3},
     ]}}});
     expect(row("Third").textContent).toContain("<1%");
-    expect(row("First").textContent).not.toContain("%");
+    expect(document.querySelector('[aria-label="View First counter options"]')).toBeNull();
+    await tap('[aria-label^="Browse my roster"]');
+    expect(find('dialog [aria-label="View First counter options"]').textContent).not.toContain("%");
   });
 
   it("identifies Classic usage and marked picks on the fight and in filtered catalog results",async () => {
@@ -296,7 +299,7 @@ describe("Explorer counter choices",() => {
     expect(panel.querySelector('[data-owned],[aria-label$=" counter options"]')).toBeNull();
   });
 
-  it("shows all guide recommendations without hiding the featured, popular or owned alternatives",async () => {
+  it("shows all recommendations, featured and popular picks and opens other owned options from My roster",async () => {
     const options = Array.from({length:10},(_,i) => ({...roster[1],id:10+i,name:"Guide choice "+i}));
     await render({...guide,encounters:{a:{...entry,counterIds:options.map(c => c.id)}},
       counterStats:{a:{playerCount:100,featuredIds:[2],picks:[{championId:3,playerCount:55}]}}},
@@ -306,14 +309,14 @@ describe("Explorer counter choices",() => {
     expect(recommended.contains(row("Guide choice 9"))).toBe(true);
     expect(find('ul[aria-label="Featured picks"]').contains(row("Second"))).toBe(true);
     expect(find('ul[aria-label="Popular picks"]').contains(row("Third"))).toBe(true);
-    expect(find('ul[aria-label="From my roster"]').contains(row("First"))).toBe(true);
+    expect(document.querySelector('ul[aria-label="From my roster"]')).toBeNull();
     expect(row("Guide choice 0").textContent).toContain("Recommended");
-    expect(row("First").textContent).toContain("Owned · 7★ R3");
     expect(row("Second").textContent).toContain("Featured");
     expect(row("Third").textContent).toContain("55%");
-    await tap('[aria-label="Choose counter"]');
+    await tap('[aria-label="Browse my roster · 2 eligible champions"]');
     const rosterRow = find("dialog li[data-eligible=true]");
-    expect(rosterRow.textContent).toContain("Owned");
+    expect(rosterRow.textContent).toContain("First");
+    expect(rosterRow.textContent).toContain("Owned · 7★ R3");
     const filter = [...document.querySelectorAll<HTMLButtonElement>("dialog button")].find(b => b.textContent === "Featured");
     await tap(filter!);
     expect(document.querySelectorAll("dialog li")).toHaveLength(1);
@@ -327,7 +330,7 @@ describe("Explorer counter choices",() => {
     const manual = {...roster[1],obtainable:[6,7]};
     const champions = [roster[0],manual,{...roster[2],obtainable:[7]},roster[3],
       {...manual,id:5,name:"Popular",owned:[{stars:6,rank:5}]},{...manual,id:6,name:"Extra"}];
-    const advice = {...entry,counterIds:[2,6],restrictions:{minStarLevel:7}};
+    const advice = {...entry,counterIds:[1,2,6],restrictions:{minStarLevel:7}};
     const stats = {playerCount:20,featuredIds:[3],picks:[
       {championId:5,playerCount:9},{championId:2,playerCount:8},{championId:3,playerCount:3},
     ]};
@@ -335,8 +338,8 @@ describe("Explorer counter choices",() => {
     await tap(row("First"));
     await tap('[aria-label="First, 7 stars, owned rank 3"]');
     expect(find('[aria-label^="Change counter"]').textContent).toContain("First");
-    expect(document.querySelectorAll('[aria-label$=" counter options"]')).toHaveLength(6);
-    expect(row("My other champion").textContent).toContain("Owned · 7★ R2");
+    expect(document.querySelectorAll('[aria-label$=" counter options"]')).toHaveLength(5);
+    expect(document.querySelector('[aria-label="View My other champion counter options"]')).toBeNull();
     expect(document.activeElement).toBe(row("First"));
     expect(row("Second").textContent).toContain("Recommended");
     expect(row("Third").textContent).toContain("Featured");
@@ -406,15 +409,16 @@ describe("Explorer counter choices",() => {
     sessionStorage.removeItem("cerebro:guide:long");
   });
 
-  it("previews an owned copy matching the advice before higher starred roster alternatives outside it",async () => {
+  it("keeps all eligible alternatives in My roster, prioritizing those matching the advice",async () => {
     const advice = {key:"tech",title:"Tech team",videoUrl:null,restrictions:{requiredClasses:["TECH" as const]},
       encounters:{a:{...entry,counterIds:[2]}}};
     const matches = {...roster[0],obtainable:[6],owned:[{stars:6,rank:5}]};
     const others = Array.from({length:5},(_,i) => ({...roster[2],id:10+i,name:"Other "+i,owned:[{stars:7,rank:4}]}));
     await render({...guide,advice:[advice]},{champions:[roster[1],...others,matches]});
-    expect(find('ul[aria-label="From my roster"] button').textContent).toContain("First");
-    await tap('[aria-label^="Browse my roster"]');
+    expect(document.querySelector('ul[aria-label="From my roster"]')).toBeNull();
+    await tap('[aria-label="Browse my roster · 6 eligible champions"]');
     expect(find("dialog li[data-eligible=true]").textContent).toContain("First");
+    expect(document.querySelectorAll("dialog li[data-eligible=true]")).toHaveLength(6);
     await openCopies("Other 4");
     await tap('dialog [aria-label="Other 4, 7 stars, owned rank 4, outside guide"]');
     expect(find('[aria-label^="Change counter"]').textContent).toContain("Other 4");
@@ -513,6 +517,49 @@ describe("Explorer counter choices",() => {
     expect(find("[data-focused-fight]").textContent).toContain("For this fight · Tech");
     expect(find("[data-focused-fight]").textContent).toContain("7★ champion with the 2024 tag");
     expect(document.querySelector('[aria-label="Add pre-fight"]')).toBeNull();
+  });
+
+  it("leads with the current Crucible note and keeps the remaining strategy, tags and video one tap away",async () => {
+    const id = "me_crucible_ch02_q02";
+    const map = projectQuestSource(findQuest(id)!,(await loadQuestMap(id))!);
+    const fight = map.encounters.find(f => f.gameId === "blackpanther_cw")!.id;
+    const video = "https://www.youtube.com/watch?v=abcd1234XYZ&t=46s";
+    const advice = {key:"crucible",title:"The Crucible guide",videoUrl:null,
+      restrictions:{minStarLevel:5,maxStarLevel:7},encounters:{[fight]:{
+        ...entry,headline:"Watch the opener",tips:"**Bait** the first special. " + "Keep your distance ".repeat(12) + "then punish.",
+        recommendedTags:["Slow","Power control"],videos:[{url:video}],
+      }}};
+    await render({...basePlanGuide(map),advice:[advice]}, {},map,{fight});
+    expect(find("[data-guide-selector]").textContent).toContain("The Crucible guide");
+    expect(find("[data-guide-selector]").textContent).toContain("1 of 64 fights");
+    const notes = find("[data-focused-fight] details[open]");
+    expect(notes.textContent).toContain("Watch the opener");
+    expect(notes.textContent).toContain("Bait the first special.");
+    expect(notes.textContent).not.toContain("Keep your distance");
+    expect(notes.textContent).toContain("2 tags · 1 video");
+    expect(notes.querySelector("a")).toBeNull();
+    expect(notes.compareDocumentPosition(find('[aria-label="Choose counter"]')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await tap('[aria-label="Read full strategy"]');
+    expect(notes.textContent).toContain("then punish.");
+    expect(find('[aria-label="Optional suggested tags"]').textContent).toContain("Power control");
+    expect(notes.querySelector("a")?.href).toBe(video);
+    await tap('[aria-label="Next fight"]');
+    expect(find("[data-focused-fight]").textContent).not.toMatch(/Watch the opener|Power control|Video guide/);
+    await tap('[aria-label="Previous fight"]');
+    expect(find('[aria-label="Read full strategy"]').getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it.each(["**","_","*"])("shortens an unusually long %s bullet without breaking markup or emoji",async marker => {
+    const text = "A".repeat(155) + "💥" + "B".repeat(60);
+    await render({...guide,encounters:{a:{...entry,tips:`* ${marker}${text}${marker}`}}});
+    const toggle = find('[aria-label="Read full strategy"]');
+    const lead = document.getElementById(toggle.getAttribute("aria-controls")!)!;
+    expect(lead.textContent).toContain("•");
+    expect(lead.textContent).toContain("A".repeat(120));
+    expect(lead.textContent).not.toMatch(/\*|_|\p{Surrogate}/u);
+    expect(lead.textContent).toMatch(/…$/);
+    await tap(toggle);
+    expect(lead.querySelector(marker === "**" ? "strong" : "em")?.textContent).toBe(text);
   });
 
   it("blocks reusing a Crucible copy while letting the same champion counter with another rarity",async () => {

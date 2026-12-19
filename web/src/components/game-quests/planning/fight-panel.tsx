@@ -169,6 +169,7 @@ function CurrentFight({ planner, champions, scene, focusMap, choose, show }: Omi
     </div>
     {wheel && <p className={s.rules}>{wheel}</p>}
     {requirements.length > 0 && <p className={s.rules}>{requirements.join(" · ")}</p>}
+    <FightGuide key={"guide:"+(planner.advice?.key ?? guide.scopeKey)} planner={planner} champions={champions}/>
     <div className={`${s.pickSlots} ${c.slots}`} data-pair={showPrefight && !counter && !prefight}>
       <PickSlot role="counter" selected={counter} champion={counter ? champions.get(counter.championId) : undefined}
         planner={planner} choose={choose}/>
@@ -178,7 +179,6 @@ function CurrentFight({ planner, champions, scene, focusMap, choose, show }: Omi
     </div>
     <CounterChoices key={planner.advice?.key ?? guide.scopeKey} planner={planner}
       champions={champions} browse={() => choose("roster")}/>
-    <FightGuide key={"guide:"+(planner.advice?.key ?? guide.scopeKey)} planner={planner} champions={champions}/>
     <NodeReader planner={planner} scene={scene} focusMap={focusMap} fight={focused}/>
     {(!readOnly || revivesUsed > 0) && <div className={s.revives}>
       <ReviveOrbIcon className={s.reviveIcon}/>Revives

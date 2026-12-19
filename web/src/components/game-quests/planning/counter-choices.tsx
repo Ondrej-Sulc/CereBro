@@ -86,9 +86,6 @@ export function CounterChoices({planner,champions,browse}:{
       </h4>
       {grid(allPopular ? popular : popular.slice(0,4),"Popular picks",popularId)}
     </>}
-    {alternatives.length > 0 && <>
-      {!!named.length && <h4>From my roster</h4>}
-      {grid(alternatives.slice(0,named.length ? 4 : 8),"From my roster")}
-    </>}
+    {!named.length && alternatives.length > 0 && grid(alternatives.slice(0,4),"From my roster")}
   </section>;
 }
