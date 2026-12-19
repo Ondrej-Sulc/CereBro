@@ -734,17 +734,19 @@ describe("planning on the actual Explorer map", () => {
     await render(<PlanScreen {...necro} location={{path:"2"}}/>);
     const original = order();
     expect(original).toHaveLength(15);
-    await tap("header button[aria-expanded]");
-    const route = () => get('header [aria-label="Route notes"] [aria-live="polite"]').textContent;
-    const originalRoute = route();
-    expect(originalRoute).toContain("Path 3");
+    const selectedPaths = () => [...document.querySelectorAll('[data-plan-path][aria-pressed="true"]')]
+      .map(path => path.getAttribute("aria-label"));
+    const originalPaths = selectedPaths();
+    expect(originalPaths.join(" ")).toContain("Path 3");
+    expect(get("header").textContent).not.toMatch(/Selected route|Path 3/);
+    expect(get('[aria-label="Map controls"]').textContent).toContain("15 fights");
     expect(original[0]).toBe(idOf("ex_titania"));
     await tap(marker("ex_titania"));
     await tap('[aria-label="Choose counter"]');
     await tap('[aria-label="Owned fighter, 7 stars, owned rank 4"]');
     expect(get("[data-focused-fight]").textContent).toContain("7★ R4");
     await tap('[data-plan-edge="24,23>24,22"]');
-    expect(route()).not.toBe(originalRoute);
+    expect(selectedPaths()).not.toEqual(originalPaths);
     expect(order()[7]).not.toBe(original[7]);
     expect(order().slice(0,7)).toEqual(original.slice(0,7));
     await tap('[data-plan-edge="24,23>23,23"]');
@@ -754,7 +756,7 @@ describe("planning on the actual Explorer map", () => {
     expect(get('[aria-label="Team on this route"]').textContent).toContain("0 / 5");
     await tap(marker("ex_titania"));
     expect(order()).toEqual(original);
-    expect(route()).toBe(originalRoute);
+    expect(selectedPaths()).toEqual(originalPaths);
     expect(get("[data-focused-fight]").textContent).toContain("Owned fighter");
     expect(get('[aria-label="Team on this route"]').textContent).toContain("1 / 5");
   });
@@ -835,6 +837,8 @@ describe("planning on the actual Explorer map", () => {
     expect(order()).toHaveLength(7);
     expect(order()[0]).toBe(idOf("ex_jubilee"));
     expect(order().at(-1)).toBe(idOf("ex_sunspot"));
+    expect(get("header").textContent).toContain("Right → Path 4 required");
+    expect(get('[aria-label="Map controls"]').textContent).toContain("7 fights");
     expect(get('[data-from="27,26"][data-to="28,27"]').getAttribute("data-plan-state")).toBe("required");
     expect(get('[data-from="27,26"][data-to="26,27"]').getAttribute("data-plan-state")).toBe("locked");
     expect(new URL(location.href).searchParams.get("objective")).toBe("preset:carinas-challengers");
@@ -853,10 +857,17 @@ describe("planning on the actual Explorer map", () => {
     expect(get('[aria-label="Remove one revive"]').hasAttribute("disabled")).toBe(false);
   });
 
-  it("keeps the optional full-route suggestion outside the map after switching branches", async () => {
+  it("keeps optional path suggestions inside collapsed notes and usable after switching branches", async () => {
     await render(<PlanScreen {...necro} scopeKey="preset:ten-year-challenge"/>);
     const original = order();
-    const suggestion = '[aria-label="Current route"] button';
+    const suggestion = 'header [aria-label="Suggested routes"] button';
+    const details = get('header [aria-label="Route notes"]');
+    expect(details.hasAttribute("hidden")).toBe(true);
+    expect(details.contains(get(suggestion))).toBe(true);
+    expect(details.textContent).toContain("Tap a path");
+    await tap('header button[aria-expanded]');
+    expect(details.hasAttribute("hidden")).toBe(false);
+    expect(details.textContent).not.toContain("Selected route");
     expect(get(suggestion).textContent).toContain("Titania → Guardian");
     expect(get(suggestion).hasAttribute("disabled")).toBe(true);
     await tap('[data-plan-edge="27,26>28,27"]');

@@ -10,7 +10,7 @@ Open any of the **234 quest maps** (184 Story, 50 Special) at `/quests` and choo
 4. If a save was uncertain, check **My Plans** at `/planning/quests` before retrying. **View saved details** shows a private, read-only record even if the map changes.
 5. After saving, open the sharing controls beside the run name, create a link and copy it. Anyone with this read-only link sees the run name, active route and picks. Other branches and your roster stay private. While shared, your active counter picks can contribute to anonymous usage percentages. Later saves update the same link until you stop sharing.
 
-Open the details beside the quest title for the selected branches, route notes and any available fight guide or video. Every map works without a guide.
+The map highlights your route in cyan. Open the details beside the quest title for route notes, optional path suggestions and any available fight guide or video. Every map works without a guide.
 
 ### Choosing an eligible counter
 

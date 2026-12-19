@@ -192,11 +192,9 @@ function RunActions({ planner, onRuns, onShare }: { planner:Planner; onRuns:()=>
 }
 
 function RouteOptions({ planner, onObjectives }: { planner:Planner; onObjectives:()=>void }) {
-  const { guide, guides, readOnly, route, canEdit } = planner;
+  const { guide, guides, readOnly, canEdit } = planner;
   const canChoose = !readOnly && guides.some(option => !option.hiddenFromPicker && option.scopeKey !== guide.scopeKey);
   const required = Object.keys(guide.rules.required ?? {}).length > 0;
-  const alternative = !readOnly && route.sections.some(section => section.kind === "choice" &&
-    section.options.some(option => !option.locked && !option.selected));
   return <div className={h.options}>
     {canChoose ? <button type="button" className={`${s.secondary} ${h.objective}`}
       aria-haspopup="dialog" onClick={onObjectives} disabled={!canEdit} aria-label={`Choose objective, ${guide.title}`}>
@@ -204,17 +202,7 @@ function RouteOptions({ planner, onObjectives }: { planner:Planner; onObjectives
     </button> : guide.scopeKey !== "base" && <strong>{guide.title}</strong>}
     <GuideFacts guide={guide} planner={planner} showSuggestions={readOnly}/>
     {guide.demo && <span className={s.warning}>Local preview</span>}
-    {alternative && <span className={h.hint}><MousePointer2 size={14}/>Tap a path or fight to change your route</span>}
     {required && <span className={h.locked}><LockKeyhole size={14}/>Pink dashes mark blocked paths</span>}
-    {!readOnly && guide.recommendations.length > 0 && <section className={h.suggestions} aria-label="Current route">
-      {guide.recommendations.map(option => {
-        const active = Object.entries(option.choices).every(([from,to]) => route.choices[from] === to);
-        return <button key={option.slug} type="button" className={s.secondary}
-          disabled={!canEdit || active} onClick={() => planner.recommend(option.choices)}>
-          <Star size={15}/>{active ? "Suggested" : "Use suggestion"} · {option.title}
-        </button>;
-      })}
-    </section>}
   </div>;
 }
 
@@ -224,13 +212,14 @@ export function RunHeader({ planner, onViewGuide }: { planner:Planner; onViewGui
   const close = () => open(null);
   const [expanded, setExpanded] = useState(false);
   const detailsId = useId();
-  const branches = route.sections.flatMap(section => section.kind === "choice"
-    ? section.options.filter(option => option.selected).map(option => option.label) : []);
+  const alternative = !readOnly && route.sections.some(section => section.kind === "choice" &&
+    section.options.some(option => !option.locked && !option.selected));
+  const hasSuggestions = !readOnly && guide.recommendations.length > 0;
   const notices = new Set(source.notices);
   if (route.gates.length) notices.add(`Gates · ${route.gates.join(", ")}`);
   if (route.swapNodes.length) notices.add(`Champion swaps · ${route.swapNodes.length}`);
   const unknown = guide.championRequirement && !guide.championRequirement.resolved;
-  const hasNotes = branches.length > 0 || notices.size > 0;
+  const hasNotes = alternative || hasSuggestions || notices.size > 0;
   const hasGuide = !!(advice || guideVideo);
   const label = hasGuide ? (hasNotes ? "Guide & notes" : "Guide") : unknown ? "Check entry rules" : "Route notes";
   return <>
@@ -256,9 +245,16 @@ export function RunHeader({ planner, onViewGuide }: { planner:Planner; onViewGui
           </button>}
           {guideVideo && <GuideVideoLink url={guideVideo}/>}
         </div>}
-        {branches.length > 0 && <p className={h.branchList} aria-live="polite">
-          <strong>Selected route</strong> {branches.join(" → ")}
-        </p>}
+        {alternative && <span className={h.hint}><MousePointer2 size={14}/>Tap a path or fight to change your route</span>}
+        {hasSuggestions && <section className={h.suggestions} aria-label="Suggested routes">
+          {guide.recommendations.map(option => {
+            const active = Object.entries(option.choices).every(([from,to]) => route.choices[from] === to);
+            return <button key={option.slug} type="button" className={s.secondary}
+              disabled={!planner.canEdit || active} onClick={() => planner.recommend(option.choices)}>
+              <Star size={15}/>{active ? "Suggested" : "Use suggestion"} · {option.title}
+            </button>;
+          })}
+        </section>}
         {notices.size > 0 && <ul>{[...notices].map(note => <li key={note}>{note}</li>)}</ul>}
       </section>}
       <RouteOptions planner={planner} onObjectives={() => open("objectives")}/>

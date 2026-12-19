@@ -85,8 +85,6 @@
 .links,.options,.suggestions { flex-wrap:wrap; }
 .links > :is(button,a) { font-size:13px; gap:7px; }
 .links button,.suggestions button { color:var(--p-gold); border-color:#655031; background:#28221c; }
-.branchList { margin:0; }
-.branchList strong { margin-right:6px; color:var(--p-aqua); }
 .details ul { display:grid; gap:4px; list-style:disc; margin:0; padding-left:18px; }
 .details li::marker { color:#7499b6; }
 .options { gap:7px 14px; font-size:13px; }

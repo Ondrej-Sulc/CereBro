@@ -77,28 +77,15 @@
 .facts > [data-tone="end"] { background:#301c2c; border-color:#64364b; color:var(--p-rose); }
 .facts > [data-tone="required"],.facts > [data-tone="suggested"] { background:#28221c; border-color:#655031; color:var(--p-gold); }
 .fightCount {
-  display:inline-flex;
-  align-items:center;
-  gap:8px;
   min-width:0;
   color:var(--p-aqua);
   font-size:13px;
   font-weight:650;
   font-variant-numeric:tabular-nums;
 }
-.fightCount::before {
-  content:"";
-  width:18px;
-  height:3px;
-  background:currentColor;
-  border-radius:3px;
-  box-shadow:0 0 7px #62edfc66;
-}
 .floors h2 { display:flex; align-items:center; justify-content:space-between; }
-.floors .fightCount::before { display:none; }
 @container (max-width:364px) {
   .fightCount { font-size:12px; }
-  .fightCount::before { display:none; }
 }
 .details summary,.requiredTeam summary { color:#bcd8e9; cursor:pointer; font-weight:550; }
 .details summary:after,.requiredTeam summary:after { content:"⌄"; display:inline-block; margin-left:6px; color:var(--p-subtle); }
