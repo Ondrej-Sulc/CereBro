@@ -549,6 +549,48 @@ describe("Explorer counter choices",() => {
     expect(find('[aria-label="Read full strategy"]').getAttribute("aria-expanded")).toBe("false");
   });
 
+  it("keeps a subheading with its hidden body instead of ending the preview on it",async () => {
+    const tips = "Bait the first special.\r\n \t\r\n  **Before you commit**  \r\n\r\nCheck the timer.";
+    await render({...guide,encounters:{a:{...entry,headline:"Check the armor first",tips}}});
+    const notes = find("[data-focused-fight] details[open]");
+    expect(notes.textContent).toContain("Check the armor first");
+    expect(notes.textContent).toContain("Bait the first special.");
+    expect(notes.textContent).not.toMatch(/Before you commit|Check the timer/);
+    await tap('[aria-label="Read full strategy"]');
+    expect(notes.textContent).toContain("Before you commit");
+    expect(notes.textContent).toContain("Check the timer.");
+  });
+
+  it("pairs a leading subheading with a short excerpt of the next nonblank tip",async () => {
+    const tips = " **Before you commit**  \r\n \t\r\n* **Bait the special.** " + "Hold your block ".repeat(18) + "then counter.";
+    await render({...guide,encounters:{a:{...entry,tips}}});
+    const toggle = find('[aria-label="Read full strategy"]');
+    const lead = document.getElementById(toggle.getAttribute("aria-controls")!)!;
+    expect(lead.querySelector("strong")?.textContent).toBe("Before you commit");
+    expect(lead.textContent).toContain("•Bait the special.");
+    expect(lead.textContent).not.toMatch(/\*|then counter/);
+    expect(Array.from(lead.textContent ?? "").length).toBeLessThanOrEqual(160);
+    await tap(toggle);
+    expect(lead.textContent).toContain("then counter.");
+  });
+
+  it("shows a fully emphasized tip when a long heading leaves little room for advice",async () => {
+    const heading = "Watch the timer ".repeat(9).trim();
+    const tips = "**" + heading + "**\n\n**Bait the first special and then punish.**";
+    await render({...guide,encounters:{a:{...entry,tips}}});
+    const notes = find("[data-focused-fight] details[open]");
+    expect(notes.textContent).toContain("Bait the first special and then punish.");
+    expect(notes.textContent).not.toContain(heading);
+    await tap('[aria-label="Read full strategy"]');
+    expect(notes.textContent).toContain(heading);
+  });
+
+  it("preserves the headline without an empty disclosure for whitespace-only tips",async () => {
+    await render({...guide,encounters:{a:{...entry,headline:"Check the armor first",tips:" \r\n\t\n ".repeat(50)}}});
+    expect(find("[data-focused-fight] details[open]").textContent).toContain("Check the armor first");
+    expect(document.querySelector('[aria-label="Read full strategy"]')).toBeNull();
+  });
+
   it.each(["**","_","*"])("shortens an unusually long %s bullet without breaking markup or emoji",async marker => {
     const text = "A".repeat(155) + "💥" + "B".repeat(60);
     await render({...guide,encounters:{a:{...entry,tips:`* ${marker}${text}${marker}`}}});

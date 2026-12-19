@@ -50,29 +50,45 @@ export function GuideSelector({ planner }:Props) {
   </section>;
 }
 
-// Preserve complete tips and their Markdown where possible, including when
-// the author separated bullets with blank lines. Never clip a line with CSS.
-function strategyLead(tips:string) {
-  const lines = tips.split(/\r?\n/).filter(line => line.trim());
-  const lead = lines.slice(0,2).join("\n");
-  if (lead.length <= 160) return lines.length > 2 || tips.length > 160 ? lead : tips;
-  const first = lines[0];
-  if (first.length <= 160) return first;
+function isSubheading(line:string) {
+  return /^(?:\*\*[^*]+\*\*|__[^_]+__|#{1,6}\s+\S.*):?$/.test(line);
+}
+
+function shortTip(line:string, limit:number) {
+  if (line.length <= limit) return line;
   // A cut inside emphasis would expose raw Markdown. Keep the bullet, strip
   // emphasis from this excerpt only and take whole Unicode code points.
-  const plain = first.trimStart().replace(/^\* /,"- ").replace(/\*\*(.*?)\*\*|\*(.*?)\*|_(.*?)_/g,"$1$2$3");
-  const fragment = Array.from(plain).slice(0,160).join("");
-  if (fragment === plain) return first;
+  const plain = line.replace(/^\* /,"- ").replace(/\*\*(.*?)\*\*|\*(.*?)\*|_(.*?)_/g,"$1$2$3");
+  const points = Array.from(plain);
+  if (points.length <= limit) return line;
+  const fragment = points.slice(0,limit - 1).join("");
   const space = fragment.lastIndexOf(" ");
   return fragment.match(/^.+[.!?](?=\s)/)?.[0] ?? (space > 40 ? fragment.slice(0,space) : fragment) + "…";
+}
+
+function strategyLead(lines:string[]) {
+  const limit = 160;
+  const [first,second] = lines;
+  const lead = lines.slice(0,2).join("\n");
+  const orphan = lines.length > 2 && isSubheading(second);
+  if (lead.length <= limit && !orphan) return lead;
+  // Keep a heading with its advice. If the heading itself fills the preview,
+  // give that space to the tip and leave the full section for expansion.
+  if (second && isSubheading(first)) {
+    const body = lines.find(line => !isSubheading(line)) ?? second;
+    const room = limit - first.length - 1;
+    return room >= 40 ? first + "\n" + shortTip(body,room) : shortTip(body,limit);
+  }
+  return shortTip(first,limit);
 }
 
 function Strategy({ entry, children }:{ entry:EncounterGuide; children:ReactNode }) {
   const [expanded,setExpanded] = useState(false);
   const id = useId();
   const {headline,tips,recommendedTags = [],videos} = entry;
-  const lead = tips && strategyLead(tips);
-  const long = lead !== tips;
+  const lines = tips?.split(/\r\n?|\n/).map(line => line.trim()).filter(Boolean) ?? [];
+  const lead = strategyLead(lines);
+  const long = lines.length > 2 || lead !== lines.join("\n");
   const extras = !expanded && [
     recommendedTags.length && `${recommendedTags.length} ${recommendedTags.length === 1 ? "tag" : "tags"}`,
     videos.length && `${videos.length} ${videos.length === 1 ? "video" : "videos"}`,
