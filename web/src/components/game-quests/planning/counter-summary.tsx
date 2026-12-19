@@ -96,7 +96,7 @@ export function CounterSummary({row,total,guest,readOnly,picked,selectedStars,in
   const {champion,recommended,featured,copies} = row;
   const owned = copies.filter(copy => copy.owned).length;
   const onTeam = copies.filter(copy => copy.teamCopy);
-  const showTeam = inTeam && (copies[0]?.teamCopy === undefined || onTeam.length > 0);
+  const showTeam = inTeam && onTeam.length > 0;
   const className = champion.class[0]+champion.class.slice(1).toLowerCase();
   const color = getChampionClassColors(champion.class).color;
   return <>
@@ -117,7 +117,9 @@ export function CounterSummary({row,total,guest,readOnly,picked,selectedStars,in
       </span>
       <Usage players={row.players} total={total}/>
       {picked ? <span className={c.picked}><Check size={12} strokeWidth={3}/>Picked</span> :
-        showTeam && <span className={c.inTeam}>{onTeam.length === 1 ? `Team ${onTeam[0].stars}★` : "On team"}</span>}
+        showTeam && <span className={c.inTeam} title={`On team at ${onTeam.map(copy => copy.stars+"★").join(", ")}`}>
+          {onTeam.length > 1 && onTeam.length === copies.length ? "On team" : `Team ${onTeam[0].stars}★`}
+        </span>}
     </span>
     <span className={c.info}>
       <strong title={champion.name}>{champion.name}</strong>

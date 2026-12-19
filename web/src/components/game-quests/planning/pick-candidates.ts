@@ -55,7 +55,9 @@ export function pickCandidates(champions: RunChampion[], draft: Draft, kind: Pic
     fightId:draft.focus, role:kind, pairedPrefight:options.route?.pairedPrefight,
   } : undefined;
   const occupied = activeTeam(draft, replacing);
-  const teamCopies = options.route && isEpochRoute(options.route.source) ? teamSlots(draft,true) : null;
+  // Badges always identify an assigned rarity, even when two rarities
+  // share one champion slot. Only Epoch limits the Team filter by copy.
+  const teamCopies = teamSlots(draft,true);
   const swaps = draft.guide.unlimitedSwaps ? draft.route.encounters.map(({id}) => {
     const counter = draft.selections[id]?.counter;
     return {questEncounterId:id, selectedChampionId:counter?.championId, selectedChampionStars:counter?.stars};
@@ -66,7 +68,7 @@ export function pickCandidates(champions: RunChampion[], draft: Draft, kind: Pic
 
 function candidate(champion: RunChampion, draft: Draft, kind: PickKind, occupied: Set<number>, limit: number,
   swaps:QuestSelectionAssignment[] | null, advice:GuideAdvice | undefined, {filter,route}:Options,
-  teamCopies:ReturnType<typeof teamSlots> | null) {
+  teamCopies:ReturnType<typeof teamSlots>) {
   const role = kind === "counter" ? "prefight" : "counter";
   const fight = kind !== "synergy" ? draft.focus : null;
   let reason: string | null = null;
@@ -79,10 +81,11 @@ function candidate(champion: RunChampion, draft: Draft, kind: PickKind, occupied
   }
   // Calculate the summary from the visible copies. A manual 7★ cannot
   // qualify an owned 6★ when browsing only the player's roster.
-  const onTeam = (stars:number) => teamCopies?.has(championRarityKey(champion.id,stars)!);
+  const onTeam = (stars:number) => teamCopies.has(championRarityKey(champion.id,stars)!);
+  const exactTeam = filter === "team" && route && isEpochRoute(route.source);
   const rarities = runChampionStars(champion).filter(stars => {
     if (filter === "owned") return champion.owned.some(owned => owned.stars === stars);
-    if (filter === "team" && teamCopies) return onTeam(stars);
+    if (exactTeam) return onTeam(stars);
     return true;
   });
   const copies = rarities.map(stars => {

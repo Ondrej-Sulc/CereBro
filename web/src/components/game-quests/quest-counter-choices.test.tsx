@@ -219,6 +219,7 @@ describe("Explorer counter choices",() => {
     expect(tile.textContent).toContain("6★ R5");
     expect(tile.textContent).not.toContain("Picked");
     expect(tile.textContent).not.toContain("Manual");
+    expect(tile.textContent).not.toMatch(/On team|Team \d★/);
   });
 
   it("moves keyboard focus to the first newly shown portrait even on the last page",async () => {
@@ -252,6 +253,7 @@ describe("Explorer counter choices",() => {
     await tap('[aria-label^="Browse my roster"]');
     expect(find('dialog li[data-eligible=true]').textContent).toContain("Outside guide");
     expect(find('dialog li[data-eligible=true]').textContent).not.toContain("Picked");
+    expect(find('dialog li[data-eligible=true]').textContent).not.toMatch(/On team|Team \d★/);
   });
 
   it("keeps all owned copies available to inspect and folds blocked hypothetical rarities",async () => {
@@ -614,12 +616,19 @@ describe("Explorer counter choices",() => {
 
   it("keeps ordinary teams counted by champion even when a different rarity is used later",async () => {
     await render(guide);
-    for (const stars of [7,6]) {
-      await tap('[aria-label="Choose counter"]');
-      await openCopies("First");
-      await tap(`dialog [aria-label^="First, ${stars} stars"]`);
-      if (stars === 7) await tap('[aria-label="Next fight"]');
-    }
+    await tap('[aria-label="Choose counter"]');
+    await openCopies("First");
+    await tap('dialog [aria-label^="First, 6 stars"]');
+    await tap('[aria-label="Next fight"]');
+    expect(row("First").textContent).toContain("Team 6★");
+    await tap('[aria-label^="Browse my roster"]');
+    expect(find('dialog [aria-label="View First counter options"]').textContent).toContain("Team 6★");
+    const team = [...document.querySelectorAll<HTMLButtonElement>("dialog button")].find(b => b.textContent === "Team")!;
+    await tap(team);
+    await openCopies("First");
+    expect(find('dialog [aria-label^="First, 6 stars"]').textContent).toContain("On team");
+    expect(find('dialog [aria-label^="First, 7 stars"]').textContent).not.toContain("On team");
+    await tap('dialog [aria-label^="First, 7 stars"]');
     expect(find('[aria-label="Team on this route"] h2').textContent).toContain("1 / 2");
     expect(find('[aria-label="Show first fight for First"]')).toBeTruthy();
   });
