@@ -1,4 +1,6 @@
-export type RunEffect = { kind: "ability" | "immunity" | "resistance"; name: string };
+export type RunEffect =
+  | { kind: "ability"; name: string; direction?: "gain" | "inflict" | "unknown" }
+  | { kind: "immunity" | "resistance"; name: string; direction?: never };
 
 /** IDs are positions in this response's dictionary. Never persist them with a run. */
 export type RunEffectIndex = {
@@ -24,11 +26,17 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
+function isRunEffect(effect: unknown): effect is RunEffect {
+  if (!isRecord(effect) || typeof effect.name !== "string") return false;
+  const { kind, direction } = effect;
+  if (kind === "ability") return direction === undefined || direction === "gain" || direction === "inflict" || direction === "unknown";
+  return (kind === "immunity" || kind === "resistance") && direction === undefined;
+}
+
 function isRunEffectIndex(index: unknown): index is RunEffectIndex {
   if (!isRecord(index)) return false;
   const { effects, champions, conditional, rarities } = index;
-  if (!Array.isArray(effects) || !effects.every(effect => isRecord(effect) && typeof effect.name === "string" &&
-      (effect.kind === "ability" || effect.kind === "immunity" || effect.kind === "resistance"))) return false;
+  if (!Array.isArray(effects) || !effects.every(isRunEffect)) return false;
   const effectIds = (entries: unknown) => isRecord(entries) && Object.values(entries).every(ids =>
     Array.isArray(ids) && ids.every(id => Number.isInteger(id) && id >= 0 && id < effects.length));
   return effectIds(champions) && (conditional === undefined || effectIds(conditional)) &&

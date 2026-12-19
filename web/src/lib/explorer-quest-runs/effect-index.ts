@@ -7,6 +7,7 @@ import { prisma } from "@/lib/prisma";
 import type { RunEffect, RunEffectIndex } from "./effects";
 
 const kinds = { ABILITY: "ability", IMMUNITY: "immunity", RESISTANCE: "resistance" } as const;
+const directions = { GAIN: "gain", INFLICT: "inflict", UNKNOWN: "unknown" } as const;
 const stars = [1, 2, 3, 4, 5, 6, 7];
 type Application = { conditional: boolean; stars: Set<number> };
 type Group = { effect: RunEffect; sources: Map<number, Application> };
@@ -37,16 +38,20 @@ async function buildIndex(): Promise<RunEffectIndex> {
   const protectedLinks = links.filter(link => resistanceIds.has(link.id)).map(link => ({ ...link, synergyChampions: [] }));
   const projected = projectResistanceLinks(attachResistances(protectedLinks, resistances));
   const groups = new Map<string, Group>();
+  const directionalNames = new Set<string>();
   const ordinary = links.filter(link => !resistanceIds.has(link.id));
   for (const link of [...ordinary, ...projected]) {
-    const condition = formatGameText(readAbilitySource(link).condition).replaceAll("_", " ").trim();
+    const metadata = readAbilitySource(link);
+    const condition = formatGameText(metadata.condition).replaceAll("_", " ").trim();
     // Older sources can contain a synergy requirement even without a partner row.
     if (/\bsynerg(?:y|ies)\b/i.test(condition) || defenderOnly(condition)) continue;
     const kind = kinds[link.type];
     const name = link.ability.name.trim();
     if (!name) continue;
-    const key = kind + ":" + name;
-    const group: Group = groups.get(key) ?? { effect: { kind, name }, sources: new Map() };
+    const effect: RunEffect = kind === "ability" ? { kind, name, direction: directions[metadata.effectDirection] } : { kind, name };
+    if (kind === "ability" && metadata.effectDirection !== "UNKNOWN") directionalNames.add(name);
+    const key = kind + ":" + (effect.direction ?? "") + ":" + name;
+    const group: Group = groups.get(key) ?? { effect, sources: new Map() };
     const source = group.sources.get(link.championId) ?? { conditional: true, stars: new Set<number>() };
     if (!condition || /^(?:always active|at all times)\.?$/i.test(condition)) source.conditional = false;
     for (const star of stars) {
@@ -59,9 +64,13 @@ async function buildIndex(): Promise<RunEffectIndex> {
   const index: RunEffectIndex = { effects: [], champions: {} };
   // Database iteration order must not affect IDs or results for repeated applications.
   const sorted = [...groups.values()].sort(({ effect: a }, { effect: b }) =>
-    a.kind.localeCompare(b.kind, "en") || a.name.localeCompare(b.name, "en"));
+    a.kind.localeCompare(b.kind, "en") || a.name.localeCompare(b.name, "en") ||
+    (a.name < b.name ? -1 : a.name > b.name ? 1 : 0) ||
+    (a.direction ?? "").localeCompare(b.direction ?? "", "en"));
   for (const { effect, sources } of sorted) {
-    const id = index.effects.push(effect) - 1;
+    // An unrecorded direction needs its own label only alongside a known one.
+    const id = index.effects.push(effect.direction === "unknown" && !directionalNames.has(effect.name)
+      ? { kind: "ability", name: effect.name } : effect) - 1;
     for (const [championId, source] of sources) {
       (index.champions[championId] ??= []).push(id);
       if (source.conditional) {
@@ -79,5 +88,5 @@ async function buildIndex(): Promise<RunEffectIndex> {
 
 /** Cleared with the other public catalogs when champion data changes. */
 export function getRunEffectIndex() {
-  return getFromCache("all-champions-quest-effects-v1", 300, buildIndex);
+  return getFromCache("all-champions-quest-effects-v2", 300, buildIndex);
 }

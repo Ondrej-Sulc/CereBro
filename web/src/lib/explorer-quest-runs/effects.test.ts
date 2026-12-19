@@ -55,7 +55,10 @@ describe("public planner kit index", () => {
     expect(response.headers.get("Cache-Control")).toContain("public");
     const body = await response.json();
     expect(body).toEqual({
-      effects: [{ kind: "ability", name: "Bleed" }, { kind: "immunity", name: "Bleed" }, { kind: "resistance", name: "Bleed" }],
+      effects: [
+        { kind: "ability", name: "Bleed", direction: "inflict" },
+        { kind: "immunity", name: "Bleed" }, { kind: "resistance", name: "Bleed" },
+      ],
       champions: { "7": [0, 1], "8": [2] }, conditional: { "7": [0], "8": [2] },
     });
     expect(await concurrent.json()).toEqual(body);
@@ -73,11 +76,43 @@ describe("public planner kit index", () => {
     expect(db.links).toHaveBeenCalledTimes(2);
   });
 
+  it("distinguishes gains, inflicted effects and unknown sources independently of input order", async () => {
+    const links = [
+      base,
+      { ...base, id: 2, source: "Always active", effectDirection: "GAIN" },
+      { ...base, id: 3, championId: 8, source: "Gain, Debuff", effectDirection: "UNKNOWN" },
+      { ...base, id: 4, championId: 9, source: "Dupe, Inflict: Special Attack 1", effectDirection: "UNKNOWN" },
+      { ...base, id: 5, championId: 10, source: null, effectDirection: "UNKNOWN" },
+      { ...base, id: 6, championId: 11, source: null, effectDirection: "UNKNOWN", ability: { name: "Fury" } },
+      { ...base, id: 7, championId: 12, source: "As defender", effectDirection: "GAIN", ability: { name: "Fury" } },
+      { ...base, id: 8, championId: 13, source: null, type: "IMMUNITY", ability: { name: "Fury" } },
+    ];
+    db.links.mockResolvedValue(links);
+    const index = await (await GET()).json();
+    expect(index).toEqual({
+      effects: [
+        { kind: "ability", name: "Bleed", direction: "gain" },
+        { kind: "ability", name: "Bleed", direction: "inflict" },
+        { kind: "ability", name: "Bleed", direction: "unknown" },
+        { kind: "ability", name: "Fury" },
+        { kind: "immunity", name: "Fury" },
+      ],
+      champions: { "7": [0, 1], "8": [0], "9": [1], "10": [2], "11": [3], "13": [4] },
+      conditional: { "7": [1], "9": [1] },
+    });
+    expect(matchesRunEffects(index, 7, 7, [0, 1])).toBe(true);
+    expect(matchesRunEffects(index, 8, 7, [1])).toBe(false);
+    expect(matchesRunEffects(index, 10, 7, [1])).toBe(false);
+    clearCache("all-champions-", true);
+    db.links.mockResolvedValue([...links].reverse());
+    expect(await (await GET()).json()).toEqual(index);
+  });
+
   it("never claims resistance from stale evidence or an altered source", async () => {
     db.links.mockResolvedValue([protection]);
     db.resistances.mockResolvedValue([classified]);
     db.texts.mockResolvedValueOnce([{ id: 101, championId: 8, template: { raw: "Changed" } }]);
-    const expected = [{ kind: "ability", name: "Damage Reduction" }];
+    const expected = [{ kind: "ability", name: "Damage Reduction", direction: "gain" }];
     expect((await (await GET()).json()).effects).toEqual(expected);
     clearCache("all-champions-", true);
     db.links.mockResolvedValue([{ ...protection, source: "Different attack" }]);
@@ -142,5 +177,16 @@ describe("planner effect filters", () => {
     expect(await Promise.all([loadRunEffects(), loadRunEffects()])).toEqual([index, index]);
     expect(fetch).toHaveBeenCalledTimes(3);
     expect(fetch).toHaveBeenCalledWith("/api/champions/quest-effects", { credentials: "omit", referrerPolicy: "no-referrer" });
+  });
+  it("accepts only supported ability directions and rejects directions on protections", async () => {
+    const fetch = vi.fn();
+    vi.stubGlobal("fetch", fetch);
+    for (const [kind, direction] of [["ability", "GAIN"], ["ability", null], ["immunity", "gain"], ["resistance", "unknown"]]) {
+      fetch.mockResolvedValueOnce({ ok: true, json: async () => ({ effects: [{ name: "Bleed", kind, direction }], champions: {} }) });
+      await expect(loadRunEffects()).rejects.toThrow();
+    }
+    const effects = ["gain", "inflict", "unknown"].map(direction => ({ kind: "ability", name: "Bleed", direction }));
+    fetch.mockResolvedValueOnce({ ok: true, json: async () => ({ effects, champions: {} }) });
+    expect((await loadRunEffects()).effects).toEqual(effects);
   });
 });
