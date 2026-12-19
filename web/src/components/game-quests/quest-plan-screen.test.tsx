@@ -380,7 +380,7 @@ describe("planning on the actual Explorer map", () => {
     expect(get("[data-focused-fight]").textContent).not.toContain("Use the opening");
     expect(get('[data-fight-id="'+route[1].id+'"]').textContent).toContain("Guide");
     await tap("header button[aria-expanded]");
-    const jump = [...document.querySelectorAll("header button")].find(button => button.textContent === "View fight guide")!;
+    const jump = [...document.querySelectorAll<HTMLButtonElement>("header button")].find(button => button.textContent === "View fight guide")!;
     await act(async () => jump.click());
     expect(document.activeElement).toBe(selector);
     const link = get("[data-guide-selector] a");
