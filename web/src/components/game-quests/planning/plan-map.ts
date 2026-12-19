@@ -20,6 +20,7 @@ export type PlanMap = {
   finish: string | null;
   finishNode: string | null;
   branches: Branch[];
+  routeDescription: string | null;
   onAmbiguous: () => void;
   readOnly: boolean;
   onEdge: (from: string, to: string) => void;
@@ -39,9 +40,11 @@ export function describePlanMap(
   const recommendedEdges = new Set<string>();
   const requiredEdges = new Set<string>();
   const branches: Branch[] = [];
+  const selectedBranches: string[] = [];
   for (const section of route.sections) {
     if (section.kind !== "choice") continue;
     for (const option of section.options) {
+      if (option.selected) selectedBranches.push(`${section.label}, ${option.label}`);
       // On looped maps a branch may be reachable only from another entry.
       // Its direct connector must respect this walk's disabled state.
       if (option.locked) {
@@ -66,6 +69,7 @@ export function describePlanMap(
   }
   return {
     coordinates, availableEdges, requiredEdges, recommendedEdges, branches,
+    routeDescription: selectedBranches.length ? `Selected route. ${selectedBranches.join(". ")}.` : null,
     encounters: new Set(route.encounters.map(e => e.id)), assigned,
     finish: rules.endEncounterId ?? null, finishNode: rules.endEncounterId ? route.nodes.at(-1) ?? null : null, readOnly,
     onAmbiguous: () => explainLocked?.("Two paths meet here. Zoom in or tap farther along the path."),

@@ -30,7 +30,7 @@ const route: ResolvedRoute = {
     { id:"0,12", label:"Left", selected:true, locked:false, recommended:true, nodes:["0,12"], encounters:[] },
   ] }],
 };
-function board(plan: PlanMap) {
+function board(plan?: PlanMap) {
   return <QuestBoard map={map} portraits={{}} selected="0,0" pathIndex={0} plan={plan}
     onChoose={()=>{}} viewportRef={createRef<HTMLDivElement>()}/>;
 }
@@ -39,6 +39,46 @@ let root: Root | undefined;
 afterEach(async () => {
   if (root) await act(async () => root!.unmount());
   root = undefined; vi.unstubAllGlobals(); vi.restoreAllMocks();
+});
+
+it("describes the selected branches on the map in shared and editable plans only", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
+  const host = document.createElement("div");
+  root = createRoot(host);
+  const render = (plan?: PlanMap) => act(async () => root!.render(board(plan)));
+  const viewport = () => host.querySelector('[aria-label="Scrollable quest map"]')!;
+  const shared = describePlanMap(map, route, {}, new Set(), vi.fn(), true);
+  await render(shared);
+  const id = viewport().getAttribute("aria-describedby");
+  expect(id).toBeTruthy();
+  const description = host.querySelector(`[id="${id}"]`)!;
+  expect(description.classList.contains("sr-only")).toBe(true);
+  expect(description.closest('[hidden],[aria-hidden="true"]')).toBeNull();
+  expect(description.getAttribute("aria-live")).toBe("polite");
+  expect(description.getAttribute("aria-atomic")).toBe("true");
+  expect(description.textContent).toBe("Selected route. Fork, Left.");
+  expect(host.querySelector("[data-plan-path]")).toBeNull();
+
+  const right: ResolvedRoute = {
+    ...route, choices: { "0,0": "12,0" }, nodes: ["0,0", "12,0", "12,12"], pathIndex: 0,
+    availableNodes: [...route.availableNodes, "12,0"],
+    availableEdges: [...route.availableEdges, { from: "0,0", to: "12,0" }, { from: "12,0", to: "12,12" }],
+    sections: route.sections.map(section => section.kind === "shared" ? section : {
+      ...section, options: section.options.map(option => ({ ...option, selected: option.id === "12,0", locked: false })),
+    }),
+  };
+  await render(describePlanMap(map, right, {}, new Set(), vi.fn()));
+  expect(viewport().getAttribute("aria-describedby")).toBe(id);
+  expect(description.textContent).toBe("Selected route. Fork, Right.");
+  expect(host.querySelector('[data-plan-path][aria-pressed="true"]')?.getAttribute("aria-label")).toBe("Fork · Right");
+
+  await render(describePlanMap(map, { ...route, sections: [] }, {}, new Set(), vi.fn()));
+  expect(viewport().hasAttribute("aria-describedby")).toBe(false);
+  expect(host.contains(description)).toBe(false);
+  await render();
+  expect(viewport().hasAttribute("aria-describedby")).toBe(false);
+  expect(host.querySelector(`[id="${id}"]`)).toBeNull();
 });
 
 it("selects paths on the first phone tap and ignores clicks left by drag and pinch",async () => {

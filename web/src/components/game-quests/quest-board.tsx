@@ -53,6 +53,7 @@ export function QuestBoard({ map, portraits, selected, pathIndex, onChoose, view
   }, [map,spawnRegions,planning]);
   const featuresByKey = useMemo(() => new Map(featureLocations.map(location => [coordinateKey(location.coordinate), location])), [featureLocations]);
   const uid = useId().replace(/:/g, "");
+  const routeDescriptionId = plan?.routeDescription ? `${uid}-selected-route` : undefined;
   const [hover, setHover] = useState<string | null>(null);
   const [hoveredRegion,setHoveredRegion]=useState<string|null>(null);
   const [pulseRenderer, setPulseRenderer] = useState<'canvas' | 'svg'>('canvas');
@@ -144,7 +145,11 @@ export function QuestBoard({ map, portraits, selected, pathIndex, onChoose, view
       </div>
     </div>
     <div className={styles.canvasWrap} style={artwork ? { backgroundImage: `linear-gradient(180deg,rgba(5,12,24,.76),rgba(4,10,20,.86)),url("${artwork.url}")` } : undefined}>
+      {plan?.routeDescription && <span id={routeDescriptionId} className="sr-only" aria-live="polite" aria-atomic="true">
+        {plan.routeDescription}
+      </span>}
       <div ref={viewportRef} className={styles.viewport} role="region" aria-label="Scrollable quest map" aria-busy={!ready} tabIndex={0}
+        aria-describedby={routeDescriptionId}
         data-fitted={fitting || undefined} data-fitted-plan={plan && fitting || undefined}
         onScroll={onScroll}
         onPointerDown={event => {
