@@ -6,6 +6,7 @@ import {
 } from "../player-quest-selection";
 import type { PlanGuide } from "./guide-types";
 import type { PlanSource } from "./route-types";
+import { wheelPickError, wheelRulesForSource } from "./wheel-rules";
 
 const towerClasses = new Map<string, ChampionClass>([
   ["cosmic", "COSMIC"], ["skill", "SKILL"], ["trained", "SKILL"], ["mutant", "MUTANT"],
@@ -14,11 +15,13 @@ const towerClasses = new Map<string, ChampionClass>([
 
 export function basePlanGuide(source: PlanSource): PlanGuide {
   const towerClass = source.ref.kind === "tower" && towerClasses.get(source.heroRestrictions ?? "");
+  const wheelRules = wheelRulesForSource(source);
   return {
     scopeKey: "base", slug: "base", title: "Base Quest", shortTitle: null,
     description: null, imageUrl: null, demo: false, teamLimit: source.teamLimit,
     allowPrefights: true, rules: {}, recommendations: [], encounters: {},
     ...(source.championRequirement && { championRequirement: source.championRequirement }),
+    ...(wheelRules && { wheelRules }),
     restrictions: { teamLimit: source.teamLimit, ...(towerClass && { requiredClasses: [towerClass] }) },
   };
 }
@@ -39,7 +42,8 @@ function normalizedRestrictions(scope?: QuestSelectionRestrictions | null) {
   return [scope?.minStarLevel, scope?.maxStarLevel, classes, tags, tags.length > 1 && (scope?.requiredTagMode ?? "ALL")];
 }
 
-/** Stable eligibility for the import digest and equivalent-card detection. Excludes display and suggestions. */
+/** Stable eligibility for the import digest and equivalent-card detection. Excludes display and suggestions.
+ * The native Wheel layout is already pinned by source version. Keep its existing saved links valid. */
 export function enforcedRules(guide: PlanGuide): string {
   const requirement = guide.championRequirement;
   return JSON.stringify([
@@ -80,6 +84,7 @@ export function validateGuidePick(
   entry: GuidePick,
   encounterId?: string | null,
   kind: "counter" | "prefight" | "synergy" = "counter",
+  options?: { preserveWheelPick?: boolean },
 ): QuestSelectionValidation {
   if (entry.championId !== entry.champion.id || entry.champion.isPlayable === false) {
     return { valid: false, reason: "Choose a playable champion." };
@@ -99,6 +104,12 @@ export function validateGuidePick(
   if (requirement?.resolved && !meetsRequirement(entry, requirement.groups)) {
     return { valid: false, reason: requirement.label };
   }
-  const fight = kind !== "synergy" && encounterId ? guide.encounters[encounterId] : undefined;
+  const fightId = kind === "synergy" ? null : encounterId;
+  // Only an unchanged saved assignment may keep its pre-existing tag mismatch.
+  if (fightId && guide.wheelRules && !options?.preserveWheelPick) {
+    const reason = wheelPickError(guide, entry, fightId);
+    if (reason) return { valid: false, reason };
+  }
+  const fight = fightId ? guide.encounters[fightId] : undefined;
   return validateRosterEntryForQuestSelection(entry, guide.restrictions, fight?.restrictions);
 }
