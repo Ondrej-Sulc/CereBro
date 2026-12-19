@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Search, X } from "lucide-react";
+import { ListChecks, Search, X } from "lucide-react";
 import { loadRunEffects, type RunEffect, type RunEffectIndex } from "@/lib/explorer-quest-runs/effects";
 import s from "./plan.module.css";
 import f from "./effect-filters.module.css";
@@ -32,16 +32,43 @@ type Selection = {
   toggle:(id:number)=>void;
 };
 
-export function SelectedFilters({index,selected,toggle,removeEligible}:Selection & {removeEligible?:()=>void}) {
-  if (!removeEligible && !selected.length) return null;
-  return <div className={f.chips} role="group" aria-label="Selected filters">
+export function SelectedFilters({index,selected,toggle,removeEligible,strip=false}:Selection & {
+  removeEligible?:()=>void; strip?:boolean;
+}) {
+  const chips = useRef<HTMLDivElement>(null);
+  const removed = useRef<number | null>(null);
+  const lastCount = useRef(selected.length);
+  useLayoutEffect(() => {
+    const row = chips.current;
+    if (!strip || !row) return;
+    const buttons = row.querySelectorAll("button");
+    // Reveal the latest choice horizontally. scrollIntoView would also move
+    // the whole checklist when the strip is above the visible area.
+    if (removed.current !== null) {
+      const next = buttons[removed.current] ?? buttons[buttons.length-1];
+      (next ?? row).focus({preventScroll:true});
+      row.scrollLeft = next?.offsetLeft ?? 0;
+      removed.current = null;
+    } else if (selected.length > lastCount.current) {
+      row.scrollLeft = buttons[buttons.length-1].offsetLeft;
+    }
+    lastCount.current = selected.length;
+  },[selected,strip]);
+
+  if (!strip && !removeEligible && !selected.length) return null;
+  return <div ref={chips} className={f.chips} role="group" aria-label="Selected filters"
+    data-strip={strip} tabIndex={strip ? -1 : undefined}>
+    {strip && !selected.length && <span><ListChecks size={16} aria-hidden="true"/>Match all effects on one copy</span>}
     {removeEligible && <button type="button" aria-label="Remove Eligible only" onClick={removeEligible}>
       Eligible only<X size={14} aria-hidden="true"/>
     </button>}
-    {index && selected.map(id => {
+    {index && selected.map((id,position) => {
       const effect = index.effects[id];
       const label = labelFor(effect);
-      return <button key={id} type="button" aria-label={"Remove "+label} onClick={() => toggle(id)}>
+      return <button key={id} type="button" aria-label={"Remove "+label} onClick={() => {
+        if (strip) removed.current = position;
+        toggle(id);
+      }}>
         {label}<X size={14} aria-hidden="true"/>
       </button>;
     })}
@@ -95,16 +122,15 @@ export function EffectFilters({id,index,selected,toggle,loaded,clear,show,count,
         </div>
       </div>
       <div className={f.options}>
-        <label className={f.eligible}>
-          <input type="checkbox" checked={eligibleOnly} aria-label="Eligible only" onChange={toggleEligible}/>
-          Eligible only
-          <span>Hide locked champions</span>
-        </label>
-        <SelectedFilters index={index} selected={selected} toggle={effectId => {
-          toggle(effectId);
-          panel.current?.focus({preventScroll:true});
-        }}/>
-        <p>Match all effects on one copy. Signature-only effects exclude known unawakened copies. Other conditions may apply. Synergy-only effects are excluded.</p>
+        <div className={f.summary}>
+          <label className={f.eligible}>
+            <input type="checkbox" checked={eligibleOnly} aria-label="Eligible only" onChange={toggleEligible}/>
+            Eligible only
+            <span>Hide locked champions</span>
+          </label>
+          <SelectedFilters strip index={index} selected={selected} toggle={toggle}/>
+          <p>Signature-only effects exclude known unawakened copies. Other conditions may apply. Synergy-only effects are excluded.</p>
+        </div>
         {failed ? <div role="alert">
           Couldn’t load effects. You can still browse champions.
           <button type="button" className={s.secondary} onClick={() => {

@@ -100,6 +100,31 @@
 .active,.chips { flex-wrap:wrap; }
 .active > button { color:var(--p-aqua); font-size:13px; min-height:38px; margin-left:auto; }
 .chips button { font-size:12px; min-height:38px; text-align:left; }
+.summary { min-width:0; }
+.summary p { font-size:12px; margin-top:4px; }
+/* The checklist stays under the fingertip when filters are toggled. Leave
+   room for a horizontal scrollbar even on systems without overlay scrollbars. */
+.chips[data-strip=true] {
+  position:relative;
+  height:46px;
+  flex-wrap:nowrap;
+  overflow-x:auto;
+  overflow-y:hidden;
+  overscroll-behavior-x:contain;
+  scrollbar-width:thin;
+  scrollbar-color:#395369 transparent;
+}
+.chips[data-strip=true] > span {
+  display:flex;
+  align-items:center;
+  gap:6px;
+  font-size:13px;
+  font-weight:550;
+  color:#c7e1ef;
+}
+.chips[data-strip=true] > span svg { flex:none; color:var(--p-aqua); }
+.chips[data-strip=true] button { flex:none; white-space:nowrap; }
+.chips[data-strip=true] button:focus-visible { outline-offset:-3px; }
 .actions {
   flex:none;
   justify-content:space-between;

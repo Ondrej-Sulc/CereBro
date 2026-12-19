@@ -152,6 +152,44 @@ describe("Quest champion filters",() => {
     expect(named("Filters").getAttribute("aria-expanded")).toBe("false");
   });
 
+  it("keeps the selection strip and checkbox targets mounted across repeated taps and keyboard removal",async () => {
+    const long = "A longer effect with an activation condition";
+    request.mockResolvedValueOnce({ok:true,json:async () => ({
+      effects:[{kind:"immunity",name:"Bleed"},{kind:"immunity",name:"Poison"},{kind:"ability",name:long}],
+      champions:{"1":[0,1,2]},
+    })});
+    await click(named("Filters"));
+    const strip = named("Selected filters");
+    const poison = named("Immunity · Poison") as HTMLInputElement;
+    const bleed = named("Immunity · Bleed") as HTMLInputElement;
+    expect(strip.textContent).toContain("Match all effects on one copy");
+    await click(poison);
+    expect(named("Selected filters") === strip).toBe(true);
+    expect(named("Immunity · Poison") === poison).toBe(true);
+    expect(poison.checked).toBe(true);
+    await click(poison);
+    expect(poison.checked).toBe(false);
+    expect(bleed.checked).toBe(false);
+    expect(strip.querySelectorAll("button")).toHaveLength(0);
+    await click(poison);
+    await click(bleed);
+    await click(named("Ability · "+long));
+    expect(strip.querySelectorAll("button")).toHaveLength(3);
+    expect(strip.textContent).toContain(long);
+    const middle = named("Remove Immunity · Bleed");
+    middle.focus();
+    await click(middle);
+    expect(document.activeElement === named("Remove Ability · "+long)).toBe(true);
+    await click(named("Remove Ability · "+long));
+    expect(document.activeElement === named("Remove Immunity · Poison")).toBe(true);
+    await click(named("Remove Immunity · Poison"));
+    expect(document.activeElement === strip).toBe(true);
+    expect(strip.textContent).toContain("Match all effects on one copy");
+    expect(named("Immunity · Poison") === poison).toBe(true);
+    expect(poison.checked).toBe(false);
+    expect(bleed.checked).toBe(false);
+  });
+
   it("uses displayed quest tags, preferring exact #tag matches across the entire catalog",async () => {
     await enter("Find a champion","size   m");
     expect(results()).toContain("Alpha");
