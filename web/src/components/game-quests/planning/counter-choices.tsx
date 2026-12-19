@@ -7,7 +7,7 @@ import { counterPreview } from "./counter-list";
 import { CounterSummary, PickSources } from "./counter-summary";
 import type { PickCandidate } from "./pick-candidates";
 import { championLabel } from "./plan-ui";
-import { RarityOptions } from "./roster-picker";
+import { BlockedCopies, RarityOptions } from "./roster-picker";
 import type { Planner } from "./use-run-planner";
 import c from "./counter-choices.module.css";
 import s from "./plan.module.css";
@@ -32,7 +32,7 @@ function CounterOptions({ planner, candidate, picked, currentName, close }: {
   }
   const confirm = picked ? `Replace ${currentName}` : `Use ${champion.name} as counter`;
   return <div className={s.counterOptions} role="group" aria-label={`Counter options for ${champion.name}`}>
-    {reason ? <p className={s.rules}>{reason}</p> : <>
+    {reason ? <BlockedCopies row={candidate}/> : <>
       <strong>{quickPick ? "Tap an owned copy to pick it" : "Choose a rarity for "+champion.name}</strong>
       <RarityOptions copies={copies} label={champion.name} selectedStars={stars}
         onChoose={value => {

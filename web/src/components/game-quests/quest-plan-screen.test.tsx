@@ -314,6 +314,7 @@ describe("planning on the actual Explorer map", () => {
     const owned = '[aria-label="View Owned fighter counter options"]';
     const choose = '[aria-label="Use Owned fighter as counter"]';
     await tap(owned);
+    await tap('[aria-label="Show 1 locked rarity for Owned fighter"]');
     const six = get('[aria-label^="Owned fighter, 6 stars"]');
     expect(six.getAttribute("aria-disabled")).toBe("true");
     await tap('[aria-label^="Owned fighter, 6 stars"]');

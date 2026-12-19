@@ -6,9 +6,11 @@ import { SimpleMarkdown } from "@/components/ui/simple-markdown";
 import { toRunRosterEntry } from "@/lib/explorer-quest-runs/champion";
 import type { RunChampion } from "@/lib/explorer-quest-runs/types";
 import { fitsAdvice } from "./pick-candidates";
+import { fightAdviceLabels } from "./counter-summary";
 import { adviceLabels, GuideVideoLink } from "./plan-ui";
 import type { Planner } from "./use-run-planner";
 import s from "./plan.module.css";
+import c from "./counter-choices.module.css";
 
 type Props = { planner:Planner };
 type Catalog = ReadonlyMap<number,RunChampion>;
@@ -23,13 +25,14 @@ function pairedTitle({slug,title}:{slug?:string; title:string}) {
 export function GuideSelector({ planner }:Props) {
   const { advice, variants, chooseAdvice, guidance, route } = planner;
   if (!advice) return null;
-  const hints = adviceLabels(advice.restrictions);
+  const compact = variants.length === 1 && !!planner.guide.wheelRules;
+  const hints = adviceLabels(advice.restrictions).filter(label => !compact || label !== "7★");
   const hasRegions = route.encounters.some(fight => fight.kind === "region");
   const guidedRoute = !planner.readOnly && guidance.size < route.encounters.length && advice.guideHref;
-  return <section className={s.guideSelector} data-guide-selector tabIndex={-1} aria-label="Optional fight guide">
-    <div><BookOpen size={15}/>Optional guide
+  return <section className={`${s.guideSelector} ${compact ? c.compactGuide : ""}`} data-guide-selector tabIndex={-1} aria-label="Optional fight guide">
+    <div><BookOpen size={15}/>{compact ? <strong>{advice.title}</strong> : "Optional guide"}
       <span aria-live="polite">{guidance.size} of {route.encounters.length} {hasRegions ? "encounters" : "fights"}</span></div>
-    {variants.length === 1 ? <strong>{advice.title}</strong> :
+    {variants.length === 1 ? !compact && <strong>{advice.title}</strong> :
       <select aria-label="Choose a fight guide" value={advice.key} title={pairedTitle(advice)} disabled={planner.busy}
         onChange={event => chooseAdvice(event.target.value)}>
         {variants.map(option => <option key={option.key} value={option.key}>{pairedTitle(option)}</option>)}
@@ -63,7 +66,7 @@ export function FightGuide({ planner, champions }:Props & {champions:Catalog}) {
   if (!focused || !entry) return null;
   const picked = selections[focused.id]?.counter ?? null;
   const selected = picked && champions.get(picked.championId);
-  const hints = advice && !planner.guide.wheelRules?.[focused.id] ? adviceLabels(entry.restrictions) : [];
+  const hints = fightAdviceLabels(planner,focused.id);
   const mismatch = !!(advice && selected && picked?.stars &&
     !fitsAdvice(advice,focused.id,toRunRosterEntry(selected,picked.stars)));
   const difficulty = entry.difficulty === "HARD" ? "Hard" : entry.difficulty === "EASY" ? "Easy" : null;

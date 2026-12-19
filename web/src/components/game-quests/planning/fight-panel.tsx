@@ -19,6 +19,7 @@ import { emptySelection } from "./run-draft";
 import type { PlanScreenProps } from "./scene";
 import type { Planner } from "./use-run-planner";
 import s from "./plan.module.css";
+import c from "./counter-choices.module.css";
 
 type Picker = PickKind | "roster";
 type Chooser = (kind:Picker) => void;
@@ -58,6 +59,11 @@ function Team({ planner, champions, choose, show }: {
   planner:Planner; champions:Champions; choose:Chooser; show:(fight:RouteEncounter)=>void;
 }) {
   const { team, limit, draft, route, canEdit, tooMany, readOnly } = planner;
+  const soloRule = hasSingleUseCounters(planner.source)
+    ? "Solo fights · One use per champion and star level." : "One champion per fight.";
+  if (planner.solo && !team.size && !draft.guide.requiredTeam && !planner.conflict) {
+    return <section className={c.soloRule} aria-label="Team on this route">{soloRule}</section>;
+  }
   return <section className={s.team} aria-label="Team on this route">
     <div className={s.teamHeader}>
       <h2><Users size={15}/>Team <span>{team.size}{Number.isFinite(limit) && ` / ${limit}`}</span></h2>
@@ -85,8 +91,7 @@ function Team({ planner, champions, choose, show }: {
         <span key={index} className={s.teamEmpty} aria-hidden="true">{team.size+index+1}</span>)}
       {!team.size && !Number.isFinite(limit) && <span className={s.subtle}>No champions assigned</span>}
     </div>
-    {planner.solo ? <p className={s.subtle}>One champion at a time. {hasSingleUseCounters(planner.source) && "Each champion can fight once at each star level. "}
-      A pre-fight must use the same copy as its counter.</p>
+    {planner.solo ? <p className={s.subtle}>{soloRule}</p>
       : draft.guide.unlimitedSwaps ? <p className={s.subtle}>Unlimited swaps · One fight per champion rarity. A pre-fight must use the same copy as its counter.</p>
       : planner.source.teamLimit == null && planner.source.simultaneousTeamLimit != null &&
       <p className={s.subtle}>{planner.source.simultaneousTeamLimit} at a time · {planner.source.swapCoverage === "captured" ? "Swaps available" : "Swap locations unverified"}</p>}
@@ -141,6 +146,7 @@ function CurrentFight({ planner, champions, scene, focusMap, choose, show }: Omi
   if (!focused) return <p className={s.empty}>This route has no recorded fights. You can still save the route.</p>;
   const index = route.encounters.indexOf(focused);
   const {counter, prefight, revivesUsed} = selections[focused.id] ?? emptySelection;
+  const showPrefight = !!prefight || (guide.allowPrefights && !readOnly && (!planner.solo || !!counter));
   const previous = route.encounters[index-1], next = route.encounters[index+1];
   const requirements = restrictionLabels(guide.encounters[focused.id]?.restrictions);
   const wheel = wheelFightRequirement(guide,focused.id);
@@ -161,10 +167,10 @@ function CurrentFight({ planner, champions, scene, focusMap, choose, show }: Omi
     </div>
     {wheel && <p className={s.rules}>{wheel}</p>}
     {requirements.length > 0 && <p className={s.rules}>{requirements.join(" · ")}</p>}
-    <div className={s.pickSlots}>
+    <div className={`${s.pickSlots} ${c.slots}`} data-pair={showPrefight && !counter && !prefight}>
       <PickSlot role="counter" selected={counter} champion={counter ? champions.get(counter.championId) : undefined}
         planner={planner} choose={choose}/>
-      {(guide.allowPrefights || prefight) && (!readOnly || prefight) &&
+      {showPrefight &&
         <PickSlot role="prefight" selected={prefight} champion={prefight ? champions.get(prefight.championId) : undefined}
           planner={planner} choose={choose}/>}
     </div>

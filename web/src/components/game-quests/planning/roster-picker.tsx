@@ -1,11 +1,11 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Check, LockKeyhole, Search } from "lucide-react";
+import { Check, ChevronDown, LockKeyhole, Search } from "lucide-react";
 import type { RunPick } from "@/lib/explorer-quest-runs/types";
 import { wheelFightRequirement } from "@/lib/explorer-planning/wheel-rules";
 import { evidenceFor, pickerRows } from "./counter-list";
-import { CounterSummary, PickSources } from "./counter-summary";
+import { CounterSummary, fightAdviceLabels, PickSources } from "./counter-summary";
 import type { Filter, PickCandidate, PickKind } from "./pick-candidates";
 import { PlanDialog, adviceLabels, guideLabels, restrictionLabels } from "./plan-ui";
 import type { Planner } from "./use-run-planner";
@@ -17,24 +17,47 @@ export function RarityOptions({ label, copies, selectedStars, onChoose, onBlocke
   outside?:boolean;
   onChoose:(stars:number)=>void; onBlocked:(message:string)=>void;
 }) {
-  return <div className={s.copies} role="group" aria-label={`Rarity for ${label}`}>
-    {copies.map(copy => {
-      const description = `${label}, ${copy.stars} stars, ${copy.owned ? "owned rank " + copy.rank : "hypothetical"}`
-        + (copy.outside ? ", outside guide" : "");
-      const selected = selectedStars === copy.stars;
-      return <button key={copy.stars} type="button" data-owned={copy.owned}
-        aria-disabled={Boolean(copy.error)} aria-pressed={selected}
-        aria-label={copy.error ? `${description}, ${copy.error}` : description}
-        title={copy.error ?? description}
-        onClick={() => {
-          if (copy.error) { onBlocked(`${label} · ${copy.stars}★ — ${copy.error}`); return; }
-          onChoose(copy.stars);
-        }}>
-        {copy.error ? <LockKeyhole size={11}/> : selected ? <Check size={12}/> : null}
-        {copy.stars}★<small>{copy.owned ? `R${copy.rank}` : "Manual"}</small>
-        {!outside && copy.outside && <small className={s.outside}>Outside guide</small>}
-      </button>;
-    })}
+  const [expanded,setExpanded] = useState(false);
+  const locked = copies.filter(copy => !copy.owned && copy.error);
+  const visible = copies.filter(copy => copy.owned || !copy.error);
+  const toggle = `${expanded ? "Hide" : "Show"} ${locked.length} locked ${locked.length === 1 ? "rarity" : "rarities"} for ${label}`;
+  function option(copy:PickCandidate["copies"][number]) {
+    const description = `${label}, ${copy.stars} stars, ${copy.owned ? "owned rank " + copy.rank : "hypothetical"}`
+      + (copy.outside ? ", outside guide" : "");
+    const selected = selectedStars === copy.stars;
+    return <button key={copy.stars} type="button" data-owned={copy.owned}
+      aria-disabled={Boolean(copy.error)} aria-pressed={selected}
+      aria-label={copy.error ? `${description}, ${copy.error}` : description}
+      title={copy.error ?? description}
+      onClick={() => {
+        if (copy.error) { onBlocked(`${label} · ${copy.stars}★ — ${copy.error}`); return; }
+        onChoose(copy.stars);
+      }}>
+      {copy.error ? <LockKeyhole size={11}/> : selected ? <Check size={12}/> : null}
+      {copy.stars}★<small>{copy.owned ? `R${copy.rank}` : "Manual"}</small>
+      {!outside && copy.outside && <small className={s.outside}>Outside guide</small>}
+    </button>;
+  }
+  return <div className={`${s.copies} ${c.rarities}`} role="group" aria-label={`Rarity for ${label}`}>
+    {visible.map(option)}
+    {locked.length > 0 && <button type="button" className={c.lockedToggle} aria-expanded={expanded}
+      aria-label={toggle} onClick={() => setExpanded(!expanded)}>
+      {locked.length} locked<ChevronDown size={14}/>
+    </button>}
+    {expanded && locked.map(option)}
+  </div>;
+}
+
+export function BlockedCopies({row}:{row:PickCandidate}) {
+  const {champion,copies,reason} = row;
+  return <div>
+    <p className={s.rules}>{reason}</p>
+    {copies.length > 0 && <details className={c.blockedCopies}>
+      <summary aria-label={`Inspect locked copies of ${champion.name}`}>Inspect copies · {copies.length}<ChevronDown size={14}/></summary>
+      {copies.map(copy => <p key={copy.stars}>
+        {copy.stars}★ {copy.owned ? `Owned · R${copy.rank}` : "Manual"}{copy.error && copy.error !== reason && " · "+copy.error}
+      </p>)}
+    </details>}
   </div>;
 }
 
@@ -73,7 +96,7 @@ export function RosterPicker({ planner, kind, close, ownedOnly=false }: {
   ].filter(Boolean))];
   const nativeSeven = guide.championRequirement?.resolved && guide.championRequirement.groups.every(group => group.includes("t7"));
   const guideHints = kind === "counter" && advice && fight ? [
-    ...adviceLabels(advice.restrictions),...(wheel ? [] : adviceLabels(advice.encounters[fight.id]?.restrictions)),
+    ...adviceLabels(advice.restrictions),...fightAdviceLabels(planner,fight.id),
   ].filter(label => !nativeSeven || label !== "7★") : [];
 
   function reset() {
@@ -115,6 +138,7 @@ export function RosterPicker({ planner, kind, close, ownedOnly=false }: {
     <div className={s.dialogBody} key={JSON.stringify([filter,term,classFilter])}>
       <div className={c.rules}>
         {wheel && <p className={s.rules}>{wheel}</p>}
+        {kind === "prefight" && planner.solo && <p className={s.rules}>Use the same champion and star level as the counter.</p>}
         {restrictions.length > 0 && <p className={s.rules}>Required · {restrictions.join(" · ")}</p>}
         {guide.championRequirement && !guide.championRequirement.resolved &&
           <p className={s.subtle}>Unverified rule · {guide.championRequirement.label}</p>}
@@ -135,7 +159,7 @@ export function RosterPicker({ planner, kind, close, ownedOnly=false }: {
               <CounterSummary row={row} total={evidence.total} guest={!planner.profileId} inTeam={team.has(champion.id)}
                 picked={active} catalog/>
             </div>
-            {reason ? <p className={s.rules}>{reason}</p> :
+            {reason ? <BlockedCopies row={row}/> :
               <RarityOptions label={champion.name} outside={outside} copies={copies}
                 selectedStars={pending ? replacement.stars : active ? picked?.stars : null}
                 onBlocked={message => {setReplacement(null);setWhy({id:champion.id,message});}}

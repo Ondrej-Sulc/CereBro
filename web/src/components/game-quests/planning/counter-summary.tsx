@@ -1,8 +1,23 @@
 import { useId, useState } from "react";
 import { Check, Info, Sparkles, Star } from "lucide-react";
 import type { CounterRow } from "./counter-list";
-import { Portrait } from "./plan-ui";
+import { adviceLabels, Portrait } from "./plan-ui";
+import type { Planner } from "./use-run-planner";
 import c from "./counter-choices.module.css";
+
+// Show additional author advice once. The Wheel's required tags are already
+// explained above the assignment, independently of any optional guide.
+export function fightAdviceLabels({guide,advice}:Planner,id:string) {
+  const hints = adviceLabels(advice?.encounters[id]?.restrictions);
+  const required = guide.wheelRules?.[id];
+  if (!required) return hints;
+  const normalize = (label:string) => label.replace(/^#/,"").replace(/\s*:\s*/g," ").trim().toLowerCase();
+  const tags = required.map(normalize);
+  return hints.filter(label => {
+    const parts = label.split(" + ").map(normalize);
+    return label !== "7★" && !(parts.length === tags.length && tags.every(tag => parts.includes(tag)));
+  });
+}
 
 export function PickSources({rows,total,guided,compact=false}:{
   rows:CounterRow[];total?:number|null;guided:boolean;compact?:boolean;

@@ -150,6 +150,27 @@ describe("Explorer counter choices",() => {
     expect(find('[aria-label^="Change counter"]').textContent).toContain("7★ · Manual");
   });
 
+  it("keeps all owned copies available to inspect and folds blocked hypothetical rarities",async () => {
+    const plan = {...published,encounters:{a:{...entry,restrictions:{minStarLevel:7}}}};
+    const first = {...roster[0],obtainable:[2,3,4,5,6,7]};
+    const second = {...roster[1],obtainable:[4,5,6]};
+    await render(plan,{champions:[first,second]});
+    await tap('[aria-label="Choose counter"]');
+    expect(document.querySelectorAll('dialog [aria-label="Rarity for First"] button[data-owned]')).toHaveLength(2);
+    expect(find('dialog [aria-label^="First, 6 stars"]').getAttribute("aria-disabled")).toBe("true");
+    const toggle = find('dialog [aria-label="Show 4 locked rarities for First"]');
+    await tap(toggle);
+    expect(find('dialog [aria-label^="First, 5 stars"]').getAttribute("aria-disabled")).toBe("true");
+    await tap(toggle);
+    expect(document.querySelector('dialog [aria-label^="First, 5 stars"]')).toBeNull();
+    const locked = find('dialog [aria-label="Inspect locked copies of Second"]');
+    await tap(locked);
+    expect(locked.closest("details")?.open).toBe(true);
+    expect(locked.closest("details")?.textContent).toContain("6★ Manual");
+    await tap('dialog [aria-label="First, 7 stars, owned rank 3"]');
+    expect(find('[aria-label^="Change counter"]').textContent).toContain("First");
+  });
+
   it("keeps featured and community choices available to guests and omits ownership from shared plans",async () => {
     await render(published,{profileId:null,signedIn:false,champions:roster.map(c => ({...c,owned:[]}))});
     expect(row("Third").textContent).toContain("Manual");
@@ -272,7 +293,25 @@ describe("Explorer counter choices",() => {
     expect(find('[aria-label^="Change pre-fight"]').textContent).toContain("First");
     await tap('[aria-label="Remove counter"]');
     expect(document.querySelector('[aria-label^="Change pre-fight"]')).toBeNull();
-    expect(find('[aria-label="Add pre-fight"]').hasAttribute("disabled")).toBe(true);
+    expect(document.querySelector('[aria-label="Add pre-fight"]')).toBeNull();
+    expect(find('[aria-label="Team on this route"]').textContent).not.toContain("No champions assigned");
+  });
+
+  it("keeps one Wheel guide compact while retaining its title and separate author advice",async () => {
+    const id = "me_wheelfate2025_1";
+    const wheel = projectQuestSource(findQuest(id)!,(await loadQuestMap(id))!);
+    const gorr = wheel.encounters.find(f => f.gameId === "gorr")!.id;
+    const plan = {...basePlanGuide(wheel),advice:[{
+      key:"wheel",title:"Wheel author",videoUrl:null,restrictions:{minStarLevel:7},
+      encounters:{[gorr]:{...entry,restrictions:{requiredClasses:["TECH" as const]}}},
+    }]};
+    await render(plan,{},wheel,{fight:gorr});
+    const selector = find("[data-guide-selector]");
+    expect(selector.textContent).toContain("Wheel author");
+    expect(selector.textContent).not.toContain("For this guide · 7★");
+    expect(find("[data-focused-fight]").textContent).toContain("For this fight · Tech");
+    expect(find("[data-focused-fight]").textContent).toContain("7★ champion with the 2024 tag");
+    expect(document.querySelector('[aria-label="Add pre-fight"]')).toBeNull();
   });
 
   it("blocks reusing a Crucible copy while letting the same champion counter with another rarity",async () => {
