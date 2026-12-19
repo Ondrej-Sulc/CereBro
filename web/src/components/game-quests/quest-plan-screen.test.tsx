@@ -1054,9 +1054,13 @@ describe("planning on the actual Explorer map", () => {
     await tap("[data-plan-save]");
     await act(async () => root!.render(view()));
     await tap('[aria-label="Share this run"]');
+    const usageNotice = "While this run is shared, its active counter picks can contribute to anonymous usage percentages.";
+    expect(get("dialog").textContent).toContain(usageNotice);
+    expect(actions.setExplorerRunShared).not.toHaveBeenCalled();
     await tap('dialog button:not([aria-label])');
     await act(async () => root!.render(view()));
     expect(actions.setExplorerRunShared).toHaveBeenLastCalledWith({id:"owner",revision:2,shared:true});
+    expect(get("dialog").textContent).toContain(usageNotice);
     const link = new URL((get("dialog input.ph-no-capture") as HTMLInputElement).value);
     expect(link.searchParams.get("share")).toBe("private-token");
     expect(link.searchParams.get("run")).toBeNull();

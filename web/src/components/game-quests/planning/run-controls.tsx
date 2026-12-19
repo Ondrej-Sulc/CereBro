@@ -113,7 +113,10 @@ function ShareRun({ planner, close }: Control) {
   const address = path ? new URL(path, window.location.origin).href : "";
   return <PlanDialog title="Share this run" close={close}>
     <div className={s.dialogBody}>
-      <p className={s.description}>Anyone with the link can see your run name, active route and picks. Other branches and your roster stay private.</p>
+      <p className={s.description}>
+        Anyone with the link can see your run name, active route and picks. Other branches and your roster stay private.
+        {" "}While this run is shared, its active counter picks can contribute to anonymous usage percentages.
+      </p>
       {draft.dirty && <p className={s.rules}>{address
         ? "The link shows your last save. Stop sharing now to keep your next save private."
         : "Save your edits before creating a new link."}</p>}
