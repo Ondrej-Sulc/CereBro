@@ -79,7 +79,11 @@ export function counterPreview(planner:Planner,champions:ReadonlyMap<number,RunC
   const options = [...named,...alternatives.slice(0,4)];
   const preview = new Set<CounterRow>();
   const include = (row?:CounterRow) => {if (row && preview.size < 4) preview.add(row);};
-  include(alternatives[0] ?? named.find(row => row.owned));
+  // The assigned counter is already visible above the list. Reserve the
+  // roster slot for a replacement, even if it is also a named pick.
+  const current = draft.focus ? draft.selections[draft.focus]?.counter?.championId : undefined;
+  const replacement = (row:CounterRow) => row.owned && row.champion.id !== current;
+  include(alternatives.find(replacement) ?? named.find(replacement) ?? alternatives[0] ?? named.find(row => row.owned));
   include(named.find(row => row.recommended));
   include(named.find(row => row.featured));
   include(named.filter(row => row.players).sort((a,b) => (b.players ?? 0)-(a.players ?? 0))[0]);

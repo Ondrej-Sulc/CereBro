@@ -212,6 +212,39 @@ describe("Explorer counter choices",() => {
     expect(find('[aria-label^="Change counter"]').textContent).toContain("Second");
   });
 
+  it("reserves a crowded shortlist slot for a different eligible owned counter after picking",async () => {
+    const manual = {...roster[1],obtainable:[6,7]};
+    const champions = [roster[0],manual,{...roster[2],obtainable:[7]},roster[3],
+      {...manual,id:5,name:"Popular",owned:[{stars:6,rank:5}]},{...manual,id:6,name:"Extra"}];
+    const advice = {...entry,counterIds:[2,6],restrictions:{minStarLevel:7}};
+    const stats = {playerCount:20,featuredIds:[3],picks:[
+      {championId:5,playerCount:9},{championId:2,playerCount:8},{championId:3,playerCount:3},
+    ]};
+    await render({...guide,encounters:{a:advice},counterStats:{a:stats}},{champions});
+    await tap(row("First"));
+    await tap('[aria-label="First, 7 stars, owned rank 3"]');
+    expect(find('[aria-label^="Change counter"]').textContent).toContain("First");
+    expect(document.querySelectorAll('[aria-label$=" counter options"]')).toHaveLength(4);
+    expect(row("My other champion").textContent).toContain("Owned · 7★ R2");
+    expect(document.activeElement).toBe(row("My other champion"));
+    expect(row("Second").textContent).toContain("Recommended");
+    expect(row("Third").textContent).toContain("Featured");
+    expect(row("Popular").textContent).toContain("45%");
+    expect(find('[aria-label="Show 1 more counter pick"]').textContent).toContain("Show 1 more pick");
+
+    // The replacement can itself be a less popular community pick.
+    const named = {...stats,picks:[...stats.picks,{championId:4,playerCount:3}]};
+    await render({...guide,encounters:{a:advice},counterStats:{a:named}},{champions});
+    expect(row("My other champion").textContent).toContain("15%");
+    await tap(row("My other champion"));
+    await tap('[aria-label="My other champion, 7 stars, owned rank 2"]');
+    await tap('[aria-label="Replace First"]');
+    expect(find('[aria-label^="Change counter"]').textContent).toContain("My other champion");
+    expect(document.activeElement).toBe(row("First"));
+    await tap('[aria-label="Show 2 more counter picks"]');
+    expect(document.querySelectorAll('[aria-label$=" counter options"]')).toHaveLength(6);
+  });
+
   it("changes marked picks with the guide while keeping usage on the same placement",async () => {
     const variant = (key:string,id:number) => ({
       key,title:key,videoUrl:null,encounters:{},

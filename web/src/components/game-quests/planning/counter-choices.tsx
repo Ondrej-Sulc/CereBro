@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useMemo, useRef, useState } from "react";
+import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, ChevronRight, LockKeyhole, Search } from "lucide-react";
 import type { RunChampion, RunPick } from "@/lib/explorer-quest-runs/types";
 import { counterPreview } from "./counter-list";
@@ -67,8 +67,16 @@ export function CounterChoices({planner,champions,browse}:{
   const [more,setMore] = useState(false);
   const [preview,setPreview] = useState<number | null>(null);
   const trigger = useRef<HTMLButtonElement | null>(null);
+  const firstOption = useRef<HTMLButtonElement | null>(null);
   const id = useId();
   const {first,all,owned,total,hasRoster} = useMemo(() => counterPreview(planner,champions),[planner,champions]);
+  // Picking an owned replacement can move its button out of the shortlist.
+  useLayoutEffect(() => {
+    if (preview !== null || !trigger.current) return;
+    const target = trigger.current.isConnected ? trigger.current : firstOption.current;
+    trigger.current = null;
+    target?.focus({preventScroll:true});
+  },[preview]);
   if (!focused || (!all.length && !hasRoster)) return null;
   const picked = selections[focused.id]?.counter ?? null;
   const currentName = championLabel(picked ? champions.get(picked.championId) : undefined);
@@ -76,17 +84,17 @@ export function CounterChoices({planner,champions,browse}:{
   const guided = planner.guidance.has(focused.id);
   const usage = all.some(row => row.players);
   const heading = guided || usage || all.some(row => row.featured) ? "Counter picks" : "Your counters";
-  const listName = all.every(row => row.recommended) ? "recommended counters" : "counter picks";
-  function close() {
-    setPreview(null);
-    trigger.current?.focus({preventScroll:true});
-  }
+  const recommendedOnly = all.every(row => row.recommended);
+  const remaining = all.length - first.length;
+  const noun = remaining === 1 ? "pick" : "picks";
+  const expand = recommendedOnly ? `Show all ${all.length} recommended counters` : `Show ${remaining} more counter ${noun}`;
+  const collapse = recommendedOnly ? "Show fewer recommended counters" : "Show fewer counter picks";
   return <section className={c.choices} aria-label="Counter choices">
     <header>
       <h3>{heading}</h3>
       {!usage && <PickSources rows={all} guided={guided} compact/>}
       {hasRoster && <button type="button" className={c.browse} disabled={!canEdit} onClick={browse}
-        aria-label={`Browse my roster · ${owned} eligible champions`}>
+        aria-label={`Browse my roster · ${owned} eligible ${owned === 1 ? "champion" : "champions"}`}>
         <Search size={14}/>My roster · {owned}<ChevronRight size={14}/>
       </button>}
     </header>
@@ -102,7 +110,7 @@ export function CounterChoices({planner,champions,browse}:{
           inTeam={planner.team.has(champion.id)} picked={active && !outside}/>;
         return <li key={champion.id} data-picked={active} data-expanded={preview === champion.id}>
           {readOnly ? <div className={c.row} data-recommended={row.recommended}>{summary}</div> :
-            <button type="button" className={c.row} disabled={!canEdit}
+            <button type="button" className={c.row} disabled={!canEdit} ref={row === first[0] ? firstOption : undefined}
               data-owned={row.copies.some(copy => copy.owned)} data-recommended={row.recommended}
               aria-expanded={preview === champion.id} aria-label={`View ${champion.name} counter options`}
               aria-describedby={statusId}
@@ -115,14 +123,14 @@ export function CounterChoices({planner,champions,browse}:{
             </button>}
           {!readOnly && preview === champion.id && <CounterOptions
             key={`${picked?.championId}:${picked?.stars}`} planner={planner} candidate={row}
-            picked={picked} currentName={currentName} close={close}/>}
+            picked={picked} currentName={currentName} close={() => setPreview(null)}/>}
         </li>;
       })}
     </ul>
-    {all.length > first.length && <button type="button" aria-expanded={more} className={c.more}
-      aria-label={more ? "Show fewer "+listName : `Show all ${all.length} ${listName}`}
-      onClick={() => {setMore(!more);setPreview(null);}}>
-      {more ? "Show fewer" : `Show all ${all.length} picks`}<ChevronDown size={15}/>
+    {remaining > 0 && <button type="button" aria-expanded={more} className={c.more}
+      aria-label={more ? collapse : expand}
+      onClick={() => {trigger.current = null;setMore(!more);setPreview(null);}}>
+      {more ? "Show fewer" : recommendedOnly ? `Show all ${all.length} picks` : `Show ${remaining} more ${noun}`}<ChevronDown size={15}/>
     </button>}
   </section>;
 }
