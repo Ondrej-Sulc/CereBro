@@ -7,17 +7,21 @@ import {
 import { ReviveOrbIcon } from "@/components/planning/encounter-card/revive-control";
 import { RUN_REVIVES_MAX, type RunChampion, type RunPick } from "@/lib/explorer-quest-runs/types";
 import type { RouteEncounter } from "@/lib/explorer-planning/route-types";
+import { hasSingleUseCounters } from "@/lib/explorer-planning/route-eligibility";
+import { wheelFightRequirement } from "@/lib/explorer-planning/wheel-rules";
 import { NodeReader } from "./node-reader";
 import { championLabel, Portrait, restrictionLabels } from "./plan-ui";
 import { RosterPicker } from "./roster-picker";
+import { CounterChoices } from "./counter-choices";
 import { FightGuide, GuideSelector } from "./fight-guide";
-import type { PickKind } from "./pick-candidates";
+import { pickCandidates, type PickKind } from "./pick-candidates";
 import { emptySelection } from "./run-draft";
 import type { PlanScreenProps } from "./scene";
 import type { Planner } from "./use-run-planner";
 import s from "./plan.module.css";
 
-type Chooser = (kind:PickKind) => void;
+type Picker = PickKind | "roster";
+type Chooser = (kind:Picker) => void;
 type Props = {
   planner:Planner;
   scene:PlanScreenProps["scene"];
@@ -57,7 +61,8 @@ function Team({ planner, champions, choose, show }: {
   return <section className={s.team} aria-label="Team on this route">
     <div className={s.teamHeader}>
       <h2><Users size={15}/>Team <span>{team.size}{Number.isFinite(limit) && ` / ${limit}`}</span></h2>
-      {!readOnly && <button className={s.smallAction} type="button" disabled={!canEdit} onClick={() => choose("synergy")}><Plus size={14}/>Synergy</button>}
+      {!readOnly && !planner.solo &&
+        <button className={s.smallAction} type="button" disabled={!canEdit} onClick={() => choose("synergy")}><Plus size={14}/>Synergy</button>}
     </div>
     <div className={s.teamMembers}>
       {[...team].map(id => {
@@ -80,7 +85,9 @@ function Team({ planner, champions, choose, show }: {
         <span key={index} className={s.teamEmpty} aria-hidden="true">{team.size+index+1}</span>)}
       {!team.size && !Number.isFinite(limit) && <span className={s.subtle}>No champions assigned</span>}
     </div>
-    {draft.guide.unlimitedSwaps ? <p className={s.subtle}>Unlimited swaps · One fight per champion rarity. A pre-fight must use the same copy as its counter.</p>
+    {planner.solo ? <p className={s.subtle}>One champion at a time. {hasSingleUseCounters(planner.source) && "Each champion can fight once at each star level. "}
+      A pre-fight must use the same copy as its counter.</p>
+      : draft.guide.unlimitedSwaps ? <p className={s.subtle}>Unlimited swaps · One fight per champion rarity. A pre-fight must use the same copy as its counter.</p>
       : planner.source.teamLimit == null && planner.source.simultaneousTeamLimit != null &&
       <p className={s.subtle}>{planner.source.simultaneousTeamLimit} at a time · {planner.source.swapCoverage === "captured" ? "Swaps available" : "Swap locations unverified"}</p>}
     <RequiredTeam planner={planner} champions={champions}/>
@@ -97,6 +104,11 @@ function PickSlot({ role, selected, planner, champion, choose }: {
   const name = role === "counter" ? "Counter" : "Pre-fight";
   const label = selected ? championLabel(champion) : readOnly ? "Not assigned" : role === "counter" ? "Choose counter" : "Add pre-fight";
   const copy = selected && champion?.owned.find(entry => entry.stars === selected.stars);
+  const needsCounter = role === "prefight" && planner.solo && !planner.selections[focused.id]?.counter;
+  // Keep old picks visible and removable. The optional guide never invalidates a saved copy.
+  const issue = !readOnly && selected?.stars && champion
+    ? pickCandidates([champion],planner.draft,role,planner.limit,undefined,{route:planner}).candidates[0].copies
+      .find(entry => entry.stars === selected.stars)?.error : null;
   const contents = <>
     {selected ? <Portrait entry={champion} size={33}/> : !readOnly ? <Plus size={16}/> : null}
     <span>
@@ -105,13 +117,17 @@ function PickSlot({ role, selected, planner, champion, choose }: {
       <strong>{label}</strong>
     </span>
   </>;
-  return <div className={s.pick} data-kind={role} data-filled={!!selected}>
-    {readOnly ? <div>{contents}</div> : <>
-      <button type="button" disabled={!canEdit} onClick={() => choose(role)} aria-label={selected ? `Change ${name.toLowerCase()} · ${label}` : label}>{contents}</button>
-      {selected && <button type="button" className={s.clear} disabled={!canEdit} title={`Remove ${name.toLowerCase()}`}
-        aria-label={`Remove ${name.toLowerCase()}`} onClick={() => updateFight(focused.id,{[role]:null})}><X size={15}/></button>}
-    </>}
-  </div>;
+  return <>
+    <div className={s.pick} data-kind={role} data-filled={!!selected}>
+      {readOnly ? <div>{contents}</div> : <>
+        <button type="button" disabled={!canEdit || needsCounter} title={needsCounter ? "Choose a counter first" : undefined}
+          onClick={() => choose(role)} aria-label={selected ? `Change ${name.toLowerCase()} · ${label}` : label}>{contents}</button>
+        {selected && <button type="button" className={s.clear} disabled={!canEdit} title={`Remove ${name.toLowerCase()}`}
+          aria-label={`Remove ${name.toLowerCase()}`} onClick={() => updateFight(focused.id,{[role]:null})}><X size={15}/></button>}
+      </>}
+    </div>
+    {issue && <p className={s.warning} role="alert">{name} no longer eligible. {issue} Change or remove this pick.</p>}
+  </>;
 }
 
 function CurrentFight({ planner, champions, scene, focusMap, choose, show }: Omit<Props,"panelRef"> & {
@@ -127,6 +143,7 @@ function CurrentFight({ planner, champions, scene, focusMap, choose, show }: Omi
   const {counter, prefight, revivesUsed} = selections[focused.id] ?? emptySelection;
   const previous = route.encounters[index-1], next = route.encounters[index+1];
   const requirements = restrictionLabels(guide.encounters[focused.id]?.restrictions);
+  const wheel = wheelFightRequirement(guide,focused.id);
   const stopsHere = guide.rules.endEncounterId === focused.id;
   return <section className={s.focused} data-focused-fight={focused.id}>
     <div className={s.fightNav}>
@@ -142,6 +159,7 @@ function CurrentFight({ planner, champions, scene, focusMap, choose, show }: Omi
         <small>{focused.rarity && `${focused.rarity}★`}{focused.kind === "region" && " · Encounter region"}</small>
       </div>
     </div>
+    {wheel && <p className={s.rules}>{wheel}</p>}
     {requirements.length > 0 && <p className={s.rules}>{requirements.join(" · ")}</p>}
     <div className={s.pickSlots}>
       <PickSlot role="counter" selected={counter} champion={counter ? champions.get(counter.championId) : undefined}
@@ -150,7 +168,9 @@ function CurrentFight({ planner, champions, scene, focusMap, choose, show }: Omi
         <PickSlot role="prefight" selected={prefight} champion={prefight ? champions.get(prefight.championId) : undefined}
           planner={planner} choose={choose}/>}
     </div>
-    <FightGuide key={planner.advice?.key ?? guide.scopeKey} planner={planner} champions={champions}/>
+    <CounterChoices key={planner.advice?.key ?? guide.scopeKey} planner={planner}
+      champions={champions} browse={() => choose("roster")}/>
+    <FightGuide key={"guide:"+(planner.advice?.key ?? guide.scopeKey)} planner={planner} champions={champions}/>
     <NodeReader planner={planner} scene={scene} focusMap={focusMap} fight={focused}/>
     {(!readOnly || revivesUsed > 0) && <div className={s.revives}>
       <ReviveOrbIcon className={s.reviveIcon}/>Revives
@@ -164,7 +184,7 @@ function CurrentFight({ planner, champions, scene, focusMap, choose, show }: Omi
 }
 
 export function FightPanel({ planner, scene, focusMap, panelRef }: Props) {
-  const [dialog, choose] = useState<PickKind | null>(null);
+  const [dialog, choose] = useState<Picker | null>(null);
   const { focused, selections, route, champions, inspected, canEdit, notice } = planner;
   const byId = useMemo(() => new Map(champions.map(champion => [champion.id,champion])), [champions]);
   const top = useRef<HTMLDivElement>(null);
@@ -207,6 +227,7 @@ export function FightPanel({ planner, scene, focusMap, panelRef }: Props) {
         })}
       </ol>
     </div>}
-    {dialog && canEdit && <RosterPicker planner={planner} kind={dialog} close={() => choose(null)}/>}
+    {dialog && canEdit && <RosterPicker planner={planner} kind={dialog === "roster" ? "counter" : dialog}
+      ownedOnly={dialog === "roster"} close={() => choose(null)}/>}
   </aside>;
 }

@@ -1,13 +1,16 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Check, LockKeyhole, Search, Star, Users } from "lucide-react";
-import { pickCandidates, type PickCandidate, type PickKind } from "./pick-candidates";
-import { PlanDialog, Portrait, adviceLabels, guideLabels, restrictionLabels } from "./plan-ui";
+import { Check, LockKeyhole, Search } from "lucide-react";
+import type { RunPick } from "@/lib/explorer-quest-runs/types";
+import { wheelFightRequirement } from "@/lib/explorer-planning/wheel-rules";
+import { evidenceFor, pickerRows } from "./counter-list";
+import { CounterSummary, PickSources } from "./counter-summary";
+import type { Filter, PickCandidate, PickKind } from "./pick-candidates";
+import { PlanDialog, adviceLabels, guideLabels, restrictionLabels } from "./plan-ui";
 import type { Planner } from "./use-run-planner";
 import s from "./plan.module.css";
-
-type Filter = "all" | "owned" | "team" | "suggested";
+import c from "./counter-choices.module.css";
 
 export function RarityOptions({ label, copies, selectedStars, onChoose, onBlocked, outside = false }: {
   label:string; copies:PickCandidate["copies"]; selectedStars?:number | null;
@@ -35,91 +38,116 @@ export function RarityOptions({ label, copies, selectedStars, onChoose, onBlocke
   </div>;
 }
 
-export function RosterPicker({ planner, kind, close }: { planner:Planner; kind:PickKind; close:()=>void }) {
-  const { champions, draft, focused, guide, guidance, advice, limit, team, pick } = planner;
+export function RosterPicker({ planner, kind, close, ownedOnly=false }: {
+  planner:Planner; kind:PickKind; close:()=>void; ownedOnly?:boolean;
+}) {
+  const { champions, draft, focused, guide, advice, team, pick } = planner;
   const [query, setQuery] = useState("");
-  const [selectedFilter, setFilter] = useState<Filter>("all");
+  const [selectedFilter, setFilter] = useState<Filter>(ownedOnly ? "owned" : "all");
   const [classFilter, setClassFilter] = useState("");
   const [more, setMore] = useState(24);
-  const [why, setWhy] = useState<string | null>(null);
+  const [why, setWhy] = useState<{id:number; message:string} | null>(null);
+  const [replacement,setReplacement] = useState<RunPick | null>(null);
   const fight = kind === "synergy" ? null : focused;
-  const suggestions = useMemo(() => new Set(kind === "counter" && fight
-    ? guidance.get(fight.id)?.counterIds ?? [] : []), [fight, guidance, kind]);
-  const filter = selectedFilter === "suggested" && !suggestions.size ? "all" : selectedFilter;
   const picked = fight && kind !== "synergy" ? draft.selections[fight.id]?.[kind] : null;
   const classes = useMemo(() => [...new Set(champions.map(champion => champion.class))].sort(), [champions]);
-  const candidates = useMemo(() => {
-    // Score only visible copies. A hypothetical 7★ must not qualify an owned 6★.
-    const pool = filter === "owned"
-      ? champions.filter(champion => champion.owned.length).map(champion => ({...champion,obtainable:[]}))
-      : champions;
-    const {occupied, candidates} = pickCandidates(pool,draft,kind,limit,advice,filter === "suggested");
-    const rank = (value: PickCandidate) => Number(value.hasEligible) * 100 +
-      Number(value.owned) * 10 + Number(occupied.has(value.champion.id)) * 3 +
-      Number(suggestions.has(value.champion.id));
-    return candidates.sort((a,b) => rank(b) - rank(a));
-  }, [champions, draft, kind, limit, suggestions, advice, filter]);
-  const term = query.trim().toLowerCase();
+  const evidence = useMemo(() => evidenceFor(planner,kind),[planner,kind]);
+  const filters: [Filter,string][] = [["all","All"]];
+  if (champions.some(champion => champion.owned.length)) filters.push(["owned","My roster"]);
+  if (team.size) filters.push(["team","Team"]);
+  if (champions.some(c => evidence.byChampion.get(c.id)?.recommended)) filters.push(["suggested","Suggested"]);
+  if (champions.some(c => evidence.byChampion.get(c.id)?.featured)) filters.push(["featured","Featured"]);
+  const filter = filters.some(([id]) => id === selectedFilter) ? selectedFilter : "all";
+  const candidates = useMemo(() => pickerRows(planner,kind,filter,evidence),[planner,kind,filter,evidence]);
+  const term = query.trim().replace(/^#/,"").toLowerCase();
   const matches = candidates.filter(({ champion }) => {
-    if (filter === "team" && !team.has(champion.id)) return false;
-    if (filter === "suggested" && !suggestions.has(champion.id)) return false;
     if (classFilter && champion.class !== classFilter) return false;
     return !term || [champion.name, ...champion.tags].some(name => name.toLowerCase().includes(term));
   });
   const title = kind === "synergy" ? "Add a synergy champion" :
     `${kind === "counter" ? "Counter" : "Pre-fight"} for ${fight?.name ?? "this fight"}`;
-  const filters: [Filter,string][] = [["all","All"]];
-  if (champions.some(champion => champion.owned.length)) filters.push(["owned","My roster"]);
-  if (team.size) filters.push(["team","Team"]);
-  if (suggestions.size) filters.push(["suggested","Suggested"]);
+  const wheel = wheelFightRequirement(guide,fight?.id);
   const restrictions = [...new Set([
-    ...guideLabels(guide), guide.championRequirement?.label,
+    ...guideLabels(guide), !wheel && guide.championRequirement?.resolved && guide.championRequirement.label,
     ...(fight ? restrictionLabels(guide.encounters[fight.id]?.restrictions) : []),
   ].filter(Boolean))];
   const nativeSeven = guide.championRequirement?.resolved && guide.championRequirement.groups.every(group => group.includes("t7"));
   const guideHints = kind === "counter" && advice && fight ? [
-    ...adviceLabels(advice.restrictions),...adviceLabels(advice.encounters[fight.id]?.restrictions),
+    ...adviceLabels(advice.restrictions),...(wheel ? [] : adviceLabels(advice.encounters[fight.id]?.restrictions)),
   ].filter(label => !nativeSeven || label !== "7★") : [];
+
+  function reset() {
+    setMore(24);
+    setWhy(null);
+    setReplacement(null);
+  }
+
+  function choose(championId:number,stars:number) {
+    const prefight = fight && draft.selections[fight.id]?.prefight;
+    const clearsPrefight = kind === "counter" && planner.pairedPrefight && prefight &&
+      (prefight.championId !== championId || prefight.stars !== stars);
+    if (clearsPrefight) {
+      setReplacement({championId,stars});
+      setWhy(null);
+      return;
+    }
+    pick(kind,{championId,stars});
+    close();
+  }
 
   return <PlanDialog title={title} close={close}>
     <div className={s.pickerControls}>
       <div className={s.searchRow}>
         <label className={s.search}><Search size={16} aria-hidden="true"/>
-          <input type="search" aria-label="Find a champion" value={query} placeholder="Search champions or tags"
-            onChange={event => { setQuery(event.target.value); setMore(24); setWhy(null); }}/>
+          <input type="search" aria-label="Find a champion" value={query} placeholder="Champion or tag"
+            onChange={event => { setQuery(event.target.value); reset(); }}/>
         </label>
-        <select aria-label="Champion class" value={classFilter} onChange={event => { setClassFilter(event.target.value); setMore(24); }}>
+        <select aria-label="Champion class" value={classFilter} onChange={event => { setClassFilter(event.target.value); reset(); }}>
           <option value="">All classes</option>
           {classes.map(c => <option key={c} value={c}>{c[0]+c.slice(1).toLowerCase()}</option>)}
         </select>
       </div>
       {filters.length > 1 && <div className={s.filters} role="group" aria-label="Champion filters">
         {filters.map(([id,label]) => <button key={id} type="button" aria-pressed={filter === id}
-          onClick={() => {setFilter(id); setMore(24); setWhy(null);}}>{label}</button>)}
+          onClick={() => {setFilter(id); reset();}}>{label}</button>)}
       </div>}
-      {restrictions.length > 0 && <p className={s.rules}>{restrictions.join(" · ")}</p>}
-      {guideHints.length > 0 && <p className={s.subtle}>For this guide · {guideHints.join(" · ")}</p>}
-      <p className={s.subtle}>Choose a rarity. Owned copies include a rank. Other copies are hypothetical.</p>
-      {why && <p className={s.warning} role="status">{why}</p>}
     </div>
-    <div className={s.dialogBody}>
+    <div className={s.dialogBody} key={JSON.stringify([filter,term,classFilter])}>
+      <div className={c.rules}>
+        {wheel && <p className={s.rules}>{wheel}</p>}
+        {restrictions.length > 0 && <p className={s.rules}>Required · {restrictions.join(" · ")}</p>}
+        {guide.championRequirement && !guide.championRequirement.resolved &&
+          <p className={s.subtle}>Unverified rule · {guide.championRequirement.label}</p>}
+        {guideHints.length > 0 && <p className={s.subtle}>For this guide · {guideHints.join(" · ")}</p>}
+        {filter !== "owned" && <p className={s.subtle}>Tap a rarity to select it. Manual copies are hypothetical.</p>}
+        <PickSources rows={matches} total={evidence.total}
+          guided={kind === "counter" && !!fight && planner.guidance.has(fight.id)}/>
+      </div>
       {!matches.length && <p className={s.empty}>No champions match these filters.</p>}
-      <ul className={s.catalog} aria-label="Available champions">
-        {matches.slice(0,more).map(({ champion, copies, reason, outside, hasEligible }) => {
-          const label = champion.name;
-          return <li key={champion.id} data-eligible={!reason}>
-            <Portrait entry={champion} size={42}/>
-            <div className={s.championInfo}>
-              <strong>{label}</strong>
-              <small>{champion.class[0] + champion.class.slice(1).toLowerCase()}
-                {team.has(champion.id) && <span><Users size={11}/>Team</span>}
-                {outside && !reason && <span>Outside guide</span>}
-                {suggestions.has(champion.id) && !outside && hasEligible && <span><Star size={11}/>Suggested</span>}</small>
-              {reason && <p>{reason}</p>}
+      <ul className={c.catalog} aria-label="Available champions">
+        {matches.slice(0,more).map(row => {
+          const {champion,copies,reason,outside} = row;
+          const active = picked?.championId === champion.id;
+          const pending = replacement?.championId === champion.id &&
+            copies.some(copy => copy.stars === replacement.stars && !copy.error);
+          return <li key={champion.id} data-eligible={!reason} data-picked={active}>
+            <div className={c.row}>
+              <CounterSummary row={row} total={evidence.total} guest={!planner.profileId} inTeam={team.has(champion.id)}
+                picked={active} catalog/>
             </div>
-            {!reason && <RarityOptions label={label} outside={outside} copies={copies}
-              selectedStars={picked?.championId === champion.id ? picked.stars : null} onBlocked={setWhy}
-              onChoose={stars => { pick(kind,{ championId:champion.id, stars }); close(); }}/>}
+            {reason ? <p className={s.rules}>{reason}</p> :
+              <RarityOptions label={champion.name} outside={outside} copies={copies}
+                selectedStars={pending ? replacement.stars : active ? picked?.stars : null}
+                onBlocked={message => {setReplacement(null);setWhy({id:champion.id,message});}}
+                onChoose={stars => choose(champion.id,stars)}/>}
+            {why?.id === champion.id && <p className={s.warning} role="status">{why.message}</p>}
+            {pending && <div className={c.confirm}>
+              <p role="status" className={s.warning}>Replacing this counter also clears its pre-fight.</p>
+              <div className={s.confirmCounter}>
+                <button type="button" className={s.secondary} onClick={() => setReplacement(null)}>Cancel</button>
+                <button type="button" className={s.primary} onClick={() => {pick(kind,replacement);close();}}>Replace counter</button>
+              </div>
+            </div>}
           </li>;
         })}
       </ul>

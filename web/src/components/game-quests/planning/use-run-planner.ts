@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { saveExplorerRun, setExplorerRunShared } from "@/app/actions/explorer-quest-runs";
 import type { PlanGuide } from "@/lib/explorer-planning/guide-types";
 import { RouteError } from "@/lib/explorer-planning/route";
+import { isSoloRoute, routeEligibilityConflict } from "@/lib/explorer-planning/route-eligibility";
 import type { RouteChoices, RouteTarget } from "@/lib/explorer-planning/route-types";
 import type { ExplorerRun, RunPick, RunResult, RunSelection } from "@/lib/explorer-quest-runs/types";
 import {
@@ -33,7 +34,9 @@ export function useRunPlanner(props:PlanScreenProps) {
   const focused = route.encounters.find(fight => fight.id === focus);
   const team = activeTeam(draft), limit = teamLimit(source, guide);
   const tooMany = team.size > limit;
-  const conflict = swapConflict(draft);
+  const solo = isSoloRoute(source);
+  const pairedPrefight = solo || !!guide.unlimitedSwaps;
+  const conflict = swapConflict(draft) ?? (readOnly ? null : routeEligibilityConflict(source,draft,champions));
   const canEdit = !readOnly && !busy;
   const unsaved = draft.dirty || [...otherDrafts.values()].some(entry => entry.dirty);
   const canSave = canEdit && !tooMany && !conflict && (!saved || draft.dirty) && Boolean(draft.title.trim());
@@ -165,7 +168,7 @@ export function useRunPlanner(props:PlanScreenProps) {
 
   function updateFight(id: string, patch: Partial<RunSelection>) {
     if (!canEdit || !route.encounters.some(fight => fight.id === id)) return;
-    setDraft(current => changeFight(current, id, patch)); setNotice(null);
+    setDraft(current => changeFight(current, id, patch, pairedPrefight)); setNotice(null);
   }
 
   function pick(kind: "counter" | "prefight" | "synergy", value: RunPick) {
@@ -256,7 +259,7 @@ export function useRunPlanner(props:PlanScreenProps) {
   return {
     ...fightGuides,
     source, guides, champions, runs, draft, route, guide, saved, focused, selections,
-    team, limit, tooMany, conflict, inspected, readOnly, profileId, canEdit, canSave, canShare, notice, busy,
+    team, limit, tooMany, solo, pairedPrefight, conflict, inspected, readOnly, profileId, canEdit, canSave, canShare, notice, busy,
     start, rename, target, inspect, showFight, pick, updateFight, recommend, removeSynergy, save, share,
     previewRoute: (option:PlanGuide) => objectiveDraft(option).route,
     explainLocked: (text:string) => setNotice({kind:"error",text}),

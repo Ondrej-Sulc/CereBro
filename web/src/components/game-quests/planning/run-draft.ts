@@ -59,12 +59,13 @@ export function progressOf(draft: Draft): RunProgress {
   return { choices: route.choices, inactiveChoices, selections, synergyChampionIds, synergyStars };
 }
 
-export function activeTeam(draft: Draft, replacing?: { fightId: string; role: "counter" | "prefight" }) {
+export function activeTeam(draft: Draft, replacing?: { fightId: string; role: "counter" | "prefight"; pairedPrefight?: boolean }) {
   const ids = new Set<number>();
   for (const fight of draft.route.encounters) {
     const selection = draft.selections[fight.id];
     for (const role of ["counter", "prefight"] as const) {
-      if (replacing?.fightId === fight.id && replacing.role === role) continue;
+      if (replacing?.fightId === fight.id && (replacing.role === role ||
+          (replacing.pairedPrefight && replacing.role === "counter"))) continue;
       const pick = selection?.[role];
       if (pick) ids.add(pick.championId);
     }
@@ -129,10 +130,10 @@ export function applySuggestion(source: PlanSource, draft: Draft, recommendation
   return withRoute(draft, resolveRoute(source, { choices, rules: draft.guide.rules }));
 }
 
-export function changeFight(draft: Draft, id: string, patch: Partial<RunSelection>) {
+export function changeFight(draft: Draft, id: string, patch: Partial<RunSelection>, pairedPrefight = draft.guide.unlimitedSwaps) {
   const selections = { ...draft.selections };
   const next = { ...emptySelection, ...selections[id], ...patch };
-  if (draft.guide.unlimitedSwaps && "counter" in patch && next.prefight &&
+  if (pairedPrefight && "counter" in patch && next.prefight &&
       (next.prefight.championId !== next.counter?.championId || next.prefight.stars !== next.counter.stars)) {
     next.prefight = null;
   }

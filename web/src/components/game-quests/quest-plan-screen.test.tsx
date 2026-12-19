@@ -625,7 +625,7 @@ describe("planning on the actual Explorer map", () => {
     expect(fighter.obtainable).toEqual([6,7]);
   });
 
-  it("requires a matching copy only for guided picks, even when a lower rarity is owned", async () => {
+  it("keeps owned copies outside the advice selectable under both Suggested and All", async () => {
     const props = await fixture("a05_ch01_q01");
     const guide = props.guides[0];
     const first = startDraft(props.source,guide,[]).route.encounters[0];
@@ -648,7 +648,7 @@ describe("planning on the actual Explorer map", () => {
     await tap('[aria-label^="Change counter"]');
     const filter = [...document.querySelectorAll("dialog button")].find(button => button.textContent === "Suggested")!;
     await act(async () => (filter as HTMLButtonElement).click());
-    expect(get(lower).getAttribute("aria-disabled")).toBe("true");
+    expect(get(lower).getAttribute("aria-disabled")).toBe("false");
     const all = [...document.querySelectorAll("dialog button")].find(button => button.textContent === "All")!;
     await act(async () => (all as HTMLButtonElement).click());
     expect(get(lower).getAttribute("aria-disabled")).toBe("false");

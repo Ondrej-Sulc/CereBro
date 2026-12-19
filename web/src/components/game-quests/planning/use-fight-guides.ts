@@ -83,5 +83,6 @@ export function useFightGuides(draft:Draft, {guides,scopeKey,workspace,location}
     }
     return result;
   },[champions,route,display,advice]);
-  return {advice,variants,chooseAdvice,guidance,guideVideo:display?.videoUrl};
+  // Community picks can exist even for a fight without authored advice.
+  return {advice,variants,chooseAdvice,guidance,guideVideo:display?.videoUrl,counterStats:display?.counterStats};
 }
