@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { effectIconSymbols } from "@/lib/effect-icons";
+import { EffectIconProvider } from "./effect-icon-provider";
 import { EffectGlyph } from "./effect-glyph";
 
 function render(props: Parameters<typeof EffectGlyph>[0]) {
@@ -10,6 +12,31 @@ function render(props: Parameters<typeof EffectGlyph>[0]) {
 }
 
 describe("EffectGlyph", () => {
+  it("supports saved artwork, automatic previews and explicit replacements in the same list", () => {
+    const host = document.createElement("div");
+    host.innerHTML = renderToStaticMarkup(
+      <EffectIconProvider overrides={{ Poison: { symbol: "arc-reactor", modifier: "up" } }}>
+        <EffectGlyph name="Poison" />
+        <EffectGlyph name="Poison" override={null} />
+        <EffectGlyph name="Poison" override={{ symbol: "web", modifier: "duration" }} />
+      </EffectIconProvider>,
+    );
+    const glyphs = Array.from(host.querySelectorAll<HTMLElement>("[data-effect-icon]"));
+    expect(glyphs.map(g => g.dataset.effectIcon)).toEqual(["override", "alias", "override"]);
+    expect(glyphs.map(g => g.dataset.modifier)).toEqual(["up", undefined, "duration"]);
+    expect(glyphs[2].querySelector(".lucide-clock")).toBeTruthy();
+  });
+
+  it("offers a distinct rendered symbol for every picker option", () => {
+    const marks = effectIconSymbols.map(symbol => {
+      const svg = render({ name: "Preview", override: { symbol } }).querySelector("svg");
+      expect(svg?.childElementCount, symbol).toBeGreaterThan(0);
+      return svg?.innerHTML;
+    });
+    expect(effectIconSymbols).not.toContain("generic");
+    expect(new Set(marks).size).toBe(effectIconSymbols.length);
+  });
+
   it("renders a decorative, tinted mask through the game icon relay", () => {
     const iconUrl = "https://storage.googleapis.com/champion-images/mcoc/game-effect-icons/bleed.svg";
     const glyph = render({ name: "Bleed", iconUrl, size: 54, color: "red", className: "custom" });

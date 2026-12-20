@@ -33,5 +33,6 @@
 }
 
 .glyph[data-modifier="up"] > .badge { color: #7dffbd; }
+.glyph[data-modifier="duration"] > .badge { color: #c4d7ff; }
 .glyph[data-modifier="immunity"] > .badge { color: #90ecff; }
 .glyph[data-modifier="resistance"] > .badge { color: #ffda84; }

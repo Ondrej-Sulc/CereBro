@@ -3,6 +3,18 @@ import { resolveEffectIcon } from "./effect-icons";
 import { gameIconMaskUrl } from "./game-icon-url";
 
 describe("effect artwork precedence", () => {
+  it("applies explicit overrides ahead of recorded and native icons, excluding category labels", () => {
+    const override = { symbol: "power", modifier: "up" } as const;
+    expect(resolveEffectIcon({ name: "Cosmic Charge", iconUrl: "/original.svg", override }))
+      .toEqual({ source: "override", ...override });
+    expect(resolveEffectIcon({ name: "Cosmic Charge", override: { url: "/choice.svg" } }))
+      .toEqual({ source: "override", url: "/choice.svg" });
+    expect(resolveEffectIcon({ name: "Ability Accuracy Reduction", kind: "category", override }))
+      .toEqual({ source: "category", symbol: "Ability Accuracy Reduction" });
+    expect(resolveEffectIcon({ name: "Cosmic Charge", kind: "resistance", override }))
+      .toEqual({ source: "override", symbol: "power", modifier: "resistance" });
+  });
+
   it("preserves recorded URLs and prefers verified native artwork to mechanic symbols", () => {
     expect(resolveEffectIcon({ name: "Cosmic Charge", iconUrl: "/original.svg" }))
       .toEqual({ source: "recorded", url: "/original.svg" });
@@ -34,6 +46,11 @@ describe("effect artwork precedence", () => {
     ["Cannot be Evaded", "Evade", "slash"],
     ["Cannot Miss", "Miss", "slash"],
     ["Remove Stun", "Stun", "remove"],
+    ["Poison Duration", "Poison", "duration"],
+    ["Incinerate Duration", "Incinerate", "duration"],
+    ["Inexorable Duration Reduction", "Inexorable", "down"],
+    ["Prevent True Sense", "True Sense", "slash"],
+    ["Ignore Perfect Block", "Perfect Block", "slash"],
   ])("decorates %s without changing its parent", (name, parent, modifier) => {
     const { url } = resolveEffectIcon({ name: parent });
     expect(url).toBeTruthy();
@@ -54,6 +71,26 @@ describe("effect artwork precedence", () => {
 });
 
 describe("effect symbols", () => {
+  it.each([
+    ["Dexterity Disable", "dexterity", "slash"],
+    ["Inequity Mastery Disable", "inequity", "slash"],
+    ["Inequity Mastery Effectiveness Reduction", "inequity", "down"],
+    ["Limber Mastery Disable", "limber", "slash"],
+    ["Salve Mastery Disable", "salve", "slash"],
+    ["Stand Your Ground Disable", "stand-your-ground", "slash"],
+    ["Willpower Reduction", "willpower", "down"],
+  ])("marks the mastery change in %s", (name, symbol, modifier) => {
+    expect(resolveEffectIcon({ name })).toEqual({ source: "mechanic", symbol, modifier });
+  });
+
+  it.each([
+    ["Curse of the Web", "curse"], ["Blessing of the Web", "blessing"], ["Webbing", "web"],
+    ["Arc Reactor", "arc-reactor"], ["Pym Particles", "pym-particles"], ["Digi-Cloak", "cloak"],
+    ["Aura of Iron", "aura"], ["Toxic Aura", "aura"], ["Lock On", "lock-on"], ["Lock-On", "lock-on"],
+  ])("binds the reviewed motif for %s", (name, symbol) => {
+    expect(resolveEffectIcon({ name })).toMatchObject({ source: "mechanic", symbol });
+  });
+
   it("keeps all 13 category symbols distinct, including names shared with abilities", () => {
     for (const name of [
       "Ability Accuracy Reduction", "Auto-Block Counters", "Buff Control (Opponent)", "Damage Over Time (DoT)",
@@ -84,7 +121,7 @@ describe("effect symbols", () => {
   });
 
   it("avoids fuzzy matches and substring guesses", () => {
-    for (const name of ["genesis", "critical bleed", "Remove Stun Resistance", "Overcharge", "Stacking", "Digi-Cloak"]) {
+    for (const name of ["genesis", "critical bleed", "Remove Stun Resistance", "Hypercharge", "Stacking", "Digi Cloak"]) {
       expect(resolveEffectIcon({ name })).toEqual({ source: "generic", symbol: "generic" });
     }
   });
