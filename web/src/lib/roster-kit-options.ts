@@ -6,10 +6,15 @@ export type RosterEffectOption = { id: string | number; name: string; categories
 export type ProtectionOption = RosterEffectOption & { resistanceOnly?: boolean; mixedProtection?: boolean };
 
 export function rosterKitIcons(links: Link[]) {
-  const icons = new Map<string, { iconUrl: string; color: string }>();
+  const icons = new Map<string, { iconUrl?: string; color: string }>();
   const rememberIcon = (effect: Effect) => {
-    const iconUrl = effect.iconUrl?.trim();
-    if (iconUrl && !icons.has(effect.name)) icons.set(effect.name, { iconUrl, color: getGameEffectColors(effect.gameGlossaryTerm?.raw).color });
+    const saved = icons.get(effect.name);
+    const iconUrl = saved?.iconUrl ?? effect.iconUrl?.trim();
+    // Fallback symbols and saved overrides still use the effect's own hue.
+    if (!iconUrl && !effect.gameGlossaryTerm) return;
+    const color = effect.gameGlossaryTerm ? getGameEffectColors(effect.gameGlossaryTerm.raw).color
+      : saved?.color ?? getGameEffectColors(null).color;
+    icons.set(effect.name, { ...(iconUrl && { iconUrl }), color });
   };
   for (const link of links) {
     rememberIcon(link.ability);

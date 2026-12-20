@@ -85,8 +85,8 @@ it("uses same-origin delivery for an external effect line glyph without changing
   const source = "https://storage.googleapis.com/champion-images/mcoc/glossary-icons/fury.svg"
   effects.glossaryById.set("fury", { ...effects.glossaryById.get("fury")!, iconUrl: source })
   await act(async () => root.render(<ChampionAbilityReader view={effects} chapter="base" onSelectChapter={() => {}} />))
-  const glyph = document.querySelector<HTMLElement>('[data-ability-effect="Fury"] [data-effect-icon] > span')!
-  expect(glyph.style.mask).toContain("/api/game-icons/glossary-icons/fury.svg")
+  const glyph = document.querySelector<HTMLImageElement>('[data-ability-effect="Fury"] [data-variant="badge"] > img')!
+  expect(glyph.src).toContain("/api/game-icons/glossary-icons/fury.svg")
   expect(glyph.parentElement?.style.color).toBe("rgb(204, 51, 51)")
   expect(effects.glossaryById.get("fury")!.iconUrl).toBe(source)
 })

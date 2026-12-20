@@ -29,7 +29,7 @@ async function buildIndex(): Promise<RunEffectIndex> {
       where: { champion: { isPlayable: true }, synergyChampions: { none: {} } },
       select: {
         id: true, championId: true, type: true, source: true, effectForm: true, effectDirection: true,
-        ability: { select: { name: true, iconUrl: true, categories: { select: { name: true } } } },
+        ability: { select: { name: true, iconUrl: true, gameGlossaryTerm: { select: { raw: true } }, categories: { select: { name: true } } } },
       },
     }),
     getResistanceIndex(),
@@ -79,7 +79,9 @@ async function buildIndex(): Promise<RunEffectIndex> {
   for (const { effect, sources, categories: memberships } of sorted) {
     // An unrecorded direction needs its own label only alongside a known one.
     if (effect.direction === "unknown" && !directionalNames.has(effect.name)) delete effect.direction;
-    const iconUrl = exactEffectIcon(effect.name, icons.get(effect.name)?.iconUrl);
+    const artwork = icons.get(effect.name);
+    const iconUrl = exactEffectIcon(effect.name, artwork?.iconUrl);
+    if (artwork) effect.color = artwork.color;
     if (iconUrl) effect.iconUrl = iconUrl;
     const id = index.effects.push(effect) - 1;
     for (const { name } of memberships) {
@@ -112,5 +114,5 @@ async function buildIndex(): Promise<RunEffectIndex> {
 
 /** Cleared with the other public catalogs when champion data changes. */
 export function getRunEffectIndex() {
-  return getFromCache("all-champions-quest-effects-v5", 300, buildIndex);
+  return getFromCache("all-champions-quest-effects-v6", 300, buildIndex);
 }

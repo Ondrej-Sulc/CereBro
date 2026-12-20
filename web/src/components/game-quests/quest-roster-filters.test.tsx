@@ -103,9 +103,9 @@ describe("Quest champion filters",() => {
 
   it("distinguishes Bleed effects and combines all selected effects with source, class and tag",async () => {
     await click(named("Filters"));
-    const icon = '[aria-hidden="true"][data-effect-icon] > span';
-    const mask = "/api/game-icons/game-effect-icons/bleed.svg";
-    expect(named("Immunity · Bleed").parentElement?.querySelector<HTMLElement>(icon)?.style.mask).toContain(mask);
+    const icon = '[aria-hidden="true"][data-variant="badge"] > img';
+    const artwork = "/api/game-icons/game-effect-icons/bleed.svg";
+    expect(named("Immunity · Bleed").parentElement?.querySelector<HTMLImageElement>(icon)?.src).toContain(artwork);
     expect(named("Ability · Fury").parentElement?.querySelector('[aria-hidden="true"][data-effect-icon]')).toBeTruthy();
     expect(request).toHaveBeenCalledWith("/api/champions/quest-effects",expect.anything());
     await enter("Find an effect","bleed");
@@ -114,11 +114,11 @@ describe("Quest champion filters",() => {
     await enter("Find an effect","bleed immune");
     expect(document.querySelector('[aria-label="Ability · Bleed"]')).toBeNull();
     await click(named("Immunity · Bleed"));
-    expect(named("Remove Immunity · Bleed").querySelector<HTMLElement>(icon)?.style.mask).toContain(mask);
+    expect(named("Remove Immunity · Bleed").querySelector<HTMLImageElement>(icon)?.src).toContain(artwork);
     await enter("Find an effect","Fury");
     await click(named("Ability · Fury"));
     await click("Show 1 champion");
-    expect(named("Remove Immunity · Bleed").querySelector<HTMLElement>(icon)?.style.mask).toContain(mask);
+    expect(named("Remove Immunity · Bleed").querySelector<HTMLImageElement>(icon)?.src).toContain(artwork);
     expect(document.activeElement).toBe(named("Filters"));
     expect(results()).toContain("Alpha");
     expect(results()).not.toMatch(/Bravo|Charlie|Delta/);

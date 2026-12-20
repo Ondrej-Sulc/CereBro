@@ -92,7 +92,7 @@ export function SelectedFilters({index,selected,toggle,removeEligible,strip=fals
         if (strip) removed.current = position;
         toggle(id);
       }}>
-        <EffectGlyph {...effect} categories={categories[id]} size={16}/>{label}<X size={14} aria-hidden="true"/>
+        <EffectGlyph variant="badge" {...effect} categories={categories[id]} size={effect.kind === "category" ? 16 : 21}/>{label}<X size={14} aria-hidden="true"/>
       </button>;
     })}
   </div>;
@@ -173,7 +173,7 @@ export function EffectFilters({id,index,selected,toggle,loaded,clear,show,count,
               {group.ids.map(id => <label key={id}>
                 <input type="checkbox" checked={selected.includes(id)} aria-label={labelFor(index.effects[id])}
                   onChange={() => toggle(id)}/>
-                <EffectGlyph {...index.effects[id]} categories={categories[id]} size={16}/>{effectName(index.effects[id])}
+                <EffectGlyph variant="badge" {...index.effects[id]} categories={categories[id]} size={group.kind === "category" ? 16 : 23}/>{effectName(index.effects[id])}
               </label>)}
             </div>
           </fieldset>)}

@@ -120,7 +120,6 @@ function EffectDetailsPanel({ id, triggerId, effect, position, onClose, children
 }
 
 export function ChampionEffectIcon({ effect, compact = false }: { effect: ChampionKitEffect; compact?: boolean }) {
-  return <span aria-hidden="true" className={`grid h-11 w-11 shrink-0 place-items-center rounded-full border ${compact ? styles.kitCompactIcon : ""}`} style={{ backgroundColor: `${effect.color}16`, borderColor: `${effect.color}40` }}>
-    <EffectGlyph name={effect.name} iconUrl={effect.iconUrl} kind={kitEffectKinds[effect.type]} categories={effect.categories} size={compact ? 24 : 28} color={effect.color} />
-  </span>
+  return <EffectGlyph variant="badge" className={compact ? styles.kitCompactIcon : undefined}
+    name={effect.name} iconUrl={effect.iconUrl} kind={kitEffectKinds[effect.type]} categories={effect.categories} size={44} color={effect.color} />
 }

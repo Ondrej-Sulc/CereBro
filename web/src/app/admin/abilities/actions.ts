@@ -1,5 +1,6 @@
 "use server"
 
+import { getGameEffectColors } from "@/lib/champion-kit"
 import { audited } from "@/lib/admin-audit"
 import { prisma } from "@/lib/prisma"
 import { revalidatePath, updateTag } from "next/cache"
@@ -53,15 +54,19 @@ export const deleteAbilityCategory = withActionContext('deleteAbilityCategory', 
 
 export const getAbilities = withActionContext('getAbilities', async () => {
     await ensureAdmin("MANAGE_CHAMPIONS")
-    return await prisma.ability.findMany({
+    const abilities = await prisma.ability.findMany({
         orderBy: { name: 'asc' },
         include: {
+            gameGlossaryTerm: { select: { raw: true } },
             categories: {
                 select: { id: true, name: true }
             },
             _count: { select: { champions: true } }
         }
     })
+    return abilities.map(({ gameGlossaryTerm, ...ability }) => ({
+        ...ability, color: getGameEffectColors(gameGlossaryTerm?.raw).color,
+    }))
 });
 
 export const createAbility = withActionContext('createAbility', async (name: string, description: string | null, emoji: string | null, categoryIds: number[]) => {

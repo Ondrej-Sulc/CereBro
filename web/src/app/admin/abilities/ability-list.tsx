@@ -42,6 +42,7 @@ type Ability = {
     description: string | null;
     emoji: string | null;
     iconUrl: string | null;
+    color?: string;
     categories: { id: number; name: string }[];
     _count: { champions: number };
 }
@@ -176,7 +177,7 @@ export function AbilityList({ initialAbilities, allCategories, iconOverrides }: 
                 )}
                 onClick={event => setIconTarget({ ability, trigger: event.currentTarget })}
             >
-                <EffectGlyph name={ability.name} iconUrl={ability.iconUrl} size={22}
+                <EffectGlyph variant="badge" color={ability.color} name={ability.name} iconUrl={ability.iconUrl} size={32}
                     categories={ability.categories.map(c => c.name)} override={override} />
                 <Edit2 className="absolute -bottom-1 -right-1 size-4 rounded-full border bg-card p-0.5" />
             </button>

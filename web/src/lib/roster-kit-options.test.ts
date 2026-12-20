@@ -51,6 +51,13 @@ it('does not borrow the parent ability icon for a resistance target with no icon
   });
 });
 
+it('preserves the game hue when the base artwork is a fallback', () => {
+  const ability = { name: 'Fury', gameGlossaryTerm: { raw: { color_primary: 'FF8800', internal: 'omitted' } } };
+  expect(rosterKitOptions([{ type: 'ABILITY', ability }]).abilities).toEqual([
+    { id: 'Fury', name: 'Fury', color: '#FF8800' },
+  ]);
+});
+
 it('uses a later recorded icon when earlier links have no icon and normalizes unknown colours', () => {
   expect(rosterKitOptions([
     { type: 'IMMUNITY', ability: { name: 'Shock', iconUrl: null } },

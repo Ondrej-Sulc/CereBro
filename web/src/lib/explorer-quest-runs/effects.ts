@@ -1,4 +1,4 @@
-export type RunEffect = { iconUrl?: string } & (
+export type RunEffect = { iconUrl?: string; color?: string } & (
   | { kind: "ability"; name: string; direction?: "gain" | "inflict" | "unknown" }
   | { kind: "immunity" | "resistance"; name: string; direction?: never }
   | { kind: "category"; name: string; members: number[]; direction?: never }
@@ -50,6 +50,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function isRunEffect(effect: unknown, _id: number, effects: unknown[]): effect is RunEffect {
   if (!isRecord(effect) || typeof effect.name !== "string") return false;
   if (effect.iconUrl !== undefined && typeof effect.iconUrl !== "string") return false;
+  if (effect.color !== undefined && (typeof effect.color !== "string" || !/^#[0-9a-f]{6}$/i.test(effect.color))) return false;
   const { kind, direction } = effect;
   if (kind === "category") return direction === undefined && Array.isArray(effect.members) && effect.members.length > 0 &&
     effect.members.every(id => {

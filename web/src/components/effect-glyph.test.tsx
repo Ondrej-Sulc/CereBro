@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
+import { act } from "react";
+import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { effectIconSymbols } from "@/lib/effect-icons";
 import { EffectIconProvider } from "./effect-icon-provider";
 import { EffectGlyph } from "./effect-glyph";
@@ -30,11 +32,47 @@ describe("EffectGlyph", () => {
   it("offers a distinct rendered symbol for every picker option", () => {
     const marks = effectIconSymbols.map(symbol => {
       const svg = render({ name: "Preview", override: { symbol } }).querySelector("svg");
+      expect(svg?.classList.contains("lucide"), symbol).toBe(true);
       expect(svg?.childElementCount, symbol).toBeGreaterThan(0);
       return svg?.innerHTML;
     });
     expect(effectIconSymbols).not.toContain("generic");
     expect(new Set(marks).size).toBe(effectIconSymbols.length);
+  });
+
+  it("uses the supplied diameter and hue for artwork and symbols, keeping categories plain", () => {
+    const props = { variant: "badge", name: "Bleed", size: 36, color: "#cc3344" } as const;
+    const native = render(props);
+    const symbol = render({ ...props, override: { symbol: "fist" }, kind: "resistance" });
+    for (const badge of [native, symbol]) {
+      expect(badge.dataset.variant).toBe("badge");
+      expect(badge.style.width).toBe("36px");
+      expect(badge.style.height).toBe("36px");
+      expect(badge.style.color).toBe("rgb(204, 51, 68)");
+      expect(badge.getAttribute("aria-hidden")).toBe("true");
+    }
+    expect(native.querySelector("img")?.getAttribute("src")).toBe("/api/game-icons/glossary-icons/bleed.svg");
+    expect(symbol.querySelector(".lucide-hand-fist")).toBeTruthy();
+    expect(symbol.dataset.modifier).toBe("resistance");
+    expect(render({ ...props, name: "Death Counters", kind: "category" }).dataset.variant).toBeUndefined();
+  });
+
+  it("falls back to the mechanic on image failure and loads changed artwork", async () => {
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    const host = document.createElement("div");
+    const root = createRoot(host);
+    const props = { variant: "badge", name: "Webbing", kind: "immunity" } as const;
+    try {
+      await act(async () => root.render(<EffectGlyph {...props} iconUrl="/broken.svg" />));
+      await act(async () => { host.querySelector("img")!.dispatchEvent(new Event("error")); });
+      expect(host.querySelector("img")).toBeNull();
+      expect(host.querySelector('[data-modifier="immunity"] .lucide-webhook')).toBeTruthy();
+      await act(async () => root.render(<EffectGlyph {...props} iconUrl="/replacement.svg" />));
+      expect(new URL(host.querySelector("img")!.src).pathname).toBe("/replacement.svg");
+    } finally {
+      await act(async () => root.unmount());
+      vi.unstubAllGlobals();
+    }
   });
 
   it("renders a decorative, tinted mask through the game icon relay", () => {

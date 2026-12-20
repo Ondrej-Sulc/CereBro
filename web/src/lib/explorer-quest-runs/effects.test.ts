@@ -70,7 +70,7 @@ describe("public planner kit index", () => {
     expect(db.links).toHaveBeenCalledWith({
       where: { champion: { isPlayable: true }, synergyChampions: { none: {} } },
       select: { id: true, championId: true, type: true, source: true, effectForm: true,
-        effectDirection: true, ability: { select: { name: true, iconUrl: true, categories: { select: { name: true } } } } },
+        effectDirection: true, ability: { select: { name: true, iconUrl: true, gameGlossaryTerm: { select: { raw: true } }, categories: { select: { name: true } } } } },
     });
     expect(db.resistances).toHaveBeenCalledOnce();
     expect(db.texts).toHaveBeenCalledOnce();
@@ -107,18 +107,19 @@ describe("public planner kit index", () => {
     expect(await (await GET()).json()).toEqual(index);
   });
 
-  it("shares only the target icon across effects, including an ability without a direction", async () => {
+  it("shares only the target icon and game color across effects, including an ability without a direction", async () => {
     const iconUrl = "/effects/bleed.svg";
     db.links.mockResolvedValue([
       { ...base, effectDirection: "UNKNOWN", source: null },
       { ...base, id: 2, type: "IMMUNITY" },
       { ...protection, ability: { ...protection.ability, iconUrl: "/effects/reduction.svg" } },
     ]);
-    db.resistances.mockResolvedValue([{ ...classified, effect: { ...base.ability, iconUrl } }]);
+    const gameGlossaryTerm = { raw: { color_primary: "CC3344FF", privateMarker: "omit" } };
+    db.resistances.mockResolvedValue([{ ...classified, effect: { ...base.ability, iconUrl, gameGlossaryTerm } }]);
     expect((await (await GET()).json()).effects).toEqual([
-      { kind: "ability", name: "Bleed", iconUrl },
-      { kind: "immunity", name: "Bleed", iconUrl },
-      { kind: "resistance", name: "Bleed", iconUrl },
+      { kind: "ability", name: "Bleed", iconUrl, color: "#CC3344" },
+      { kind: "immunity", name: "Bleed", iconUrl, color: "#CC3344" },
+      { kind: "resistance", name: "Bleed", iconUrl, color: "#CC3344" },
     ]);
   });
 

@@ -20,7 +20,7 @@ const symbols = effectIconSymbols.map(symbol => ({
 })).sort((a, b) => a.name.localeCompare(b.name))
 
 export function EffectIconPicker({ ability, abilities, current, trigger, onClose }: {
-    ability: AbilityIcon & { categories: { name: string }[] }
+    ability: AbilityIcon & { color?: string; categories: { name: string }[] }
     abilities: AbilityIcon[]
     current: (EffectIconOverride & { abilityId?: number }) | null
     trigger: HTMLButtonElement
@@ -75,7 +75,7 @@ export function EffectIconPicker({ ability, abilities, current, trigger, onClose
                 <div className="grid grid-cols-3 divide-x rounded-lg border bg-muted/30">
                     {([["Automatic", null], ["Current", current], ["Preview", preview]] as const).map(([label, icon]) => (
                         <div key={label} className="flex flex-col items-center gap-2 py-3 text-xs text-muted-foreground last:text-primary">
-                            <EffectGlyph {...input} size={32} override={icon} />
+                            <EffectGlyph variant="badge" color={ability.color} {...input} size={40} override={icon} />
                             {label}
                         </div>
                     ))}

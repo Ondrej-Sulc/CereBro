@@ -19,7 +19,7 @@ beforeEach(async () => {
     root = createRoot(document.querySelector("#root")!)
     const bleed = gameIconSourceUrl("glossary-icons", "bleed.svg")!
     const abilities = [
-        { id: 11, name: "Test effect", iconUrl: null },
+        { id: 11, name: "Test effect", color: "#334455", iconUrl: null },
         { id: 12, name: "Bleed", iconUrl: bleed },
         { id: 13, name: "External", iconUrl: "https://example.org/icon.svg" },
         { id: 14, name: "Wound", iconUrl: bleed },
@@ -52,6 +52,10 @@ it("filters existing overrides and previews a reset without saving until confirm
     expect(button("Save icon").disabled).toBe(true)
     await click("Reset to automatic")
     const previews = document.querySelectorAll('[role="dialog"] [data-effect-icon]')
+    for (const preview of Array.from(previews).slice(0, 3)) {
+        expect(preview.getAttribute("data-variant")).toBe("badge")
+        expect((preview as HTMLElement).style.color).toBe("rgb(51, 68, 85)")
+    }
     expect(previews[2].outerHTML).toBe(previews[0].outerHTML)
     expect(previews[1].getAttribute("data-modifier")).toBe("up")
     expect(saveEffectIconOverride).not.toHaveBeenCalled()

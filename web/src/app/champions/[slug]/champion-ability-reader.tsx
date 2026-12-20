@@ -174,7 +174,7 @@ function AbilityRecordGroup({ group, effects, glossaryById, query, omitPanelHead
       <ul className={styles.abilityRules}>{records.map(({ record, hasEffectIcon }) => {
         const targeted = String(record.id) === targetRecordId
         return <li key={record.id} id={`ability-record-${record.id}`} tabIndex={targeted ? -1 : undefined} className={cn(styles.abilityRule, hasEffectIcon && styles.abilityRuleWithEffect, "relative scroll-mt-[calc(var(--champion-header-height,4rem)+var(--champion-tabs-height)+2rem)]", targeted && "rounded-r-lg border-l-2 bg-white/[.045] py-2 pl-3 pr-4 outline-none")} style={targeted ? { borderColor: accent } : undefined}>
-          {hasEffectIcon ? <span aria-hidden="true" data-ability-effect={group.title} className={styles.abilityRuleEffect} style={{ backgroundColor: `${color}16`, borderColor: `${color}40` }}><EffectGlyph kind={kind} name={effect?.name ?? term?.name ?? group.title} iconUrl={iconUrl} color={color} categories={effect?.categories ?? (term?.category ? [term.category] : undefined)} size={16} /></span> : <span aria-hidden="true" className={styles.abilityRuleMarker} />}
+          {hasEffectIcon ? <span aria-hidden="true" data-ability-effect={group.title} className={styles.abilityRuleEffect}><EffectGlyph variant="badge" kind={kind} name={effect?.name ?? term?.name ?? group.title} iconUrl={iconUrl} color={color} categories={effect?.categories ?? (term?.category ? [term.category] : undefined)} size={24} /></span> : <span aria-hidden="true" className={styles.abilityRuleMarker} />}
           <div className={styles.abilityRuleBody}><RenderedDescriptionTemplate prepared={record.prepared} glossaryById={glossaryById} theme={DESCRIPTION_THEME} query={query} /></div>
         </li>
       })}</ul>
@@ -506,7 +506,7 @@ function GlossaryEffectTooltip({ label, term, description, theme, query }: { lab
       <PopoverTrigger asChild><button type="button" style={{ color: `color-mix(in srgb, ${getGameEffectColors(term?.raw).color} 40%, #e2e8f0)` }} className={cn("rounded-sm px-0.5 font-medium underline decoration-dotted underline-offset-4 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60", theme.glossary)}><SearchMatch text={label} query={query} /></button></PopoverTrigger>
       <PopoverContent side="top" collisionPadding={16} className="w-[min(310px,calc(100vw-2rem))] border-white/15 bg-[#0b0f15] p-4 text-white">
         <div className="flex items-center gap-2 font-bold">
-          <EffectGlyph name={term?.name?.trim() || label} iconUrl={term?.iconUrl} color={getGameEffectColors(term?.raw).color} categories={term?.category ? [term.category] : undefined} />
+          <EffectGlyph variant="badge" size={26} name={term?.name?.trim() || label} iconUrl={term?.iconUrl} color={getGameEffectColors(term?.raw).color} categories={term?.category ? [term.category] : undefined} />
           {term?.name?.trim() || label}
         </div>
         <p className="mt-2 text-sm leading-6 text-white/65">{formatGameText(description)}</p>
