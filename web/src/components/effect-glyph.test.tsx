@@ -20,6 +20,14 @@ describe("EffectGlyph", () => {
     expect(glyph.querySelector("span")?.style.mask).toContain('url("/api/game-icons/game-effect-icons/bleed.svg")');
   });
 
+  it("keeps the Gain Power mask sized when the glossary uses a block wrapper", () => {
+    const glyph = render({ name: "Gain Power", size: 27 });
+    glyph.style.display = "block";
+    const artwork = glyph.querySelector("span")!;
+    expect(artwork.style.mask).toContain('url("/api/game-icons/glossary-icons/power_gain.svg")');
+    expect(getComputedStyle(artwork).display).toBe("block");
+  });
+
   it("draws distinct shapes over the same base for immunity and resistance", () => {
     const immunity = render({ name: "Bleed", kind: "immunity" });
     const resistance = render({ name: "Bleed", kind: "resistance" });

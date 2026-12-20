@@ -75,7 +75,7 @@ export function EffectGlyph({ size = 18, color, className = "", ...input }: Effe
   return <span aria-hidden="true" className={`${styles.glyph} ${className}`} data-effect-icon={source}
     data-modifier={modifier} style={{ width: size, height: size, color }}>
     {mask
-      ? <span className={styles.base} style={{ backgroundColor: "currentColor", mask, WebkitMask: mask }} />
+      ? <span className={styles.base} style={{ display: "block", backgroundColor: "currentColor", mask, WebkitMask: mask }} />
       : <Icon className={styles.base} strokeWidth={2.25} />}
     {modifier && <ModifierMark modifier={modifier} />}
   </span>;
