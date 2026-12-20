@@ -218,9 +218,9 @@ export function RosterFilters(props: SharedRosterFiltersProps) {
         </div>}
         <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
           <RosterFilterPicker label="Tags" icon={Tag} options={p.initialTags} counts={p.facetCounts?.tags} values={p.tagFilter} onChange={p.onTagFilterChange} logic={p.tagLogic} onLogicChange={p.onTagLogicChange} />
-          <RosterFilterPicker label="Ability categories" icon={Layers} options={p.initialAbilityCategories} counts={p.facetCounts?.categories} values={p.abilityCategoryFilter} onChange={p.onAbilityCategoryFilterChange} logic={p.abilityCategoryLogic} onLogicChange={p.onAbilityCategoryLogicChange} />
-          <RosterFilterPicker label="Abilities" icon={Zap} options={p.initialAbilities} counts={p.facetCounts?.abilities} values={p.abilityFilter} onChange={p.onAbilityFilterChange} logic={p.abilityLogic} onLogicChange={p.onAbilityLogicChange} />
-          <RosterFilterPicker label={p.includeResistances ? "Immunities & resistances" : "Immunities"} triggerLabel="Protection" icon={Shield} options={p.initialImmunities} counts={p.facetCounts?.immunities} values={p.immunityFilter} onChange={p.onImmunityFilterChange} logic={p.immunityLogic} onLogicChange={p.onImmunityLogicChange} />
+          <RosterFilterPicker label="Ability categories" icon={Layers} effectKind="category" options={p.initialAbilityCategories} counts={p.facetCounts?.categories} values={p.abilityCategoryFilter} onChange={p.onAbilityCategoryFilterChange} logic={p.abilityCategoryLogic} onLogicChange={p.onAbilityCategoryLogicChange} />
+          <RosterFilterPicker label="Abilities" icon={Zap} effectKind="ability" options={p.initialAbilities} counts={p.facetCounts?.abilities} values={p.abilityFilter} onChange={p.onAbilityFilterChange} logic={p.abilityLogic} onLogicChange={p.onAbilityLogicChange} />
+          <RosterFilterPicker label={p.includeResistances ? "Immunities & resistances" : "Immunities"} triggerLabel="Protection" icon={Shield} effectKind={p.includeResistances ? "protection" : "immunity"} options={p.initialImmunities} counts={p.facetCounts?.immunities} values={p.immunityFilter} onChange={p.onImmunityFilterChange} logic={p.immunityLogic} onLogicChange={p.onImmunityLogicChange} />
         </div>
         <div className="flex flex-wrap items-center gap-x-6 gap-y-1">
           <SourceRefinement forms={p.effectForms} onFormsChange={p.onEffectFormsChange} directions={p.effectDirections} onDirectionsChange={p.onEffectDirectionsChange} formCounts={p.facetCounts?.forms} directionCounts={p.facetCounts?.directions} />

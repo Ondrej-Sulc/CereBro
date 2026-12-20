@@ -1,9 +1,9 @@
-import { getGameEffectColors, projectResistanceLinks, type KitResistance } from './champion-kit';
+import { getGameEffectColors, kitCategoriesByName, projectResistanceLinks, type KitResistance } from './champion-kit';
 
-type Effect = { name: string; iconUrl?: string | null; gameGlossaryTerm?: { raw: unknown } | null };
+type Effect = { name: string; categories?: { name: string }[]; iconUrl?: string | null; gameGlossaryTerm?: { raw: unknown } | null };
 type Link = { type: string; ability: Effect; resistances?: KitResistance[] };
-export type RosterEffectOption = { id: string | number; name: string; iconUrl?: string; color?: string };
-export type ProtectionOption = RosterEffectOption & { resistanceOnly?: boolean };
+export type RosterEffectOption = { id: string | number; name: string; categories?: string[]; iconUrl?: string; color?: string };
+export type ProtectionOption = RosterEffectOption & { resistanceOnly?: boolean; mixedProtection?: boolean };
 
 export function rosterKitIcons(links: Link[]) {
   const icons = new Map<string, { iconUrl: string; color: string }>();
@@ -23,11 +23,18 @@ export function rosterKitIcons(links: Link[]) {
 export function rosterKitOptions(links: Link[]) {
   const projected = projectResistanceLinks(links);
   const icons = rosterKitIcons(links);
+  const categories = kitCategoriesByName(links);
   const names = (type: string) => new Set(projected.filter(link => link.type === type).map(link => link.ability.name));
   const immunityNames = names('IMMUNITY');
-  const options = (values: Set<string>): RosterEffectOption[] => [...values].sort((a, b) => a.localeCompare(b)).map(name => ({ id: name, name, ...icons.get(name) }));
+  const resistanceNames = names('RESISTANCE');
+  const options = (values: Set<string>): RosterEffectOption[] => [...values].sort((a, b) => a.localeCompare(b)).map(name => ({
+    id: name, name, ...icons.get(name), ...(categories.has(name) && { categories: categories.get(name) }),
+  }));
   return {
     abilities: options(names('ABILITY')),
-    immunities: options(new Set([...immunityNames, ...names('RESISTANCE')])).map(option => ({ ...option, resistanceOnly: !immunityNames.has(option.name) })),
+    immunities: options(new Set([...immunityNames, ...resistanceNames])).map(option => ({
+      ...option, resistanceOnly: !immunityNames.has(option.name),
+      ...(immunityNames.has(option.name) && resistanceNames.has(option.name) && { mixedProtection: true }),
+    })),
   };
 }

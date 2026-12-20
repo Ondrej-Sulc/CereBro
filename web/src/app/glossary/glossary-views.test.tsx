@@ -246,5 +246,10 @@ describe('glossary rendered behavior', () => {
     expect(card?.getAttribute('style')).toContain('--effect-secondary:#fbc6c6');
     expect(card?.textContent).toContain('Damage Over Time');
     expect(card?.textContent).toContain('Bleed');
+    expect(card?.querySelector('[data-effect-icon]')).not.toBeNull();
+    const detail = documentFor(renderToStaticMarkup(<GlossaryDetailView data={sourceCardDetail()} />));
+    const groups = detail.querySelector('nav[aria-label="Champion effect groups"]')!;
+    expect(groups.querySelector('[data-modifier="immunity"]')).not.toBeNull();
+    expect(groups.querySelector('[data-modifier="resistance"]')).not.toBeNull();
   });
 });

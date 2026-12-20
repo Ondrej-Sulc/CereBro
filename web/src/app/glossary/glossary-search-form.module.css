@@ -23,7 +23,7 @@
 .option{display:flex;align-items:center;gap:12px;min-height:76px;padding:10px;border-radius:7px;color:#e3edf7;text-decoration:none}
 .option:hover,.option[aria-selected=true]{background:#1c3449}
 .icon{display:grid;place-items:center;flex:0 0 42px;width:42px;height:42px;border:1px solid color-mix(in srgb,var(--effect-color) 42%,transparent);border-radius:10px;background:color-mix(in srgb,var(--effect-color) 12%,#0b1524);color:var(--effect-color)}
-.icon img{max-width:28px;max-height:28px;object-fit:contain}
+.icon>*{max-width:28px;max-height:28px;object-fit:contain}
 .copy{display:block;min-width:0;flex:1}
 .name{display:block;font-size:13px;line-height:1.4;font-weight:550;overflow-wrap:anywhere}
 .description{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin-top:4px;color:#91a9bf;font-size:11px;line-height:1.5;overflow-wrap:anywhere}
@@ -32,5 +32,5 @@
 .footer{display:flex;align-items:center;gap:7px;margin:0;padding:9px 14px;border-top:1px solid #293d52;color:#809cb4;font-size:10px;line-height:1.5}
 .lookup :is(a,button):focus-visible{outline:2px solid #b5e2f4;outline-offset:-3px}
 .srOnly{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
-@media(max-width:639px){.field input{font-size:16px;padding-left:39px}.searchIcon{left:12px;width:17px}.submit{min-width:48px;padding:0 13px}.submit>span{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}.help{font-size:10px}.list{max-height:330px}.option{gap:9px;padding:9px 7px}.icon{flex-basis:36px;width:36px;height:36px;border-radius:8px}.icon img{max-width:25px;max-height:25px}.name{font-size:12px}.description{font-size:10px}.category{font-size:9px}.status{padding:10px 12px}.footer{display:none}}
+@media(max-width:639px){.field input{font-size:16px;padding-left:39px}.searchIcon{left:12px;width:17px}.submit{min-width:48px;padding:0 13px}.submit>span{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}.help{font-size:10px}.list{max-height:330px}.option{gap:9px;padding:9px 7px}.icon{flex-basis:36px;width:36px;height:36px;border-radius:8px}.icon>*{max-width:25px;max-height:25px}.name{font-size:12px}.description{font-size:10px}.category{font-size:9px}.status{padding:10px 12px}.footer{display:none}}
 @media(prefers-reduced-motion:reduce){.field,.submit{transition:none}}

@@ -70,6 +70,16 @@ it('offers bounded rich suggestions and opens an explicitly selected effect with
   expect(input().getAttribute('aria-expanded')).toBe('false');
 });
 
+it('uses a glyph for absent or failed artwork without changing the suggestion', async () => {
+  await render(); await act(async () => input().focus()); await type('bleed');
+  const suggestions = container.querySelectorAll('[role=option]');
+  expect(suggestions[1].querySelector('[data-effect-icon]')).not.toBeNull();
+  const link = suggestions[0].getAttribute('href');
+  await act(async () => { suggestions[0].querySelector('img')!.dispatchEvent(new Event('error')); });
+  expect(suggestions[0].querySelector('[data-effect-icon]')).not.toBeNull();
+  expect(suggestions[0].getAttribute('href')).toBe(link);
+});
+
 it('keeps suggestions within the selected category and clears a stale selection when the context changes', async () => {
   await render(); await act(async () => input().focus()); await type('fury');
   expect(container.querySelector('[role=option]')).toBeNull();

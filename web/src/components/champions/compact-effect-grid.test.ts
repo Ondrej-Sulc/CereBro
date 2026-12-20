@@ -20,6 +20,12 @@ describe("compact effect disclosure", () => {
     expect(html).toContain("#ff8800");
   });
 
+  it.each([["IMMUNITY", "immunity"], ["RESISTANCE", "resistance"]] as const)("marks %s separately from its base effect", (type, modifier) => {
+    const html = renderToStaticMarkup(createElement(ChampionEffectIcon, { effect: { ...effect, type, name: "Bleed" } }))
+    expect(html).toContain('data-effect-icon=')
+    expect(html).toContain('data-modifier="' + modifier + '"')
+  })
+
   it("starts collapsed with an accessible native button and no visible source panel", () => {
     const markup = render()
     expect(markup).toMatch(/<button[^>]*aria-label="Fury details"[^>]*aria-expanded="false"/)

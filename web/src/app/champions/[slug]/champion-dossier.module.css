@@ -372,7 +372,6 @@ button.kitEffectHeader:focus-visible { outline: 2px solid #94a3b8; outline-offse
 .abilityGroup[data-inline-effect="true"] + .abilityGroup[data-inline-effect="true"] { padding-top: 14px; border-top: 0; }
 .abilityRuleWithEffect { grid-template-columns: 24px minmax(0, 1fr); column-gap: 10px; }
 .abilityRuleEffect { display: grid; width: 24px; height: 24px; margin-top: 1px; place-items: center; border: 1px solid; border-radius: 50%; }
-.abilityRuleEffect > span { display: block; width: 16px; height: 16px; }
 .abilityRuleMarker {
   width: 6px;
   height: 6px;

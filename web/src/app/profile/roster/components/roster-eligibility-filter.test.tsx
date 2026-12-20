@@ -45,7 +45,12 @@ function Harness({ catalog = false, flat = false }: { catalog?: boolean; flat?: 
     effectForms: [], onEffectFormsChange: noop, effectDirections: [], onEffectDirectionsChange: noop,
     immunityFilter: [], onImmunityFilterChange: noop, immunityLogic: "AND", onImmunityLogicChange: noop,
     includeResistances: true, onIncludeResistancesChange: noop, minResistancePotency: null, onMinResistancePotencyChange: noop,
-    initialTags: [], initialAbilityCategories: [], initialAbilities: [], initialImmunities: [],
+    initialTags: [{ id: 1, name: "Heroes" }], initialAbilityCategories: [{ id: 2, name: "Death Counters" }],
+    initialAbilities: [{ id: 3, name: "Bleed" }], initialImmunities: [
+      { id: 4, name: "Poison", resistanceOnly: true },
+      { id: 5, name: "Bleed", resistanceOnly: false, mixedProtection: true },
+      { id: 6, name: "Shock", resistanceOnly: false },
+    ],
   };
   return <RosterFilters {...p} />;
 }
@@ -70,6 +75,26 @@ async function click(element: HTMLElement) { expect(element).toBeTruthy(); await
 const toggle = (scope: ParentNode = document) => scope.querySelector<HTMLButtonElement>('button[aria-label="7\u2605 Ascension"]')!;
 const remove = () => document.querySelector<HTMLButtonElement>('button[aria-label="Remove 7\u2605 Ascension eligible filter"]')!;
 async function render(catalog = true, flat = false) { await act(async () => root.render(<Harness catalog={catalog} flat={flat} />)); }
+
+it.each([
+  ["Tags", "Heroes", null],
+  ["Ability categories", "Death Counters", "category"],
+  ["Abilities", "Bleed", "effect"],
+  ["Immunities & resistances", "Bleed", "protection"],
+] as const)("shows fallback icons only for effect options in %s", async (label, name, kind) => {
+  await render();
+  await click(document.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!);
+  const icon = (value: string) => document.querySelector(`[role=option][aria-label="${value}"] [data-effect-icon]`);
+  expect(document.querySelector(`[role=option][aria-label="${name}"]`)).not.toBeNull();
+  if (!kind) expect(icon(name)).toBeNull();
+  else expect(icon(name)?.getAttribute("aria-hidden")).toBe("true");
+  if (kind === "category") expect(icon(name)?.getAttribute("data-effect-icon")).toBe("category");
+  if (kind === "protection") {
+    expect(icon("Bleed")?.hasAttribute("data-modifier")).toBe(false);
+    expect(icon("Poison")?.getAttribute("data-modifier")).toBe("resistance");
+    expect(icon("Shock")?.getAttribute("data-modifier")).toBe("immunity");
+  }
+});
 
 it("keeps the sort field and one-click reversal in sync across the split controls", async () => {
   await render(false, true);

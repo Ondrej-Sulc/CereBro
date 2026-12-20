@@ -1,18 +1,17 @@
 'use client';
 
-import Image from 'next/image';
+import { GlossaryArtwork } from './glossary-artwork';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent } from 'react';
-import { ArrowRight, CornerDownLeft, Search, Sparkles, X } from 'lucide-react';
+import { ArrowRight, CornerDownLeft, Search, X } from 'lucide-react';
 import { glossaryHref } from '@/lib/glossary-navigation';
 import { rankGlossarySearchOptions, type GlossarySearchOption } from '@/lib/glossary-search';
 import styles from './glossary-search-form.module.css';
 
 function SearchIcon({ option }: { option: GlossarySearchOption }) {
-  const [failed, setFailed] = useState<string | null>(null);
   return <span className={styles.icon} aria-hidden="true" style={{ '--effect-color': option.color, '--effect-secondary': option.secondaryColor } as CSSProperties}>
-    {option.iconUrl && failed !== option.iconUrl ? <Image unoptimized src={option.iconUrl} width={28} height={28} alt="" onError={() => setFailed(option.iconUrl)}/> : <Sparkles size={23}/>}
+    <GlossaryArtwork name={option.name} iconUrl={option.iconUrl} categories={option.categories.map(category => category.name)} size={28} />
   </span>;
 }
 

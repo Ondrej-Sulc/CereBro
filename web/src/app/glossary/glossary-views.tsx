@@ -1,6 +1,6 @@
 import Image from 'next/image';
 import Link from 'next/link';
-import { ArrowLeft, ArrowRight, BookOpen, ChevronDown, Info, Search, ShieldCheck, SlidersHorizontal, Sparkles } from 'lucide-react';
+import { ArrowLeft, ArrowRight, BookOpen, ChevronDown, Info, Search, SlidersHorizontal } from 'lucide-react';
 import type { CSSProperties, ReactNode } from 'react';
 import type { ChampionClass } from '@prisma/client';
 import { EFFECT_DIRECTION_LABELS, EFFECT_FORM_LABELS, readAbilitySource } from '@cerebro/core/domain/ability-source';
@@ -11,6 +11,9 @@ import type { GlossaryCatalog, GlossaryDetail, GlossaryEffect } from '@/lib/data
 import { getChampionImageUrlOrPlaceholder } from '@/lib/championHelper';
 import { getChampionClassColors } from '@/lib/championClassHelper';
 import { EffectSources, EffectSourceCondition, SynergySourceBadge } from '@/components/champions/effect-sources';
+import { kitEffectKinds } from '@/lib/champion-kit';
+import { EffectGlyph } from '@/components/effect-glyph';
+import { GlossaryArtwork } from './glossary-artwork';
 import { GlossarySearchForm } from './glossary-search-form';
 import { GlossaryCategories } from './glossary-categories';
 import { GlossaryChampionGrid } from './glossary-champion-grid';
@@ -25,7 +28,7 @@ export function GlossaryShell({ children, effect }: { children: ReactNode; effec
 }
 export function EffectIcon({ effect, large = false }: { effect: GlossaryEffect; large?: boolean }) {
   return <span aria-hidden="true" className={`${styles.icon} ${large ? styles.largeIcon : ''}`} style={effectPalette(effect)}>
-    {effect.iconUrl ? <Image unoptimized src={effect.iconUrl} alt="" width={large ? 54 : 27} height={large ? 54 : 27} className={styles.iconArtwork} /> : <Sparkles />}
+    <GlossaryArtwork name={effect.name} iconUrl={effect.iconUrl} categories={effect.categories.map(category => category.name)} size={large ? 54 : 27} className={styles.iconArtwork} />
   </span>;
 }
 function Provenance() {
@@ -43,7 +46,7 @@ export function GlossaryCatalogView({ data }: { data: GlossaryCatalog }) {
       <GlossarySearchForm key={glossaryQuery('/glossary', filters)} options={data.searchOptions} initialQuery={filters.q} categoryId={filters.category}
         returnTo={`${glossaryQuery('/glossary', filters, { page: results.page })}#effects-results`}
         clearHref={`${glossaryQuery('/glossary', filters, { q: '', page: 1 })}#effects-results`}/>
-      {results.rows.length ? <div className={styles.effectGrid}>{results.rows.map(effect => <Link prefetch={false} key={effect.id} href={glossaryHref(effect.id, glossaryQuery('/glossary', filters, { page: results.page }))} className={styles.effectCard} style={effectPalette(effect)}><div className={styles.cardTop}><EffectIcon effect={effect} /><ArrowRight size={17} aria-hidden="true" className={styles.cardArrow} /></div><h3>{effect.name}</h3><p className={!effect.description ? styles.missingDefinition : undefined}>{effect.description || 'Definition not recorded'}</p><div className={styles.cardCategories}>{effect.categories.filter(category => category.id !== filters.category).slice(0, 2).map(category => <span key={category.id}>{category.name}</span>)}</div></Link>)}</div> : <EmptyState title="No effects found" description="Try a shorter search or explore all categories." href="/glossary" label="Browse all effects" />}
+      {results.rows.length ? <div className={styles.effectGrid}>{results.rows.map(effect => <Link prefetch={false} key={effect.id} href={glossaryHref(effect.id, glossaryQuery('/glossary', filters, { page: results.page }))} className={styles.effectCard} style={effectPalette(effect)}><div className={styles.cardTop}><EffectIcon effect={effect} /><ArrowRight size={17} aria-hidden="true" className={styles.cardArrow} /></div><h3>{effect.name}</h3><p className={!effect.description ? styles.missingDefinition : undefined}>{effect.description || 'Definition not recorded'}</p><div className={styles.cardCategories}>{effect.categories.filter(category => category.id !== filters.category).slice(0, 2).map(category => <span key={category.id}><EffectGlyph kind="category" name={category.name} size={12}/>{category.name}</span>)}</div></Link>)}</div> : <EmptyState title="No effects found" description="Try a shorter search or explore all categories." href="/glossary" label="Browse all effects" />}
       <Pagination path="/glossary" filters={filters} results={results} noun="effects" />
     </section><Provenance />
   </GlossaryShell>;
@@ -54,9 +57,9 @@ export function GlossaryDetailView({ data }: { data: GlossaryDetail }) {
   const path = glossaryHref(effect.id);
   return <GlossaryShell effect={effect}>
     <Link className={styles.backLink} href={filters.returnTo || '/glossary'}><ArrowLeft size={16} aria-hidden="true" />Effect glossary</Link>
-    <header className={styles.detailHero}><EffectIcon effect={effect} large /><div><h1>{effect.name}</h1><div className={styles.detailCategories}>{effect.categories.map(category => <Link key={category.id} href={`/glossary?category=${category.id}`}>{category.name}</Link>)}</div></div></header>
+    <header className={styles.detailHero}><EffectIcon effect={effect} large /><div><h1>{effect.name}</h1><div className={styles.detailCategories}>{effect.categories.map(category => <Link key={category.id} href={`/glossary?category=${category.id}`}><EffectGlyph kind="category" name={category.name} size={12}/>{category.name}</Link>)}</div></div></header>
     <p className={styles.definition}>{effect.description || 'No definition is recorded for this effect yet.'}</p>
-    <nav className={styles.groupTabs} aria-label="Champion effect groups">{GLOSSARY_GROUPS.map(item => <Link prefetch={false} key={item.id} href={glossaryQuery(path, filters, { group: item.id, page: 1 })} aria-current={filters.group === item.id ? 'page' : undefined}>{item.id === 'ABILITY' ? <Sparkles size={16} aria-hidden="true" /> : <ShieldCheck size={16} aria-hidden="true" />}<span>{item.label}</span><strong>{counts[item.id]}</strong></Link>)}</nav>
+    <nav className={styles.groupTabs} aria-label="Champion effect groups">{GLOSSARY_GROUPS.map(item => <Link prefetch={false} key={item.id} href={glossaryQuery(path, filters, { group: item.id, page: 1 })} aria-current={filters.group === item.id ? 'page' : undefined}><EffectGlyph name={effect.name} iconUrl={effect.iconUrl} categories={effect.categories.map(category => category.name)} kind={kitEffectKinds[item.id]} /><span>{item.label}</span><strong>{counts[item.id]}</strong></Link>)}</nav>
     <ChampionFilters path={path} filters={filters} />
     <div className={styles.resultToolbar}><h2>{results.total} {results.total === 1 ? 'champion' : 'champions'}</h2><details className={styles.groupInfo}><summary><Info size={14} aria-hidden="true" />{filters.group === 'ABILITY' ? 'About sources' : filters.group === 'IMMUNITY' ? 'About immunity' : 'About resistance'}</summary><p>{filters.group === 'ABILITY' ? 'Form and direction match the same source application.' : filters.group === 'IMMUNITY' ? 'Immunity can be conditional or require a synergy. Read each source.' : 'Resistance reduces a recorded mechanism. Even 100% does not establish immunity.'}</p></details></div>
     {results.rows.length ? <GlossaryChampionGrid>{results.rows.map(champion => <article key={champion.id} className={styles.championCard}><div className={styles.championIdentity}><Image src={getChampionImageUrlOrPlaceholder(champion.images, '64')} alt="" width={48} height={48} className={styles.portrait} style={{ '--champion-color': getChampionClassColors(champion.class as ChampionClass)?.color ?? '#94a3b8' } as CSSProperties} /><div>{champion.slug ? <Link prefetch={false} href={`/champions/${champion.slug}${filters.stars ? `?rarity=${filters.stars}` : ''}`} className={styles.championName}>{champion.name}<ArrowRight size={13} aria-hidden="true" /></Link> : <h3 className={styles.championName}>{champion.name}</h3>}<p>{champion.class[0] + champion.class.slice(1).toLowerCase()}</p></div><span className={styles.applicationCount}>{champion.applications.length} {champion.applications.length === 1 ? 'source' : 'sources'}</span></div>
