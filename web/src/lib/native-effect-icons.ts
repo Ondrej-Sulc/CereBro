@@ -1,13 +1,13 @@
 /**
- * Planner artwork only. Reproduce from ability_display_debug.json
+ * Exact native artwork only. Reproduce from ability_display_debug.json
  * (SHA-256 4850dc25e7cbee3a4076385385f179bf7642533467fa625a943505a1296421b0).
  * Group displays by resolved.buff_name after trimming and removing only game
- * color tags. Keep exact missing planner names with one distinct nonempty
+ * color tags. Keep exact missing effect names with one distinct nonempty
  * type_code (BCGStatModifierAppearance.IconTexture, field 9). Match that
  * character in the verified Marvel-Icons-Font manifests, preferring node
  * v3, then original node, then synergy SVGs. Never infer from an alias.
  */
-export const plannerEffectGlyphs = [
+export const nativeEffectGlyphs = [
   ["%", "/node-modifiers/v3/icons/120e7de57c5deaece40a83a153da5d62d69b7636db404b93dfc5a4b702cf23f0.svg", ["SMASH"]],
   [")", "/node-modifiers/v3/icons/80af86b53af018bd980e7ba3c83de65148c2fd533eb75d9f0a63b2f96ccf094b.svg", ["Scrap Metal"]],
   ["*", "/icons/synergies/u2a-382ef68a7721.svg", ["Analysis Complete", "Glaive Charges"]],
@@ -51,10 +51,10 @@ export const plannerEffectGlyphs = [
 ] as const;
 
 const byName = new Map<string, string>();
-for (const [, src, names] of plannerEffectGlyphs) {
+for (const [, src, names] of nativeEffectGlyphs) {
   for (const name of names) byName.set(name, src);
 }
 
-export function plannerEffectIcon(name: string, recordedUrl?: string) {
+export function exactEffectIcon(name: string, recordedUrl?: string) {
   return recordedUrl ?? byName.get(name);
 }

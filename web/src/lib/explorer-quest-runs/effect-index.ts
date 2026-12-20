@@ -5,7 +5,7 @@ import { isChampionKitSourceAvailableAtRarity, projectResistanceLinks, summarize
 import { attachResistances, getResistanceIndex } from "@/lib/data/champion-resistances";
 import { prisma } from "@/lib/prisma";
 import { rosterKitIcons } from "@/lib/roster-kit-options";
-import { plannerEffectIcon } from "./effect-icon-fallback";
+import { exactEffectIcon } from "@/lib/native-effect-icons";
 import type { RunEffect, RunEffectIndex } from "./effects";
 
 const kinds = { ABILITY: "ability", IMMUNITY: "immunity", RESISTANCE: "resistance" } as const;
@@ -79,7 +79,7 @@ async function buildIndex(): Promise<RunEffectIndex> {
   for (const { effect, sources, categories: memberships } of sorted) {
     // An unrecorded direction needs its own label only alongside a known one.
     if (effect.direction === "unknown" && !directionalNames.has(effect.name)) delete effect.direction;
-    const iconUrl = plannerEffectIcon(effect.name, icons.get(effect.name)?.iconUrl);
+    const iconUrl = exactEffectIcon(effect.name, icons.get(effect.name)?.iconUrl);
     if (iconUrl) effect.iconUrl = iconUrl;
     const id = index.effects.push(effect) - 1;
     for (const { name } of memberships) {
