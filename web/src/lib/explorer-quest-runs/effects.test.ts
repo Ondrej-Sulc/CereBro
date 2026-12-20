@@ -205,7 +205,10 @@ describe("public planner kit index", () => {
     db.links.mockResolvedValue([protection]);
     db.resistances.mockResolvedValue([classified]);
     db.texts.mockResolvedValueOnce([{ id: 101, championId: 8, template: { raw: "Changed" } }]);
-    const expected = [{ kind: "ability", name: "Damage Reduction", direction: "gain" }];
+    const expected = [{
+      kind: "ability", name: "Damage Reduction", direction: "gain",
+      iconUrl: expect.stringMatching(/^\/node-modifiers\/v3\/icons\/47188a28/),
+    }];
     expect((await (await GET()).json()).effects).toEqual(expected);
     clearCache("all-champions-", true);
     db.links.mockResolvedValue([{ ...protection, source: "Different attack" }]);
