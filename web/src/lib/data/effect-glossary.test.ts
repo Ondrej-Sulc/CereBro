@@ -145,7 +145,7 @@ describe('glossary read boundaries', () => {
     expect(data?.counts.ABILITY).toBe(13);
     expect(data?.results.rows.map(row => row.id)).toEqual([13]);
     expect(db.championAbilityText.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { championId: { in: [13] } } }));
-    expect(data?.results.rows[0].applications[0].sourceHref).toBe('/champions/champion-13?tab=abilities');
+    expect(data?.results.rows[0].applications[0]).toMatchObject({ sourceLabel: 'Blocking', sourceHref: '/champions/champion-13?tab=abilities' });
     const first = await loadGlossaryDetail('5', { q: 'Champion 01' });
     expect(first?.counts.ABILITY).toBe(1);
     expect(first?.results.rows[0].applications.map(row => row.id)).toEqual([1, 14]);

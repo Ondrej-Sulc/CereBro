@@ -1,21 +1,15 @@
-import Image from 'next/image';
 import Link from 'next/link';
 import { ArrowLeft, ArrowRight, BookOpen, ChevronDown, ChevronRight, Info, Search, SlidersHorizontal } from 'lucide-react';
 import type { CSSProperties, ReactNode } from 'react';
-import type { ChampionClass } from '@prisma/client';
-import { EFFECT_DIRECTION_LABELS, EFFECT_FORM_LABELS, readAbilitySource } from '@cerebro/core/domain/ability-source';
-import { resistanceLabel } from '@cerebro/core/domain/champion-resistance';
-import { formatGameText } from '@cerebro/core/domain/champion-ability-text/renderer';
-import { glossaryHref, glossaryQuery, isSynergyApplication, type GlossaryFilters } from '@/lib/effect-glossary';
+import { EFFECT_DIRECTION_LABELS, EFFECT_FORM_LABELS } from '@cerebro/core/domain/ability-source';
+import { glossaryHref, glossaryQuery, type GlossaryFilters } from '@/lib/effect-glossary';
 import type { GlossaryCatalog, GlossaryDetail, GlossaryEffect } from '@/lib/data/effect-glossary';
-import { getChampionImageUrlOrPlaceholder } from '@/lib/championHelper';
-import { getChampionClassColors } from '@/lib/championClassHelper';
-import { EffectSources, EffectSourceCondition, SynergySourceBadge } from '@/components/champions/effect-sources';
 import { kitEffectKinds } from '@/lib/champion-kit';
 import { EffectGlyph } from '@/components/effect-glyph';
 import { GlossaryQueryProvider } from './glossary-category-picker';
 import { GlossarySearchForm } from './glossary-search-form';
 import { GlossaryCategories } from './glossary-categories';
+import { GlossaryChampionCard } from './glossary-champion-card';
 import { GlossaryChampionGrid } from './glossary-champion-grid';
 import styles from './glossary.module.css';
 
@@ -110,9 +104,9 @@ function ChampionResults({ data }: { data: GlossaryDetail }) {
       {singleGroup && <p>{results.total} {results.total === 1 ? 'champion' : 'champions'}</p>}
       <details className={styles.groupInfo}><summary><Info size={14} aria-hidden="true" />{filters.group === 'ABILITY' ? 'About sources' : filters.group === 'IMMUNITY' ? 'About immunity' : 'About resistance'}</summary><p>{filters.group === 'ABILITY' ? 'Form and direction match the same source application.' : filters.group === 'IMMUNITY' ? 'Immunity can be conditional or require a synergy. Read each source.' : 'Resistance reduces a recorded mechanism. Even 100% does not establish immunity.'}</p></details>
     </div>
-    {results.rows.length ? <GlossaryChampionGrid>{results.rows.map(champion => <article key={champion.id} className={styles.championCard}><div className={styles.championIdentity}><Image src={getChampionImageUrlOrPlaceholder(champion.images, '64')} alt="" width={48} height={48} className={styles.portrait} style={{ '--champion-color': getChampionClassColors(champion.class as ChampionClass)?.color ?? '#94a3b8' } as CSSProperties} /><div>{champion.slug ? <Link prefetch={false} href={`/champions/${champion.slug}${filters.stars ? `?rarity=${filters.stars}` : ''}`} className={styles.championName}>{champion.name}<ArrowRight size={13} aria-hidden="true" /></Link> : <h3 className={styles.championName}>{champion.name}</h3>}<p>{champion.class[0] + champion.class.slice(1).toLowerCase()}</p></div><span className={styles.applicationCount}>{champion.applications.length} {champion.applications.length === 1 ? 'source' : 'sources'}</span></div>
-      <ChampionSources champion={champion} stars={filters.stars}/>
-    </article>)}</GlossaryChampionGrid> : <EmptyState title={`No matching ${filters.group === 'ABILITY' ? 'champions' : filters.group === 'IMMUNITY' ? 'immunities' : 'resistances'}`} description="Try a different search or clear the champion filters." href={championResetHref(path, filters)} label="Clear champion filters" />}
+    {results.rows.length ? <GlossaryChampionGrid>{results.rows.map(champion =>
+      <GlossaryChampionCard key={champion.id} champion={champion} stars={filters.stars} />
+    )}</GlossaryChampionGrid> : <EmptyState title={`No matching ${filters.group === 'ABILITY' ? 'champions' : filters.group === 'IMMUNITY' ? 'immunities' : 'resistances'}`} description="Try a different search or clear the champion filters." href={championResetHref(path, filters)} label="Clear champion filters" />}
     {results.pages > 1 && <Pagination path={path} filters={filters} results={results} noun="champions" />}
   </>;
 }
@@ -149,42 +143,6 @@ function ChampionFilters({ path, filters }: { path: string; filters: GlossaryFil
   </form>;
 }
 
-function ChampionSources({ champion, stars }: { champion: GlossaryDetail['results']['rows'][number]; stars: string }) {
-  const applications = champion.synergySources ? champion.applications.filter(application => !isSynergyApplication(application)) : champion.applications;
-  const query = new URLSearchParams({ tab: 'synergies' });
-  if (stars) query.set('rarity', stars);
-  return <>
-    {applications[0] && <Application application={applications[0]}/>}
-    {applications.length > 1 && <details className={styles.moreSources}><summary><ChevronDown size={14} aria-hidden="true"/>{applications.length - 1} more {applications.length === 2 ? 'source' : 'sources'}</summary><div>{applications.slice(1).map(application => <Application key={`${application.id}:${application.type}`} application={application}/>)}</div></details>}
-    {champion.synergySources && <div className={styles.kitSynergySources} data-synergy-sources data-source-ids={champion.applications.filter(isSynergyApplication).map(application => application.id).join(',')}><EffectSources effect={champion.synergySources.effect} groups={champion.synergySources.groups} synergiesHref={champion.slug ? `/champions/${champion.slug}?${query}` : undefined}/></div>}
-  </>;
-}
-
-type ApplicationData = GlossaryDetail['results']['rows'][number]['applications'][number];
-function Application({ application }: { application: ApplicationData }) {
-  const source = readAbilitySource(application);
-  const synergy = isSynergyApplication(application);
-  // Canonical Kit parsing separates a complete header; legacy requirements remain in the original text.
-  const text = application.requirements ? application.requirements.condition : synergy ? source.condition : application.overviewSummary || source.condition;
-  const readable = text && !/[{}]|\b(?:unresolved|legacy|audit)\b/i.test(text);
-  const condition = formatGameText(readable ? text : 'Read the full source for its conditions.');
-  const reference = application.sourceHref ? { label: application.sourceLabel, ariaLabel: `Read ${application.ability.name}: ${application.sourceLabel}`, href: application.sourceHref } : undefined;
-  return <div className={styles.application} data-source-id={application.id}>
-    {synergy && <div className="mb-2"><SynergySourceBadge champions={application.synergyChampions.map(partner => ({ name: partner.champion.name, slug: partner.champion.slug ?? null, images: partner.champion.images, class: partner.champion.class }))}/></div>}
-    {application.resistance && <div className={styles.sourceBadges}><span className={styles.resistanceBadge}>{resistanceLabel(application.resistance)}</span></div>}
-    <EffectSourceCondition condition={condition} form={source.effectForm} reference={reference}/>
-    {application.requirements && <div className={styles.requirements}><p>Requires this champion at <strong>{application.requirements.ownerStars.map(star => `${star}★`).join('/')}</strong> with:</p><div className={styles.partnerAlternatives}>{application.requirements.partners.split(/(\s+(?:OR|AND)\s+)/i).map((part, index) => <span key={index} className={/^\s+(?:OR|AND)\s+$/i.test(part) ? styles.partnerConnector : undefined}><PartnerRequirement text={part} partners={application.synergyChampions} /></span>)}</div>{application.requirements.nonStacking && !/do(?:es)? not stack/i.test(condition) && <p>Does not stack.</p>}</div>}
-  </div>;
-}
-function PartnerRequirement({ text, partners }: { text: string; partners: ApplicationData['synergyChampions'] }) {
-  const names = partners.map(partner => partner.champion.name).sort((a, b) => b.length - a.length);
-  if (!names.length) return <>{text}</>;
-  const pattern = new RegExp(`(${names.map(name => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})`, 'gi');
-  return <>{text.split(pattern).map((part, index) => {
-    const partner = partners.find(partner => partner.champion.name.toLowerCase() === part.toLowerCase());
-    return partner?.champion.slug ? <Link key={index} prefetch={false} href={`/champions/${partner.champion.slug}`}>{part}</Link> : part;
-  })}</>;
-}
 export function EmptyState({ title, description, href, label }: { title: string; description: string; href: string; label: string }) {
   return <div className={styles.empty}><Search size={25} aria-hidden="true" /><h2>{title}</h2><p>{description}</p><Link href={href}>{label}<ArrowRight size={15} aria-hidden="true" /></Link></div>;
 }

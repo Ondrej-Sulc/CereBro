@@ -164,7 +164,7 @@ export async function loadGlossaryDetail(identity: string, params: GlossaryParam
       const anchor = synergyLink?.synergyId ? `#champion-synergy-${encodeURIComponent(synergyLink.synergyId)}` : target ? `#ability-record-${target.recordId}` : '';
       const sourceName = summarizeChampionKitSource(application.source ?? '');
       return { ...application, sourceHref: champion.slug ? `/champions/${champion.slug}?${query}${anchor}` : null,
-        sourceLabel: synergy ? 'Synergy requirements' : target ? ['Base kit', 'Conditional'].includes(sourceName) ? 'Read source' : sourceName : 'Full abilities', requirements };
+        sourceLabel: synergy ? 'Synergy requirements' : sourceName, requirements };
     });
     const synergyInputs = applications.filter(isSynergyApplication).map(application => ({ ...application,
       // A legacy header cannot establish activation requirements. Keep its full condition.
