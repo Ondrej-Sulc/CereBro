@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { Children, isValidElement, type ComponentProps, type ReactElement, type ReactNode } from 'react';
 import { GlossaryCatalogView, GlossaryDetailView } from './glossary-views';
+import { EffectIconProvider } from '@/components/effect-icon-provider';
 import { GlossarySearchForm } from './glossary-search-form';
 import { normalizeGlossaryFilters } from '@/lib/effect-glossary';
 import type { GlossaryDetail } from '@/lib/data/effect-glossary';
@@ -20,10 +21,31 @@ function sourceCardDetail(): GlossaryDetail {
   ] } };
 }
 describe('glossary rendered behavior', () => {
+  it('uses recorded badges in the catalog and detail unless an admin supplies an override', () => {
+    const recorded = { ...effect, iconUrl: 'https://storage.googleapis.com/champion-images/mcoc/glossary-icons/bleed.svg' };
+    const catalog = <GlossaryCatalogView data={{ filters: normalizeGlossaryFilters({}), categories: [], allExamples: [],
+      catalogTotal: 1, searchOptions: [], results: { rows: [recorded], page: 1, pages: 1, total: 1, size: 24 } }}/>;
+    const detail = <GlossaryDetailView data={{ ...sourceCardDetail(), effect: recorded }}/>;
+    for (const page of [catalog, detail]) {
+      const doc = documentFor(renderToStaticMarkup(page));
+      expect(doc.querySelector('[data-variant=badge] > img')?.getAttribute('src')).toBe('/api/game-icons/glossary-icons/bleed.svg');
+      const override = documentFor(renderToStaticMarkup(
+        <EffectIconProvider overrides={{ Bleed: { symbol: 'attack', modifier: 'up' } }}>{page}</EffectIconProvider>
+      ));
+      expect(override.querySelector('[data-variant=badge][data-effect-icon=override][data-modifier=up]')).not.toBeNull();
+      expect(override.querySelector('[data-variant=badge] > img')).toBeNull();
+    }
+  });
+  it('keeps recorded art for names inherited from Object.prototype', () => {
+    const data = sourceCardDetail();
+    data.effect = { ...effect, name: 'constructor', iconUrl: '/recorded.svg' };
+    const detail = documentFor(renderToStaticMarkup(<GlossaryDetailView data={data}/>));
+    expect(detail.querySelector('header [data-variant=badge] > img')?.getAttribute('src')).toBe('/recorded.svg');
+  });
   it('passes the full scoped autocomplete projection and exact current return state to search', () => {
     const filters = normalizeGlossaryFilters({ q: 'bleed', category: '7', page: '2' });
     const options = [{ ...effect, categories: [{ id: 7, name: 'Damage Over Time' }] }];
-    const page = GlossaryCatalogView({ data: { filters, categories: [], catalogTotal: 883, searchOptions: options,
+    const page = GlossaryCatalogView({ data: { filters, categories: [], allExamples: [], catalogTotal: 883, searchOptions: options,
       results: { rows: [effect], page: 2, pages: 3, total: 50, size: 24 } } });
     function findSearch(node: ReactNode): ReactElement<ComponentProps<typeof GlossarySearchForm>> | undefined {
       if (!isValidElement<{ children?: ReactNode }>(node)) return undefined;
@@ -39,7 +61,7 @@ describe('glossary rendered behavior', () => {
   });
   it('returns from an effect to the same category, search and result page, including after detail filters', () => {
     const filters = normalizeGlossaryFilters({ q: 'bleed', category: '7', page: '2' });
-    const catalog = documentFor(renderToStaticMarkup(<GlossaryCatalogView data={{ filters, categories: [], catalogTotal: 883, searchOptions: [],
+    const catalog = documentFor(renderToStaticMarkup(<GlossaryCatalogView data={{ filters, categories: [], allExamples: [], catalogTotal: 883, searchOptions: [],
       results: { rows: [effect], page: 2, pages: 3, total: 50, size: 24 } }}/>));
     const href = catalog.querySelector('a:has(h3)')!.getAttribute('href')!;
     const detailUrl = new URL(href, 'https://cerebro.test');
@@ -101,81 +123,85 @@ describe('glossary rendered behavior', () => {
     expect(doc.querySelector('a[href="/champions/heimdall"]')).not.toBeNull();
   });
   it('exposes labeled GET filters, deterministic links and recovery from unmatched search', () => {
-    const data = { filters: normalizeGlossaryFilters({ q: 'unmatched' }), categories: [], catalogTotal: 883, searchOptions: [], results: { rows: [], page: 1, pages: 1, total: 0, size: 24 } };
+    const data = { filters: normalizeGlossaryFilters({ q: 'unmatched' }), categories: [], allExamples: [], catalogTotal: 883, searchOptions: [], results: { rows: [], page: 1, pages: 1, total: 0, size: 24 } };
     const doc = documentFor(renderToStaticMarkup(<GlossaryCatalogView data={data} />));
     expect(doc.querySelector('form')?.getAttribute('action')).toBe('/glossary#effects-results');
     expect(doc.querySelector('input[name=q]')?.getAttribute('value')).toBe('unmatched');
     expect(doc.body.textContent).toContain('No effects found');
     expect(doc.querySelector('a[href="/glossary"]')).not.toBeNull();
   });
-  it('opens categories ahead of search and keeps the full catalog count in the banner', () => {
+  it('puts search before the category control and shows a compact list of results', () => {
     const categories = [
-      { id: 7, name: 'Death Counters', description: 'Prevent being knocked out.', _count: { abilities: 6 } },
-      { id: 8, name: 'Damage Over Time', description: '', _count: { abilities: 15 } },
+      { id: 7, name: 'Death Counters', description: 'Prevent being knocked out.', examples: [], _count: { abilities: 6 } },
+      { id: 8, name: 'Damage Over Time', description: '', examples: [], _count: { abilities: 15 } },
     ];
-    const data = { filters: normalizeGlossaryFilters({}), categories, catalogTotal: 20, searchOptions: [], results: { rows: [effect], page: 1, pages: 1, total: 20, size: 24 } };
+    const data = { filters: normalizeGlossaryFilters({}), categories, allExamples: [], catalogTotal: 20, searchOptions: [], results: { rows: [effect], page: 1, pages: 1, total: 20, size: 24 } };
     const doc = documentFor(renderToStaticMarkup(<GlossaryCatalogView data={data} />));
     const nav = doc.querySelector('nav[aria-label="Effect categories"]');
     expect(nav).not.toBeNull();
-    expect(nav!.compareDocumentPosition(doc.querySelector('form')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(nav?.querySelector('a[href="/glossary?category=7#effects-results"]')?.textContent).toContain('Death counters6');
-    expect(nav?.querySelectorAll('a')).toHaveLength(3);
-    expect(doc.querySelector('a[aria-current="page"]')?.textContent).toBe('All effects');
-    expect(doc.querySelector('details[data-category-picker]')?.hasAttribute('open')).toBe(true);
-    expect(doc.querySelector('header')?.textContent).toMatch(/20\s+effects/);
-    expect(doc.querySelector('header')?.textContent).toMatch(/2\s+categories/);
-    expect(doc.querySelector('#effects-results h2')?.nextElementSibling?.textContent).toBe('20 effects');
-    expect(doc.querySelector('select[name=category]')).toBeNull();
+    const search = doc.querySelector('form')!;
+    const trigger = doc.querySelector('button[data-category-picker]')!;
+    expect(doc.querySelector('h1')?.textContent).toBe('Effect glossary');
+    expect(doc.querySelector('h1')!.compareDocumentPosition(search) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(search.compareDocumentPosition(trigger) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(trigger.getAttribute('aria-label')).toContain('All effects, 20 effects');
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    expect(nav!.querySelector('a[href="/glossary?category=7#effects-results"]')?.textContent).toContain('Death');
+    expect(nav!.querySelectorAll('a')).toHaveLength(3);
+    const results = doc.querySelector('#effects-results')!;
+    expect(trigger.compareDocumentPosition(results) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(results.querySelector('h2 + p')?.textContent).toBe('20 effects');
+    expect(results.querySelector('li a h3')?.textContent).toBe('Bleed');
+    expect(results.querySelector('li a p')?.textContent).toBe(effect.description);
+    expect(results.querySelector('li a [data-variant=badge]')).not.toBeNull();
+    expect(results.querySelector('li a > svg')).not.toBeNull();
   });
   it('retains the category during search, exposes selection and resets pagination on category changes', () => {
-    const categories = [{ id: 7, name: 'Death Counters', description: 'Prevent being knocked out.', _count: { abilities: 6 } }];
+    const categories = [{ id: 7, name: 'Death Counters', description: 'Prevent being knocked out.', examples: [], _count: { abilities: 6 } }];
     const filters = normalizeGlossaryFilters({ category: '7', q: 'death', page: '2' });
-    const data = { filters, categories, catalogTotal: 883, searchOptions: [], results: { rows: [effect], page: 2, pages: 3, total: 50, size: 24 } };
+    const data = { filters, categories, allExamples: [], catalogTotal: 883, searchOptions: [], results: { rows: [effect], page: 2, pages: 3, total: 50, size: 24 } };
     const doc = documentFor(renderToStaticMarkup(<GlossaryCatalogView data={data} />));
     const form = doc.querySelector('form[role=search]')!;
-    expect(doc.querySelector('header')?.textContent).toMatch(/883\s+effects/);
-    expect(doc.querySelector('header')?.textContent).toMatch(/1\s+category/);
     const fields = new FormData(form as HTMLFormElement);
     expect(fields.get('category')).toBe('7');
     expect(fields.get('q')).toBe('death');
     expect(fields.has('page')).toBe(false);
     expect(doc.querySelector('nav[aria-label="Effect categories"] a[aria-current=page]')?.getAttribute('href')).toBe('/glossary?q=death&category=7#effects-results');
     expect(doc.querySelector('a[rel=next]')?.getAttribute('href')).toBe('/glossary?q=death&category=7&page=3');
-    expect(doc.querySelector('a[href="/glossary?category=7#effects-results"]')?.textContent).toContain('Clear search');
-    const picker = doc.querySelector('details[data-category-picker]');
-    expect(picker?.hasAttribute('open')).toBe(false);
-    expect(picker?.querySelector('summary')?.textContent).toBe('Death counters6 effects');
-    expect(doc.querySelector('#effects-results h2')?.textContent).toBe('Effects');
+    expect(doc.querySelector('a[aria-label="Clear effect search"]')?.getAttribute('href')).toBe('/glossary?category=7#effects-results');
+    const picker = doc.querySelector('button[data-category-picker]');
+    expect(picker?.getAttribute('aria-expanded')).toBe('false');
+    expect(picker?.getAttribute('aria-label')).toContain('Death counters, 6 effects');
+    expect(doc.querySelector('#effects-results h2')?.textContent).toBe('Death Counters');
     expect(doc.querySelector('#effects-results h2')?.nextElementSibling?.textContent).toBe('50 effects matching “death”');
   });
   it('keeps category context and recovery links for unknown or empty results', () => {
     const filters = normalizeGlossaryFilters({ category: '999', q: 'missing' });
-    const data = { filters, categories: [], catalogTotal: 883, searchOptions: [], results: { rows: [], page: 1, pages: 1, total: 0, size: 24 } };
+    const data = { filters, categories: [], allExamples: [], catalogTotal: 883, searchOptions: [], results: { rows: [], page: 1, pages: 1, total: 0, size: 24 } };
     const doc = documentFor(renderToStaticMarkup(<GlossaryCatalogView data={data} />));
     expect(doc.querySelector('input[type=hidden][name=category]')?.getAttribute('value')).toBe('999');
     expect(doc.querySelector('#effects-results h2')?.textContent).toBe('Unknown category');
     expect(doc.body.textContent).toContain('No effects found');
     expect(doc.querySelector('a[href="/glossary"]')).not.toBeNull();
-    expect(doc.querySelector('details[data-category-picker]')?.hasAttribute('open')).toBe(true);
+    expect(doc.querySelector('button[data-category-picker]')?.getAttribute('aria-expanded')).toBe('false');
   });
   it('pairs related categories, separates scope labels, and retains unknown categories and exact links', () => {
     const categories = [
-      { id: 4, name: 'Power Control (Self)', description: '', _count: { abilities: 15 } },
-      { id: 3, name: 'Power Control (Opponent)', description: '', _count: { abilities: 24 } },
-      { id: 2, name: 'Damage Over Time (DoT)', description: '', _count: { abilities: 27 } },
-      { id: 99, name: 'New category', description: '', _count: { abilities: 1 } },
+      { id: 4, name: 'Power Control (Self)', description: '', examples: [], _count: { abilities: 15 } },
+      { id: 3, name: 'Power Control (Opponent)', description: '', examples: [], _count: { abilities: 24 } },
+      { id: 2, name: 'Damage Over Time (DoT)', description: '', examples: [], _count: { abilities: 27 } },
+      { id: 99, name: 'New category', description: '', examples: [], _count: { abilities: 1 } },
     ];
     const original = structuredClone(categories);
-    const data = { filters: normalizeGlossaryFilters({}), categories, catalogTotal: 883, searchOptions: [], results: { rows: [effect], page: 1, pages: 1, total: 883, size: 24 } };
+    const data = { filters: normalizeGlossaryFilters({}), categories, allExamples: [], catalogTotal: 883, searchOptions: [], results: { rows: [effect], page: 1, pages: 1, total: 883, size: 24 } };
     const doc = documentFor(renderToStaticMarkup(<GlossaryCatalogView data={data}/>));
     const choices = Array.from(doc.querySelectorAll('nav[aria-label="Effect categories"] a'));
     expect(choices.map(choice => choice.getAttribute('href'))).toEqual([
       '/glossary#effects-results', '/glossary?category=2#effects-results', '/glossary?category=3#effects-results', '/glossary?category=4#effects-results', '/glossary?category=99#effects-results',
     ]);
-    expect(choices[2].textContent).toBe('Power controlOpponent24');
-    expect(choices[3].textContent).toBe('Power controlSelf15');
-    expect(choices[2].getAttribute('aria-label')).toBe('Power Control (Opponent), 24 effects');
-    expect(choices[4].textContent).toBe('New category1');
+    expect(choices[2].getAttribute('aria-label')).toContain('Opponent · Power control, 24 effects');
+    expect(choices[3].getAttribute('aria-label')).toContain('Self · Power control, 15 effects');
+    expect(choices[4].textContent).toContain('New category');
     expect(categories).toEqual(original);
   });
   it('shows conditional protection and required partners with distinct source identities', () => {
@@ -239,15 +265,15 @@ describe('glossary rendered behavior', () => {
   });
   it('uses the bound effect palette for identity without changing category meaning or controls', () => {
     const colored = { ...effect, color: '#f71817', secondaryColor: '#fbc6c6', categories: [{ id: 50, name: 'Damage Over Time', description: 'Recorded category' }] };
-    const data = { filters: normalizeGlossaryFilters({}), categories: [], catalogTotal: 1, searchOptions: [], results: { rows: [colored], page: 1, pages: 1, total: 1, size: 24 } };
+    const data = { filters: normalizeGlossaryFilters({}), categories: [], allExamples: [], catalogTotal: 1, searchOptions: [], results: { rows: [colored], page: 1, pages: 1, total: 1, size: 24 } };
     const doc = documentFor(renderToStaticMarkup(<GlossaryCatalogView data={data} />));
-    const card = doc.querySelector('a:has(h3)');
-    expect(card?.getAttribute('style')).toContain('--effect-color:#f71817');
-    expect(card?.getAttribute('style')).toContain('--effect-secondary:#fbc6c6');
-    expect(card?.textContent).toContain('Damage Over Time');
-    expect(card?.textContent).toContain('Bleed');
-    expect(card?.querySelector('[data-effect-icon]')).not.toBeNull();
-    const detail = documentFor(renderToStaticMarkup(<GlossaryDetailView data={sourceCardDetail()} />));
+    const row = doc.querySelector('a:has(h3)');
+    expect(row?.querySelector('[data-variant=badge]')?.getAttribute('style')).toContain('color:#f71817');
+    expect(row?.textContent).toBe('BleedA recorded Bleed definition.');
+    const detail = documentFor(renderToStaticMarkup(<GlossaryDetailView data={{ ...sourceCardDetail(), effect: colored }} />));
+    const category = detail.querySelector('a[href="/glossary?category=50"]');
+    expect(category?.textContent).toContain('Damage Over Time');
+    expect(category?.querySelector('[data-variant=badge]')).toBeNull();
     const groups = detail.querySelector('nav[aria-label="Champion effect groups"]')!;
     expect(groups.querySelector('[data-modifier="immunity"]')).not.toBeNull();
     expect(groups.querySelector('[data-modifier="resistance"]')).not.toBeNull();
