@@ -70,7 +70,7 @@ describe("public planner kit index", () => {
     expect(db.links).toHaveBeenCalledWith({
       where: { champion: { isPlayable: true }, synergyChampions: { none: {} } },
       select: { id: true, championId: true, type: true, source: true, effectForm: true,
-        effectDirection: true, ability: { select: { name: true, iconUrl: true } } },
+        effectDirection: true, ability: { select: { name: true, iconUrl: true, categories: { select: { name: true } } } } },
     });
     expect(db.resistances).toHaveBeenCalledOnce();
     expect(db.texts).toHaveBeenCalledOnce();
@@ -78,6 +78,33 @@ describe("public planner kit index", () => {
     db.links.mockResolvedValue([...links].reverse());
     expect(await (await GET()).json()).toEqual(body);
     expect(db.links).toHaveBeenCalledTimes(2);
+  });
+
+  it("indexes each category by its solo abilities across directions, excluding protection targets", async () => {
+    const categories = [{ name: "Damage" }];
+    const ability = { name: "Bleed", categories };
+    const links = [
+      { ...base, ability },
+      { ...base, id: 2, ability, source: "Dupe", effectDirection: "GAIN" },
+      { ...base, id: 3, championId: 8, type: "IMMUNITY", ability },
+      { ...base, id: 4, championId: 9, ability: { name: "Shock", categories: [...categories, { name: "Energy" }] } },
+      { ...base, id: 5, source: "As defender", ability: { name: "Taunt", categories: [{ name: "Control" }] } },
+      protection,
+    ];
+    db.links.mockResolvedValue(links);
+    db.resistances.mockResolvedValue([{ ...classified, effect: ability }]);
+    const index = await (await GET()).json();
+    expect(index.effects.slice(5)).toEqual([
+      { kind: "category", name: "Damage", members: [0, 1, 2] },
+      { kind: "category", name: "Energy", members: [2] },
+    ]);
+    expect(matchesRunEffects(index, 7, 7, [5], false)).toBe(true);
+    expect(matchesRunEffects(index, 7, 7, [5, 0], false)).toBe(false);
+    expect(matchesRunEffects(index, 8, 7, [5])).toBe(false);
+    expect(matchesRunEffects(index, 9, 7, [5, 6])).toBe(true);
+    clearCache("all-champions-", true);
+    db.links.mockResolvedValue([...links].reverse());
+    expect(await (await GET()).json()).toEqual(index);
   });
 
   it("shares only the target icon across effects, including an ability without a direction", async () => {
@@ -255,6 +282,16 @@ describe("planner effect filters", () => {
     fetch.mockResolvedValueOnce({ ok: true, json: async () => ({ effects, champions: {} }) });
     expect((await loadRunEffects()).effects).toEqual(effects);
   });
+  it("rejects empty categories and references to protections, categories or missing effects", async () => {
+    const fetch = vi.fn();
+    vi.stubGlobal("fetch", fetch);
+    for (const members of [[], [1], [3], [4]]) {
+      const effects = [...index.effects, { kind: "category", name: "Control", members }];
+      fetch.mockResolvedValueOnce({ ok: true, json: async () => ({ ...index, effects }) });
+      await expect(loadRunEffects()).rejects.toThrow();
+    }
+  });
+
   it("validates the public awakening requirements as effect IDs", async () => {
     const data = { ...index, requiresAwakening: { "1": [0] } };
     vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce({ ok: true, json: async () => ({ ...index, requiresAwakening: { "1": [3] } }) })

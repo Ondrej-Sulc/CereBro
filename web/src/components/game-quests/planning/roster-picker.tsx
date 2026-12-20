@@ -47,7 +47,8 @@ export function RosterPicker({ planner, kind, close, ownedOnly=false }: {
   const candidates = useMemo(() => {
     if (!effects || !selected.length) return pickerRows(planner,kind,filter,evidence);
     return pickerRows(planner,kind,filter,evidence,(id,stars,awakened) => matchesRunEffects(effects,id,stars,selected,awakened))
-      .map(row => ({...row,conditional:hasConditionalRunEffects(effects,row.champion.id,selected)}));
+      .map(row => ({...row,conditional:row.copies.every(copy =>
+        (row.hasEligible && copy.error) || hasConditionalRunEffects(effects,row.champion.id,selected,copy.stars))}));
   },[planner,kind,filter,evidence,effects,selected]);
   const tagOnly = query.trimStart().startsWith("#");
   const term = tagName(query);
@@ -122,7 +123,7 @@ export function RosterPicker({ planner, kind, close, ownedOnly=false }: {
           {classes.map(c => <option key={c} value={c}>{c[0]+c.slice(1).toLowerCase()}</option>)}
         </select>
         <button ref={trigger} type="button" aria-label="Filters" aria-expanded={expanded}
-          aria-describedby={activeCount ? filtersId+"-count" : undefined} title="Filter by eligibility, ability, immunity or resistance"
+          aria-describedby={activeCount ? filtersId+"-count" : undefined} title="Filter by eligibility, category, ability, immunity or resistance"
           aria-controls={expanded ? filtersId : undefined} className={`${s.secondary} ${f.trigger}`}
           onClick={() => {if (expanded) show(); else {reset(); setExpanded(true);}}}>
           <SlidersHorizontal size={16} aria-hidden="true"/>Filters

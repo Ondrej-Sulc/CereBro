@@ -139,6 +139,39 @@ describe("Quest champion filters",() => {
     expect(request).toHaveBeenCalledTimes(1);
   });
 
+  it("searches and combines categories with effects on one copy, keeping the checklist in place",async () => {
+    const alpha = {...roster[0],owned:[{stars:7,rank:4,isAwakened:false},{stars:6,rank:4,isAwakened:true}]};
+    await act(async () => root.render(<Fixture available={[alpha,...roster.slice(1)]}/>));
+    request.mockResolvedValueOnce({ok:true,json:async () => ({
+      effects:[...effects.effects,{kind:"category",name:"Damage",members:[1,3]}],
+      champions:{"1":[0,1,3],"2":[0],"3":[0,1]},
+      requiresAwakening:{"1":[1]},conditional:{"3":[1]},rarities:{"1":{"0":[7],"3":[6]}},
+    })});
+    await click(named("Filters"));
+    await click("Categories");
+    expect(document.querySelector('[aria-label="Ability · Fury"]')).toBeNull();
+    await enter("Find an effect","damage");
+    const category = named("Category · Damage");
+    await click(category);
+    expect(named("Category · Damage")).toBe(category);
+    await click("Show 2 champions");
+    expect(named("View Alpha counter options").textContent).not.toContain("Conditional");
+    expect(results()).toMatch(/Charlie.*Conditional/);
+    await click(named("Filters"));
+    await click(named("Immunity · Bleed"));
+    expect(named("Filters").textContent).toContain("2 active");
+    await click("Show 1 champion");
+    expect(results()).toContain("Charlie");
+    await click(named("Remove Category · Damage"));
+    expect(results()).toContain("Alpha");
+    await click(named("Filters"));
+    await click(named("Category · Damage"));
+    await click("Clear filters");
+    expect((named("Category · Damage") as HTMLInputElement).checked).toBe(false);
+    await click("Show 3 champions");
+    expect(request).toHaveBeenCalledOnce();
+  });
+
   it("keeps locked matches inspectable, commits only a legal choice and resets on reopen",async () => {
     await click(named("Filters"));
     await click("Immunities");

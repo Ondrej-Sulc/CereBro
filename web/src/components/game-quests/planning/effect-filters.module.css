@@ -56,6 +56,7 @@
   grid-template-columns:repeat(2,minmax(0,1fr));
 }
 .kinds { grid-template-columns:.6fr 1.15fr .9fr 1.25fr; gap:4px; }
+.kinds[data-categories=true] { grid-template-columns:.6fr 1.15fr 1.15fr .9fr 1.25fr; }
 .kinds button,.chips button,.checks label {
   display:flex;
   align-items:center;
@@ -74,6 +75,7 @@
 .options p,.options [role=alert] { color:#b6cadd; font-size:13px; }
 .options [role=alert] button { display:block; margin-top:10px; }
 .options fieldset { min-width:0; }
+.options fieldset p { margin-bottom:7px; }
 .options legend { margin-bottom:7px; color:var(--p-aqua); font-weight:600; }
 .checks label:has(:checked),.chips button {
   color:#c1fcff;
@@ -142,6 +144,11 @@
   .trigger[aria-expanded] > svg { display:none; }
   .kinds button { font-size:11px; }
   .actions button { padding-inline:8px; }
+}
+@container roster-picker (max-width:390px) {
+  .kinds[data-categories=true] { grid-template-columns:.55fr 1fr 1fr; }
+  .kinds[data-categories=true] button:first-child { grid-row:span 2; }
+  .scroller:where(:has(.kinds[data-categories=true])) { scroll-padding-top:160px; }
 }
 @container roster-picker (max-height:440px) {
   .tools { position:static; padding-block:6px; gap:5px; }

@@ -8,6 +8,7 @@ import s from "./plan.module.css";
 import f from "./effect-filters.module.css";
 
 const groups = [
+  {kind:"category",label:"Categories",aliases:""},
   {kind:"immunity",label:"Immunities",aliases:"immune"},
   {kind:"ability",label:"Abilities",aliases:""},
   {kind:"resistance",label:"Resistances",aliases:"resistant"},
@@ -111,7 +112,9 @@ export function EffectFilters({id,index,selected,toggle,loaded,clear,show,count,
   },[index,loaded,attempt]);
 
   const words = query.trim().toLowerCase().split(/\s+/);
-  const visible = groups.filter(group => kind === "all" || kind === group.kind).map(group => ({
+  const hasCategories = index?.effects.some(effect => effect.kind === "category");
+  const types = groups.filter(group => group.kind !== "category" || hasCategories);
+  const visible = types.filter(group => kind === "all" || kind === group.kind).map(group => ({
     ...group,
     ids:index?.effects.flatMap((effect,id) => {
       if (effect.kind !== group.kind) return [];
@@ -127,13 +130,13 @@ export function EffectFilters({id,index,selected,toggle,loaded,clear,show,count,
     <div ref={list} className={f.scroller}>
       <div className={f.tools}>
         <label className={s.search}><Search size={16} aria-hidden="true"/>
-          <input type="search" aria-label="Find an effect" value={query} placeholder="Find an effect, e.g. Bleed"
+          <input type="search" aria-label="Find an effect" value={query} placeholder="Find an effect or category"
             onChange={event => {setQuery(event.target.value); toTop();}}/>
         </label>
-        <div className={f.kinds} role="group" aria-label="Effect type">
+        <div className={f.kinds} role="group" aria-label="Effect type" data-categories={hasCategories}>
           <button type="button" aria-label="All effects" aria-pressed={kind === "all"}
             onClick={() => {setKind("all"); toTop();}}>All</button>
-          {groups.map(group => <button key={group.kind} type="button" aria-pressed={kind === group.kind}
+          {types.map(group => <button key={group.kind} type="button" aria-pressed={kind === group.kind}
             onClick={() => {setKind(group.kind); toTop();}}>{group.label}</button>)}
         </div>
       </div>
@@ -158,6 +161,7 @@ export function EffectFilters({id,index,selected,toggle,loaded,clear,show,count,
           !visible.length ? <p role="status">No effects match. Try a different name or effect type.</p> :
           visible.map(group => <fieldset key={group.kind}>
             <legend>{group.label}</legend>
+            {group.kind === "category" && <p>Match any ability in each selected category.</p>}
             <div className={f.checks}>
               {group.ids.map(id => <label key={id}>
                 <input type="checkbox" checked={selected.includes(id)} aria-label={labelFor(index.effects[id])}

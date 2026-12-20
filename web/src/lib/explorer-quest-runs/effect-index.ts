@@ -11,7 +11,7 @@ const kinds = { ABILITY: "ability", IMMUNITY: "immunity", RESISTANCE: "resistanc
 const directions = { GAIN: "gain", INFLICT: "inflict", UNKNOWN: "unknown" } as const;
 const stars = [1, 2, 3, 4, 5, 6, 7];
 type Application = { conditional: boolean; requiresAwakening: boolean; stars: Set<number> };
-type Group = { effect: RunEffect; sources: Map<number, Application> };
+type Group = { effect: RunEffect; categories: { name: string }[]; sources: Map<number, Application> };
 
 /** Match explicit role headings only. “Against a Defender” identifies the target. */
 function defenderOnly(condition: string) {
@@ -28,7 +28,7 @@ async function buildIndex(): Promise<RunEffectIndex> {
       where: { champion: { isPlayable: true }, synergyChampions: { none: {} } },
       select: {
         id: true, championId: true, type: true, source: true, effectForm: true, effectDirection: true,
-        ability: { select: { name: true, iconUrl: true } },
+        ability: { select: { name: true, iconUrl: true, categories: { select: { name: true } } } },
       },
     }),
     getResistanceIndex(),
@@ -54,7 +54,9 @@ async function buildIndex(): Promise<RunEffectIndex> {
     const effect: RunEffect = kind === "ability" ? { kind, name, direction: directions[metadata.effectDirection] } : { kind, name };
     if (kind === "ability" && metadata.effectDirection !== "UNKNOWN") directionalNames.add(name);
     const key = kind + ":" + (effect.direction ?? "") + ":" + name;
-    const group: Group = groups.get(key) ?? { effect, sources: new Map() };
+    const group: Group = groups.get(key) ?? {
+      effect, sources: new Map(), categories: kind === "ability" ? link.ability.categories ?? [] : [],
+    };
     const source = group.sources.get(link.championId) ?? { conditional: true, requiresAwakening: true, stars: new Set<number>() };
     if (!condition || /^(?:always active|at all times)\.?$/i.test(condition)) source.conditional = false;
     // A single other source (including an unrecorded one) rules out a signature-only requirement.
@@ -72,12 +74,18 @@ async function buildIndex(): Promise<RunEffectIndex> {
     a.kind.localeCompare(b.kind, "en") || a.name.localeCompare(b.name, "en") ||
     (a.name < b.name ? -1 : a.name > b.name ? 1 : 0) ||
     (a.direction ?? "").localeCompare(b.direction ?? "", "en"));
-  for (const { effect, sources } of sorted) {
+  const categories = new Map<string, number[]>();
+  for (const { effect, sources, categories: memberships } of sorted) {
     // An unrecorded direction needs its own label only alongside a known one.
     if (effect.direction === "unknown" && !directionalNames.has(effect.name)) delete effect.direction;
     const icon = icons.get(effect.name);
     if (icon) effect.iconUrl = icon.iconUrl;
     const id = index.effects.push(effect) - 1;
+    for (const { name } of memberships) {
+      const members = categories.get(name) ?? [];
+      members.push(id);
+      categories.set(name, members);
+    }
     for (const [championId, source] of sources) {
       (index.champions[championId] ??= []).push(id);
       if (source.conditional) {
@@ -94,10 +102,14 @@ async function buildIndex(): Promise<RunEffectIndex> {
       }
     }
   }
+  // Keep the original application IDs so rarity and awakening are checked together.
+  for (const [name, members] of [...categories].sort(([a], [b]) => a.localeCompare(b, "en"))) {
+    index.effects.push({ kind: "category", name, members });
+  }
   return index;
 }
 
 /** Cleared with the other public catalogs when champion data changes. */
 export function getRunEffectIndex() {
-  return getFromCache("all-champions-quest-effects-v4", 300, buildIndex);
+  return getFromCache("all-champions-quest-effects-v5", 300, buildIndex);
 }
