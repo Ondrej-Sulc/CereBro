@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Fragment } from "react";
 import { notFound } from "next/navigation";
+import EffectIconLayout from "@/components/effect-icon-layout";
 import { getQuestArtwork } from "@cerebro/core/data/game-quests/artwork";
 import { findQuest, loadQuestMap, isArchivedQuest } from "@cerebro/core/data/game-quests";
 import { QuestPageHeader } from "@/components/game-quests/quest-page-header";
@@ -37,8 +38,9 @@ export default async function QuestPage({ params, searchParams }: Props) {
   const features = map ? projectQuestMapFeatures(map, portraits) : [];
   if (selection.plan === "1" && map) {
     const { planPage } = await import("@/components/game-quests/planning/plan-page");
-    return planPage({ params:selection, data:{ kind:"quest", quest:q,
+    const plan = await planPage({ params:selection, data:{ kind:"quest", quest:q,
       scene:{ kind:"quest", map, artwork, portraits, regions:spawnRegions, features } } });
+    return <EffectIconLayout>{plan}</EffectIconLayout>;
   }
   return <div className="w-full min-w-0 px-4 py-5 sm:px-8 sm:py-7">
     <QuestPageHeader quest={q} portraits={headerPortraits} map={map} />

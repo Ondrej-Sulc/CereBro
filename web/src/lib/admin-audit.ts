@@ -12,6 +12,7 @@ type Change = { before?: RecordData; after?: RecordData; count?: number }
 const targets = {
   "Permissions": ["users", ["permissions", "isBotAdmin"]],
   "Ability": ["abilities", ["name", "description", "emoji", "categories"]],
+  "Ability icon": ["abilities", ["name", "symbol", "abilityId", "modifier"]],
   "Ability category": ["abilities", ["name", "description"]],
   "Champion": ["champions", ["name", "slug", "shortName", "class", "releaseDate", "obtainable"]],
   "Ability text": ["champions", ["name"]],
