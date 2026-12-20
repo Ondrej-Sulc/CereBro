@@ -2,7 +2,7 @@ import { projectChampionEffects, type ChampionEffect, type ChampionEffectSource,
 import { isChampionKitSourceAvailableAtRarity } from '@cerebro/core/domain/champion-kit';
 import { getObtainableStarLevels } from './champion-obtainable';
 import { glossaryEffectId, normalizeGlossaryReturnTo } from './glossary-navigation';
-export { glossaryEffectId, glossaryHref } from './glossary-navigation';
+export { glossaryEffectId, glossaryHref, glossaryQuery } from './glossary-navigation';
 
 export const GLOSSARY_GROUPS = [
   { id: 'ABILITY', label: 'Champions with this effect' },
@@ -64,13 +64,4 @@ export function glossaryPage<T>(rows: T[], requested: number, size: number) {
   const pages = Math.max(1, Math.ceil(rows.length / size));
   const page = Math.min(pages, Math.max(1, requested));
   return { rows: rows.slice((page - 1) * size, page * size), page, pages, total: rows.length, size };
-}
-
-export function glossaryQuery(path: string, filters: GlossaryFilters, overrides: Record<string, string | number | null> = {}) {
-  const values = { q: filters.q, category: filters.category, stars: filters.stars, class: filters.championClass,
-    form: filters.form, direction: filters.direction, group: filters.group, page: filters.page,
-    returnTo: path === '/glossary' ? '' : filters.returnTo, ...overrides };
-  const query = new URLSearchParams();
-  for (const [key, value] of Object.entries(values)) if (value && !(key === 'page' && value === 1)) query.set(key, String(value));
-  return `${path}${query.size ? `?${query}` : ''}`;
 }

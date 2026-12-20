@@ -1,6 +1,17 @@
+import type { GlossaryFilters } from './effect-glossary';
+
 /** Browser-safe glossary identities and return links. Keep source projection imports out. */
 export function glossaryEffectId(value: string): number | null {
   return /^[1-9]\d{0,9}$/.test(value) && Number(value) <= 2147483647 ? Number(value) : null;
+}
+
+export function glossaryQuery(path: string, filters: GlossaryFilters, overrides: Record<string, string | number | null> = {}) {
+  const values = { q: filters.q, category: filters.category, stars: filters.stars, class: filters.championClass,
+    form: filters.form, direction: filters.direction, group: filters.group, page: filters.page,
+    returnTo: path === '/glossary' ? '' : filters.returnTo, ...overrides };
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(values)) if (value && !(key === 'page' && value === 1)) query.set(key, String(value));
+  return `${path}${query.size ? `?${query}` : ''}`;
 }
 
 export function normalizeGlossaryReturnTo(value: string): string {

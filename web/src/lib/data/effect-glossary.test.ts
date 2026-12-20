@@ -39,7 +39,30 @@ describe('glossary read boundaries', () => {
     expect(data.searchOptions.map(option => option.id)).toEqual(effects.map(row => row.id));
     expect(data.searchOptions.some(option => option.id === 99)).toBe(false);
     expect(data.catalogTotal).toBe(53);
-    expect(data.categories).toEqual([{ ...category, _count: { abilities: 52 } }]);
+    expect(data.categories).toMatchObject([{ ...category, _count: { abilities: 52 } }]);
+    expect(data.categories[0].examples.map(example => example.id)).toEqual([1, 2, 3]);
+  });
+  it('takes preferred examples only from current members and fills gaps independently of the search', async () => {
+    const dot = { id: 105, name: 'Damage Over Time (DoT)', description: null };
+    const other = { id: 9, name: 'New category', description: null };
+    db.abilityCategory.findMany.mockResolvedValue([dot, other, { ...other, id: 10, name: 'Empty' }]);
+    db.ability.findMany.mockResolvedValue([
+      { ...effect, id: 1, name: 'Armor Up', categories: [other] },
+      { ...effect, id: 2, name: 'Shock', categories: [other] },
+      { ...effect, id: 3, name: 'Acid Burn', categories: [dot] },
+      { ...effect, id: 4, name: 'Poison', iconUrl: '/poison.svg', categories: [dot, other] },
+      { ...effect, categories: [dot], gameGlossaryTerm: { raw: { color_primary: 'f71817' }, iconUrl: '/bleed.svg' } },
+      { ...effect, id: 6, name: 'Incinerate', categories: [dot] },
+    ]);
+    const data = await loadEffectGlossary({ category: '9', q: 'shock' });
+    expect(data.results.total).toBe(1);
+    expect(data.allExamples.map(item => item.name)).toEqual(['Armor Up', 'Bleed', 'Poison']);
+    expect(data.categories.map(category => category._count.abilities)).toEqual([4, 3, 0]);
+    expect(data.categories.map(category => category.examples.map(item => item.name))).toEqual([
+      ['Bleed', 'Incinerate', 'Poison'], ['Poison', 'Armor Up', 'Shock'], [],
+    ]);
+    expect(data.categories[0].examples[0]).toEqual({ id: 5, name: 'Bleed', color: '#f71817', iconUrl: '/bleed.svg' });
+    expect(db.ability.findMany).toHaveBeenCalledTimes(1);
   });
   it('sends only public effect lookup fields and excludes native raw and category metadata', async () => {
     db.ability.findMany.mockResolvedValue([{ ...effect, categories: [{ id: 50, name: 'Damage Over Time', description: 'Category prose.' }],

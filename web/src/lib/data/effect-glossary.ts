@@ -21,6 +21,38 @@ function presentEffect(effect: EffectRow) {
     ...getGameEffectColors(effect.gameGlossaryTerm?.raw), categories: effect.categories };
 }
 export type GlossaryEffect = ReturnType<typeof presentEffect>;
+
+// Preferences only. The live catalog determines membership, artwork and totals.
+const preferredExamples = new Map([
+  ['damage over time', ['Bleed', 'Shock', 'Incinerate']],
+  ['auto-block counters', ['Crush', 'True Accuracy', 'True Sense']],
+  ['evasion counters', ['Coldsnap', 'Slow', 'True Strike']],
+  ['miss counters', ['Tracking', 'True Focus', 'Vigilance']],
+  ['death counters', ['Death Immunity', 'Immortality', 'Indestructible']],
+  ['unstoppable counters', ['Decelerate', 'Grit', 'Slow']],
+  ['buff control (opponent)', ['Armor Break', 'Nullify', 'Stagger']],
+  ['power control (opponent)', ['Enervate', 'Power Drain', 'Power Lock']],
+  ['regeneration control (opponent)', ['Acid Burn', 'Heal Block', 'Poison']],
+  ['ability accuracy reduction', ['Concussion', 'Disorient', 'Neutralize']],
+  ['debuff control (self)', ['Cleanse', 'Tranquilize', 'Purify']],
+  ['power control (self)', ['Energize', 'Power Steal', 'Power Gain']],
+  ['regeneration (self)', ['Regeneration', 'Rejuvenate', 'Self-Repair']],
+]);
+
+function examples(members: GlossaryEffect[], preferred: string[] = []) {
+  const picks = new Set<GlossaryEffect>();
+  for (const name of preferred) {
+    const match = members.find(effect => effect.name === name);
+    if (match) picks.add(match);
+  }
+  // Fill missing slots alphabetically, preferring bound art over fallback symbols.
+  for (const effect of [...members.filter(member => member.iconUrl), ...members]) {
+    if (picks.size === 3) break;
+    picks.add(effect);
+  }
+  return Array.from(picks, ({ id, name, iconUrl, color }) => ({ id, name, iconUrl, color }));
+}
+
 export const getGlossaryEffect = cache(async (identity: string) => {
   const id = glossaryEffectId(identity);
   if (!id) return null;
@@ -30,16 +62,27 @@ export const getGlossaryEffect = cache(async (identity: string) => {
 
 export async function loadEffectGlossary(params: GlossaryParams) {
   const filters = normalizeGlossaryFilters(params);
-  const [catalog, categories] = await Promise.all([
+  const [catalog, categoryRows] = await Promise.all([
     loadCatalogEffects(),
-    prisma.abilityCategory.findMany({ orderBy: { name: 'asc' }, select: { id: true, name: true, description: true, _count: { select: { abilities: true } } } }),
+    prisma.abilityCategory.findMany({ orderBy: { name: 'asc' }, select: { id: true, name: true, description: true } }),
   ]);
-  const scoped = catalog.filter(row => !filters.category || row.effect.categories.some(category => category.id === filters.category));
+  const members = new Map(categoryRows.map(category => [category.id, [] as typeof catalog]));
+  for (const row of catalog) {
+    for (const category of row.effect.categories) members.get(category.id)?.push(row);
+  }
+  const categories = categoryRows.map(category => {
+    const rows = members.get(category.id)!;
+    const key = category.name.toLowerCase().replace(/ \(dot\)$/, '');
+    return { ...category, _count: { abilities: rows.length },
+      examples: examples(rows.map(row => row.effect), preferredExamples.get(key)) };
+  });
+  const allExamples = examples(catalog.map(row => row.effect), ['Armor Up', 'Fury', 'Regeneration']);
+  const scoped = filters.category ? members.get(filters.category) ?? [] : catalog;
   const searchOptions = scoped.map(row => row.option);
   const effectsById = new Map(scoped.map(row => [row.effect.id, row.effect]));
   const matches = filters.q ? rankGlossarySearchOptions(searchOptions, filters.q, searchOptions.length) : searchOptions;
   const results = glossaryPage(matches.map(option => effectsById.get(option.id)!), filters.page, 24);
-  return { filters: { ...filters, page: results.page }, categories, catalogTotal: catalog.length, searchOptions, results };
+  return { filters: { ...filters, page: results.page }, categories, allExamples, catalogTotal: catalog.length, searchOptions, results };
 }
 
 // Request-scoped reuse keeps server results and client suggestions on one public catalog projection.
