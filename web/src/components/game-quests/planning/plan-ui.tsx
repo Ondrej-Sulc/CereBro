@@ -23,11 +23,18 @@ export function championLabel(champion?: RunChampion) {
   return champion?.name ?? "Previous selection";
 }
 
+// Published titles are preserved. Only normalize a paired guide's trailing tag.
+export function pairedTitle({slug,title}:{slug?:string; title:string}) {
+  if (slug === "hero") return title.replace(/(\|\s*)#hero$/i,"$1#Hero");
+  if (slug === "villain") return title.replace(/(\|\s*)#(?:villain|villian)$/i,"$1#Villain");
+  return title;
+}
+
 export function GuideVideoLink({ url, position }: { url:string; position?:number }) {
   // The guide projection emits canonical watch URLs with an optional start in seconds.
   const seconds = Number(/&t=(\d+)s$/.exec(url)?.[1]);
   const chapter = Number.isSafeInteger(seconds) && seconds > 0 ? " at " + formatFightTime(seconds) : "";
-  const label = position == null ? "Watch guide" : "Video guide " + position;
+  const label = position == null ? "Watch on YouTube" : "Video guide " + position;
   return <a className={position == null ? s.smallAction : s.videoLink} href={url} target="_blank"
     rel="noopener noreferrer" referrerPolicy="no-referrer" title="Open YouTube in a new tab">
     {position == null && <CirclePlay size={14}/>}{label}{chapter}<ArrowUpRight size={14}/>

@@ -53,6 +53,7 @@ beforeAll(async () => {
   necro.guides.push(...await loadNecropolisChallenges(necro.source,db));
 });
 beforeEach(() => {
+  localStorage.removeItem("cerebro:explorer:plan-help-seen");
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT",true);
   vi.stubGlobal("ResizeObserver",class { observe() {} disconnect() {} unobserve() {} });
   window.history.replaceState(null,"","/quests/me_necropolis_quest?plan=1");
@@ -97,6 +98,34 @@ function record(input:SaveRunInput,id:string):ExplorerRun {
 }
 
 describe("planning on the actual Explorer map", () => {
+  it("shows a first-plan tip once and keeps the steps in Plan help without editing the run", async () => {
+    const props = await fixture("a05_ch01_q01");
+    const tip = 'header [aria-label="Dismiss planning tip"]';
+    const toggle = 'header button[aria-expanded]';
+    await render(<PlanScreen {...props}/>);
+    const initial = order();
+    expect(get(tip).parentElement?.textContent).toMatch(/Tap a path.*Open a fight.*Choose counter.*Save run/);
+    await tap(tip);
+    expect(document.activeElement).toBe(get(toggle));
+    expect(document.querySelector(tip)).toBeNull();
+    await tap(toggle);
+    expect(get('header [aria-label="Plan help"]:not([hidden])').textContent).toContain("Choose counter");
+    expect(order()).toEqual(initial);
+    expect(get('header [aria-label^="My runs"]').textContent).not.toContain("Unsaved");
+    await act(async () => root!.render(<PlanScreen key="next" {...props}/>));
+    expect(document.querySelector(tip)).toBeNull();
+    expect(get(toggle).getAttribute("aria-expanded")).toBe("false");
+    expect(actions.saveExplorerRun).not.toHaveBeenCalled();
+  });
+
+  it("keeps guest help available when storage is disabled", async () => {
+    const props = await fixture("a05_ch01_q01");
+    vi.spyOn(window,"localStorage","get").mockImplementation(() => { throw new Error("blocked"); });
+    await render(<PlanScreen {...props} workspace={{...props.workspace,profileId:null,signedIn:false}}/>);
+    await tap('header button[aria-expanded]');
+    expect(get('header [aria-label="Plan help"]:not([hidden])').textContent).toContain("Sign in to save");
+  });
+
   it("keeps the Wheel quest, current run and save action in focus with one guide and notes disclosure", async () => {
     const props = await fixture("me_wheelfate2025_1");
     const video = "https://www.youtube.com/watch?v=abcd1234XYZ";
@@ -110,7 +139,7 @@ describe("planning on the actual Explorer map", () => {
     expect(document.querySelector('header [aria-label="New run"],header [aria-label="Choose objective"]')).toBeNull();
     const trigger = "header button[aria-expanded]";
     const toggle = get(trigger);
-    expect(toggle.textContent).toBe("Guide & notes");
+    expect(toggle.textContent).toBe("Help & guide");
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
     const details = document.getElementById(toggle.getAttribute("aria-controls")!)!;
     expect(details.hidden).toBe(true);
@@ -118,6 +147,8 @@ describe("planning on the actual Explorer map", () => {
     expect(details.hidden).toBe(false);
     expect(details.querySelector("a")?.href).toBe(video);
     expect(details.querySelectorAll("a")).toHaveLength(1);
+    expect(details.textContent).toContain("Active guide · Wheel guide");
+    expect(details.textContent).not.toContain("Switching guides");
     expect(details.textContent).toContain(props.source.notices[0]);
     expect(details.textContent).not.toContain("Fights");
     const jump = details.querySelector("button")!;
@@ -191,7 +222,7 @@ describe("planning on the actual Explorer map", () => {
     await render(<PlanScreen {...props}/>);
     const links = () => [...document.querySelectorAll<HTMLAnchorElement>('a[href^="https://www.youtube.com/watch"]')];
     expect(links().map(a => a.href)).toEqual([video,...chapters]);
-    expect(links().map(a => a.textContent)).toEqual(["Watch guide","Video guide 1 at 01:35","Video guide 2 at 1:00:03","Video guide 3"]);
+    expect(links().map(a => a.textContent)).toEqual(["Watch on YouTube","Video guide 1 at 01:35","Video guide 2 at 1:00:03","Video guide 3"]);
     for (const link of links()) {
       expect(link.target).toBe("_blank");
       expect(link.rel).toBe("noopener noreferrer");
@@ -203,7 +234,7 @@ describe("planning on the actual Explorer map", () => {
     expect(document.querySelector("[data-focused-fight] a[target=_blank]")).toBeNull();
     await act(async () => root!.render(<PlanScreen {...props} key="no-video" guides={[{...guide,videoUrl:"",encounters:{}}]}/>));
     expect(links()).toEqual([]);
-    expect(document.body.textContent).not.toContain("Watch guide");
+    expect(document.body.textContent).not.toContain("Watch on YouTube");
   });
 
   it("shows free-form suggested tags as optional text, separate from actual requirements and counters",async () => {
@@ -446,7 +477,13 @@ describe("planning on the actual Explorer map", () => {
       expect(dropdown().value).toBe("a-hero");
       expect([...dropdown().options].map(option => option.text)).toEqual(["The Ordeal | #Hero","The Ordeal | #Villain"]);
       expect(dropdown().title).toBe("The Ordeal | #Hero");
-      expect(links()).toEqual(["Watch guide","Video guide 1 at 02:05"]);
+      await tap("header button[aria-expanded]");
+      const help = get('header [aria-label="Help & guides"]');
+      expect(help.textContent).toContain("Active guide · The Ordeal | #Hero");
+      expect(help.textContent).toContain("recommended counters");
+      expect(help.textContent).toContain("Switching guides keeps your route and picks.");
+      expect(help.querySelector("button")?.textContent).toBe("Choose guide (2)");
+      expect(links()).toEqual(["Watch on YouTube","Video guide 1 at 02:05"]);
       expect(text()).toContain("Guide rating · Hard");
       expect(text()).toContain("Block");
       expect(text()).not.toContain("Unrelated");
@@ -454,6 +491,7 @@ describe("planning on the actual Explorer map", () => {
       expect(text()).toContain("Fight requires class");
       await change("b-villain");
       expect(dropdown().title).toBe("The Ordeal | #Villain");
+      expect(help.textContent).toContain("Active guide · The Ordeal | #Villain");
       expect(guide.advice[1].title).toBe("The Ordeal | #Villian");
       expect(text()).not.toMatch(/Block|Owned fighter|Hard|Unrelated/);
       expect(get('[data-focused-fight] [data-recommended=true]').textContent).toContain("Manual fighter");
@@ -559,7 +597,7 @@ describe("planning on the actual Explorer map", () => {
     await tap('[aria-label="Owned fighter, 7 stars, owned rank 4"]');
     await tap('[aria-label="View Manual fighter counter options"]');
     await act(async () => root!.render(view([fresh])));
-    expect(document.body.textContent).not.toMatch(/Earlier title|Earlier strategy|Manual fighter|Video guide|Watch guide/);
+    expect(document.body.textContent).not.toMatch(/Earlier title|Earlier strategy|Manual fighter|Video guide|Watch on YouTube/);
     expect(document.body.textContent).toContain("Current title");
     expect(document.body.textContent).toContain("Current strategy");
     expect(get('[aria-label="View Owned fighter counter options"]').textContent).toContain("Picked");
@@ -907,7 +945,7 @@ describe("planning on the actual Explorer map", () => {
     await render(<PlanScreen {...necro} scopeKey="preset:ten-year-challenge"/>);
     const original = order();
     const suggestion = 'header [aria-label="Suggested routes"] button';
-    const details = get('header [aria-label="Route notes"]');
+    const details = get('header [aria-label="Plan help"]');
     expect(details.hasAttribute("hidden")).toBe(true);
     expect(details.contains(get(suggestion))).toBe(true);
     expect(details.textContent).toContain("Tap a path");
@@ -990,6 +1028,8 @@ describe("planning on the actual Explorer map", () => {
     expect(document.querySelector('header [aria-label^="My runs"],header [aria-label="Share this run"]')).toBeNull();
     expect(get('header a[href*="plan=1"]').getAttribute("href")).toBe(source.explorerHref + "?plan=1&objective=base");
     expect(get("header").textContent).toContain("Run shared");
+    expect(get("header").textContent).not.toContain("Choose counter");
+    expect(document.querySelector('header [aria-label="Dismiss planning tip"]')).toBeNull();
     const before = order();
     await tap(marker("ex_jubilee"));
     expect(order()).toEqual(before);
@@ -1074,7 +1114,6 @@ describe("planning on the actual Explorer map", () => {
 
   it("keeps both guest objectives editable when session storage rejects the handoff", async () => {
     const workspace = {...necro.workspace,profileId:null,signedIn:false,champions:[manual]};
-    const write = vi.spyOn(Storage.prototype,"setItem").mockImplementation(() => { throw new Error("Quota exceeded"); });
     await render(<PlanScreen {...necro} workspace={workspace} location={{path:"2"}}/>);
     await tap('[aria-label="Add one revive"]');
     await tap('[aria-label^="Choose objective"]');
@@ -1082,6 +1121,7 @@ describe("planning on the actual Explorer map", () => {
     await tap('[aria-label="Add one revive"]');
     await tap('[aria-label="Add one revive"]');
     const url = window.location.href;
+    const write = vi.spyOn(Storage.prototype,"setItem").mockImplementation(() => { throw new Error("Quota exceeded"); });
     await tap("[data-plan-save]");
     expect(write).toHaveBeenCalledOnce();
     expect(window.location.href).toBe(url);

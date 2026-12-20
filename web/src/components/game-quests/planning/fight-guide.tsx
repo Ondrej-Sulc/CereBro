@@ -8,7 +8,7 @@ import { toRunRosterEntry } from "@/lib/explorer-quest-runs/champion";
 import type { RunChampion } from "@/lib/explorer-quest-runs/types";
 import { fitsAdvice } from "./pick-candidates";
 import { fightAdviceLabels } from "./counter-summary";
-import { adviceLabels, GuideVideoLink } from "./plan-ui";
+import { adviceLabels, GuideVideoLink, pairedTitle } from "./plan-ui";
 import type { Planner } from "./use-run-planner";
 import s from "./plan.module.css";
 import c from "./counter-choices.module.css";
@@ -16,13 +16,6 @@ import g from "./fight-guide.module.css";
 
 type Props = { planner:Planner };
 type Catalog = ReadonlyMap<number,RunChampion>;
-
-// Published titles are preserved. Only normalize a paired guide's trailing tag.
-function pairedTitle({slug,title}:{slug?:string; title:string}) {
-  if (slug === "hero") return title.replace(/(\|\s*)#hero$/i,"$1#Hero");
-  if (slug === "villain") return title.replace(/(\|\s*)#(?:villain|villian)$/i,"$1#Villain");
-  return title;
-}
 
 export function GuideSelector({ planner }:Props) {
   const { advice, variants, chooseAdvice, guidance, route } = planner;

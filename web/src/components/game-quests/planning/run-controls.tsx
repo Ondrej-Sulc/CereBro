@@ -1,16 +1,16 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
 import {
-  ArrowLeft, ArrowUpRight, BookOpen, Check, ChevronDown, Copy, Flag, FolderOpen, Info, Link2, LockKeyhole, MousePointer2,
-  PencilLine, Plus, Save, Share2, ShieldCheck, Star, Target, Unlink,
+  ArrowLeft, ArrowUpRight, BookOpen, Check, ChevronDown, Copy, Flag, FolderOpen, Info, Link2, LockKeyhole,
+  PencilLine, Plus, Save, Share2, ShieldCheck, Star, Target, Unlink, X,
 } from "lucide-react";
 import { RUN_TITLE_MAX } from "@/lib/explorer-quest-runs/types";
 import type { PlanGuide } from "@/lib/explorer-planning/guide-types";
 import { planHref } from "./run-draft";
 import { ObjectivePreview } from "./objective-preview";
-import { GuideVideoLink, PlanDialog, guideLabels } from "./plan-ui";
+import { GuideVideoLink, PlanDialog, guideLabels, pairedTitle } from "./plan-ui";
 import type { Planner } from "./use-run-planner";
 import s from "./plan.module.css";
 import h from "./run-header.module.css";
@@ -207,12 +207,30 @@ function RouteOptions({ planner, onObjectives }: { planner:Planner; onObjectives
   </div>;
 }
 
+const introKey = "cerebro:explorer:plan-help-seen";
+
 export function RunHeader({ planner, onViewGuide }: { planner:Planner; onViewGuide:()=>void }) {
   const { source, saved, readOnly, draft, guide, route, advice, guideVideo, variants } = planner;
   const [dialog, open] = useState<"runs" | "share" | "objectives" | null>(null);
   const close = () => open(null);
   const [expanded, setExpanded] = useState(false);
+  const [intro, setIntro] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
   const detailsId = useId();
+  const firstPlan = !readOnly && !saved && !planner.runs.length && route.encounters.length > 0;
+  useEffect(() => {
+    if (!firstPlan) return;
+    let active = true;
+    queueMicrotask(() => {
+      if (!active) return;
+      try {
+        if (window.localStorage.getItem(introKey)) return;
+        window.localStorage.setItem(introKey,"1");
+        setIntro(true);
+      } catch { /* Help remains available from the toolbar without storage. */ }
+    });
+    return () => {active = false;};
+  }, [firstPlan]);
   const alternative = !readOnly && route.sections.some(section => section.kind === "choice" &&
     section.options.some(option => !option.locked && !option.selected));
   const hasSuggestions = !readOnly && guide.recommendations.length > 0;
@@ -220,15 +238,21 @@ export function RunHeader({ planner, onViewGuide }: { planner:Planner; onViewGui
   if (route.gates.length) notices.add(`Gates · ${route.gates.join(", ")}`);
   if (route.swapNodes.length) notices.add(`Champion swaps · ${route.swapNodes.length}`);
   const unknown = guide.championRequirement && !guide.championRequirement.resolved;
-  const hasNotes = alternative || hasSuggestions || notices.size > 0;
+  const steps = !readOnly && route.encounters.length > 0 && <span>
+    {alternative && "Tap a path to set your route. "}
+    {source.ref.kind === "tower" ? "Select a floor" : "Open a fight"}, tap <strong>Choose counter</strong>,
+    {" "}then <strong>{planner.profileId ? "Save run" : "Sign in to save"}</strong>.
+  </span>;
+  const hasNotes = !!steps || hasSuggestions || notices.size > 0;
   const hasGuide = !!(advice || guideVideo);
-  const label = hasGuide ? (hasNotes ? "Guide & notes" : "Guide") : unknown ? "Check entry rules" : "Route notes";
+  const label = readOnly ? (hasGuide ? "Guide & notes" : "Route notes")
+    : hasGuide ? (variants.length > 1 ? "Help & guides" : "Help & guide") : "Plan help";
   return <>
     <header className={h.header}>
       <div className={h.toolbar}>
         <QuestHeading source={source}/>
-        {(hasGuide || hasNotes) && <button type="button" className={h.reference} aria-expanded={expanded}
-          aria-controls={detailsId} onClick={() => setExpanded(value => !value)}>
+        {(hasGuide || hasNotes) && <button type="button" ref={trigger} className={h.reference} aria-expanded={expanded}
+          aria-controls={detailsId} onClick={() => { setIntro(false); setExpanded(value => !value); }}>
           {hasGuide ? <BookOpen size={17}/> : <Info size={16}/>}{label}<ChevronDown size={15}/>
         </button>}
         <RunActions planner={planner} onRuns={() => open("runs")} onShare={() => open("share")}/>
@@ -239,14 +263,26 @@ export function RunHeader({ planner, onViewGuide }: { planner:Planner; onViewGui
         <Link href="/planning/quests" prefetch={false} target="_blank" rel="noopener noreferrer">Check My Plans<ArrowUpRight size={13}/></Link>
       </p>}
       {unknown && <p className={s.rules}>Some champion restrictions can’t be verified here. Check your team against the in-game rules.</p>}
+      {intro && firstPlan && !expanded && <div className={h.hint}>
+        {steps}
+        <button type="button" aria-label="Dismiss planning tip" onClick={() => {
+          setIntro(false);
+          trigger.current?.focus({preventScroll:true});
+        }}><X size={16}/></button>
+      </div>}
       {(hasGuide || hasNotes) && <section className={h.details} id={detailsId} hidden={!expanded} aria-label={label}>
+        {steps}
+        {advice && <div className={h.guideInfo}>
+          <div>Active guide · <strong>{pairedTitle(advice)}</strong></div>
+          Optional tips and recommended counters appear where available.{" "}
+          {variants.length > 1 ? "Switching guides keeps your route and picks." : "Your route and picks stay unchanged."}
+        </div>}
         {hasGuide && <div className={h.links}>
           {advice && <button type="button" className={s.secondary} onClick={onViewGuide}>
-            <BookOpen size={16}/>{variants.length > 1 ? `Fight guides · ${variants.length}` : "View fight guide"}
+            <BookOpen size={16}/>{variants.length > 1 ? `Choose guide (${variants.length})` : "View fight guide"}
           </button>}
           {guideVideo && <GuideVideoLink url={guideVideo}/>}
         </div>}
-        {alternative && <span className={h.hint}><MousePointer2 size={14}/>Tap a path or fight to change your route</span>}
         {hasSuggestions && <section className={h.suggestions} aria-label="Suggested routes">
           {guide.recommendations.map(option => {
             const active = Object.entries(option.choices).every(([from,to]) => route.choices[from] === to);

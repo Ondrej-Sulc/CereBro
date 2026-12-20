@@ -95,9 +95,15 @@
   border-color:#236578;
   text-align:left;
 }
-.hint,.locked { gap:5px; color:var(--p-subtle); }
-.hint svg,.locked svg { flex:none; }
-.locked { color:var(--p-rose); }
+.hint { justify-content:space-between; color:#bed1e1; font-size:13px; }
+.hint button { display:grid; place-items:center; flex:0 0 44px; min-height:44px; border-radius:9px; }
+.hint button:hover { background:#142a40; }
+.hint strong,.details strong { color:#ecf5ff; font-weight:600; }
+.guideInfo { border-top:1px solid var(--p-line); padding-top:9px; }
+.guideInfo:first-child { border:0; padding:0; }
+.guideInfo strong { color:var(--p-gold); }
+.locked { gap:5px; color:var(--p-rose); }
+.locked svg { flex:none; }
 .suggestions button { min-height:40px; }
 .suggestions button:disabled { opacity:1; border-color:transparent; background:transparent; }
 .rename,.runOptions { display:grid; gap:8px; grid-template-columns:minmax(0,1fr) auto; align-items:end; }
@@ -135,7 +141,7 @@
   }
   .actions .save { min-width:94px; }
   .actions .share svg { display:none; }
-  .hint,.locked { font-size:12px; }
+  .locked { font-size:12px; }
 }
 @media (max-width:375px) {
   .reference > svg:first-child,.runMenu > svg:first-child { display:none; }
