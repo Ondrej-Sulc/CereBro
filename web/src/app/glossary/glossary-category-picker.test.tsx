@@ -12,7 +12,7 @@ vi.mock('next/link', () => ({ default: ({ prefetch, onClick, ...props }: AnchorH
 
 const examples = ['Bleed', 'Shock', 'Incinerate'].map((name, id) => ({ id, name, color: '#fc1919', iconUrl: null }));
 const categories = ['Power Control (Self)', 'Evasion Counters', 'Power Control (Opponent)', 'Damage Over Time (DoT)', 'New category']
-  .map((name, index) => ({ id: index + 1, name, description: null, _count: { abilities: index + 3 }, examples }));
+  .map((name, index) => ({ id: index + 1, name, description: '', _count: { abilities: index + 3 }, examples }));
 let container: HTMLDivElement;
 let root: ReturnType<typeof createRoot>;
 beforeEach(() => {
