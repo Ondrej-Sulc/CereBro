@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 import { effectIconSymbols } from "@/lib/effect-icons";
 import { EffectIconProvider } from "./effect-icon-provider";
 import { EffectGlyph } from "./effect-glyph";
+import styles from "./effect-glyph.module.css";
 
 function render(props: Parameters<typeof EffectGlyph>[0]) {
   const host = document.createElement("div");
@@ -57,6 +58,23 @@ describe("EffectGlyph", () => {
     expect(render({ ...props, name: "Death Counters", kind: "category" }).dataset.variant).toBeUndefined();
   });
 
+  it.each([24, 60])("uses Bleed artwork and hue for the %ipx reduction badge", size => {
+    const props = { variant: "badge", name: "Bleed Duration Reduction", size } as const;
+    const glyph = render({ ...props, color: "#b8c5d6" });
+    expect(glyph.style.width).toBe(`${size}px`);
+    expect(glyph.style.color).toBe("rgb(247, 24, 23)");
+    expect(glyph.querySelector("img")?.getAttribute("src")).toBe("/api/game-icons/glossary-icons/bleed.svg");
+    expect(glyph.querySelector(".lucide-arrow-down")).toBeTruthy();
+  });
+
+  it("only falls back to the family hue for badges without a game color", () => {
+    const props = { variant: "badge", name: "Bleed Duration Reduction" } as const;
+    expect(render(props).style.color).toBe("rgb(247, 24, 23)");
+    expect(render({ ...props, color: "#cc3344" }).style.color).toBe("rgb(204, 51, 68)");
+    expect(render({ ...props, variant: "plain" }).style.color).toBe("");
+    expect(render({ ...props, name: "Unlisted" }).style.color).toBe("rgb(184, 197, 214)");
+  });
+
   it("falls back to the mechanic on image failure and loads changed artwork", async () => {
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
     const host = document.createElement("div");
@@ -104,13 +122,13 @@ describe("EffectGlyph", () => {
     expect(resistance.querySelectorAll("svg path")).toHaveLength(2);
   });
 
-  it("distinguishes all four changes to a base effect even without color", () => {
-    const changes = ["Increased Ability Accuracy", "Power Gain Reduction", "Cannot be Evaded", "Remove Stun"];
+  it("keeps all changes in a separate medallion and distinguishes them without color", () => {
+    const changes = ["Increased Ability Accuracy", "Power Gain Reduction", "Cannot be Evaded", "Remove Stun", "Poison Duration"];
     const glyphs = changes.map(name => render({ name }));
-    expect(glyphs.map(glyph => glyph.dataset.modifier)).toEqual(["up", "down", "slash", "remove"]);
-    const marks = glyphs.map(glyph => glyph.querySelector("svg")?.innerHTML);
+    expect(glyphs.map(glyph => glyph.dataset.modifier)).toEqual(["up", "down", "slash", "remove", "duration"]);
+    const marks = glyphs.map(glyph => glyph.querySelector(`.${styles.base} + svg.${styles.badge}`)?.innerHTML);
     expect(marks.every(Boolean)).toBe(true);
-    expect(new Set(marks).size).toBe(4);
+    expect(new Set(marks).size).toBe(changes.length);
   });
 
   it("always displays a symbol for an unrecognized effect", () => {

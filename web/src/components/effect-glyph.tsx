@@ -15,7 +15,7 @@ import {
   Mountain, MountainSnow, MoveRight, OctagonMinus, Orbit, Pause, PawPrint, PersonStanding, Pill, Rabbit,
   Radar, Radiation, Radio, RadioTower, RefreshCcw, RefreshCw, Replace, Scale, ScanEye, ScanFace,
   ScanSearch, Search, Shield, ShieldCheck, ShieldHalf, ShieldOff, ShieldPlus, ShieldX, Shrub, Skull,
-  Snowflake, Spade, Sparkle, Sparkles, Squirrel, Star, Sun, Sword, Swords, Target, Timer, Torus, Triangle,
+  Slash, Snowflake, Spade, Sparkle, Sparkles, Squirrel, Star, Sun, Sword, Swords, Target, Timer, Torus, Triangle,
   TriangleAlert, Unlink, Unplug, UserRound, Users, VenetianMask, Wand, WandSparkles, Waves, Waypoints,
   Webhook, Wind, X, Zap,
   type LucideIcon,
@@ -175,24 +175,20 @@ const symbols: Record<EffectIconSymbol, LucideIcon> = {
 };
 
 type Modifier = NonNullable<EffectIcon["modifier"]>;
+const defaultBadgeColor = "#b8c5d6";
 
 function ModifierMark({ modifier }: { modifier: Modifier }) {
-  if (modifier === "duration") return <Clock className={styles.badge} strokeWidth={3} />;
-  if (modifier === "slash") {
-    return <svg className={styles.slash} viewBox="0 0 24 24" strokeLinecap="round">
-      <path d="M3 21 21 3" stroke="#081524" strokeWidth="5" />
-      <path d="M3 21 21 3" stroke="#ff9b98" strokeWidth="2.6" />
-    </svg>;
-  }
+  if (modifier === "duration") return <Clock className={styles.badge} viewBox="-3 -3 30 30" strokeWidth={3} />;
+  if (modifier === "slash") return <Slash className={styles.badge} viewBox="-7 -7 38 38" strokeWidth={7} />;
   if (modifier === "immunity" || modifier === "resistance") {
-    return <svg className={styles.badge} viewBox="0 0 24 24">
-      <path d="M12 2 21 6v6q0 6-9 10-9-4-9-10V6Z" stroke="currentColor" strokeWidth="2"
+    return <svg className={styles.badge} viewBox="-4 -4 32 32">
+      <path d="M12 2 21 6v6q0 6-9 10-9-4-9-10V6Z" stroke="currentColor" strokeWidth="3" strokeLinejoin="round"
         fill={modifier === "immunity" ? "currentColor" : "none"} />
       {modifier === "resistance" && <path d="M12 2v20q-9-4-9-10V6Z" fill="currentColor" />}
     </svg>;
   }
   const Mark = { up: ArrowUp, down: ArrowDown, remove: X }[modifier];
-  return <Mark className={styles.badge} strokeWidth={4} />;
+  return <Mark className={styles.badge} strokeWidth={4.5} />;
 }
 
 /** Decorative only. Keep the effect name and kind in the surrounding label. */
@@ -204,10 +200,11 @@ export function EffectGlyph({ size = 18, color, className = "", variant = "plain
 }) {
   const stored = useEffectIconOverride(input.name);
   const [failedUrl, setFailedUrl] = useState<string>();
-  const { url, symbol, modifier, source } = resolveEffectIcon({
+  const { url, symbol, modifier, source, baseColor } = resolveEffectIcon({
     ...input, override: input.override === undefined ? stored : input.override,
   });
   const badge = variant === "badge" && input.kind !== "category";
+  const hue = badge && (!color || color === defaultBadgeColor) ? baseColor ?? defaultBadgeColor : color;
   const src = url && gameIconMaskUrl(url);
   const mask = src && !badge && `url(${JSON.stringify(src)}) center / contain no-repeat`;
   // A missing file must still leave a visible mark, including for automatic and saved artwork.
@@ -215,7 +212,7 @@ export function EffectGlyph({ size = 18, color, className = "", variant = "plain
   const Icon = symbols[symbol ?? fallback?.symbol ?? "generic"];
   return <span aria-hidden="true" className={`${styles.glyph} ${className}`} data-effect-icon={source}
     data-variant={badge ? "badge" : undefined} data-modifier={modifier}
-    style={{ width: size, height: size, color: color ?? (badge ? "#b8c5d6" : undefined) }}>
+    style={{ width: size, height: size, color: hue }}>
     {mask
       ? <span className={styles.base} style={{ display: "block", backgroundColor: "currentColor", mask, WebkitMask: mask }} />
       : src && !fallback

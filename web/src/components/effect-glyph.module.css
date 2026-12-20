@@ -2,21 +2,17 @@
   position: relative;
   display: inline-flex;
   flex: none;
+  overflow: visible;
   vertical-align: middle;
   pointer-events: none;
 }
 
-.glyph > .base, .glyph > .slash {
+.glyph > .base {
   width: 100%;
   height: 100%;
 }
 
-.glyph > .slash {
-  position: absolute;
-  inset: 0;
-}
-
-.glyph[data-modifier]:not([data-modifier="slash"]) > .base {
+.glyph[data-modifier] > .base {
   width: 85%;
   height: 85%;
 }
@@ -40,29 +36,27 @@
 
 .glyph[data-variant="badge"] > img.base { filter: brightness(0) invert(1); }
 
-.glyph[data-variant="badge"][data-modifier]:not([data-modifier="slash"]) > .base {
-  width: 70%;
-  height: 70%;
+.glyph[data-variant="badge"][data-modifier] > .base {
+  width: 74%;
+  height: 74%;
   transform: translate(-5%, -5%);
 }
 
-.glyph[data-variant="badge"] > .badge {
-  width: 51%;
-  height: 51%;
-}
-
-.glyph > .badge {
+/* Size against the rendered glyph, including in compact tiles that cap its diameter. */
+.glyph[data-modifier] > .badge {
+  --diameter: max(10px, 40% + 3px);
   position: absolute;
-  right: -6%;
-  bottom: -6%;
-  width: 62%;
-  height: 62%;
+  right: min(-4px, -8%);
+  bottom: min(-4px, -8%);
+  width: var(--diameter);
+  height: var(--diameter);
   border-radius: 50%;
-  background: #081524;
-  color: #ff9b98;
+  color: #081524;
+  background: #ff938e;
+  box-shadow: 0 0 0 1.5px currentColor;
 }
 
-.glyph[data-modifier="up"] > .badge { color: #7dffbd; }
-.glyph[data-modifier="duration"] > .badge { color: #c4d7ff; }
-.glyph[data-modifier="immunity"] > .badge { color: #90ecff; }
-.glyph[data-modifier="resistance"] > .badge { color: #ffda84; }
+.glyph[data-modifier="up"] > .badge { background: #7dffbd; }
+.glyph[data-modifier="duration"] > .badge { background: #c4d7ff; }
+.glyph[data-modifier="immunity"] > .badge { background: #90ecff; }
+.glyph[data-modifier="resistance"] > .badge { background: #ffda84; }
