@@ -6,6 +6,7 @@ import { AbilityList } from "./ability-list"
 import { ensureAdmin } from "../actions"
 import { AdminTabs } from "@/app/admin/components/admin-tabs"
 import { TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { getEffectIconOverrides } from "@/lib/effect-icon-overrides"
 
 export const metadata: Metadata = {
   title: "Abilities & Categories - CereBro",
@@ -16,7 +17,9 @@ export const metadata: Metadata = {
 export default async function AdminAbilitiesPage() {
   await ensureAdmin("MANAGE_CHAMPIONS")
 
-  const [categories, abilities] = await Promise.all([getAbilityCategories(), getAbilities()])
+  const [categories, abilities, iconOverrides] = await Promise.all([
+    getAbilityCategories(), getAbilities(), getEffectIconOverrides(),
+  ])
 
   return (
     <div className="space-y-6">
@@ -31,7 +34,11 @@ export default async function AdminAbilitiesPage() {
           <CategoryList initialCategories={categories} />
         </TabsContent>
         <TabsContent value="abilities" className="mt-6">
-          <AbilityList initialAbilities={abilities} allCategories={categories.map(c => ({ id: c.id, name: c.name }))} />
+          <AbilityList
+            initialAbilities={abilities}
+            iconOverrides={iconOverrides}
+            allCategories={categories.map(c => ({ id: c.id, name: c.name }))}
+          />
         </TabsContent>
       </AdminTabs>
     </div>

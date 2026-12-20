@@ -6,6 +6,9 @@ import {
     AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
 import { useState } from "react"
+import { EffectGlyph } from "@/components/effect-glyph"
+import type { EffectIconOverride } from "@/lib/effect-icons"
+import { EffectIconPicker } from "./effect-icon-picker"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -38,6 +41,7 @@ type Ability = {
     name: string;
     description: string | null;
     emoji: string | null;
+    iconUrl: string | null;
     categories: { id: number; name: string }[];
     _count: { champions: number };
 }
@@ -69,8 +73,14 @@ function DiscordEmoji({ emoji, className }: { emoji: string | null, className?: 
     return <span className={cn("text-lg inline-block text-center", className)}>{emoji}</span>;
 }
 
-export function AbilityList({ initialAbilities, allCategories }: { initialAbilities: Ability[], allCategories: Category[] }) {
+export function AbilityList({ initialAbilities, allCategories, iconOverrides }: {
+    initialAbilities: Ability[]
+    allCategories: Category[]
+    iconOverrides: Record<string, EffectIconOverride & { abilityId?: number }>
+}) {
     const abilities = initialAbilities;
+    const [iconTarget, setIconTarget] = useState<{ ability: Ability; trigger: HTMLButtonElement } | null>(null)
+    const overrideFor = (name: string) => Object.hasOwn(iconOverrides, name) ? iconOverrides[name] : null
     const params = useSearchParams()
     const initialAbility = abilities.find(ability => ability.id === Number(params.get("ability"))) ?? null
     const [isDialogOpen, setIsDialogOpen] = useState(!!initialAbility)
@@ -152,9 +162,31 @@ export function AbilityList({ initialAbilities, allCategories }: { initialAbilit
         }
     }
 
+    function iconButton(ability: Ability) {
+        const override = overrideFor(ability.name)
+        return (
+            <button
+                type="button"
+                aria-label={`Edit icon for ${ability.name} (${override ? "overridden" : "automatic"})`}
+                aria-haspopup="dialog"
+                title={override ? "Edit overridden icon" : "Edit automatic icon"}
+                className={cn(
+                    "relative grid size-11 place-items-center rounded-lg border transition-colors hover:border-primary focus-visible:ring-2 focus-visible:ring-ring",
+                    override ? "border-primary/50 bg-primary/10 text-primary" : "bg-muted/40"
+                )}
+                onClick={event => setIconTarget({ ability, trigger: event.currentTarget })}
+            >
+                <EffectGlyph name={ability.name} iconUrl={ability.iconUrl} size={22}
+                    categories={ability.categories.map(c => c.name)} override={override} />
+                <Edit2 className="absolute -bottom-1 -right-1 size-4 rounded-full border bg-card p-0.5" />
+            </button>
+        )
+    }
+
     const [scope, setScope] = useState("all")
     const query = searchQuery.trim().toLowerCase()
     const filteredAbilities = abilities.filter(ability => {
+        if (scope === "overridden" && !overrideFor(ability.name)) return false
         if (scope === "unused" && ability._count.champions) return false
         if (scope === "uncategorized" && ability.categories.length) return false
         return [ability.name, ability.description, ...ability.categories.map(c => c.name)]
@@ -173,8 +205,9 @@ export function AbilityList({ initialAbilities, allCategories }: { initialAbilit
                         className="pl-9 bg-card"
                     />
                 </div>
-                <select className="h-10 rounded-md border bg-card px-3 text-sm" aria-label="Ability links" value={scope} onChange={event => setScope(event.target.value)}>
+                <select className="h-10 rounded-md border bg-card px-3 text-sm" aria-label="Filter abilities" value={scope} onChange={event => setScope(event.target.value)}>
                     <option value="all">All abilities</option>
+                    <option value="overridden">Overridden icons</option>
                     <option value="uncategorized">No category</option>
                     <option value="unused">No linked champions</option>
                 </select>
@@ -185,38 +218,37 @@ export function AbilityList({ initialAbilities, allCategories }: { initialAbilit
             </div>
 
             <div className="border rounded-xl bg-card shadow-sm overflow-hidden">
-                <Table>
+                <Table className="table-fixed md:table-auto">
                     <TableHeader className="bg-muted/50">
                         <TableRow>
-                            <TableHead className="w-[300px]">Ability</TableHead>
-                            <TableHead>Categories</TableHead>
-                            <TableHead className="w-[150px] text-center">Linked Champions</TableHead>
-                            <TableHead className="w-[100px] text-right">Actions</TableHead>
+                            <TableHead className="w-16 text-center">Icon</TableHead>
+                            <TableHead className="md:w-[300px]">Ability</TableHead>
+                            <TableHead className="hidden md:table-cell">Categories</TableHead>
+                            <TableHead className="hidden w-[150px] text-center md:table-cell">Linked Champions</TableHead>
+                            <TableHead className="w-[88px] text-right md:w-[100px]">Actions</TableHead>
                         </TableRow>
                     </TableHeader>
                     <TableBody>
                         {filteredAbilities.map((ability) => (
                             <TableRow key={ability.id} className="group">
+                                <TableCell>{iconButton(ability)}</TableCell>
                                 <TableCell>
                                     <div className="flex items-center gap-3">
-                                        <div className="w-8 h-8 rounded-md bg-muted/50 border flex items-center justify-center shrink-0 shadow-inner">
-                                            {ability.emoji ? (
-                                                <DiscordEmoji emoji={ability.emoji} />
-                                            ) : (
-                                                <Sparkles className="w-4 h-4 text-muted-foreground/30" />
-                                            )}
-                                        </div>
+                                        {ability.emoji && <DiscordEmoji emoji={ability.emoji} className="hidden shrink-0 md:inline-block" />}
                                         <div className="min-w-0">
-                                            <div className="font-medium truncate">{ability.name}</div>
+                                            <div className="font-medium break-words">{ability.name}</div>
                                             {ability.description && (
                                                 <div className="text-xs text-muted-foreground truncate max-w-[200px] xl:max-w-[300px]" title={ability.description}>
                                                     {ability.description}
                                                 </div>
                                             )}
+                                            <div className="text-xs text-muted-foreground break-words md:hidden">
+                                                {ability._count.champions} linked · {ability.categories.map(c => c.name).join(", ") || "Uncategorized"}
+                                            </div>
                                         </div>
                                     </div>
                                 </TableCell>
-                                <TableCell>
+                                <TableCell className="hidden md:table-cell">
                                     <div className="flex flex-wrap gap-1">
                                         {ability.categories.length > 0 ? (
                                             ability.categories.map(c => (
@@ -229,7 +261,7 @@ export function AbilityList({ initialAbilities, allCategories }: { initialAbilit
                                         )}
                                     </div>
                                 </TableCell>
-                                <TableCell className="text-center">
+                                <TableCell className="hidden text-center md:table-cell">
                                     <span className="inline-flex items-center justify-center bg-primary/10 text-primary rounded-full px-2.5 py-0.5 text-xs font-semibold">
                                         {ability._count.champions}
                                     </span>
@@ -248,7 +280,7 @@ export function AbilityList({ initialAbilities, allCategories }: { initialAbilit
                         ))}
                         {filteredAbilities.length === 0 && (
                             <TableRow>
-                                <TableCell colSpan={4} className="h-32 text-center text-muted-foreground">
+                                <TableCell colSpan={5} className="h-32 text-center text-muted-foreground">
                                     <div className="flex flex-col items-center justify-center gap-2">
                                         <Sparkles className="w-8 h-8 opacity-20" />
                                         <p>No abilities found.</p>
@@ -259,6 +291,16 @@ export function AbilityList({ initialAbilities, allCategories }: { initialAbilit
                     </TableBody>
                 </Table>
             </div>
+
+            {iconTarget && (
+                <EffectIconPicker
+                    ability={iconTarget.ability}
+                    trigger={iconTarget.trigger}
+                    abilities={abilities}
+                    current={overrideFor(iconTarget.ability.name)}
+                    onClose={() => setIconTarget(null)}
+                />
+            )}
 
             <AlertDialog open={!!deleting} onOpenChange={open => { if (!open) setDeleting(null) }}>
                 <AlertDialogContent>
