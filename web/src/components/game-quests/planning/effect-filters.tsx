@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ListChecks, Search, X } from "lucide-react";
-import { gameIconMaskUrl } from "@/lib/game-icon-url";
+import { EffectGlyph } from "@/components/effect-glyph";
 import { loadRunEffects, type RunEffect, type RunEffectIndex } from "@/lib/explorer-quest-runs/effects";
 import s from "./plan.module.css";
 import f from "./effect-filters.module.css";
@@ -28,10 +28,15 @@ function labelFor(effect:RunEffect) {
   return `${kind[0].toUpperCase()+kind.slice(1)} · ${effectName(effect)}`;
 }
 
-function EffectIcon({effect:{iconUrl}}:{effect:RunEffect}) {
-  if (!iconUrl) return null;
-  const mask = `url(${JSON.stringify(gameIconMaskUrl(iconUrl))}) center / contain no-repeat`;
-  return <span aria-hidden="true" className={f.icon} style={{mask,WebkitMask:mask}}/>;
+function useEffectCategories(index:RunEffectIndex | null) {
+  return useMemo(() => {
+    const categories:Record<number,string[]> = {};
+    for (const effect of index?.effects ?? []) {
+      if (effect.kind !== "category") continue;
+      for (const id of effect.members) (categories[id] ??= []).push(effect.name);
+    }
+    return categories;
+  },[index]);
 }
 
 type Selection = {
@@ -44,6 +49,7 @@ export function SelectedFilters({index,selected,toggle,removeEligible,strip=fals
   removeEligible?:()=>void; strip?:boolean;
 }) {
   const chips = useRef<HTMLDivElement>(null);
+  const categories = useEffectCategories(index);
   const removed = useRef<number | null>(null);
   const lastCount = useRef(selected.length);
   useLayoutEffect(() => {
@@ -86,7 +92,7 @@ export function SelectedFilters({index,selected,toggle,removeEligible,strip=fals
         if (strip) removed.current = position;
         toggle(id);
       }}>
-        <EffectIcon effect={effect}/>{label}<X size={14} aria-hidden="true"/>
+        <EffectGlyph {...effect} categories={categories[id]} size={16}/>{label}<X size={14} aria-hidden="true"/>
       </button>;
     })}
   </div>;
@@ -101,6 +107,7 @@ export function EffectFilters({id,index,selected,toggle,loaded,clear,show,count,
   const [failed,setFailed] = useState(false);
   const [attempt,setAttempt] = useState(0);
   const panel = useRef<HTMLElement>(null);
+  const categories = useEffectCategories(index);
   const list = useRef<HTMLDivElement>(null);
   // Keep the keyboard closed on touch devices until the user chooses to search.
   useLayoutEffect(() => { panel.current?.focus({preventScroll:true}); },[attempt]);
@@ -166,7 +173,7 @@ export function EffectFilters({id,index,selected,toggle,loaded,clear,show,count,
               {group.ids.map(id => <label key={id}>
                 <input type="checkbox" checked={selected.includes(id)} aria-label={labelFor(index.effects[id])}
                   onChange={() => toggle(id)}/>
-                <EffectIcon effect={index.effects[id]}/>{effectName(index.effects[id])}
+                <EffectGlyph {...index.effects[id]} categories={categories[id]} size={16}/>{effectName(index.effects[id])}
               </label>)}
             </div>
           </fieldset>)}

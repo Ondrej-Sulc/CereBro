@@ -103,10 +103,10 @@ describe("Quest champion filters",() => {
 
   it("distinguishes Bleed effects and combines all selected effects with source, class and tag",async () => {
     await click(named("Filters"));
-    const icon = 'span[aria-hidden="true"]';
+    const icon = '[aria-hidden="true"][data-effect-icon] > span';
     const mask = "/api/game-icons/game-effect-icons/bleed.svg";
     expect(named("Immunity · Bleed").parentElement?.querySelector<HTMLElement>(icon)?.style.mask).toContain(mask);
-    expect(named("Ability · Fury").parentElement?.querySelector(icon)).toBeNull();
+    expect(named("Ability · Fury").parentElement?.querySelector('[aria-hidden="true"][data-effect-icon]')).toBeTruthy();
     expect(request).toHaveBeenCalledWith("/api/champions/quest-effects",expect.anything());
     await enter("Find an effect","bleed");
     expect(named("Ability · Bleed")).toBeTruthy();
@@ -137,6 +137,25 @@ describe("Quest champion filters",() => {
     expect(results()).toContain("Charlie");
     expect(results()).toContain("Delta");
     expect(request).toHaveBeenCalledTimes(1);
+  });
+
+  it("uses the same category glyph on unillustrated members, categories and both selected strips",async () => {
+    request.mockResolvedValueOnce({ok:true,json:async () => ({
+      effects:[{kind:"ability",name:"Unlisted"}, {kind:"category",name:"Death Counters",members:[0]}],
+      champions:{"1":[0]},
+    })});
+    await click(named("Filters"));
+    const selector = '[data-effect-icon="category"] > svg';
+    const category = named("Category · Death Counters");
+    const ability = named("Ability · Unlisted");
+    const symbol = category.parentElement?.querySelector(selector)?.innerHTML;
+    expect(symbol).toBeTruthy();
+    expect(ability.parentElement?.querySelector(selector)?.innerHTML).toBe(symbol);
+    await click(category);
+    await click(ability);
+    expect(named("Selected filters").querySelectorAll(selector)).toHaveLength(2);
+    await click("Show 1 champion");
+    expect(named("Selected filters").querySelectorAll(selector)).toHaveLength(2);
   });
 
   it("searches and combines categories with effects on one copy, keeping the checklist in place",async () => {
