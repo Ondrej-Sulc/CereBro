@@ -40,24 +40,30 @@ export type GlossaryChampion = Omit<GlossaryChampionInput, 'abilities' | 'isPlay
 /** Shared canonical projection validates summaries and resistance receipts. Never classify by display name. */
 export function projectGlossaryChampions(champions: GlossaryChampionInput[], evidence: EffectEvidenceRecord[], effectId: number, filters: GlossaryFilters) {
   const groups: Record<GlossaryGroup, GlossaryChampion[]> = { ABILITY: [], IMMUNITY: [], RESISTANCE: [] };
+  const available = new Set<GlossaryGroup>();
   for (const champion of champions) {
     const stars = getObtainableStarLevels(champion);
-    if (!champion.isPlayable || !stars.length || (filters.stars && !stars.some(star => star === Number(filters.stars)))
+    if (!champion.isPlayable || !stars.length) continue;
+    // Only valid public sources establish availability, before any user filters.
+    const effects = projectChampionEffects(champion.abilities, evidence).filter(effect => effect.ability.id === effectId
+      && stars.some(star => isChampionKitSourceAvailableAtRarity(effect.source, star)));
+    for (const effect of effects) available.add(effect.type);
+    if ((filters.stars && !stars.some(star => star === Number(filters.stars)))
       || (filters.championClass && champion.class !== filters.championClass)
       || (filters.q && !champion.name.toLowerCase().includes(filters.q.toLowerCase()))) continue;
-    const effects = projectChampionEffects(champion.abilities, evidence).filter(effect => effect.ability.id === effectId
-      && stars.some(star => isChampionKitSourceAvailableAtRarity(effect.source, star))
-      && (!filters.stars || isChampionKitSourceAvailableAtRarity(effect.source, Number(filters.stars))));
     for (const group of GLOSSARY_GROUPS) {
-      const applications = effects.filter(effect => effect.type === group.id && (group.id !== 'ABILITY'
-        || ((!filters.form || effect.effectForm === filters.form) && (!filters.direction || effect.effectDirection === filters.direction))));
+      const applications = effects.filter(effect => effect.type === group.id
+        && (!filters.stars || isChampionKitSourceAvailableAtRarity(effect.source, Number(filters.stars)))
+        && (group.id !== 'ABILITY'
+          || ((!filters.form || effect.effectForm === filters.form) && (!filters.direction || effect.effectDirection === filters.direction))));
       if (!applications.length) continue;
       groups[group.id].push({ id: champion.id, name: champion.name, slug: champion.slug, class: champion.class,
         images: champion.images, obtainable: champion.obtainable, stars: [...stars], applications });
     }
   }
   for (const group of GLOSSARY_GROUPS) groups[group.id].sort((a, b) => a.name.localeCompare(b.name, 'en') || a.id - b.id);
-  return groups;
+  const availableGroups = GLOSSARY_GROUPS.filter(group => available.has(group.id));
+  return { groups, availableGroups };
 }
 
 export function glossaryPage<T>(rows: T[], requested: number, size: number) {

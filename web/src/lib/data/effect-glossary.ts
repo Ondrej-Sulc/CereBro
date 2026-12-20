@@ -125,9 +125,12 @@ export async function loadGlossaryDetail(identity: string, params: GlossaryParam
     row.abilities.push(link);
     championRows.set(link.championId, row);
   }
-  const groups = projectGlossaryChampions([...championRows.values()], evidence, effect.id, filters);
-  const group = filters.group || (groups.ABILITY.length ? 'ABILITY' : groups.IMMUNITY.length ? 'IMMUNITY' : groups.RESISTANCE.length ? 'RESISTANCE' : 'ABILITY');
-  const results = glossaryPage(groups[group], filters.page, 12);
+  const { groups, availableGroups } = projectGlossaryChampions([...championRows.values()], evidence, effect.id, filters);
+  const selected = availableGroups.find(item => item.id === filters.group)
+    ?? availableGroups.find(item => groups[item.id].length)
+    ?? availableGroups.at(0);
+  const group: typeof filters.group = selected?.id ?? '';
+  const results = glossaryPage(group ? groups[group] : [], filters.page, 12);
   const texts = results.rows.length ? await prisma.championAbilityText.findMany({ where: { championId: { in: results.rows.map(row => row.id) } }, select: { id: true, championId: true, title: true, group: true, sortOrder: true, template: true } }) : [];
   const synergyChampionIds = results.rows.filter(row => row.applications.some(isSynergyApplication)).map(row => row.id);
   const synergyRows = synergyChampionIds.length ? await prisma.gameSynergy.findMany({
@@ -174,7 +177,7 @@ export async function loadGlossaryDetail(identity: string, params: GlossaryParam
     const synergyGroups = synergyEffect ? groupChampionKitSources(synergyEffect, view, [...synergyView.owned, ...synergyView.incoming], { championName: champion.name }) : [];
     return { ...champion, applications, synergySources: synergyEffect && synergyGroups.length ? { effect: synergyEffect, groups: synergyGroups } : null };
   });
-  return { effect, filters: { ...filters, group, page: results.page }, counts: { ABILITY: groups.ABILITY.length, IMMUNITY: groups.IMMUNITY.length, RESISTANCE: groups.RESISTANCE.length }, results: { ...results, rows } };
+  return { effect, availableGroups, filters: { ...filters, group, page: results.page }, counts: { ABILITY: groups.ABILITY.length, IMMUNITY: groups.IMMUNITY.length, RESISTANCE: groups.RESISTANCE.length }, results: { ...results, rows } };
 }
 export type GlossaryDetail = NonNullable<Awaited<ReturnType<typeof loadGlossaryDetail>>>;
 export type GlossaryCatalog = Awaited<ReturnType<typeof loadEffectGlossary>>;

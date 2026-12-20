@@ -102,12 +102,33 @@ describe('glossary read boundaries', () => {
     expect(data.searchOptions.every(option => !Object.hasOwn(option, 'searchText'))).toBe(true);
   });
   it('restricts details to the exact effect and public champion sources', async () => {
-    const data = await loadGlossaryDetail('5', {});
+    const data = await loadGlossaryDetail('5', { group: 'IMMUNITY' });
+    expect(data?.availableGroups).toEqual([]);
+    expect(data?.filters.group).toBe('');
     expect(data?.counts).toEqual({ ABILITY: 0, IMMUNITY: 0, RESISTANCE: 0 });
     expect(db.championAbilityLink.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: {
       champion: { isPlayable: true }, OR: [{ abilityId: 5 }, { resistances: { some: { effectId: 5 } } }],
     } }));
     expect(db.championAbilityText.findMany).not.toHaveBeenCalled();
+  });
+  it('keeps filtered groups selectable and recovers unavailable deep links with a matching group', async () => {
+    const champion = { id: 1, name: 'Owner', slug: 'owner', class: 'SCIENCE', images: {}, obtainable: ['7*'], isPlayable: true };
+    const source = { championId: 1, abilityId: 5, source: 'While blocking', effectForm: 'DEBUFF', effectDirection: 'GAIN', ability: effect, champion, synergyChampions: [], resistances: [] };
+    const immunity = { ...source, id: 1, type: 'IMMUNITY' };
+    db.championAbilityLink.findMany.mockResolvedValue([immunity, { ...source, id: 2, type: 'ABILITY' }]);
+    const filtered = await loadGlossaryDetail('5', { group: 'ABILITY', form: 'BUFF' });
+    expect(filtered?.availableGroups.map(group => group.id)).toEqual(['ABILITY', 'IMMUNITY']);
+    expect(filtered?.counts).toEqual({ ABILITY: 0, IMMUNITY: 1, RESISTANCE: 0 });
+    expect(filtered?.filters.group).toBe('ABILITY');
+    expect(filtered?.results.rows).toEqual([]);
+    const fallback = await loadGlossaryDetail('5', { group: 'RESISTANCE', form: 'BUFF' });
+    expect(fallback?.filters.group).toBe('IMMUNITY');
+    expect(fallback?.results.total).toBe(1);
+    db.championAbilityLink.findMany.mockResolvedValue([immunity]);
+    const noMatches = await loadGlossaryDetail('5', { group: 'ABILITY', q: 'missing', page: '2' });
+    expect(noMatches?.availableGroups.map(group => group.id)).toEqual(['IMMUNITY']);
+    expect(noMatches?.filters).toMatchObject({ group: 'IMMUNITY', q: 'missing', page: 1 });
+    expect(noMatches?.results.total).toBe(0);
   });
   it('uses only the explicitly bound imported palette, retaining neutral fallback for absent colors', async () => {
     db.ability.findMany.mockResolvedValue([{ ...effect, gameGlossaryTerm: { description: null, iconUrl: '/bleed.svg', raw: { color_primary: 'f71817', color_secondary: 'fbc6c6' } } },

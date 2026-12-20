@@ -5,7 +5,7 @@ import { Children, isValidElement, type ComponentProps, type ReactElement, type 
 import { GlossaryCatalogView, GlossaryDetailView } from './glossary-views';
 import { EffectIconProvider } from '@/components/effect-icon-provider';
 import { GlossarySearchForm } from './glossary-search-form';
-import { normalizeGlossaryFilters } from '@/lib/effect-glossary';
+import { GLOSSARY_GROUPS, normalizeGlossaryFilters } from '@/lib/effect-glossary';
 import type { GlossaryDetail } from '@/lib/data/effect-glossary';
 
 vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(), useRouter: () => ({ push: vi.fn() }) }));
@@ -15,7 +15,7 @@ function documentFor(html: string) { return new DOMParser().parseFromString(html
 
 function sourceCardDetail(): GlossaryDetail {
   const application = { id: 40, championId: 1, type: 'ABILITY' as const, ability: { id: 5, name: 'Indestructible' }, source: 'The complete source has a longer native explanation.', effectForm: 'PASSIVE' as const, effectDirection: 'GAIN' as const, overviewSummary: 'Gain Indestructible while blocking.', synergyChampions: [], sourceHref: '/champions/gentle?tab=abilities&ability=one#ability-record-one', sourceLabel: 'Read source', requirements: null };
-  return { effect, filters: { ...normalizeGlossaryFilters({}), group: 'ABILITY' }, counts: { ABILITY: 2, IMMUNITY: 0, RESISTANCE: 0 }, results: { page: 1, pages: 1, total: 2, size: 12, rows: [
+  return { effect, filters: { ...normalizeGlossaryFilters({}), group: 'ABILITY' }, availableGroups: [GLOSSARY_GROUPS[0]], counts: { ABILITY: 2, IMMUNITY: 0, RESISTANCE: 0 }, results: { page: 1, pages: 1, total: 2, size: 12, rows: [
     { id: 1, name: 'Gentle', slug: 'gentle', class: 'MUTANT', images: {}, obtainable: ['7*'], stars: [7], synergySources: null, applications: [application] },
     { id: 2, name: 'Heimdall', slug: 'heimdall', class: 'COSMIC', images: {}, obtainable: ['7*'], stars: [7], synergySources: null, applications: [{ ...application, id: 41, championId: 2, sourceHref: '/champions/heimdall?tab=abilities&ability=two#ability-record-two' }] },
   ] } };
@@ -68,10 +68,14 @@ describe('glossary rendered behavior', () => {
     const returnTo = '/glossary?q=bleed&category=7&page=2#effects-results';
     expect(detailUrl.searchParams.get('returnTo')).toBe(returnTo);
     const detail = sourceCardDetail();
+    detail.availableGroups = GLOSSARY_GROUPS.slice(0, 2);
     detail.filters = { ...normalizeGlossaryFilters(Object.fromEntries(detailUrl.searchParams)), group: 'ABILITY' };
     const doc = documentFor(renderToStaticMarkup(<GlossaryDetailView data={detail}/>));
     expect(doc.querySelector('a')?.getAttribute('href')).toBe(returnTo);
-    const groupLink = doc.querySelector('nav[aria-label="Champion effect groups"] a')!.getAttribute('href')!;
+    const abilityLink = doc.querySelector('nav[aria-label="Champion effect groups"] a')!;
+    expect(abilityLink.getAttribute('aria-label')).toBe('Champions with this effect, 2 champions');
+    expect(abilityLink.textContent).toContain('Has effect');
+    const groupLink = abilityLink.getAttribute('href')!;
     expect(new URL(groupLink, 'https://cerebro.test').searchParams.get('returnTo')).toBe(returnTo);
     const fields = new FormData(doc.querySelector('form[aria-label="Find champions"]') as HTMLFormElement);
     expect(fields.get('returnTo')).toBe(returnTo);
@@ -83,6 +87,41 @@ describe('glossary rendered behavior', () => {
     const reset = filteredDoc.querySelector('form[aria-label="Find champions"] a')!.getAttribute('href')!;
     expect(new URL(reset, 'https://cerebro.test').searchParams.get('returnTo')).toBe(returnTo);
     expect(new URL(filteredDoc.querySelector('a[rel=next]')!.getAttribute('href')!, 'https://cerebro.test').searchParams.get('returnTo')).toBe(returnTo);
+  });
+  it('labels the only group without tabs, duplicate counts or single-page navigation', () => {
+    const doc = documentFor(renderToStaticMarkup(<GlossaryDetailView data={sourceCardDetail()} />));
+    expect(doc.querySelector('nav')).toBeNull();
+    expect(doc.querySelector('h2')?.textContent).toBe('Champions with this effect');
+    expect(doc.body.textContent?.match(/2 champions/g)).toHaveLength(1);
+    expect(doc.body.textContent).toContain('About this catalog');
+    expect(doc.querySelector('input[name=group]')?.getAttribute('value')).toBe('ABILITY');
+  });
+  it('retains both protection tabs and the browse context when search yields no matches', () => {
+    const data = sourceCardDetail();
+    data.availableGroups = GLOSSARY_GROUPS.slice(1);
+    data.counts = { ABILITY: 0, IMMUNITY: 0, RESISTANCE: 1 };
+    const returnTo = '/glossary?q=bleed#effects-results';
+    data.filters = { ...data.filters, returnTo, group: 'IMMUNITY', q: 'test' };
+    data.results = { ...data.results, total: 0, rows: [] };
+    const doc = documentFor(renderToStaticMarkup(<GlossaryDetailView data={data}/>));
+    const links = Array.from(doc.querySelectorAll('nav[aria-label="Champion effect groups"] a'));
+    expect(links.map(link => link.textContent)).toEqual(['Immune0', 'Resistant1']);
+    expect(links[0].getAttribute('aria-current')).toBe('page');
+    expect(links[1].getAttribute('href')).toContain('q=test&group=RESISTANCE');
+    const clear = Array.from(doc.links).find(link => link.textContent === 'Clear champion filters')!;
+    expect(Object.fromEntries(new URL(clear.getAttribute('href')!, 'https://cerebro.test').searchParams)).toEqual({ group: 'IMMUNITY', returnTo });
+  });
+  it('keeps the definition without unusable search or filter controls when no sources exist', () => {
+    const data = sourceCardDetail();
+    data.availableGroups = [];
+    data.filters.group = '';
+    data.counts = { ABILITY: 0, IMMUNITY: 0, RESISTANCE: 0 };
+    data.results = { ...data.results, total: 0, rows: [] };
+    const doc = documentFor(renderToStaticMarkup(<GlossaryDetailView data={data}/>));
+    expect(doc.body.textContent).toContain(effect.description);
+    expect(doc.body.textContent).toContain('No champion sources recorded');
+    expect(doc.querySelector('nav, form, article')).toBeNull();
+    expect(doc.body.textContent).not.toContain('Clear champion filters');
   });
   it('keeps a safe glossary fallback for directly opened effects', () => {
     const detail = sourceCardDetail();
@@ -206,13 +245,14 @@ describe('glossary rendered behavior', () => {
   });
   it('shows conditional protection and required partners with distinct source identities', () => {
     const application = { id: 10, championId: 1, type: 'IMMUNITY' as const, ability: { id: 5, name: 'Bleed' }, source: 'Synergy: Only while blocking with Partner (6★).', effectForm: 'UNKNOWN' as const, effectDirection: 'UNKNOWN' as const, overviewSummary: 'Short copy omitting requirements', synergyChampions: [{ championId: 2, champion: { name: 'Partner', slug: 'partner' } }], sourceHref: '/champions/test?tab=synergies', sourceLabel: 'Synergy requirements', requirements: null };
-    const data: GlossaryDetail = { effect, filters: { ...normalizeGlossaryFilters({ group: 'IMMUNITY' }), group: 'IMMUNITY' }, counts: { ABILITY: 0, IMMUNITY: 1, RESISTANCE: 0 }, results: { page: 1, pages: 1, total: 1, size: 12, rows: [{ id: 1, name: 'Test Champion', slug: 'test', class: 'SCIENCE', images: {}, obtainable: ['7*'], stars: [7], synergySources: null, applications: [application, { ...application, id: 11, source: 'While charging Heavy' }] }] } };
+    const data: GlossaryDetail = { effect, filters: { ...normalizeGlossaryFilters({ group: 'IMMUNITY' }), group: 'IMMUNITY' }, availableGroups: [GLOSSARY_GROUPS[1]], counts: { ABILITY: 0, IMMUNITY: 1, RESISTANCE: 0 }, results: { page: 1, pages: 1, total: 1, size: 12, rows: [{ id: 1, name: 'Test Champion', slug: 'test', class: 'SCIENCE', images: {}, obtainable: ['7*'], stars: [7], synergySources: null, applications: [application, { ...application, id: 11, source: 'While charging Heavy' }] }] } };
     const doc = documentFor(renderToStaticMarkup(<GlossaryDetailView data={data} />));
     expect(doc.querySelector('[data-source-id="10"]')?.textContent).toContain('Only while blocking with Partner (6★).');
     expect(doc.querySelector('[data-source-id="11"]')).not.toBeNull();
     expect(doc.querySelector('a[href="/champions/partner"]')).not.toBeNull();
     expect(doc.querySelector('a[href="/champions/test?tab=synergies"]')).not.toBeNull();
-    expect(doc.querySelector('nav[aria-label="Champion effect groups"] [aria-current="page"]')?.textContent).toBe('Immune1');
+    expect(doc.querySelector('nav[aria-label="Champion effect groups"]')).toBeNull();
+    expect(doc.querySelector('h2')?.textContent).toBe('Immune');
     expect(doc.querySelector('select[name=direction]')).toBeNull();
     const identity = doc.querySelector('article > div');
     expect(identity?.textContent).not.toContain('7★');
@@ -224,7 +264,7 @@ describe('glossary rendered behavior', () => {
     const caveat = Array.from(doc.querySelectorAll('details')).find(detail => detail.textContent?.includes('Immunity can be conditional'));
     expect(caveat?.hasAttribute('open')).toBe(false);
     expect(advanced?.querySelector('button[type=submit]')?.textContent).toContain('Apply filters');
-    const scoped: GlossaryDetail = { ...data, filters: { ...data.filters, group: 'ABILITY', q: 'Test', stars: '7', championClass: 'SCIENCE', form: 'DEBUFF', direction: 'INFLICT' } };
+    const scoped: GlossaryDetail = { ...data, availableGroups: [GLOSSARY_GROUPS[0]], filters: { ...data.filters, group: 'ABILITY', q: 'Test', stars: '7', championClass: 'SCIENCE', form: 'DEBUFF', direction: 'INFLICT' } };
     const scopeDoc = documentFor(renderToStaticMarkup(<GlossaryDetailView data={scoped} />));
     expect(scopeDoc.querySelector('[aria-label="Active champion filters"]')?.textContent).toBe('“Test”Science7★DebuffInflictsReset');
     expect(scopeDoc.querySelector('select[name=form] option[value=DEBUFF]')?.hasAttribute('selected')).toBe(true);
@@ -246,7 +286,7 @@ describe('glossary rendered behavior', () => {
     const condition = 'This non-stacking synergy grants temporary Vigilance on Well-Timed Blocks.';
     const partner = { name: 'Patriot', slug: 'patriot', images: {} };
     const application = { id: 10, championId: 1, type: 'ABILITY' as const, ability: { id: 5, name: 'Vigilance' }, source: 'Synergy: TEAMWORK', effectForm: 'PASSIVE' as const, effectDirection: 'GAIN' as const, overviewSummary: null, synergyChampions: [{ championId: 2, champion: partner }], sourceHref: '/champions/sam?tab=synergies', sourceLabel: 'Synergy requirements', requirements: null };
-    const data: GlossaryDetail = { effect: { ...effect, name: 'Vigilance' }, filters: { ...normalizeGlossaryFilters({}), group: 'ABILITY' }, counts: { ABILITY: 1, IMMUNITY: 0, RESISTANCE: 0 }, results: { page: 1, pages: 1, total: 1, size: 12, rows: [{ id: 1, name: 'Captain America (Sam Wilson)', slug: 'sam', class: 'TECH', images: {}, obtainable: ['7*'], stars: [7], applications: [application, { ...application, id: 11 }], synergySources: {
+    const data: GlossaryDetail = { effect: { ...effect, name: 'Vigilance' }, filters: { ...normalizeGlossaryFilters({}), group: 'ABILITY' }, availableGroups: [GLOSSARY_GROUPS[0]], counts: { ABILITY: 1, IMMUNITY: 0, RESISTANCE: 0 }, results: { page: 1, pages: 1, total: 1, size: 12, rows: [{ id: 1, name: 'Captain America (Sam Wilson)', slug: 'sam', class: 'TECH', images: {}, obtainable: ['7*'], stars: [7], applications: [application, { ...application, id: 11 }], synergySources: {
       effect: { name: 'Vigilance', type: 'ABILITY', iconUrl: null, color: '#fff', secondaryColor: '#000', description: null, sources: [] },
       groups: [{ key: 'PASSIVE:GAIN', effectForm: 'PASSIVE', effectDirection: 'GAIN', nativeSources: [], synergies: [1, 2].map(level => ({ key: `teamwork-${level}`, champions: [partner], unique: true, partnerRarities: [level + 4], partnerRequirement: `Patriot (${level + 4}\u2605)`, links: [{ key: `teamwork-${level}`, label: `Teamwork - Lv. ${level}`, synergyId: `teamwork-${level}`, rarities: [6, 7], conditions: [condition] }] })) }],
     } }] } };
@@ -270,11 +310,12 @@ describe('glossary rendered behavior', () => {
     const row = doc.querySelector('a:has(h3)');
     expect(row?.querySelector('[data-variant=badge]')?.getAttribute('style')).toContain('color:#f71817');
     expect(row?.textContent).toBe('BleedA recorded Bleed definition.');
-    const detail = documentFor(renderToStaticMarkup(<GlossaryDetailView data={{ ...sourceCardDetail(), effect: colored }} />));
+    const detail = documentFor(renderToStaticMarkup(<GlossaryDetailView data={{ ...sourceCardDetail(), availableGroups: [...GLOSSARY_GROUPS], effect: colored }} />));
     const category = detail.querySelector('a[href="/glossary?category=50"]');
     expect(category?.textContent).toContain('Damage Over Time');
     expect(category?.querySelector('[data-variant=badge]')).toBeNull();
     const groups = detail.querySelector('nav[aria-label="Champion effect groups"]')!;
+    expect(groups.textContent).not.toContain('Has effect');
     expect(groups.querySelector('[data-modifier="immunity"]')).not.toBeNull();
     expect(groups.querySelector('[data-modifier="resistance"]')).not.toBeNull();
   });

@@ -6,7 +6,7 @@ import type { ChampionClass } from '@prisma/client';
 import { EFFECT_DIRECTION_LABELS, EFFECT_FORM_LABELS, readAbilitySource } from '@cerebro/core/domain/ability-source';
 import { resistanceLabel } from '@cerebro/core/domain/champion-resistance';
 import { formatGameText } from '@cerebro/core/domain/champion-ability-text/renderer';
-import { GLOSSARY_GROUPS, glossaryHref, glossaryQuery, isSynergyApplication, type GlossaryFilters } from '@/lib/effect-glossary';
+import { glossaryHref, glossaryQuery, isSynergyApplication, type GlossaryFilters } from '@/lib/effect-glossary';
 import type { GlossaryCatalog, GlossaryDetail, GlossaryEffect } from '@/lib/data/effect-glossary';
 import { getChampionImageUrlOrPlaceholder } from '@/lib/championHelper';
 import { getChampionClassColors } from '@/lib/championClassHelper';
@@ -78,20 +78,47 @@ export function GlossaryCatalogView({ data }: { data: GlossaryCatalog }) {
 }
 
 export function GlossaryDetailView({ data }: { data: GlossaryDetail }) {
-  const { effect, filters, counts, results } = data;
-  const path = glossaryHref(effect.id);
+  const { effect, filters } = data;
   return <GlossaryShell effect={effect}>
     <Link className={styles.backLink} href={filters.returnTo || '/glossary'}><ArrowLeft size={16} aria-hidden="true" />Effect glossary</Link>
     <header className={styles.detailHero}><EffectIcon effect={effect} size={60} /><div><h1>{effect.name}</h1><div className={styles.detailCategories}>{effect.categories.map(category => <Link key={category.id} href={`/glossary?category=${category.id}`}><EffectGlyph kind="category" name={category.name} size={12}/>{category.name}</Link>)}</div></div></header>
     <p className={styles.definition}>{effect.description || 'No definition is recorded for this effect yet.'}</p>
-    <nav className={styles.groupTabs} aria-label="Champion effect groups">{GLOSSARY_GROUPS.map(item => <Link prefetch={false} key={item.id} href={glossaryQuery(path, filters, { group: item.id, page: 1 })} aria-current={filters.group === item.id ? 'page' : undefined}><EffectGlyph name={effect.name} iconUrl={effect.iconUrl} categories={effect.categories.map(category => category.name)} kind={kitEffectKinds[item.id]} color={effect.color} size={24} variant="badge" /><span>{item.label}</span><strong>{counts[item.id]}</strong></Link>)}</nav>
+    <ChampionResults data={data} />
+    <Provenance />
+  </GlossaryShell>;
+}
+
+function ChampionResults({ data }: { data: GlossaryDetail }) {
+  const { effect, filters, availableGroups, counts, results } = data;
+  if (!availableGroups.length) return <EmptyState title="No champion sources recorded" description="This effect has no recorded sources for playable champions." href={filters.returnTo || '/glossary'} label="Back to the glossary" />;
+  const path = glossaryHref(effect.id);
+  const singleGroup = availableGroups.length === 1;
+  return <>
+    {singleGroup ? <h2 className={styles.groupHeading}>{availableGroups[0].label}</h2> :
+      <nav className={styles.groupTabs} aria-label="Champion effect groups">
+        {availableGroups.map(item => <Link prefetch={false} key={item.id} href={glossaryQuery(path, filters, { group: item.id, page: 1 })}
+          aria-current={filters.group === item.id ? 'page' : undefined} aria-label={`${item.label}, ${counts[item.id]} ${counts[item.id] === 1 ? 'champion' : 'champions'}`}>
+          <EffectGlyph name={effect.name} iconUrl={effect.iconUrl} categories={effect.categories.map(category => category.name)} kind={kitEffectKinds[item.id]} color={effect.color} size={24} variant="badge" />
+          {item.id === 'ABILITY' && availableGroups.length === 2
+            ? <><span className={styles.fullLabel}>{item.label}</span><span className={styles.shortLabel}>Has effect</span></>
+            : <span>{item.label}</span>}
+          <strong>{counts[item.id]}</strong>
+        </Link>)}
+      </nav>}
     <ChampionFilters path={path} filters={filters} />
-    <div className={styles.resultToolbar}><h2>{results.total} {results.total === 1 ? 'champion' : 'champions'}</h2><details className={styles.groupInfo}><summary><Info size={14} aria-hidden="true" />{filters.group === 'ABILITY' ? 'About sources' : filters.group === 'IMMUNITY' ? 'About immunity' : 'About resistance'}</summary><p>{filters.group === 'ABILITY' ? 'Form and direction match the same source application.' : filters.group === 'IMMUNITY' ? 'Immunity can be conditional or require a synergy. Read each source.' : 'Resistance reduces a recorded mechanism. Even 100% does not establish immunity.'}</p></details></div>
+    <div className={styles.resultToolbar}>
+      {singleGroup && <p>{results.total} {results.total === 1 ? 'champion' : 'champions'}</p>}
+      <details className={styles.groupInfo}><summary><Info size={14} aria-hidden="true" />{filters.group === 'ABILITY' ? 'About sources' : filters.group === 'IMMUNITY' ? 'About immunity' : 'About resistance'}</summary><p>{filters.group === 'ABILITY' ? 'Form and direction match the same source application.' : filters.group === 'IMMUNITY' ? 'Immunity can be conditional or require a synergy. Read each source.' : 'Resistance reduces a recorded mechanism. Even 100% does not establish immunity.'}</p></details>
+    </div>
     {results.rows.length ? <GlossaryChampionGrid>{results.rows.map(champion => <article key={champion.id} className={styles.championCard}><div className={styles.championIdentity}><Image src={getChampionImageUrlOrPlaceholder(champion.images, '64')} alt="" width={48} height={48} className={styles.portrait} style={{ '--champion-color': getChampionClassColors(champion.class as ChampionClass)?.color ?? '#94a3b8' } as CSSProperties} /><div>{champion.slug ? <Link prefetch={false} href={`/champions/${champion.slug}${filters.stars ? `?rarity=${filters.stars}` : ''}`} className={styles.championName}>{champion.name}<ArrowRight size={13} aria-hidden="true" /></Link> : <h3 className={styles.championName}>{champion.name}</h3>}<p>{champion.class[0] + champion.class.slice(1).toLowerCase()}</p></div><span className={styles.applicationCount}>{champion.applications.length} {champion.applications.length === 1 ? 'source' : 'sources'}</span></div>
       <ChampionSources champion={champion} stars={filters.stars}/>
-    </article>)}</GlossaryChampionGrid> : <EmptyState title={`No matching ${filters.group === 'ABILITY' ? 'champions' : filters.group === 'IMMUNITY' ? 'immunities' : 'resistances'}`} description="No current recorded sources match this scope. Try clearing the filters or choosing another group." href={`${path}?group=${filters.group}`} label="Clear champion filters" />}
-    <Pagination path={path} filters={filters} results={results} noun="champions" /><Provenance />
-  </GlossaryShell>;
+    </article>)}</GlossaryChampionGrid> : <EmptyState title={`No matching ${filters.group === 'ABILITY' ? 'champions' : filters.group === 'IMMUNITY' ? 'immunities' : 'resistances'}`} description="Try a different search or clear the champion filters." href={championResetHref(path, filters)} label="Clear champion filters" />}
+    {results.pages > 1 && <Pagination path={path} filters={filters} results={results} noun="champions" />}
+  </>;
+}
+
+function championResetHref(path: string, filters: GlossaryFilters) {
+  return glossaryQuery(path, { ...filters, q: '', category: null, stars: '', championClass: '', form: '', direction: '', page: 1 });
 }
 
 function ChampionFilters({ path, filters }: { path: string; filters: GlossaryFilters }) {
@@ -100,7 +127,7 @@ function ChampionFilters({ path, filters }: { path: string; filters: GlossaryFil
     filters.stars && `${filters.stars}★`, filters.form && `${ability ? '' : 'Effect: '}${EFFECT_FORM_LABELS[filters.form as keyof typeof EFFECT_FORM_LABELS]}`,
     filters.direction && `${ability ? '' : 'Effect: '}${EFFECT_DIRECTION_LABELS[filters.direction as keyof typeof EFFECT_DIRECTION_LABELS]}`].filter(Boolean);
   const active = [filters.q && `“${filters.q}”`, ...advanced].filter(Boolean);
-  const reset = glossaryQuery(path, { ...filters, q: '', category: null, stars: '', championClass: '', form: '', direction: '', page: 1 });
+  const reset = championResetHref(path, filters);
   return <form key={glossaryQuery(path, filters)} action={path} method="get" className={styles.detailControls} role="search" aria-label="Find champions">
     <input type="hidden" name="group" value={filters.group} />
     {filters.returnTo && <input type="hidden" name="returnTo" value={filters.returnTo} />}
