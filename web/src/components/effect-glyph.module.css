@@ -1,6 +1,8 @@
 .glyph {
   position: relative;
   display: inline-flex;
+  align-items: center;
+  justify-content: center;
   flex: none;
   overflow: visible;
   vertical-align: middle;
@@ -19,8 +21,6 @@
 
 .glyph[data-variant="badge"] {
   box-sizing: border-box;
-  align-items: center;
-  justify-content: center;
   border-radius: 50%;
   border: 1.5px solid currentColor;
   background: radial-gradient(circle at 50% 25%, color-mix(in srgb, currentColor 70%, #091527), color-mix(in srgb, currentColor 35%, #070d1d) 76%);
@@ -39,7 +39,6 @@
 .glyph[data-variant="badge"][data-modifier] > .base {
   width: 74%;
   height: 74%;
-  transform: translate(-5%, -5%);
 }
 
 /* Size against the rendered glyph, including in compact tiles that cap its diameter. */
