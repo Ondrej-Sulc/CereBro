@@ -2,17 +2,18 @@
 
 import Image from "next/image"
 import Link from "next/link"
-import { ArrowLeftToLine, ArrowRightFromLine, ArrowUpRight, ChevronDown, ChevronsDown, ChevronsUp, Layers } from "lucide-react"
-import { Fragment, type ReactNode } from "react"
+import { ArrowLeftToLine, ArrowRightFromLine, ArrowUpRight, ChevronDown, ChevronsDown, ChevronsUp, Layers, Link as Chain } from "lucide-react"
+import { Fragment, useId, type ReactNode } from "react"
 import type { ChampionClass } from "@prisma/client"
 import { EFFECT_FORM_LABELS, EFFECT_DIRECTION_LABELS, type EffectDirection, type EffectForm } from "@cerebro/core/domain/ability-source"
-import type { ChampionKitEffect, ChampionKitAbilityTarget, ChampionKitSourceGroup, ChampionKitPartnerSources } from "@/lib/champion-kit"
-import { findInlineSourceReference, groupSynergySourceDisplay } from "@/lib/champion-kit-source-display"
+import type { ChampionKitEffect, ChampionKitAbilityTarget, ChampionKitSourceGroup } from "@/lib/champion-kit"
+import { findInlineSourceReference, formatSynergyStars, groupSynergySourceDisplay, synergySourcePresentation, type synergyPartners, type SynergySourceDisplay } from "@/lib/champion-kit-source-display"
 import { getChampionImageUrlOrPlaceholder } from "@/lib/championHelper"
 import { getChampionClassColors } from "@/lib/championClassHelper"
 import type { ChampionImages } from "@/types/champion"
 import { resistanceLabel, type ResistanceDetail } from "@cerebro/core/domain/champion-resistance"
 import type { RecordedResistanceValue } from "@/lib/champion-resistance-values"
+import styles from "./effect-sources.module.css"
 
 const SOURCE_MARKS = {
   BUFF: { icon: ChevronsUp, label: EFFECT_FORM_LABELS.BUFF, color: "border-green-400/25 bg-green-400/10 text-green-300" },
@@ -90,31 +91,14 @@ export function EffectSources({ effect, groups, onViewAbility, onViewSynergies, 
       </div>
       {group.synergies.length > 0 && <div className={`space-y-4 ${group.nativeSources.length ? "mt-3 border-t border-white/[.05] pt-3" : ""}`}>
         {groupSynergySourceDisplay(group.synergies).map(source => {
-          const compactReferences = new Map<string, (typeof source.references)[number]>()
-          for (const reference of source.references) {
-            const key = reference.level ?? reference.label
-            const existing = compactReferences.get(key)
-            if (!existing) compactReferences.set(key, { ...reference })
-            // Star-only alternatives share one link to the full synergy view.
-            else if (existing.synergyId !== reference.synergyId) existing.synergyId = undefined
-          }
-          const visibleReferences = [...compactReferences.values()]
-          const variants = visibleReferences.length > 1
+          const presentation = synergySourcePresentation(source, group, effect)
+          const references = synergyReferences(source, effect.name, onViewSynergies, synergiesHref)
           const bonus = source.bonus
-          return <div key={source.key} className="space-y-1.5">
-            <SynergySourceBadge champions={source.champions} anyOne={!!bonus && source.champions.length > 1} />
-            {source.resistance && <ResistanceBadge detail={source.resistance} />}
-            <SourceHeader type={effect.type} group={group}>
-              {variants && <span className="font-medium text-indigo-200">{source.family}</span>}
-              {visibleReferences.map(reference => <SourceReference key={reference.key}
-                label={variants && reference.level ? `Lv. ${reference.level}` : reference.label}
-                ariaLabel={`View ${effect.name} synergy: ${reference.label}`}
-                onSelect={onViewSynergies ? () => onViewSynergies(reference.synergyId) : undefined}
-                href={!onViewSynergies && synergiesHref ? reference.synergyId ? `${synergiesHref.split("#")[0]}#champion-synergy-${encodeURIComponent(reference.synergyId)}` : synergiesHref : undefined}
-              />)}
-            </SourceHeader>
-            {bonus ? <>
-              <SourceCondition>{bonus.text}{bonus.nonStacking && " Does not stack."}</SourceCondition>
+          return <SynergySource key={source.key} activation={presentation} heading={references.heading}
+            type={effect.type} form={group.effectForm} direction={group.effectDirection}
+            nonStacking={presentation.nonStacking} variants={references.variants} resistance={source.resistance}
+            conditions={bonus ? [bonus.text] : presentation.conditions} effectName={effect.name}>
+            {bonus && <>
               <p className="text-xs leading-5 text-slate-400">Applies to {bonus.sources.map((application, index) => {
                 const reference = abilityReference(effect.name, application.label, application.target, onViewAbility, abilityHref)
                 return <Fragment key={application.target.recordId}>{index > 0 && (index === bonus.sources.length - 1 ? " and " : ", ")}{reference ? <SourceReference {...reference} /> : application.label}</Fragment>
@@ -123,27 +107,105 @@ export function EffectSources({ effect, groups, onViewAbility, onViewSynergies, 
                 <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1.5 rounded text-xs text-slate-400 hover:text-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300 sm:min-h-8"><ChevronDown aria-hidden="true" className="h-3 w-3 transition-transform group-open/source-details:rotate-180" />Source details <span className="text-slate-500">({source.conditions.length})</span></summary>
                 <div className="space-y-3 pb-1 pt-1">{source.conditions.map(condition => <SourceCondition key={condition}>{condition}</SourceCondition>)}</div>
               </details>
-            </> : source.conditions.map(condition => <SourceCondition key={condition}>{condition}</SourceCondition>)}
+            </>}
             <RecordedValues values={source.values} />
-          </div>
+          </SynergySource>
         })}
       </div>}
     </section>)}
   </div>
 }
 
-export function SynergySourceBadge({ champions, anyOne = false }: { champions: ChampionKitPartnerSources["champions"]; anyOne?: boolean }) {
-  return <span data-synergy-badge className="inline-flex max-w-full flex-wrap items-center gap-x-2 gap-y-1 rounded-md border border-indigo-300/20 bg-indigo-300/[.07] px-2 py-1 text-indigo-200">
-    <span className="text-[11px] font-semibold leading-4">Synergy</span>
-    {anyOne && <span className="text-xs text-slate-400">Any one of</span>}
-    {champions.length > 0 && <span className="inline-flex max-w-full flex-wrap items-center gap-1">{champions.map(champion => {
-      const color = champion.class ? getChampionClassColors(champion.class as ChampionClass)?.color : undefined
-      const portrait = <Image src={getChampionImageUrlOrPlaceholder(champion.images as ChampionImages, "64")} alt="" width={24} height={24} className="h-6 w-6 rounded object-contain" style={color ? { filter: `drop-shadow(0 0 4px ${color}55)` } : undefined} />
-      const className = "inline-flex h-8 w-8 shrink-0 items-center justify-center rounded transition-opacity hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300"
-      return champion.slug ? <Link key={champion.slug} prefetch={false} href={`/champions/${champion.slug}`} aria-label={`View ${champion.name}`} title={champion.name} className={className}>{portrait}</Link>
-        : <span key={champion.name} role="img" aria-label={champion.name} title={champion.name} className={className}>{portrait}</span>
-    })}</span>}
-  </span>
+function synergyReferences(source: SynergySourceDisplay, effect: string, onView?: (synergyId?: string) => void, href?: string) {
+  function reference(label: string, fullName: string, id?: string): SourceReferenceProps {
+    return { label, ariaLabel: `View ${effect} synergy: ${fullName}`,
+      onSelect: onView ? () => onView(id) : undefined,
+      href: !onView && href && id ? `${href.split("#")[0]}#champion-synergy-${encodeURIComponent(id)}` : href }
+  }
+  const [first] = source.references
+  const family = source.family ?? first.label
+  const levelsVary = new Set(source.references.map(row => row.level)).size > 1
+  const ownersVary = new Set(source.references.map(row => formatSynergyStars(row.rarities))).size > 1
+  const partnersVary = new Set(source.references.map(row => row.partnerRequirement)).size > 1
+  // Only a single matching card can be linked directly from the title.
+  const heading = source.references.length === 1 ? reference(first.label, first.label, first.synergyId) : reference(family, family)
+  if (!levelsVary && !ownersVary && !(partnersVary && source.champions.length > 1)) return { heading }
+  const variants = <div className={styles.variants}>{source.references.map(row => {
+    const owner = ownersVary ? `Champion ${formatSynergyStars(row.rarities)}` : ""
+    const partner = partnersVary ? row.partnerRarities?.length
+      ? `${source.champions[0].name} ${formatSynergyStars(row.partnerRarities)}` : row.partnerRequirement : ""
+    const label = levelsVary ? `Lv. ${row.level}` : owner || partner
+    return <div key={row.key}>
+      {label && <SourceReference {...reference(label, row.label, row.synergyId)} />}
+      {owner && owner !== label && <span>{owner}</span>}
+      {partner && partner !== label && <span>{partner}</span>}
+    </div>
+  })}</div>
+  return { heading, variants }
+}
+
+const REQUIREMENT_LABEL = {
+  SINGLE: "Synergy with", OR: "Synergy with any one of", AND: "Synergy with all of", UNKNOWN: "Synergy partners",
+}
+
+export function SynergySource({ activation, type, form, direction, heading, variants, conditions, effectName, nonStacking, resistance, children }: {
+  activation: ReturnType<typeof synergyPartners>
+  type: ChampionKitEffect["type"]
+  form: EffectForm
+  direction: EffectDirection
+  heading: SourceReferenceProps
+  variants?: ReactNode
+  conditions: string[]
+  effectName: string
+  nonStacking: boolean
+  resistance?: ResistanceDetail
+  children?: ReactNode
+}) {
+  const title = useId()
+  const requirement = useId()
+  const { mode, partners, fallbackRequirement } = activation
+  return <div className={styles.container}>
+    <section className={styles.synergy} data-synergy-source aria-labelledby={title}>
+      <div className={styles.heading}>
+        <h4 id={title}><SourceReference {...heading} /></h4>
+        <EffectSourceMarks className="ms-auto" type={type} form={form} direction={direction} />
+      </div>
+      {(partners.length > 0 || fallbackRequirement) && <div id={requirement} className={styles.requirement}>
+        <Chain size={14} aria-hidden="true" />{REQUIREMENT_LABEL[mode]}
+      </div>}
+      {partners.length > 0 && <ul aria-labelledby={requirement} className={styles.partners}>{partners.map(partner => {
+        const color = partner.class ? getChampionClassColors(partner.class as ChampionClass)?.color : undefined
+        const content = <>
+          <Image src={getChampionImageUrlOrPlaceholder(partner.images as ChampionImages, "64")} alt="" width={28} height={28}
+            style={color ? { filter: `drop-shadow(0 0 4px ${color}55)` } : undefined} />
+          <span>{partner.shortName ?? partner.name}{partner.stars && <small>{partner.stars}</small>}</span>
+        </>
+        return <li key={partner.slug ?? partner.name}>
+          {partner.slug ? <Link prefetch={false} href={`/champions/${partner.slug}`} title={partner.name}
+            aria-label={partner.stars ? `${partner.name}, ${partner.stars}` : partner.name}>{content}</Link>
+            : <span title={partner.name}>{content}</span>}
+        </li>
+      })}</ul>}
+      {fallbackRequirement && <p className="text-xs text-slate-300">{fallbackRequirement}</p>}
+      {variants}
+      <div className={styles.benefit}>
+        {resistance && <ResistanceBadge detail={resistance} />}
+        {conditions.map(condition => <SynergyBenefit key={condition} text={condition} effect={effectName} />)}
+        {children}
+      </div>
+      {nonStacking && <footer className={styles.nonStacking}>
+        <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="m3 3 18 18M8 5l4-2 10 5-6 3M12 13 2 8l2-1M2 12l10 5 2-1M19 13.5l3-1.5M2 16l10 5 5-2.5" />
+        </svg>Doesn’t stack
+      </footer>}
+    </section>
+  </div>
+}
+
+function SynergyBenefit({ text, effect }: { text: string; effect: string }) {
+  const name = effect.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+  const value = new RegExp(`([+−-]?\\b\\d+(?:\\.\\d+)?(?:%(?: ${name}\\b)?|s\\b| seconds?\\b| stacks?\\b))`, "gi")
+  return <p>{text.split(value).map((part, index) => index % 2 ? <strong key={index}>{part}</strong> : part)}</p>
 }
 
 type SourceReferenceProps = { label: string; ariaLabel: string; onSelect?: () => void; href?: string }

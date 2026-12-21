@@ -6,7 +6,8 @@ import type { ChampionClass } from '@prisma/client';
 import { readAbilitySource } from '@cerebro/core/domain/ability-source';
 import { formatGameText } from '@cerebro/core/domain/champion-ability-text/renderer';
 import { resistanceLabel } from '@cerebro/core/domain/champion-resistance';
-import { EffectSourceMarks, EffectSources, SynergySourceBadge } from '@/components/champions/effect-sources';
+import { EffectSourceMarks, EffectSources, SynergySource } from '@/components/champions/effect-sources';
+import { formatSynergyStars, synergyPartners } from '@/lib/champion-kit-source-display';
 import { summarizeChampionKitSource } from '@/lib/champion-kit';
 import { getChampionImageUrlOrPlaceholder } from '@/lib/championHelper';
 import { getChampionClassColors } from '@/lib/championClassHelper';
@@ -103,6 +104,20 @@ function ReviewedSummary({ text }: { text: string }) {
 function SourceRow({ row, champion }: { row: Source; champion: string }) {
   const { application, effectForm, effectDirection, synergy, label, brief, summary, unlinkedCondition } = row;
   const { requirements, sourceHref, resistance } = application;
+  if (synergy) {
+    const partners = application.synergyChampions.map(({ champion }) => ({
+      name: champion.name, slug: champion.slug ?? null, images: champion.images, class: champion.class,
+    }));
+    return <div className={styles.application} data-source-id={application.id}>
+      <SynergySource type={application.type} form={effectForm} direction={effectDirection}
+        activation={synergyPartners(partners, requirements?.partners)}
+        heading={{ label, href: sourceHref ?? undefined, ariaLabel: `${label} for ${champion} · ${application.ability.name}` }}
+        resistance={resistance} effectName={application.ability.name}
+        variants={requirements && <p className="mt-2 text-xs text-slate-400">{champion} {formatSynergyStars(requirements.ownerStars)}</p>}
+        nonStacking={!!requirements?.nonStacking && !/do(?:es)? not stack/i.test(brief)}
+        conditions={brief && brief !== label ? [brief] : []} />
+    </div>;
+  }
   return <section className={styles.application} data-source-id={application.id}>
     <h4 className={styles.sourceMetadata}>
       {sourceHref
@@ -112,28 +127,7 @@ function SourceRow({ row, champion }: { row: Source; champion: string }) {
       {resistance && <span className={styles.resistance}>{resistanceLabel(resistance)}</span>}
       <EffectSourceMarks className="ms-auto" type={application.type} form={effectForm} direction={effectDirection} />
     </h4>
-    {synergy && <SynergySourceBadge champions={application.synergyChampions.map(({ champion }) => ({
-      name: champion.name, slug: champion.slug ?? null, images: champion.images, class: champion.class,
-    }))} />}
     {brief && brief !== label && <p className={styles.brief}>{summary ? <ReviewedSummary text={summary} /> : brief}</p>}
     {unlinkedCondition && <p className={styles.brief}>{unlinkedCondition}</p>}
-    {requirements && <div className={styles.requirements}>
-      <p>Requires this champion at <strong>{requirements.ownerStars.map(star => `${star}★`).join('/')}</strong> with:</p>
-      <div className={styles.partnerAlternatives}>{requirements.partners.split(/(\s+(?:OR|AND)\s+)/i).map((part, index) =>
-        <span key={index} className={/^\s+(?:OR|AND)\s+$/i.test(part) ? styles.partnerConnector : undefined}>
-          <PartnerRequirement text={part} partners={application.synergyChampions} />
-        </span>)}</div>
-      {requirements.nonStacking && !/do(?:es)? not stack/i.test(brief) && <p>Does not stack.</p>}
-    </div>}
   </section>;
-}
-
-function PartnerRequirement({ text, partners }: { text: string; partners: ApplicationData['synergyChampions'] }) {
-  const names = partners.map(partner => partner.champion.name).sort((a, b) => b.length - a.length);
-  if (!names.length) return <>{text}</>;
-  const pattern = new RegExp(`(${names.map(name => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})`, 'gi');
-  return <>{text.split(pattern).map((part, index) => {
-    const partner = partners.find(partner => partner.champion.name.toLowerCase() === part.toLowerCase());
-    return partner?.champion.slug ? <Link key={index} prefetch={false} href={`/champions/${partner.champion.slug}`}>{part}</Link> : part;
-  })}</>;
 }
