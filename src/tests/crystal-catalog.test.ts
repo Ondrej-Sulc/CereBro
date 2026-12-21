@@ -1,11 +1,13 @@
 import { expect, it } from "vitest"
 import { getChampionCrystals, getChampionCrystalSummary, getCrystalDetails } from "../data/game-crystals"
 
-it("includes Gwenom's 7-star First Edition rewards from both recorded Grace crystals", () => {
+it("keeps Gwenom's 7-star rewards after both Grace crystals dropped the First Edition cosmetic", () => {
   const crystals = getChampionCrystals("gwenom").crystals
   for (const id of ["pfh_gwenom_en_pointe_crystal", "vfh_gwenom_broken_justice_crystal"]) {
     expect(crystals.find(crystal => crystal.sourceIds.includes(id))?.rarities).toContain(7)
-    expect(getCrystalDetails(id)?.contents.find(reward => reward.championId === "gwenom")).toMatchObject({ rarities: expect.arrayContaining([7]), cosmeticRewards: [{ tierId: "gwenom_t7", rarity: 7, cosmeticId: "first_edition" }] })
+    const reward = getCrystalDetails(id)?.contents.find(reward => reward.championId === "gwenom")
+    expect(reward?.rarities).toContain(7)
+    expect(reward?.cosmeticRewards).toBeUndefined()
   }
   expect(getChampionCrystalSummary("gwenom").otherCounts[7]).toBeGreaterThan(0)
 })
@@ -17,6 +19,11 @@ it("validates the extracted snapshot and keeps basic, Titan and same-name specia
   const hulk = getChampionCrystals("hulk").crystals
   expect(hulk.find(c => c.sourceIds.includes("7_star_hero_shard_crystal"))?.rarities).toContain(7)
   expect(getChampionCrystals("not_a_source_id").crystals).toEqual([])
+})
+
+it("retains the source-bound First Edition cosmetic for Beast", () => {
+  const beast = getCrystalDetails("pfh_beast_furball_crystal")?.contents.find(reward => reward.championId === "beast")
+  expect(beast?.cosmeticRewards).toEqual([{ tierId: "beast_t7", rarity: 7, cosmeticId: "first_edition" }])
 })
 
 it("does not recommend an unverified same-name crystal as a way to obtain Deathless Thanos", () => {

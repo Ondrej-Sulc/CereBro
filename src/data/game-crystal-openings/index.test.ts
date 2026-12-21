@@ -4,14 +4,34 @@ import { assertCrystalOpeningsSourceHash, crystalOpeningsCoverage, crystalOpenin
 
 describe("public all-reward game snapshot", () => {
   it("retains all source definitions, including openings without direct champion rewards", () => {
-    expect(listCrystalOpenings()).toHaveLength(2458)
-    expect(crystalOpeningsCoverage).toMatchObject({ categories: 3397, rewardEntries: 40759,
-      definitionsWithoutDirectChampions: 337, definitionsWithoutPrizeCategories: 3 })
-    expect(crystalOpeningsSource.gachaSha256).toBe("f40edcab981bc1e7bfa713d4af1e71c60e4b8095a75e4f4e62b4195bb8cafca0")
-    expect(crystalOpeningsSource.observedAt).toMatch(/^2026-12-11T/)
+    expect(listCrystalOpenings()).toHaveLength(2481)
+    expect(crystalOpeningsCoverage).toMatchObject({ categories: 3430, rewardEntries: 41031,
+      definitionsWithoutDirectChampions: 344, definitionsWithoutPrizeCategories: 3 })
+    expect(crystalOpeningsSource.gachaSha256).toBe("401ca18c41fafb58ca94c40d5f99805b880146cba02b6a4ef546e6915653a891")
+    expect(crystalOpeningsSource.observedAt).toMatch(/^2026-12-21T/)
     // November 3 membership evidence cannot be silently presented as this source.
     expect(() => assertCrystalOpeningsSourceHash("087359950217387120337353cbb331eb733d9b49a2329db127634d307ae40dd6")).toThrow(/snapshot/)
     expect(JSON.stringify(crystalOpeningsSource)).not.toMatch(/Users|LocalLow|CodexArtifacts|[A-Z]:\\/)
+  })
+
+  it("keeps the recorded 2026 Grace bindings separate from edition names", () => {
+    for (const [id, template] of [
+      ["banquet_crystal_dec26", "banquet_crystal_dec2025"],
+      ["greater_banquet_crystal_dec26", "greater_banquet_crystal_dec2025"],
+      ["superior_banquet_crystal_dec26", "superior_banquet_crystal_dec2026"],
+    ]) {
+      expect(getCrystalOpening(id)?.pity?.template.id).toBe(template)
+    }
+    const box = getCrystalOpening("2026_banquet_box")!
+    expect(box.boxRules).toMatchObject({ openLimit: 12, allowManualReset: false })
+    expect(box.conditionalBonuses).toHaveLength(12)
+    for (const { categoryId, bonusReward } of box.conditionalBonuses) {
+      expect(bonusReward.id).toBe(`${categoryId}_clusterdrop`)
+      expect(bonusReward.autoAscend).toBe(true)
+      expect(getCrystalOpeningCategory(categoryId)?.rewards).toEqual([
+        expect.objectContaining({ type: "hero", rarity: 7 }),
+      ])
+    }
   })
 
   it("includes mixed Greater Banquet rewards and exact ranges", () => {

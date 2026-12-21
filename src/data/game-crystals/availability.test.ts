@@ -16,3 +16,12 @@ it("separates recurring pools, event windows and old events without inventing sa
   expect(getCrystalAvailability("superior_banquet_crystal_dec25", "2026-11-06").status).toBe("past_event")
   expect(getCrystalAvailability("greater_banquet_crystal_dec22", "2026-11-06").status).toBe("past_event")
 })
+
+it("limits the Latverian Vaults window to the reviewed editions", () => {
+  for (const id of ["banquet_crystal_dec26", "greater_banquet_crystal_dec26", "superior_banquet_crystal_dec26", "jubilant_crystal_dec26", "2026_banquet_box"]) {
+    expect(getCrystalAvailability(id, "2026-12-20").status).toBe("upcoming")
+    expect(getCrystalAvailability(id, "2026-12-21").status).toBe("current_event")
+    expect(getCrystalAvailability(id, "2027-01-05").status).toBe("past_event")
+  }
+  expect(getCrystalAvailability("jubilant_crystal_dec25", "2026-12-21").status).toBe("past_event")
+})

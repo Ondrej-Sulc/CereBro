@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "reviewedAt": "2026-11-06",
+  "reviewedAt": "2026-12-21",
   "sources": [
     {
       "id": "recurring-review",
@@ -56,6 +56,14 @@
       "kind": "official_announcement",
       "author": "MCOC Team",
       "url": "https://forums.playcontestofchampions.com/en/discussion/354001/its-that-time-of-year-banquet-and-accolade-events-are-here"
+    },
+    {
+      "id": "banquet-2026",
+      "title": "The Latverian Vaults Banquet Details",
+      "kind": "official_announcement",
+      "url": "https://playcontestofchampions.com/news/the-latverian-vaults-banquet-details/",
+      "publishedAt": "2026-12-18",
+      "author": "Marvel Contest of Champions"
     }
   ],
   "records": [
@@ -161,6 +169,20 @@
       "startsOn": "2023-12-20",
       "endsOn": "2024-01-03",
       "description": "Recorded for the 2023 Banquet and Accolades event. The original event window is historical; previously owned crystals may still be opened and a later offer may bring this edition back."
+    },
+    {
+      "sourceIds": [
+        "banquet_crystal_dec26",
+        "greater_banquet_crystal_dec26",
+        "superior_banquet_crystal_dec26",
+        "jubilant_crystal_dec26",
+        "2026_banquet_box"
+      ],
+      "kind": "event",
+      "sourceId": "banquet-2026",
+      "startsOn": "2026-12-21",
+      "endsOn": "2027-01-04",
+      "description": "The Latverian Vaults Banquet runs from December 21 at 18:00 UTC to January 4 at 18:00 UTC. Progression and event rewards determine access. Jubilant Crystals can drop from Superior Banquet Grace Crystals. Latverian Elite Box keys come from solo event milestones."
     }
   ]
 }
