@@ -405,8 +405,13 @@
 .pickerControls { display:grid; grid-template-columns:minmax(0,1fr); min-width:0; gap:9px; padding:14px 18px; border-bottom:1px solid var(--p-line); }
 .pickerControls > * { min-width:0; }
 .search { flex:1; padding-block:6px; color:var(--p-subtle); }
-.search input { flex:1; min-width:0; background:none; border:none; font-size:14px; outline:none; color:#e4edf7; }
+.search input { flex:1; min-width:0; background:none; border:none; font-size:14px; color:#e4edf7; }
+/* The rounded search field owns the focus indicator, including the leading icon. */
+.dialog .search input:focus { outline:none; }
 .search:focus-within { border-color:var(--p-aqua); }
+@media (forced-colors:active) {
+  .search:focus-within { outline:2px solid Highlight; outline-offset:2px; }
+}
 .searchRow select { max-width:40%; padding:8px; }
 .filters { gap:6px; }
 .filters button { min-height:33px; padding:5px 10px; font-size:12px; }

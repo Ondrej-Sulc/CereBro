@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useMemo, useState } from "react";
+import { useId, useMemo, useState, type RefObject } from "react";
 import { BookOpen, ChevronDown, ChevronRight, Search, Sparkles, Star, Users } from "lucide-react";
 import type { RunChampion } from "@/lib/explorer-quest-runs/types";
 import { ChampionGrid } from "./champion-grid";
@@ -21,10 +21,11 @@ function missingPicks(hasGuide:boolean,recommended:boolean,featured:boolean,usag
   return null;
 }
 
-export function CounterChoices({planner,champions,browse}:{
+export function CounterChoices({planner,champions,browse,trigger}:{
   planner:Planner;
   champions:ReadonlyMap<number,RunChampion>;
-  browse:()=>void;
+  browse?:(ownedOnly:boolean)=>void;
+  trigger:RefObject<HTMLButtonElement | null>;
 }) {
   const {canEdit,focused} = planner;
   const [preview,setPreview] = useState<number | null>(null);
@@ -50,11 +51,11 @@ export function CounterChoices({planner,champions,browse}:{
 
   return <section className={c.choices} aria-label="Counter choices">
     <header>
-      <h3>{named.length || !hasRoster ? "Counter picks" : "Your counters"}</h3>
+      <h3>{browse ? "Choose counter" : "Counter picks"}</h3>
       {!usage && !dated && <PickSources rows={named} guided={guided} compact/>}
-      {hasRoster && <button type="button" className={c.browse} disabled={!canEdit} onClick={browse}
-        aria-label={`Browse my roster · ${owned} eligible ${owned === 1 ? "champion" : "champions"}`}>
-        <Search size={14}/>My roster · {owned}<ChevronRight size={14}/>
+      {browse && <button ref={trigger} type="button" className={c.browse} disabled={!canEdit} onClick={() => browse(owned > 0)}
+        aria-label={owned ? `Browse my roster · ${owned} eligible ${owned === 1 ? "champion" : "champions"}` : "Browse all champions"}>
+        <Search size={14}/>{owned ? `My roster · ${owned}` : "Browse all"}<ChevronRight size={14}/>
       </button>}
     </header>
     {(usage || dated) && <PickSources rows={named} guided={guided} total={total} classicSnapshotAt={classicSnapshotAt}/>}
@@ -63,7 +64,7 @@ export function CounterChoices({planner,champions,browse}:{
       aria-label={`Show picks from ${alternative.title}`} onClick={() => planner.chooseAdvice(alternative.key)}>
       <BookOpen size={15}/>Show picks from {alternative.title}<ChevronRight size={14}/>
     </button>}
-    {hasRoster && !owned && <p className={s.subtle}>No owned copies are eligible. Open My roster to see why.</p>}
+    {hasRoster && !owned && <p className={s.subtle}>No owned copies are eligible. You can still plan with other champions.</p>}
     {recommended.length > 0 && <>
       <h4 className={c.recommended}><Star size={14}/>Recommended
         {hasRoster && <small>{ownedPicks.length} of {recommended.length} owned

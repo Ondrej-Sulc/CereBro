@@ -240,7 +240,7 @@ export function RunHeader({ planner, onViewGuide }: { planner:Planner; onViewGui
   const unknown = guide.championRequirement && !guide.championRequirement.resolved;
   const steps = !readOnly && route.encounters.length > 0 && <span>
     {alternative && "Tap a path to set your route. "}
-    {source.ref.kind === "tower" ? "Select a floor" : "Open a fight"}, tap <strong>Choose counter</strong>,
+    {source.ref.kind === "tower" ? "Select a floor" : "Open a fight"}, pick a champion under <strong>Choose counter</strong>,
     {" "}then <strong>{planner.profileId ? "Save run" : "Sign in to save"}</strong>.
   </span>;
   const hasNotes = !!steps || hasSuggestions || notices.size > 0;

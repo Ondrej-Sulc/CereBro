@@ -14,17 +14,17 @@ The map highlights your route in cyan. At each zoom level, all defenders on a ma
 
 ### Choosing an eligible counter
 
-Open **My roster** to see your champions, including alternatives outside the guide. The fight panel previews up to four eligible roster champions only when there are no **Recommended**, **Featured** or **Popular** picks.
+Under **Choose counter**, tap a suggested portrait or open **My roster** to see your champions, including alternatives outside the guide. If you have no eligible owned copies, **Browse all** opens the full catalog. Tap **Change** on an assigned counter to replace it. The fight panel previews up to four eligible roster champions only when there are no **Recommended**, **Featured** or **Popular** picks.
 
-Open a counter or pre-fight slot, or choose **Team → + Synergy** where allowed. Search by **Name or tag**, choose a class or switch between **All**, **My roster** and **Team** when available. The search and tabs stay in place as results change. The counter picker also offers **Recommended**, **Featured** and **Popular** when there are matching picks.
+In the picker, search by **Name or tag** or switch between **All** and **Team** when available. The counter picker also offers **Recommended**, **Featured** and **Popular** when there are matching picks. On any tab, turn on **My roster** to limit results to copies you own or turn it off to include manual picks. You can also use the picker for **Add pre-fight** and **Team → + Synergy** where allowed.
 
 Search using the words shown in the fight rules, such as **Size M** or **Defensive Utility**. Start with `#` to search tags only. A partial tag such as `#Aveng` finds both **Avengers** and **Mighty Avengers**. Once the term matches a full tag, such as `#Avengers`, only that tag qualifies, even if your roster has no matches.
 
-Use **Filters** on any tab to combine **Abilities**, **Immunities** and **Resistances**. In **My roster**, choose **Bleed** under **Immunities** and the ability you need under **Abilities**, then tap the button showing the match count. One owned copy must have both effects. When the direction is known, search for `inflict bleed` to find champions that cause Bleed or `gain fury` to find champions that gain Fury. Partial Bleed resistance doesn’t count as immunity.
+Open **Filters** on any tab to select a class or search for effects and categories. With **My roster** on, type `bleed immune`, select the Bleed immunity suggestion, then search for the ability you need. Tap the button showing the match count. One owned copy must have both effects. When the direction is known, search for `inflict bleed` to find champions that cause Bleed or `gain fury` to find champions that gain Fury. Partial Bleed resistance doesn’t count as immunity.
 
 A **Conditional** effect may require awakening or a specific trigger. For signature-only effects the picker excludes copies known to be unawakened. Manual copies and copies with unknown awakening status can still appear as conditional matches. Synergy-only effects are excluded.
 
-Quest and path rules still apply to filtered results. Locked champions stay visible by default so you can check the reason. Turn on **Eligible only** to show champions with at least one matching copy you can use. **Clear filters** resets the search, class, effects and eligibility switch on the current tab.
+Quest and path rules still apply to filtered results. Turn on **Eligible only** to show champions with at least one matching copy you can use, or turn it off to inspect locked champions. **Clear filters** resets the class, effects and eligibility switch while keeping your tab, champion search and **My roster** setting.
 
 Portraits show the star level and rank of owned copies. Tap a portrait to pick a copy or check why it’s locked. **My roster** counts champions with an eligible owned copy for this fight. **Manual** copies are hypothetical. **Outside guide** means the rules allow the copy even though the guide doesn’t recommend it.
 

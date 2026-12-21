@@ -103,13 +103,14 @@ function Team({ planner, champions, choose, show }: {
   </section>;
 }
 
-function PickSlot({ role, selected, planner, champion, choose }: {
+function PickSlot({ role, selected, planner, champion, choose, trigger, onRemove }: {
   role: "counter"|"prefight"; selected:RunPick|null; planner:Planner; champion?:RunChampion; choose:Chooser;
+  trigger?:RefObject<HTMLButtonElement | null>; onRemove?:()=>void;
 }) {
   const { readOnly, canEdit, focused, updateFight } = planner;
   if (!focused) return null;
   const name = role === "counter" ? "Counter" : "Pre-fight";
-  const label = selected ? championLabel(champion) : readOnly ? "Not assigned" : role === "counter" ? "Choose counter" : "Add pre-fight";
+  const label = selected ? championLabel(champion) : readOnly ? "Not assigned" : "Add pre-fight";
   const copy = selected && champion?.owned.find(entry => entry.stars === selected.stars);
   const needsCounter = role === "prefight" && planner.solo && !planner.selections[focused.id]?.counter;
   // Keep old picks visible and removable. The optional guide never invalidates a saved copy.
@@ -127,28 +128,47 @@ function PickSlot({ role, selected, planner, champion, choose }: {
   return <>
     <div className={s.pick} data-kind={role} data-filled={!!selected}>
       {readOnly ? <div>{contents}</div> : <>
-        <button type="button" disabled={!canEdit || needsCounter} title={needsCounter ? "Choose a counter first" : undefined}
-          onClick={() => choose(role)} aria-label={selected ? `Change ${name.toLowerCase()} · ${label}` : label}>{contents}</button>
+        <button ref={trigger} type="button" disabled={!canEdit || needsCounter} title={needsCounter ? "Choose a counter first" : undefined}
+          onClick={() => choose(role)} aria-label={selected ? `Change ${name.toLowerCase()} · ${label}` : label}>
+          {contents}
+          {selected && <span className={c.change}>Change</span>}
+        </button>
         {selected && <button type="button" className={s.clear} disabled={!canEdit} title={`Remove ${name.toLowerCase()}`}
-          aria-label={`Remove ${name.toLowerCase()}`} onClick={() => updateFight(focused.id,{[role]:null})}><X size={15}/></button>}
+          aria-label={`Remove ${name.toLowerCase()}`} onClick={() => {
+            onRemove?.();
+            updateFight(focused.id,{[role]:null});
+          }}><X size={15}/></button>}
       </>}
     </div>
     {issue && <p className={s.warning} role="alert">{name} no longer eligible. {issue} Change or remove this pick.</p>}
   </>;
 }
 
-function CurrentFight({ planner, champions, scene, focusMap, choose, show }: Omit<Props,"panelRef"> & {
-  champions:Champions; choose:Chooser; show:(fight:RouteEncounter)=>void;
+function CurrentFight({ planner, champions, scene, focusMap, choose, show, counterPicker }: Omit<Props,"panelRef"> & {
+  champions:Champions; choose:Chooser; show:(fight:RouteEncounter)=>void; counterPicker:boolean;
 }) {
   const { focused, selections, route, guide, canEdit, readOnly, updateFight, closeInspection, inspected } = planner;
+  const {counter, prefight, revivesUsed} = (focused && selections[focused.id]) ?? emptySelection;
+  const counterTrigger = useRef<HTMLButtonElement>(null);
+  const restore = useRef(false);
+  // Browse and Change replace one another. Keep inline portrait picks in place.
+  useEffect(() => {
+    if (counterPicker) restore.current = true;
+    else if (restore.current) {
+      restore.current = false;
+      counterTrigger.current?.focus({preventScroll:true});
+    }
+  },[counterPicker,counter]);
   if (inspected) return <div className={s.location}>
     <button className={s.smallAction} type="button" onClick={closeInspection}><ArrowLeft size={14}/>Back to fights</button>
     <NodeReader planner={planner} scene={scene} focusMap={focusMap}/>
   </div>;
   if (!focused) return <p className={s.empty}>This route has no recorded fights. You can still save the route.</p>;
   const index = route.encounters.indexOf(focused);
-  const {counter, prefight, revivesUsed} = selections[focused.id] ?? emptySelection;
   const showPrefight = !!prefight || (guide.allowPrefights && !readOnly && (!planner.solo || !!counter));
+  const prefightSlot = showPrefight && <PickSlot role="prefight" selected={prefight}
+    champion={prefight ? champions.get(prefight.championId) : undefined} planner={planner} choose={choose}/>;
+  const choosingCounter = !counter && !readOnly;
   const previous = route.encounters[index-1], next = route.encounters[index+1];
   const requirements = restrictionLabels(guide.encounters[focused.id]?.restrictions);
   const wheel = wheelFightRequirement(guide,focused.id);
@@ -170,15 +190,14 @@ function CurrentFight({ planner, champions, scene, focusMap, choose, show }: Omi
     {wheel && <p className={s.rules}>{wheel}</p>}
     {requirements.length > 0 && <p className={s.rules}>{requirements.join(" · ")}</p>}
     <FightGuide key={"guide:"+(planner.advice?.key ?? guide.scopeKey)} planner={planner} champions={champions}/>
-    <div className={`${s.pickSlots} ${c.slots}`} data-pair={showPrefight && !counter && !prefight}>
+    {!choosingCounter && <div className={`${s.pickSlots} ${c.slots}`}>
       <PickSlot role="counter" selected={counter} champion={counter ? champions.get(counter.championId) : undefined}
-        planner={planner} choose={choose}/>
-      {showPrefight &&
-        <PickSlot role="prefight" selected={prefight} champion={prefight ? champions.get(prefight.championId) : undefined}
-          planner={planner} choose={choose}/>}
-    </div>
+        planner={planner} choose={choose} trigger={counterTrigger} onRemove={() => {restore.current = true;}}/>
+      {prefightSlot}
+    </div>}
     <CounterChoices key={planner.advice?.key ?? guide.scopeKey} planner={planner}
-      champions={champions} browse={() => choose("roster")}/>
+      champions={champions} trigger={counterTrigger} browse={choosingCounter ? owned => choose(owned ? "roster" : "counter") : undefined}/>
+    {choosingCounter && showPrefight && <div className={`${s.pickSlots} ${c.slots}`}>{prefightSlot}</div>}
     <NodeReader planner={planner} scene={scene} focusMap={focusMap} fight={focused}/>
     {(!readOnly || revivesUsed > 0) && <div className={s.revives}>
       <ReviveOrbIcon className={s.reviveIcon}/>Revives
@@ -212,6 +231,7 @@ export function FightPanel({ planner, scene, focusMap, panelRef }: Props) {
       <Team planner={planner} champions={byId} choose={choose} show={show}/>
       {notice && !notice.recover && <p className={notice.kind === "error" ? s.warning : s.notice} role={notice.kind === "error" ? "alert" : "status"}>{notice.text}</p>}
       <CurrentFight key={inspected ?? focused?.id} planner={planner} champions={byId}
+        counterPicker={dialog === "counter" || dialog === "roster"}
         scene={scene} focusMap={focusMap} choose={choose} show={show}/>
     </div>
     {route.encounters.length > 0 && <div className={s.order}>

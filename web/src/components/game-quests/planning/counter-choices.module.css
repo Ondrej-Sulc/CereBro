@@ -22,8 +22,7 @@
   color:#bed2e4;
   font-size:12px;
 }
-.slots[data-pair=true] { grid-template-columns:minmax(0,1.1fr) minmax(0,1fr); }
-.slots[data-pair=true] > div > button:first-child { padding-inline:6px; gap:5px; justify-content:center; }
+.change { margin-left:auto; font-size:12px; font-weight:600; }
 .slots > [data-kind=prefight][data-filled=false] {
   background:transparent;
   border:1px solid #334d65;
