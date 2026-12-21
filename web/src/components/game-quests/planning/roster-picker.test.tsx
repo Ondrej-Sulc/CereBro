@@ -48,9 +48,6 @@ it("defaults Wheel counters to eligible champions and counts each matching champ
   await act(async () => root.render(<Fixture/>));
   expect(named("Available champions").textContent).not.toContain("Champion 2");
   await click("Filters");
-  await click("Abilities");
-  await click("Categories");
-  await click("Immunities");
   expect(count("Ability · Bleed")).toBe("1 matching champion");
   expect(count("Ability · Poison")).toBe("0 matching champions");
   expect(count("Immunity · Stun")).toBe("0 matching champions");

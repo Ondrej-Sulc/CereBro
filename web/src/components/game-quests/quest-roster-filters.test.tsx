@@ -49,6 +49,14 @@ function find(selector:string) {
 }
 const named = (label:string) => find(`dialog [aria-label="${label}"]`);
 const results = () => named("Available champions").textContent;
+const effectSearch = () => named("Find an effect") as HTMLInputElement;
+const options = () => [...named("Effect suggestions").querySelectorAll<HTMLElement>('[role="option"]')];
+const count = (label:string) => document.getElementById(named(label).getAttribute("aria-describedby")!)?.textContent;
+async function press(key:string) {
+  const event = new KeyboardEvent("keydown",{key,bubbles:true,cancelable:true});
+  await act(async () => {effectSearch().dispatchEvent(event);});
+  return event;
+}
 async function click(element:string | HTMLElement) {
   const target = typeof element === "string" ?
     [...document.querySelectorAll("dialog button")].find(button => button.textContent === element || button.firstChild?.nodeValue === element) : element;
@@ -108,20 +116,20 @@ describe("Quest champion filters",() => {
     await click(named("Filters"));
     expect(document.querySelector('[aria-label="Champion filters"]')).toBeNull();
     expect(document.querySelector('[aria-label="Find a champion"]')).toBeNull();
-    expect(named("Immunities").getAttribute("aria-expanded")).toBe("false");
-    await click(named("Immunities"));
-    await click(named("Abilities"));
+    expect(named("Immunities").getAttribute("aria-pressed")).toBe("false");
     const icon = '[aria-hidden="true"][data-variant="badge"] > img';
     const artwork = "/api/game-icons/game-effect-icons/bleed.svg";
-    expect(named("Immunity · Bleed").parentElement?.querySelector<HTMLImageElement>(icon)?.src).toContain(artwork);
-    expect(named("Ability · Fury").parentElement?.querySelector('[aria-hidden="true"][data-effect-icon]')).toBeTruthy();
+    expect(named("Immunity · Bleed").querySelector<HTMLImageElement>(icon)?.src).toContain(artwork);
+    expect(named("Ability · Fury").querySelector('[aria-hidden="true"][data-effect-icon]')).toBeTruthy();
     expect(request).toHaveBeenCalledWith("/api/champions/quest-effects",expect.anything());
     await enter("Find an effect","bleed");
     expect(named("Ability · Bleed")).toBeTruthy();
     expect(named("Resistance · Bleed")).toBeTruthy();
     await enter("Find an effect","bleed immune");
-    expect(document.querySelector('[aria-label="Ability · Bleed"]')).toBeNull();
+    expect(options()).toEqual([named("Immunity · Bleed")]);
     await click(named("Immunity · Bleed"));
+    expect(effectSearch().value).toBe("");
+    expect(document.querySelector('[aria-label="Immunity · Bleed"]')).toBeNull();
     expect(named("Remove Immunity · Bleed").querySelector<HTMLImageElement>(icon)?.src).toContain(artwork);
     await enter("Find an effect","Fury");
     await click(named("Ability · Fury"));
@@ -166,9 +174,6 @@ describe("Quest champion filters",() => {
     expect(find("dialog li[data-eligible=false]").textContent).toContain("Bravo");
     await click(named("Filters"));
     expect(named("Filter by effects").textContent).toContain("Recommended · My roster");
-    await click(named("Immunities"));
-    await click(named("Abilities"));
-    const count = (label:string) => document.getElementById(named(label).getAttribute("aria-describedby")!)?.textContent;
     expect(count("Immunity · Bleed")).toBe("1 matching champion");
     expect(count("Ability · Fury")).toBe("0 matching champions");
     await click(named("Eligible only"));
@@ -191,12 +196,11 @@ describe("Quest champion filters",() => {
     expect(named("Filter by effects").textContent).toContain("My roster · Tech");
     await click(named("Clear champion search Alpha"));
     await click(named("Abilities"));
-    const fury = named("Ability · Fury");
-    expect(document.getElementById(fury.getAttribute("aria-describedby")!)?.textContent).toBe("1 matching champion");
-    expect(fury.parentElement?.previousElementSibling).toBeNull();
+    expect(count("Ability · Fury")).toBe("1 matching champion");
+    expect(options()[0]).toBe(named("Ability · Fury"));
     await click(named("Ability · Bleed"));
-    expect(fury.parentElement?.previousElementSibling).toBeNull();
-    expect(document.getElementById(fury.getAttribute("aria-describedby")!)?.textContent).toBe("0 matching champions");
+    expect(named("Abilities").getAttribute("aria-pressed")).toBe("true");
+    expect(count("Ability · Fury")).toBe("0 matching champions");
     expect(find("dialog").textContent).toContain("No matches");
     await click("Clear filters");
     expect(named("All classes").getAttribute("aria-pressed")).toBe("true");
@@ -205,21 +209,59 @@ describe("Quest champion filters",() => {
     expect(results()).toContain("Charlie");
   });
 
-  it("keeps large groups collapsed, pages on demand and searches beyond the first page",async () => {
+  it("bounds and pages suggestions, ranking exact matches ahead of more common partial matches",async () => {
     request.mockResolvedValueOnce({ok:true,json:async () => ({
       effects:Array.from({length:80}, (_,i) => ({kind:"ability",name:"Trait "+i})),
-      champions:{"1":[1]},
+      champions:{"1":[10],"2":[10]},
     })});
     await click(named("Filters"));
-    const checks = () => document.querySelectorAll('dialog [aria-label^="Ability ·"]');
-    expect(checks()).toHaveLength(0);
+    expect(options()).toHaveLength(6);
+    expect(options()[0]).toBe(named("Ability · Trait 10"));
+    expect(document.querySelector('[aria-label="Next suggestions"]')).toBeNull();
     await click(named("Abilities"));
-    expect(checks()).toHaveLength(32);
-    await click("More abilities · 48 left");
-    expect(checks()).toHaveLength(64);
+    await click(named("Next suggestions"));
+    expect(options()).toHaveLength(6);
+    expect(document.querySelector('[aria-label="Ability · Trait 10"]')).toBeNull();
+    await click(named("Previous suggestions"));
+    expect(options()[0]).toBe(named("Ability · Trait 10"));
+    await click(named("Next suggestions"));
+    await enter("Find an effect","Trait 1");
+    expect(options()[0]).toBe(named("Ability · Trait 1"));
     await enter("Find an effect","Trait 79");
-    expect(named("Ability · Trait 79")).toBeTruthy();
-    expect(checks()).toHaveLength(1);
+    expect(options()).toEqual([named("Ability · Trait 79")]);
+    await click(named("Clear effect search"));
+    expect(document.activeElement).toBe(effectSearch());
+    expect(effectSearch().value).toBe("");
+    expect(options()[0]).toBe(named("Ability · Trait 10"));
+  });
+
+  it("keeps focus in the combobox while choosing multiple effects with the keyboard",async () => {
+    await click(named("Filters"));
+    const input = effectSearch();
+    input.focus();
+    expect(input.getAttribute("role")).toBe("combobox");
+    expect(input.getAttribute("aria-controls")).toBe(named("Effect suggestions").id);
+    expect(named("Effect suggestions").getAttribute("role")).toBe("listbox");
+    await enter("Find an effect","bleed");
+    expect(options()).toHaveLength(3);
+    expect(input.getAttribute("aria-expanded")).toBe("true");
+    await press("ArrowDown");
+    expect(input.getAttribute("aria-activedescendant")).toBe(options()[0].id);
+    await press("ArrowDown");
+    expect(input.getAttribute("aria-activedescendant")).toBe(options()[1].id);
+    await press("ArrowUp");
+    const label = options()[0].getAttribute("aria-label");
+    await press("Enter");
+    expect(named("Remove "+label)).toBeTruthy();
+    expect(input.value).toBe("");
+    expect(input.hasAttribute("aria-activedescendant")).toBe(false);
+    expect(document.activeElement).toBe(input);
+    await enter("Find an effect","fur");
+    await press("ArrowDown");
+    await press("Enter");
+    expect(named("Remove Ability · Fury")).toBeTruthy();
+    expect(named("Selected filters").querySelectorAll("button")).toHaveLength(2);
+    expect(document.activeElement).toBe(input);
   });
 
   it("uses the same category glyph on unillustrated members, categories and both selected strips",async () => {
@@ -229,21 +271,19 @@ describe("Quest champion filters",() => {
     })});
     await click(named("Filters"));
     const selector = '[data-effect-icon="category"] > svg';
-    await click(named("Categories"));
-    await click(named("Abilities"));
     const category = named("Category · Death Counters");
     const ability = named("Ability · Unlisted");
-    const symbol = category.parentElement?.querySelector(selector)?.innerHTML;
+    const symbol = category.querySelector(selector)?.innerHTML;
     expect(symbol).toBeTruthy();
-    expect(ability.parentElement?.querySelector(selector)?.innerHTML).toBe(symbol);
+    expect(ability.querySelector(selector)?.innerHTML).toBe(symbol);
     await click(category);
-    await click(ability);
+    await click(named("Ability · Unlisted"));
     expect(named("Selected filters").querySelectorAll(selector)).toHaveLength(2);
     await click("Show 1 champion");
     expect(named("Selected filters").querySelectorAll(selector)).toHaveLength(2);
   });
 
-  it("searches and combines categories with effects on one copy, keeping the checklist in place",async () => {
+  it("searches and combines categories with effects on one copy, excluding selected categories",async () => {
     const alpha = {...roster[0],owned:[{stars:7,rank:4,isAwakened:false},{stars:6,rank:4,isAwakened:true}]};
     await act(async () => root.render(<Fixture available={[alpha,...roster.slice(1)]}/>));
     request.mockResolvedValueOnce({ok:true,json:async () => ({
@@ -255,9 +295,9 @@ describe("Quest champion filters",() => {
     await click(named("Categories"));
     expect(document.querySelector('[aria-label="Ability · Fury"]')).toBeNull();
     await enter("Find an effect","damage");
-    const category = named("Category · Damage");
-    await click(category);
-    expect(named("Category · Damage")).toBe(category);
+    await click(named("Category · Damage"));
+    expect(named("Remove Category · Damage")).toBeTruthy();
+    expect(document.querySelector('[aria-label="Category · Damage"]')).toBeNull();
     await click("Show 2 champions");
     expect(named("View Alpha counter options").textContent).not.toContain("Conditional");
     expect(results()).toMatch(/Charlie.*Conditional/);
@@ -273,13 +313,19 @@ describe("Quest champion filters",() => {
     await click(named("Categories"));
     await click(named("Category · Damage"));
     await click("Clear filters");
-    expect((named("Category · Damage") as HTMLInputElement).checked).toBe(false);
+    expect(document.querySelector('[aria-label="Remove Category · Damage"]')).toBeNull();
+    expect(named("Category · Damage")).toBeTruthy();
     await click("Show 3 champions");
     expect(request).toHaveBeenCalledOnce();
   });
 
   it("keeps locked matches inspectable, commits only a legal choice and resets on reopen",async () => {
     await click(named("Filters"));
+    await enter("Find an effect","bleed");
+    await click(named("Resistances"));
+    expect(options()).toEqual([named("Resistance · Bleed")]);
+    await click(named("Resistances"));
+    expect(options()).toHaveLength(3);
     await click(named("Immunities"));
     expect(document.querySelector('[aria-label="Resistance · Bleed"]')).toBeNull();
     await click(named("Immunity · Bleed"));
@@ -297,29 +343,23 @@ describe("Quest champion filters",() => {
     expect(named("Filters").getAttribute("aria-expanded")).toBe("false");
   });
 
-  it("keeps the selection strip and checkbox targets mounted across repeated taps and keyboard removal",async () => {
+  it("keeps the strip mounted and returns removed effects to the suggestions",async () => {
     const long = "A longer effect with an activation condition";
     request.mockResolvedValueOnce({ok:true,json:async () => ({
       effects:[{kind:"immunity",name:"Bleed"},{kind:"immunity",name:"Poison"},{kind:"ability",name:long}],
       champions:{"1":[0,1,2]},
     })});
     await click(named("Filters"));
-    await click(named("Immunities"));
-    await click(named("Abilities"));
     const strip = named("Selected filters");
-    const poison = named("Immunity · Poison") as HTMLInputElement;
-    const bleed = named("Immunity · Bleed") as HTMLInputElement;
     expect(strip.textContent).toContain("Match all effects on one copy");
-    await click(poison);
-    expect(named("Selected filters") === strip).toBe(true);
-    expect(named("Immunity · Poison") === poison).toBe(true);
-    expect(poison.checked).toBe(true);
-    await click(poison);
-    expect(poison.checked).toBe(false);
-    expect(bleed.checked).toBe(false);
+    await click(named("Immunity · Poison"));
+    expect(named("Selected filters")).toBe(strip);
+    expect(options()).toHaveLength(2);
+    expect(document.querySelector('[aria-label="Immunity · Poison"]')).toBeNull();
+    await click(named("Remove Immunity · Poison"));
     expect(strip.querySelectorAll("button")).toHaveLength(0);
-    await click(poison);
-    await click(bleed);
+    await click(named("Immunity · Poison"));
+    await click(named("Immunity · Bleed"));
     await click(named("Ability · "+long));
     expect(strip.querySelectorAll("button")).toHaveLength(3);
     expect(strip.textContent).toContain(long);
@@ -332,14 +372,13 @@ describe("Quest champion filters",() => {
     await click(named("Remove Immunity · Poison"));
     expect(document.activeElement === strip).toBe(true);
     expect(strip.textContent).toContain("Match all effects on one copy");
-    expect(named("Immunity · Poison") === poison).toBe(true);
-    expect(poison.checked).toBe(false);
-    expect(bleed.checked).toBe(false);
+    expect(options()).toHaveLength(3);
+    expect(named("Immunity · Poison")).toBeTruthy();
+    expect(named("Immunity · Bleed")).toBeTruthy();
   });
 
   it("reveals only the clipped edge of keyboard-focused filters and leaves pointer and oversize chips alone",async () => {
     await click(named("Filters"));
-    for (const group of ["Immunities","Abilities","Resistances"]) await click(named(group));
     for (const effect of ["Immunity · Bleed","Ability · Fury","Resistance · Bleed"]) await click(named(effect));
     const strip = named("Selected filters");
     const first = named("Remove Immunity · Bleed");
@@ -406,7 +445,7 @@ describe("Quest champion filters",() => {
     })});
     await click(named("Filters"));
     await enter("Find an effect","inflict bleed");
-    expect(named("Ability · Inflicts Bleed").parentElement?.querySelector("span:last-of-type")?.textContent).toBe("Inflicts Bleed");
+    expect(named("Ability · Inflicts Bleed").textContent).toMatch(/Bleed\s*Inflicts/);
     expect(document.querySelector('[aria-label="Ability · Gains Bleed"]')).toBeNull();
     await click(named("Ability · Inflicts Bleed"));
     await click("Show 1 champion");
@@ -414,7 +453,7 @@ describe("Quest champion filters",() => {
     await click(named("Remove Ability · Inflicts Bleed"));
     await click(named("Filters"));
     await enter("Find an effect","gain bleed");
-    expect(named("Ability · Gains Bleed").parentElement?.querySelector("span:last-of-type")?.textContent).toBe("Gains Bleed");
+    expect(named("Ability · Gains Bleed").textContent).toMatch(/Bleed\s*Gains/);
     expect(document.querySelector('[aria-label="Ability · Inflicts Bleed"]')).toBeNull();
     await enter("Find an effect","unknown bleed");
     await click(named("Ability · Bleed · direction unknown"));
@@ -494,8 +533,9 @@ describe("Quest champion filters",() => {
     expect(bravo.textContent).not.toMatch(/Not in roster|6★|Conditional/);
     await click(named("Filters"));
     await click(named("Abilities"));
-    expect((named("Ability · Fury") as HTMLInputElement).checked).toBe(true);
+    expect(document.querySelector('[aria-label="Ability · Fury"]')).toBeNull();
     await click(named("Remove Ability · Fury"));
+    expect(named("Ability · Fury")).toBeTruthy();
     await click("Show 3 champions");
     expect(results()).toContain("Alpha");
   });
@@ -514,8 +554,14 @@ describe("Quest champion filters",() => {
     await click(named("Filters"));
     expect(find("dialog [role=alert]").textContent).toMatch(/load/i);
     await click("Retry");
+    effectSearch().focus();
     await enter("Find an effect","no-such-effect");
     expect(find("dialog").textContent).toContain("No effects match");
+    expect((await press("Escape")).defaultPrevented).toBe(true);
+    expect(effectSearch().value).toBe("");
+    expect(document.activeElement).toBe(effectSearch());
+    expect((await press("Escape")).defaultPrevented).toBe(false);
+    // jsdom does not dispatch the dialog's native cancel on an unhandled Escape.
     await act(async () => {find("dialog").dispatchEvent(new Event("cancel",{cancelable:true}));});
     expect(document.activeElement).toBe(named("Filters"));
     expect(results()).toContain("Alpha");
