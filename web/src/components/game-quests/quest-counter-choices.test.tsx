@@ -67,7 +67,8 @@ function find(selector:string) {
   if (!result) throw new Error("Missing " + selector);
   return result;
 }
-const row = (name:string) => find('[aria-label="View '+name+' counter options"]');
+const tile = (name:string) => `:is([aria-label^="Pick ${name}, "],[aria-label="View ${name} counter options"])`;
+const row = (name:string) => find('[aria-label="Counter choices"] '+tile(name));
 const rosterSwitch = 'dialog [role="switch"][aria-label="My roster"]';
 const openCopies = (name:string,role="counter") => tap(`dialog [aria-label="View ${name} ${role} options"]`);
 async function tap(selector:string | HTMLElement) {
@@ -98,7 +99,7 @@ describe("Explorer counter choices",() => {
 
   it("combines recommendations, marked picks, ownership and this fight's usage once per champion",async () => {
     await render();
-    expect(document.querySelectorAll('[aria-label$=" counter options"]')).toHaveLength(3);
+    expect(document.querySelectorAll('[aria-label="Counter choices"] li[data-eligible] > button')).toHaveLength(3);
     expect(row("First").textContent).toMatch(/Owned · 7★ R3/);
     expect(row("First").textContent).toContain("Recommended");
     expect(row("First").textContent).toContain("Featured");
@@ -122,13 +123,29 @@ describe("Explorer counter choices",() => {
     expect(note.textContent).toContain("public or shared plans");
     expect(note.textContent).toContain("at least three players");
     await tap(row("First"));
+    expect(find('[data-kind="counter"]').textContent).toContain("7★ R3");
+    expect(document.querySelector('[aria-label="Rarity for First"]')).toBeNull();
+    await tap(row("First"));
+    expect(find('[aria-label="First, 7 stars, owned rank 3"]').getAttribute("aria-pressed")).toBe("true");
     await tap('[aria-label="First, 6 stars, owned rank 5"]');
-    expect(find('[aria-label^="Change counter"]').textContent).toContain("6★ R5");
+    expect(document.querySelector('[aria-label="Rarity for First"]')).toBeNull();
+    expect(document.activeElement).toBe(row("First"));
+    expect(find('[data-kind="counter"]').textContent).toContain("6★ R5");
     expect(document.querySelector('[aria-label^="Browse my roster"],[aria-label="Browse all champions"]')).toBeNull();
     expect(document.querySelectorAll('[aria-label^="Change counter"]')).toHaveLength(1);
     expect(choices.contains(row("Third"))).toBe(true);
     await tap('[aria-label="Next fight"]');
     expect(find("[data-focused-fight]").textContent).not.toMatch(/Recommended|Featured|45%|75%/);
+  });
+
+  it.each([true,false])("quick picks the highest guide-compatible copy when owned=%s",async owned => {
+    const advice = {key:"six",title:"Up to six stars",videoUrl:null,restrictions:{maxStarLevel:6},
+      encounters:{a:{...entry,counterIds:[1]}}};
+    const fighter = {...roster[0],obtainable:[5,6,7],owned:owned ? roster[0].owned : []};
+    await render({...guide,advice:[advice]},{champions:[fighter]});
+    await tap(row("First"));
+    expect(find('[data-kind="counter"]').textContent).toContain(owned ? "6★ R5" : "6★ · Manual");
+    expect(document.querySelector('[aria-label="Rarity for First"]')).toBeNull();
   });
 
   it("returns focus to Change after assigning a counter and to My roster after removing it",async () => {
@@ -137,7 +154,7 @@ describe("Explorer counter choices",() => {
     const trigger = find(browse);
     trigger.focus();
     await tap(trigger);
-    const choice = find('dialog [aria-label="My other champion, 7 stars, owned rank 2"]');
+    const choice = find('dialog [aria-label="Pick My other champion, 7 stars, owned rank 2"]');
     choice.focus();
     await tap(choice);
     expect(document.activeElement).toBe(find('[aria-label="Change counter · My other champion"]'));
@@ -155,9 +172,9 @@ describe("Explorer counter choices",() => {
       {championId:1,playerCount:2},{championId:3,playerCount:3},
     ]}}});
     expect(row("Third").textContent).toContain("<1%");
-    expect(document.querySelector('[aria-label="View First counter options"]')).toBeNull();
+    expect(document.querySelector(tile("First"))).toBeNull();
     await tap('[aria-label^="Browse my roster"]');
-    expect(find('dialog [aria-label="View First counter options"]').textContent).not.toContain("%");
+    expect(find('dialog '+tile("First")).textContent).not.toContain("%");
   });
 
   it("identifies Classic usage and marked picks on the fight and in filtered catalog results",async () => {
@@ -214,9 +231,29 @@ describe("Explorer counter choices",() => {
       search.dispatchEvent(new Event("input",{bubbles:true}));
     });
     expect(find("dialog").textContent).not.toContain("First");
-    await tap('[aria-label="My other champion, 7 stars, owned rank 2"]');
-    expect(find('[aria-label^="Change counter"]').textContent).toContain("My other champion");
+    await tap('dialog [aria-label="Pick My other champion, 7 stars, owned rank 2"]');
+    expect(find('[data-kind="counter"]').textContent).toContain("My other champion");
     expect(document.querySelector("dialog")).toBeNull();
+  });
+
+  it("keeps a single rarity chooser and returns focus to the trigger that opened it",async () => {
+    await render();
+    await tap(row("First"));
+    const assigned = find('[aria-label="Change rarity · First"]');
+    const chooser = '[aria-label="Rarity for First"]';
+    await tap(assigned);
+    expect(assigned.getAttribute("aria-expanded")).toBe("true");
+    await tap(row("First"));
+    expect(assigned.getAttribute("aria-expanded")).toBe("false");
+    expect(row("First").getAttribute("aria-expanded")).toBe("true");
+    expect(document.querySelectorAll(chooser)).toHaveLength(1);
+    await tap(assigned);
+    expect(row("First").getAttribute("aria-expanded")).toBe("false");
+    expect(document.querySelectorAll(chooser)).toHaveLength(1);
+    await tap('[aria-label="First, 6 stars, owned rank 5"]');
+    expect(assigned.textContent).toContain("6★ R5");
+    expect(document.activeElement).toBe(assigned);
+    expect(document.querySelector(chooser)).toBeNull();
   });
 
   it("keeps the catalog and pre-fight reachable without recommendations or a roster",async () => {
@@ -227,9 +264,8 @@ describe("Explorer counter choices",() => {
     expect(prefight.hasAttribute("disabled")).toBe(false);
     await tap(browse);
     expect(document.querySelector(rosterSwitch)).toBeNull();
-    await openCopies("Second");
-    await tap('dialog [aria-label="Second, 6 stars, hypothetical"]');
-    expect(find('[aria-label^="Change counter"]').textContent).toContain("6★ · Manual");
+    await tap('dialog [aria-label="Pick Second, 6 stars, hypothetical"]');
+    expect(find('[data-kind="counter"]').textContent).toContain("6★ · Manual");
   });
 
   it("offers a guide that covers the exact fight without changing picks or implying a zero percentage",async () => {
@@ -238,10 +274,9 @@ describe("Explorer counter choices",() => {
     await render({...guide,advice:[empty,available]});
     expect(find('[aria-label="Counter choices"]').textContent).toContain("No recommendations or published usage for this fight.");
     await tap(row("First"));
-    await tap('[aria-label="First, 7 stars, owned rank 3"]');
     await tap('[aria-label="Show picks from Matched route"]');
     expect(find('ul[aria-label="Recommended counters"]').contains(row("First"))).toBe(true);
-    expect(find('[aria-label^="Change counter"]').textContent).toContain("First");
+    expect(find('[data-kind="counter"]').textContent).toContain("First");
     expect(find('[aria-label="Counter choices"]').textContent).toContain("No featured picks or usage published.");
     expect(find('[aria-label="Counter choices"]').textContent).not.toContain("%");
     sessionStorage.removeItem("cerebro:guide:no-counter");
@@ -260,13 +295,12 @@ describe("Explorer counter choices",() => {
     expect(row("First").textContent).toContain("Owned · 6★ R5");
     expect(row("First").textContent).toContain("Manual 7★");
     await tap(row("First"));
+    expect(find('[data-kind="counter"]').textContent).toContain("7★ · Manual");
+    await tap(row("First"));
     await tap('[aria-label^="First, 6 stars"]');
     expect(find('[aria-label^="First, 6 stars"]').getAttribute("aria-disabled")).toBe("true");
     expect(find("[data-focused-fight]").textContent).toContain("Fight requires minimum 7 stars");
-    expect(document.querySelector('[aria-label^="Change counter"]')).toBeNull();
-    await tap('[aria-label="First, 7 stars, hypothetical"]');
-    await tap('[aria-label="Use First as counter"]');
-    expect(find('[aria-label^="Change counter"]').textContent).toContain("7★ · Manual");
+    expect(find('[data-kind="counter"]').textContent).toContain("7★ · Manual");
     expect(row("First").textContent).toContain("Manual 7★");
     await tap('[aria-label^="Change counter"]');
     await tap(rosterSwitch);
@@ -286,12 +320,12 @@ describe("Explorer counter choices",() => {
     for (const index of [24,60]) {
       more()!.focus();
       await tap(more()!);
-      expect(document.activeElement).toBe(find(`dialog [aria-label="Pick ${index}, 7 stars, owned rank 2"]`));
+      expect(document.activeElement).toBe(find(`dialog [aria-label="Pick Pick ${index}, 7 stars, owned rank 2"]`));
     }
     expect(more()).toBeUndefined();
     expect(find(rosterSwitch).getAttribute("aria-checked")).toBe("true");
-    await tap('dialog [aria-label="Pick 66, 7 stars, owned rank 2"]');
-    expect(find('[aria-label^="Change counter"]').textContent).toContain("Pick 66");
+    await tap('dialog [aria-label="Pick Pick 66, 7 stars, owned rank 2"]');
+    expect(find('[data-kind="counter"]').textContent).toContain("Pick 66");
   });
 
   it("reports advice for the picked copy, even when a different owned rarity is outside the guide",async () => {
@@ -301,8 +335,9 @@ describe("Explorer counter choices",() => {
     await render({...guide,advice:[advice]},{champions:[fighter]});
     expect(row("First").textContent).toContain("Outside guide");
     await tap(row("First"));
+    expect(find('[data-kind="counter"]').textContent).toContain("6★ R5");
+    await tap(row("First"));
     await tap('[aria-label="First, 7 stars, hypothetical"]');
-    await tap('[aria-label="Use First as counter"]');
     expect(row("First").textContent).toContain("Manual 7★");
     expect(row("First").textContent).not.toContain("Outside guide");
     await tap('[aria-label^="Change counter"]');
@@ -319,6 +354,8 @@ describe("Explorer counter choices",() => {
     await render(plan,{champions:[first,second]});
     await tap('[aria-label^="Browse my roster"]');
     await tap(rosterSwitch);
+    await tap('dialog [aria-label="Pick First, 7 stars, owned rank 3"]');
+    await tap('[aria-label^="Change counter"]');
     await openCopies("First");
     expect(document.querySelectorAll('dialog [aria-label="Rarity for First"] button[data-owned]')).toHaveLength(2);
     expect(find('dialog [aria-label^="First, 6 stars"]').getAttribute("aria-disabled")).toBe("true");
@@ -334,8 +371,8 @@ describe("Explorer counter choices",() => {
     expect(locked.closest("details")?.open).toBe(true);
     expect(locked.closest("details")?.textContent).toContain("6★ Manual");
     await openCopies("First");
-    await tap('dialog [aria-label="First, 7 stars, owned rank 3"]');
-    expect(find('[aria-label^="Change counter"]').textContent).toContain("First");
+    await tap('[aria-label="Close dialog"]');
+    expect(find('[data-kind="counter"]').textContent).toContain("First");
   });
 
   it("keeps featured and community choices available to guests and omits ownership from shared plans",async () => {
@@ -346,15 +383,14 @@ describe("Explorer counter choices",() => {
     await act(async () => {find("dialog").dispatchEvent(new Event("cancel",{cancelable:true}));});
     expect(row("Third").textContent).toContain("Manual");
     await tap(row("Third"));
-    await tap('[aria-label="Third, 6 stars, hypothetical"]');
-    await tap('[aria-label="Use Third as counter"]');
-    expect(find('[aria-label^="Change counter"]').textContent).toContain("Third");
+    expect(find('[data-kind="counter"]').textContent).toContain("6★ · Manual");
+    expect(find('[data-kind="counter"]').textContent).toContain("Third");
     await render(published,{profileId:null,readOnly:true});
     const panel = find("[data-focused-fight]");
     expect(panel.textContent).toContain("Featured");
     expect(panel.textContent).toContain("75%");
     expect(panel.textContent).not.toMatch(/Owned|Manual|My roster|R3|My other champion|Browse all|Choose counter/);
-    expect(panel.querySelector('[data-owned],[aria-label$=" counter options"]')).toBeNull();
+    expect(panel.querySelector('[data-owned],[aria-label^="Pick "],[aria-label$=" counter options"]')).toBeNull();
   });
 
   it("shows all recommendations, featured and popular picks and opens other owned options from My roster",async () => {
@@ -384,9 +420,8 @@ describe("Explorer counter choices",() => {
     expect(find(rosterSwitch).getAttribute("aria-checked")).toBe("false");
     expect(document.querySelectorAll("dialog li")).toHaveLength(1);
     expect(find("dialog li").textContent).toContain("Not in roster");
-    await openCopies("Second");
-    await tap('dialog [aria-label="Second, 6 stars, hypothetical"]');
-    expect(find('[aria-label^="Change counter"]').textContent).toContain("Second");
+    await tap('dialog [aria-label="Pick Second, 6 stars, hypothetical"]');
+    expect(find('[data-kind="counter"]').textContent).toContain("Second");
   });
 
   it("keeps all recommendation groups and keyboard focus stable after picking and replacing",async () => {
@@ -399,10 +434,9 @@ describe("Explorer counter choices",() => {
     ]};
     await render({...guide,encounters:{a:advice},counterStats:{a:stats}},{champions});
     await tap(row("First"));
-    await tap('[aria-label="First, 7 stars, owned rank 3"]');
-    expect(find('[aria-label^="Change counter"]').textContent).toContain("First");
-    expect(document.querySelectorAll('[aria-label$=" counter options"]')).toHaveLength(5);
-    expect(document.querySelector('[aria-label="View My other champion counter options"]')).toBeNull();
+    expect(find('[data-kind="counter"]').textContent).toContain("First");
+    expect(document.querySelectorAll('[aria-label="Counter choices"] li[data-eligible] > button')).toHaveLength(5);
+    expect(document.querySelector(tile("My other champion"))).toBeNull();
     expect(document.activeElement).toBe(row("First"));
     expect(row("Second").textContent).toContain("Recommended");
     expect(row("Third").textContent).toContain("Featured");
@@ -414,11 +448,9 @@ describe("Explorer counter choices",() => {
     await render({...guide,encounters:{a:advice},counterStats:{a:named}},{champions});
     expect(row("My other champion").textContent).toContain("15%");
     await tap(row("My other champion"));
-    await tap('[aria-label="My other champion, 7 stars, owned rank 2"]');
-    await tap('[aria-label="Replace First"]');
-    expect(find('[aria-label^="Change counter"]').textContent).toContain("My other champion");
+    expect(find('[data-kind="counter"]').textContent).toContain("My other champion");
     expect(document.activeElement).toBe(row("My other champion"));
-    expect(document.querySelectorAll('[aria-label$=" counter options"]')).toHaveLength(6);
+    expect(document.querySelectorAll('[aria-label="Counter choices"] li[data-eligible] > button')).toHaveLength(6);
   });
 
   it("changes marked picks with the guide while keeping usage on the same placement",async () => {
@@ -436,7 +468,7 @@ describe("Explorer counter choices",() => {
     });
     expect(row("First").textContent).toContain("Featured");
     expect(row("Third").textContent).toContain("50%");
-    expect(document.querySelector('[aria-label="View Second counter options"]')).toBeNull();
+    expect(document.querySelector(tile("Second"))).toBeNull();
     sessionStorage.removeItem("cerebro:guide:alpha");
   });
 
@@ -482,9 +514,8 @@ describe("Explorer counter choices",() => {
     await tap('[aria-label="Browse my roster · 6 eligible champions"]');
     expect(find("dialog li[data-eligible=true]").textContent).toContain("First");
     expect(document.querySelectorAll("dialog li[data-eligible=true]")).toHaveLength(6);
-    await openCopies("Other 4");
-    await tap('dialog [aria-label="Other 4, 7 stars, owned rank 4, outside guide"]');
-    expect(find('[aria-label^="Change counter"]').textContent).toContain("Other 4");
+    await tap('dialog [aria-label="Pick Other 4, 7 stars, owned rank 4, outside guide"]');
+    expect(find('[data-kind="counter"]').textContent).toContain("Other 4");
   });
 
   it("uses Recommended to filter by name without locking legal copies outside the advice",async () => {
@@ -495,18 +526,20 @@ describe("Explorer counter choices",() => {
     const suggested = [...document.querySelectorAll<HTMLButtonElement>("dialog button")].find(b => b.textContent === "Recommended")!;
     await tap(suggested);
     expect(document.querySelectorAll("dialog li")).toHaveLength(1);
+    await tap('dialog [aria-label="Pick First, 7 stars, owned rank 3"]');
+    await tap('[aria-label^="Change counter"]');
+    await tap([...document.querySelectorAll<HTMLButtonElement>("dialog button")].find(b => b.textContent === "Recommended")!);
     await openCopies("First");
     const lower = find('dialog [aria-label^="First, 6 stars, owned rank 5, outside guide"]');
     expect(lower.getAttribute("aria-disabled")).toBe("false");
     await tap(lower);
-    expect(find('[aria-label^="Change counter"]').textContent).toContain("6★ R5");
+    expect(find('[data-kind="counter"]').textContent).toContain("6★ R5");
     expect(find("[data-focused-fight]").textContent).toContain("First 6★ is outside this guide");
   });
 
   it("requires confirmation when replacing a counter from the catalog would clear a pre-fight",async () => {
     await render({...guide,unlimitedSwaps:true,teamLimit:null});
     await tap(row("First"));
-    await tap('[aria-label="First, 7 stars, owned rank 3"]');
     await tap('[aria-label="Add pre-fight"]');
     await openCopies("First","pre-fight");
     await tap('dialog [aria-label="First, 7 stars, owned rank 3"]');
@@ -518,7 +551,7 @@ describe("Explorer counter choices",() => {
     const replace = [...document.querySelectorAll<HTMLButtonElement>("dialog button")]
       .find(button => button.textContent === "Replace counter")!;
     await tap(replace);
-    expect(find('[aria-label^="Change counter"]').textContent).toContain("6★ R5");
+    expect(find('[data-kind="counter"]').textContent).toContain("6★ R5");
     expect(find('[aria-label="Add pre-fight"]')).toBeTruthy();
   });
 
@@ -530,7 +563,7 @@ describe("Explorer counter choices",() => {
       title:"Existing plan",updatedAt:"2026-01-01T10:00:00Z",shareToken:null,
       selections:{a:{counter:{championId:1,stars:6},prefight:null,revivesUsed:3}},
     }});
-    expect(find('[aria-label^="Change counter"]').textContent).toContain("6★ R5");
+    expect(find('[data-kind="counter"]').textContent).toContain("6★ R5");
     expect(find('[data-focused-fight] [role="alert"]').textContent).toContain("Fight requires minimum 7 stars");
     await tap('[aria-label="Remove counter"]');
     expect(document.querySelector('[data-focused-fight] [role="alert"]')).toBeNull();
@@ -546,18 +579,19 @@ describe("Explorer counter choices",() => {
     await render(basePlanGuide(wheel),{champions:[eligible,partial]},wheel,{fight:wheel.encounters.find(f => f.gameId === "gorr")!.id});
     expect(find("[data-focused-fight]").textContent).toContain("both the Size M and Defensive Utility tags");
     expect(row("First").textContent).toContain("Owned · 7★ R3");
-    expect(document.querySelector('[aria-label="View My other champion counter options"]')).toBeNull();
+    expect(document.querySelector(tile("My other champion"))).toBeNull();
     await tap('[aria-label^="Browse my roster"]');
     expect(find('dialog [aria-label="Eligible only"]').getAttribute("aria-checked")).toBe("true");
-    expect(document.querySelector('dialog [aria-label="View My other champion counter options"]')).toBeNull();
+    expect(document.querySelector('dialog '+tile("My other champion"))).toBeNull();
     await tap('dialog [aria-label="Eligible only"]');
     expect(find('dialog [aria-label="Eligible only"]').getAttribute("aria-checked")).toBe("false");
     await openCopies("My other champion");
     expect(find('dialog [aria-label="Counter options for My other champion"]').textContent).toContain("Defensive Utility");
-    await openCopies("First");
-    expect(find('dialog [aria-label^="First, 6 stars"]').getAttribute("aria-disabled")).toBe("true");
-    await tap('dialog [aria-label="First, 7 stars, owned rank 3"]');
-    expect(find('[aria-label^="Change counter"]').textContent).toContain("7★ R3");
+    await tap('dialog [aria-label="Pick First, 7 stars, owned rank 3"]');
+    await tap('[aria-label="Change rarity · First"]');
+    expect(find('[aria-label^="First, 6 stars"]').getAttribute("aria-disabled")).toBe("true");
+    await tap('[aria-label="Cancel counter change"]');
+    expect(find('[data-kind="counter"]').textContent).toContain("7★ R3");
     expect(document.querySelector('[aria-label="Team on this route"] button:not([aria-label])')).toBeNull();
     await tap('[aria-label="Add pre-fight"]');
     await openCopies("First","pre-fight");
@@ -676,16 +710,15 @@ describe("Explorer counter choices",() => {
     const map = projectQuestSource(findQuest(id)!,(await loadQuestMap(id))!);
     await render(basePlanGuide(map),{},map,{});
     await tap(row("First"));
-    await tap('[aria-label="First, 7 stars, owned rank 3"]');
     await tap('[aria-label="Next fight"]');
     await tap('[aria-label^="Browse my roster"]');
-    await openCopies("First");
-    const used = find('dialog [aria-label^="First, 7 stars"]');
+    await tap('dialog [aria-label="Pick First, 6 stars, owned rank 5"]');
+    await tap('[aria-label="Change rarity · First"]');
+    const used = find('[aria-label^="First, 7 stars"]');
     expect(used.getAttribute("aria-disabled")).toBe("true");
     await tap(used);
-    expect(find('dialog [role="status"]').textContent).toContain("same champion rarity");
-    await tap('dialog [aria-label="First, 6 stars, owned rank 5"]');
-    expect(find('[aria-label^="Change counter"]').textContent).toContain("6★ R5");
+    expect(find('[aria-label="Counter options for First"] [role="status"]').textContent).toContain("same champion rarity");
+    expect(find('[data-kind="counter"]').textContent).toContain("6★ R5");
   });
 
   it("uses the chosen Epoch class gate even for a roster champion absent from advice",async () => {
@@ -694,12 +727,11 @@ describe("Explorer counter choices",() => {
     const otherClass = {...roster[1],owned:[{stars:7,rank:5}]};
     await render(basePlanGuide(map),{champions:[roster[0],otherClass]},map,{node:"18,47"});
     expect(row("First")).toBeTruthy();
-    expect(document.querySelector('[aria-label="View Second counter options"]')).toBeNull();
+    expect(document.querySelector(tile("Second"))).toBeNull();
     await tap('[aria-label^="Browse my roster"]');
     expect(find('dialog li[data-eligible=false]').textContent).toContain("SCIENCE or TECH");
-    await openCopies("First");
-    await tap('dialog [aria-label="First, 7 stars, owned rank 3"]');
-    expect(find('[aria-label^="Change counter"]').textContent).toContain("First");
+    await tap('dialog [aria-label="Pick First, 7 stars, owned rank 3"]');
+    expect(find('[data-kind="counter"]').textContent).toContain("First");
   });
 
   it("counts Epoch slots by copy and takes each portrait to its exact first fight",async () => {
@@ -728,8 +760,9 @@ describe("Explorer counter choices",() => {
     await tap('[aria-label^="Browse my roster"]');
     expect(find('dialog li[data-eligible=false]').textContent).toContain("Extra");
     expect(find('dialog li[data-eligible=false]').textContent).toContain("three champion copies");
-    await openCopies("First");
-    await tap('dialog [aria-label="First, 6 stars, owned rank 5"]');
+    await tap('dialog [aria-label="Pick First, 7 stars, owned rank 3"]');
+    await tap('[aria-label="Change rarity · First"]');
+    await tap('[aria-label="First, 6 stars, owned rank 5"]');
     expect(team.querySelector("h2")?.textContent).toContain("3 / 3");
     vi.mocked(saveExplorerRun).mockImplementationOnce(async input => ({
       ok:true,run:{...run,...validateRunProgress(map,plan,{...input,inactiveChoices:input.inactiveChoices ?? {}},catalog,run),revision:2},
@@ -744,8 +777,7 @@ describe("Explorer counter choices",() => {
     await tap('[aria-label="Remove counter"]');
     expect(team.querySelector("h2")?.textContent).toContain("2 / 3");
     await tap('[aria-label^="Browse my roster"]');
-    await openCopies("First");
-    await tap('dialog [aria-label="Extra, 7 stars, owned rank 2"]');
+    await tap('dialog [aria-label="Pick Extra, 7 stars, owned rank 2"]');
     expect(team.querySelector("h2")?.textContent).toContain("3 / 3");
   });
 
@@ -754,14 +786,17 @@ describe("Explorer counter choices",() => {
     const map = projectQuestSource(findQuest(id)!,(await loadQuestMap(id))!);
     await render(basePlanGuide(map),{champions:[roster[0]]},map,{path:"0"});
     await tap(row("First"));
+    await tap(row("First"));
     await tap('[aria-label="First, 6 stars, owned rank 5"]');
-    await tap('[aria-label="Next fight"]');
-    await tap('[aria-label^="Browse my roster"]');
-    await tap(rosterSwitch);
+    await tap('[aria-label^="Change counter"]');
     await openCopies("First");
     const full = find('dialog [aria-label="Rarity for First"]');
     expect(full.querySelector('[aria-label^="First, 6 stars"]')?.textContent).toContain("On team");
     expect(full.querySelector('[aria-label^="First, 7 stars"]')?.textContent).not.toContain("On team");
+    await tap('[aria-label="Close dialog"]');
+    await tap('[aria-label="Next fight"]');
+    await tap('[aria-label^="Browse my roster"]');
+    await tap(rosterSwitch);
     const team = [...document.querySelectorAll<HTMLButtonElement>("dialog button")].find(b => b.textContent === "Team")!;
     await tap(team);
     const tile = find("dialog li[data-eligible=true]");
@@ -770,25 +805,28 @@ describe("Explorer counter choices",() => {
     await tap(rosterSwitch);
     expect(team.getAttribute("aria-pressed")).toBe("true");
     expect(find("dialog li[data-eligible=true]").textContent).not.toContain("7★ R3");
-    await tap('dialog [aria-label="First, 6 stars, owned rank 5"]');
+    await tap('dialog [aria-label="Pick First, 6 stars, owned rank 5"]');
     expect(find('[aria-label="Team on this route"] h2').textContent).toContain("1 / 3");
   });
 
   it("keeps ordinary teams counted by champion even when a different rarity is used later",async () => {
     await render(guide);
     await tap('[aria-label^="Browse my roster"]');
-    await openCopies("First");
-    await tap('dialog [aria-label^="First, 6 stars"]');
-    await tap('[aria-label="Next fight"]');
-    expect(row("First").textContent).toContain("Team 6★");
-    await tap('[aria-label^="Browse my roster"]');
-    expect(find('dialog [aria-label="View First counter options"]').textContent).toContain("Team 6★");
-    const team = [...document.querySelectorAll<HTMLButtonElement>("dialog button")].find(b => b.textContent === "Team")!;
-    await tap(team);
+    await tap('dialog [aria-label="Pick First, 7 stars, owned rank 3"]');
+    await tap('[aria-label="Change rarity · First"]');
+    await tap('[aria-label^="First, 6 stars"]');
+    await tap('[aria-label^="Change counter"]');
     await openCopies("First");
     expect(find('dialog [aria-label^="First, 6 stars"]').textContent).toContain("On team");
     expect(find('dialog [aria-label^="First, 7 stars"]').textContent).not.toContain("On team");
-    await tap('dialog [aria-label^="First, 7 stars"]');
+    await tap('[aria-label="Close dialog"]');
+    await tap('[aria-label="Next fight"]');
+    expect(row("First").textContent).toContain("Team 6★");
+    await tap('[aria-label^="Browse my roster"]');
+    expect(find('dialog '+tile("First")).textContent).toContain("Team 6★");
+    const team = [...document.querySelectorAll<HTMLButtonElement>("dialog button")].find(b => b.textContent === "Team")!;
+    await tap(team);
+    await tap('dialog [aria-label="Pick First, 7 stars, owned rank 3"]');
     expect(find('[aria-label="Team on this route"] h2').textContent).toContain("1 / 2");
     expect(find('[aria-label="Show first fight for First"]')).toBeTruthy();
   });
@@ -810,8 +848,7 @@ describe("Explorer counter choices",() => {
     expect(find("[data-save]").hasAttribute("disabled")).toBe(false);
     await tap('[aria-label^="Change counter"]');
     expect(find('dialog li[data-eligible=false]').textContent).toContain("Second");
-    await openCopies("First");
-    await tap('dialog [aria-label="First, 7 stars, owned rank 3"]');
+    await tap('dialog [aria-label="Pick First, 7 stars, owned rank 3"]');
     expect(document.querySelector('[role="alert"]')).toBeNull();
     expect(find("[data-save]").hasAttribute("disabled")).toBe(false);
   });

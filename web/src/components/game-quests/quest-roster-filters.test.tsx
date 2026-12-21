@@ -347,7 +347,7 @@ describe("Quest champion filters",() => {
     await click(named("View Bravo counter options"));
     expect(find("dialog").textContent).toContain("Fight requires minimum 7 stars");
     expect(find("output").textContent).toBe("");
-    await click(named("Alpha, 7 stars, owned rank 2"));
+    await click(named("Pick Alpha, 7 stars, owned rank 2"));
     expect(find("output").textContent).toBe("1 at 7 stars");
     expect(document.activeElement).toBe(find("#browse"));
     await click(find("#browse"));

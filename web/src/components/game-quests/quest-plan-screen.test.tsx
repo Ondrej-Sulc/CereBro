@@ -264,8 +264,7 @@ describe("planning on the actual Explorer map", () => {
     expect(list.querySelector("strong,button,a")).toBeNull();
     await openCatalog();
     expect(get("dialog").textContent).not.toMatch(/Slow|Recommended/);
-    await openCopies("Owned fighter");
-    await tap('[aria-label="Owned fighter, 7 stars, owned rank 4"]');
+    await tap('dialog [aria-label="Pick Owned fighter, 7 stars, owned rank 4"]');
     expect(get("[data-focused-fight]").textContent).toContain("Owned fighter");
     await tap('[aria-label="Next fight"]');
     const details = get(selector).closest("details")!;
@@ -276,9 +275,8 @@ describe("planning on the actual Explorer map", () => {
     await openCatalog();
     expect(get("dialog").textContent).toContain("Tech");
     expect(get("dialog").textContent).not.toContain("Power control");
-    expect(document.querySelector('dialog [aria-label^="Owned fighter, 7 stars"]')).toBeNull();
-    await openCopies("Manual fighter");
-    await tap('[aria-label="Manual fighter, 6 stars, hypothetical"]');
+    expect(document.querySelector('dialog [aria-label^="Pick Owned fighter, 7 stars"]')).toBeNull();
+    await tap('dialog [aria-label="Pick Manual fighter, 7 stars, hypothetical"]');
     await tap('[aria-label="Next fight"]');
     expect(document.querySelector(selector)).toBeNull();
     expect(get("[data-focused-fight]").textContent).not.toMatch(/Fight guide|Suggested tags/);
@@ -305,9 +303,9 @@ describe("planning on the actual Explorer map", () => {
         [first.id]:{counter:{championId:shuri.id,stars:7},prefight:null,revivesUsed:2},
       }},"saved");
     await render(<PlanScreen {...props} workspace={{...props.workspace,run,runs:[run],champions:[shuri,cat,...choices]}}/>);
-    const counter = () => get('[aria-label^="Change counter"]').textContent;
-    const option = '[aria-label="View Black Cat counter options"]';
-    const cards = () => [...document.querySelectorAll('[aria-label^="View "][aria-label$=" counter options"]')];
+    const counter = () => get('[data-kind="counter"]').textContent;
+    const option = '[aria-label="Pick Black Cat, 6 stars, owned rank 3"]';
+    const cards = () => [...document.querySelectorAll('[aria-label="Counter choices"] li[data-eligible] > button')];
     const box = get('[data-focused-fight] details[open]');
     expect(box.textContent).toContain("Counter the special");
     for (const target of ['[aria-label^="Change counter"]','[aria-label="Counter choices"]']) {
@@ -320,22 +318,24 @@ describe("planning on the actual Explorer map", () => {
     expect(box.textContent).toContain("<img src=x onerror=alert(1)>");
     expect(get('[data-fight-id="'+first.id+'"]').textContent).toContain("Guide");
     expect(get('[data-fight-id="'+second.id+'"]').textContent).not.toContain("Guide");
-    expect(cards().slice(0,4).map(el => el.ariaLabel)).toEqual(["Option 4","Black Cat","Shuri","Option 0"].map(name => "View "+name+" counter options"));
+    expect(cards().slice(0,4).map(el => el.ariaLabel)).toEqual([
+      "Pick Option 4, 7 stars, owned rank 2", "Pick Black Cat, 6 stars, owned rank 3",
+      "View Shuri counter options", "Pick Option 0, 7 stars, hypothetical",
+    ]);
     expect(get(option).textContent).toContain("Owned");
     expect(cards()[2].textContent).toContain("Picked");
     expect(cards()[3].textContent).toContain("Not in roster");
     expect(cards()).toHaveLength(11);
-    await tap(option);
+    await tap('[aria-label="View Shuri counter options"]');
     expect(document.querySelector("dialog")).toBeNull();
-    expect(get('[aria-label="Replace Shuri"]').hasAttribute("disabled")).toBe(true);
-    await tap('[aria-label="Black Cat, 6 stars, owned rank 3"]');
-    expect(counter()).toContain("Shuri");
+    expect(get('[aria-label="Shuri, 7 stars, owned rank 4"]').getAttribute("aria-pressed")).toBe("true");
     await tap('[aria-label="Cancel counter change"]');
     expect(counter()).toContain("Shuri");
     expect(get("[data-plan-save]").textContent).toBe("Saved");
     await tap(option);
+    expect(counter()).toContain("6★ R3");
+    await tap('[aria-label="View Black Cat counter options"]');
     await tap('[aria-label="Black Cat, 7 stars, hypothetical"]');
-    await tap('[aria-label="Replace Shuri"]');
     expect(counter()).toContain("Black Cat");
     expect(counter()).toContain("7★ · Manual");
     expect(get("[data-focused-fight]").textContent).toContain("Revives2");
@@ -356,14 +356,16 @@ describe("planning on the actual Explorer map", () => {
     guide.encounters[second.id] = advice;
     await render(<PlanScreen {...props}/>);
     const owned = '[aria-label="View Owned fighter counter options"]';
-    const choose = '[aria-label="Use Owned fighter as counter"]';
+    const choose = '[aria-label="Pick Owned fighter, 7 stars, owned rank 4"]';
+    await tap(choose);
     await tap(owned);
     await tap('[aria-label="Show 1 locked rarity for Owned fighter"]');
     const six = get('[aria-label^="Owned fighter, 6 stars"]');
     expect(six.getAttribute("aria-disabled")).toBe("true");
     await tap('[aria-label^="Owned fighter, 6 stars"]');
-    expect(get(choose).hasAttribute("disabled")).toBe(true);
+    expect(get('[data-kind="counter"]').textContent).toContain("7★ R4");
     await tap('[aria-label="Cancel counter change"]');
+    await tap('[aria-label="Remove counter"]');
     await tap('[aria-label="Add pre-fight"]');
     await openCopies("Owned fighter","pre-fight");
     await tap('[aria-label="Owned fighter, 7 stars, owned rank 4"]');
@@ -373,10 +375,9 @@ describe("planning on the actual Explorer map", () => {
     await tap('[aria-label="Next fight"]');
     await tap('[aria-label="View Manual fighter counter options"]');
     expect(get("[data-focused-fight]").textContent).toContain("Free a slot");
-    expect(document.querySelector('[aria-label="Use Manual fighter as counter"]')).toBeNull();
-    await tap(owned);
-    await tap('[aria-label="Owned fighter, 7 stars, owned rank 4"]');
-    expect(get('[aria-label^="Change counter"]').textContent).toContain("Owned fighter");
+    expect(document.querySelector('[data-kind="counter"]')).toBeNull();
+    await tap(choose);
+    expect(get('[data-kind="counter"]').textContent).toContain("Owned fighter");
     expect(get('[aria-label="Team on this route"]').textContent).toContain("1 / 1");
   });
 
@@ -405,10 +406,11 @@ describe("planning on the actual Explorer map", () => {
     expect(document.activeElement === button).toBe(true);
     await tap('[aria-label="Collapse strategy"]');
     expect(strategy.textContent).not.toContain("Final note");
+    await tap('[aria-label="Pick Manual fighter, 7 stars, hypothetical"]');
+    expect(get('[data-kind="counter"]').textContent).toContain("7★ · Manual");
     await tap('[aria-label="View Manual fighter counter options"]');
     await tap('[aria-label="Manual fighter, 6 stars, hypothetical"]');
-    await tap('[aria-label="Use Manual fighter as counter"]');
-    expect(get('[aria-label^="Change counter"]').textContent).toContain("6★ · Manual");
+    expect(get('[data-kind="counter"]').textContent).toContain("6★ · Manual");
     expect(get("[data-plan-save]").textContent).toBe("Sign in to save");
     const shared = {...guest,readOnly:true,champions:[{...manual,name:"Black Cat",owned:[{stars:7,rank:5}]}]};
     const sharedGuide = {...guide,advice:[{key:"shared",title:"Test guide",videoUrl:null,
@@ -419,7 +421,7 @@ describe("planning on the actual Explorer map", () => {
     const box = get('[data-focused-fight] [aria-label="Counter choices"]');
     expect(box.textContent).toContain("Black Cat");
     expect(box.textContent).not.toMatch(/Owned|Manual|R5/);
-    expect(box.querySelector('[aria-label$=" counter options"]')).toBeNull();
+    expect(box.querySelector('[aria-label^="Pick "],[aria-label$=" counter options"]')).toBeNull();
     expect(document.querySelector('dialog,[data-plan-save],[data-owned],[data-guide-selector] a')).toBeNull();
   });
 
@@ -511,8 +513,7 @@ describe("planning on the actual Explorer map", () => {
       const filter = [...document.querySelectorAll("dialog button")].find(button => button.textContent === "Recommended")!;
       await act(async () => (filter as HTMLButtonElement).click());
       expect(get("dialog").textContent).not.toContain("Owned fighter");
-      await openCopies("Manual fighter");
-      await tap('[aria-label="Manual fighter, 6 stars, hypothetical"]');
+      await tap('dialog [aria-label="Pick Manual fighter, 7 stars, hypothetical"]');
       await tap('[aria-label="Next fight"]');
       expect(dropdown().value).toBe("b-villain");
       expect(text()).not.toMatch(/Block|Evade|Fight guide/);
@@ -530,7 +531,7 @@ describe("planning on the actual Explorer map", () => {
       expect(text()).toContain("Block");
       expect(new URL(location.href).searchParams.get("run")).toBe("new-save");
       expect(new URL(location.href).searchParams.get("guide")).toBe("hero");
-      expect(get('[aria-label^="Change counter"]').textContent).toContain("Manual fighter");
+      expect(get('[data-kind="counter"]').textContent).toContain("Manual fighter");
       expect(get("[data-plan-save]").textContent).toBe("Saved");
       expect(actions.saveExplorerRun).toHaveBeenCalledOnce();
       expect(JSON.stringify(actions.saveExplorerRun.mock.calls)).not.toMatch(/b-villain|a-hero|guide|Evade/);
@@ -600,9 +601,8 @@ describe("planning on the actual Explorer map", () => {
       <PlanScreen {...props} location={{guide:"hero"}} guides={[{...guide,advice}]}/>;
     await render(view([original]));
     await openCatalog();
-    await openCopies("Owned fighter");
-    await tap('[aria-label="Owned fighter, 7 stars, owned rank 4"]');
-    await tap('[aria-label="View Manual fighter counter options"]');
+    await tap('dialog [aria-label="Pick Owned fighter, 7 stars, owned rank 4"]');
+    await tap('[aria-label="Change rarity · Owned fighter"]');
     await act(async () => root!.render(view([fresh])));
     expect(document.body.textContent).not.toMatch(/Earlier title|Earlier strategy|Manual fighter|Video guide|Watch on YouTube/);
     expect(document.body.textContent).toContain("Current title");
@@ -616,7 +616,7 @@ describe("planning on the actual Explorer map", () => {
     expect(document.body.textContent).not.toMatch(/Current title|Current strategy|Recommended|Fight guide/);
     expect(get("dialog").textContent).toContain("Manual fighter");
     await tap('[aria-label="Close dialog"]');
-    expect(get('[aria-label^="Change counter"]').textContent).toContain("Owned fighter");
+    expect(get('[data-kind="counter"]').textContent).toContain("Owned fighter");
     expect(get("[data-focused-fight]").getAttribute("data-focused-fight")).toBe(fight.id);
     expect(get("[data-plan-save]").hasAttribute("disabled")).toBe(false);
   });
@@ -638,24 +638,24 @@ describe("planning on the actual Explorer map", () => {
     await render(<PlanScreen {...props} workspace={{...props.workspace,champions:[terrax,partial,rare,match]}}
       location={{fight:fight.id}}/>);
     expect(get("[data-focused-fight]").textContent).toContain("For this fight · #Size M + #Metal");
-    const cards = [...document.querySelectorAll('[aria-label$=" counter options"]')];
+    const cards = [...document.querySelectorAll('[aria-label="Counter choices"] li[data-eligible] > button')];
     expect(cards.map(card => card.textContent)).toEqual([
       expect.stringContaining("MatchedOwned · 7★ R4"), expect.stringContaining("TerraxOwned · 7★ R4Outside guide"),
       expect.stringContaining("One tagOwned · 7★ R4Outside guide"), expect.stringContaining("Six onlyOwned · 6★ R5Unavailable"),
     ]);
     await tap('[aria-label="View Six only counter options"]');
     expect(get('[data-focused-fight]').textContent).toContain(guide.championRequirement!.label);
-    expect(document.querySelector('[aria-label="Use Six only as counter"]')).toBeNull();
+    expect(document.querySelector('[data-kind="counter"]')).toBeNull();
+    await tap('[aria-label="Pick Terrax, 7 stars, owned rank 4, outside guide"]');
     await tap('[aria-label="View Terrax counter options"]');
     const select = '[aria-label="Terrax, 7 stars, owned rank 4, outside guide"]';
     expect(get(select).getAttribute("aria-disabled")).toBe("false");
-    await tap(select);
-    expect(get('[aria-label="Use Terrax as counter"]').hasAttribute("disabled")).toBe(false);
+    expect(get(select).getAttribute("aria-pressed")).toBe("true");
     expect(get('[aria-label="Counter options for Terrax"]').textContent).toContain("Outside guide");
     await tap('[aria-label="Cancel counter change"]');
+    await tap('[aria-label="Remove counter"]');
     await openCatalog();
-    await openCopies("Terrax");
-    await tap(select);
+    await tap('dialog [aria-label="Pick Terrax, 7 stars, owned rank 4, outside guide"]');
     expect(get('[data-focused-fight]').textContent).toContain("Terrax 7★ is outside this guide");
     expect(get('[aria-label="View Terrax counter options"]').textContent).toContain("Picked");
     expect(get("[data-plan-save]").hasAttribute("disabled")).toBe(false);
@@ -680,7 +680,6 @@ describe("planning on the actual Explorer map", () => {
     await tap(rosterSwitch);
     const owned = get("dialog li[data-eligible]");
     expect(owned.textContent).toContain("Recommended");
-    await openCopies("Owned fighter");
     expect(owned.querySelector('[data-owned="false"]')).toBeNull();
     if (mode === "native") {
       expect(owned.getAttribute("data-eligible")).toBe("false");
@@ -688,16 +687,19 @@ describe("planning on the actual Explorer map", () => {
     } else {
       expect(owned.getAttribute("data-eligible")).toBe("true");
       expect(owned.textContent).toContain("Outside guide");
-      expect(document.querySelector('dialog [data-owned="true"][aria-disabled="false"]')).toBeTruthy();
+      expect(get('dialog [aria-label="Pick Owned fighter, 6 stars, owned rank 4, outside guide"]')).toBeTruthy();
     }
     for (const label of ["Recommended","All"]) {
       const row = await filter(label);
       expect(row.textContent).toContain("Recommended");
-      await openCopies("Owned fighter");
+      expect(row.getAttribute("data-eligible")).toBe(mode === "native" ? "false" : "true");
       expect(document.querySelector('dialog [data-owned="false"]')).toBeNull();
       await tap(rosterSwitch);
-      await openCopies("Owned fighter");
-      expect(document.querySelector('dialog [aria-label="Owned fighter, 7 stars, hypothetical"][aria-disabled="false"]')).toBeTruthy();
+      if (mode === "native") {
+        expect(get('dialog [aria-label="Pick Owned fighter, 7 stars, hypothetical"]')).toBeTruthy();
+      } else {
+        expect(get('dialog [aria-label="Pick Owned fighter, 6 stars, owned rank 4, outside guide"]')).toBeTruthy();
+      }
       await tap(rosterSwitch);
     }
     expect(fighter.obtainable).toEqual([6,7]);
@@ -713,16 +715,15 @@ describe("planning on the actual Explorer map", () => {
       encounters:{[first.id]:{headline:null,tips:null,counterIds:[fighter.id],videos:[],restrictions:{}}}}];
     await render(<PlanScreen {...props} workspace={{...props.workspace,champions:[fighter]}}/>);
     expect(get("[data-guide-selector]").textContent).toContain("For this guide · 7★ · #Hero");
-    const preview = '[aria-label="View Owned fighter counter options"]';
-    expect(get(preview).textContent).toContain("Owned · 6★ R4Outside guideManual 7★");
+    const preview = '[aria-label="Pick Owned fighter, 6 stars, owned rank 4, outside guide"]';
+    expect(get(preview).textContent).toContain("Owned · 6★ R4Outside guide");
     await tap(preview);
+    expect(get('[data-kind="counter"]').textContent).toContain("6★ R4");
+    await tap('[aria-label="View Owned fighter counter options"]');
     const lower = '[aria-label^="Owned fighter, 6 stars, owned rank 4, outside guide"]';
     expect(get(lower).getAttribute("aria-disabled")).toBe("false");
-    await tap(lower);
-    expect(get('[aria-label="Use Owned fighter as counter"]').hasAttribute("disabled")).toBe(false);
     await tap('[aria-label="Owned fighter, 7 stars, hypothetical"]');
-    await tap('[aria-label="Use Owned fighter as counter"]');
-    expect(get('[aria-label^="Change counter"]').textContent).toContain("7★ · Manual");
+    expect(get('[data-kind="counter"]').textContent).toContain("7★ · Manual");
     await tap('[aria-label^="Change counter"]');
     const filter = [...document.querySelectorAll("dialog button")].find(button => button.textContent === "Recommended")!;
     await act(async () => (filter as HTMLButtonElement).click());
@@ -733,7 +734,7 @@ describe("planning on the actual Explorer map", () => {
     await openCopies("Owned fighter");
     expect(get(lower).getAttribute("aria-disabled")).toBe("false");
     await tap(lower);
-    expect(get('[aria-label^="Change counter"]').textContent).toContain("6★ R4");
+    expect(get('[data-kind="counter"]').textContent).toContain("6★ R4");
     expect(get("[data-focused-fight]").textContent).toContain("6★ is outside this guide");
   });
 
@@ -754,7 +755,9 @@ describe("planning on the actual Explorer map", () => {
     await tap('[aria-label="Manual fighter, 6 stars, hypothetical"]');
     expect(get('[data-focused-fight] [role="status"]').textContent).toContain("clears its pre-fight");
     expect(get('[aria-label^="Change pre-fight"]').textContent).toContain("Owned fighter");
-    await tap('[aria-label="Replace Owned fighter"]');
+    const confirm = [...document.querySelectorAll<HTMLButtonElement>('[data-focused-fight] button')]
+      .find(button => button.textContent === "Replace counter")!;
+    await act(async () => confirm.click());
     expect(get('[aria-label="Add pre-fight"]')).toBeTruthy();
   });
 
@@ -775,9 +778,8 @@ describe("planning on the actual Explorer map", () => {
     expect(document.body.textContent).not.toContain("Tips & counters");
     expect(get("[data-focused-fight]").getAttribute("data-focused-fight")).toBe(map.encounters.at(-1)!.id);
     await openCatalog();
-    await openCopies("Manual fighter");
-    await tap('[aria-label="Manual fighter, 6 stars, hypothetical"]');
-    expect(get("[data-focused-fight]").textContent).toContain("6★ · Manual");
+    await tap('dialog [aria-label="Pick Manual fighter, 7 stars, hypothetical"]');
+    expect(get("[data-focused-fight]").textContent).toContain("7★ · Manual");
     expect(actions.saveExplorerRun).not.toHaveBeenCalled();
   });
 
@@ -823,8 +825,7 @@ describe("planning on the actual Explorer map", () => {
     expect(original[0]).toBe(idOf("ex_titania"));
     await tap(marker("ex_titania"));
     await openCatalog();
-    await openCopies("Owned fighter");
-    await tap('[aria-label="Owned fighter, 7 stars, owned rank 4"]');
+    await tap('dialog [aria-label="Pick Owned fighter, 7 stars, owned rank 4"]');
     expect(get("[data-focused-fight]").textContent).toContain("7★ R4");
     await tap('[data-plan-edge="24,23>24,22"]');
     expect(selectedPaths()).not.toEqual(originalPaths);
@@ -986,8 +987,7 @@ describe("planning on the actual Explorer map", () => {
     const team = () => get('[aria-label="Team on this route"]');
     expect(team().textContent).toContain("Required 7★ team · 0 / 5");
     await openCatalog();
-    await openCopies("Guillotine (Deathless)");
-    await tap('[aria-label="Guillotine (Deathless), 7 stars, owned rank 4"]');
+    await tap('dialog [aria-label="Pick Guillotine (Deathless), 7 stars, owned rank 4"]');
     await tap('[aria-label="Team on this route"] h2 + button');
     await tap('[aria-label="King Groot (Deathless), 7 stars, owned rank 4"]');
     expect(team().textContent).toContain("Required 7★ team · 2 / 5");
@@ -1008,8 +1008,7 @@ describe("planning on the actual Explorer map", () => {
     }));
     await render(<PlanScreen {...necro} location={{path:"2"}}/>);
     await openCatalog();
-    await openCopies("Owned fighter");
-    await tap('[aria-label="Owned fighter, 7 stars, owned rank 4"]');
+    await tap('dialog [aria-label="Pick Owned fighter, 7 stars, owned rank 4"]');
     await tap("[data-plan-save]");
     expect(new URL(location.href).searchParams.get("run")).toBe("id-1");
     await tap('[aria-label^="My runs"]');
@@ -1094,19 +1093,20 @@ describe("planning on the actual Explorer map", () => {
     const guide = {...basePlanGuide(source),unlimitedSwaps:true};
     await render(<PlanScreen {...props} source={source} guides={[guide]}/>);
     await openCatalog();
-    await openCopies("Owned fighter");
-    await tap('[aria-label="Owned fighter, 7 stars, owned rank 4"]');
+    await tap('dialog [aria-label="Pick Owned fighter, 7 stars, owned rank 4"]');
     await tap('[aria-label="Add pre-fight"]');
     expect(get('dialog').textContent).toContain("must match the selected counter");
     await openCopies("Owned fighter","pre-fight");
     await tap('[aria-label="Owned fighter, 7 stars, owned rank 4"]');
     await tap('[aria-label="Next fight"]');
     await openCatalog();
-    await openCopies("Owned fighter");
+    await tap('dialog [aria-label="Pick Owned fighter, 6 stars, hypothetical"]');
+    expect(get('[data-kind="counter"]').textContent).toContain("6★ · Manual");
+    await tap('[aria-label="Change rarity · Owned fighter"]');
     const used = get('[aria-label^="Owned fighter, 7 stars"]');
     expect(used.getAttribute("aria-disabled")).toBe("true");
     expect(used.getAttribute("aria-label")).toContain("already used");
-    await tap('[aria-label="Owned fighter, 6 stars, hypothetical"]');
+    await tap('[aria-label="Cancel counter change"]');
     await tap('[aria-label="Previous fight"]');
     await tap('[aria-label="Remove counter"]');
     expect(get('[aria-label="Add pre-fight"]')).toBeTruthy();
@@ -1118,8 +1118,7 @@ describe("planning on the actual Explorer map", () => {
     await render(<PlanScreen {...props} source={source} guides={[basePlanGuide(source)]}/>);
     expect(get('[aria-label="Team on this route"]').textContent).toContain("1 at a time");
     await openCatalog();
-    await openCopies("Owned fighter");
-    await tap('[aria-label="Owned fighter, 7 stars, owned rank 4"]');
+    await tap('dialog [aria-label="Pick Owned fighter, 7 stars, owned rank 4"]');
     await tap('[aria-label="Add pre-fight"]');
     expect(get('dialog').textContent).toContain("Use different champions");
     expect(document.querySelector('dialog [aria-label^="Owned fighter, 7 stars"]')).toBeNull();
@@ -1235,8 +1234,7 @@ describe("planning on the actual Explorer map", () => {
     }));
     await render(<PlanScreen {...props} workspace={{...props.workspace,run:saved,runs:[saved]}} location={{run:saved.id}}/>);
     await openCatalog();
-    await openCopies("Owned fighter");
-    await tap('[aria-label="Owned fighter, 7 stars, owned rank 4"]');
+    await tap('dialog [aria-label="Pick Owned fighter, 7 stars, owned rank 4"]');
     await tap('[aria-label^="My runs"]');
     const input = get("dialog input");
     await act(async () => {
