@@ -85,10 +85,23 @@ it("uses same-origin delivery for an external effect line glyph without changing
   const source = "https://storage.googleapis.com/champion-images/mcoc/glossary-icons/fury.svg"
   effects.glossaryById.set("fury", { ...effects.glossaryById.get("fury")!, iconUrl: source })
   await act(async () => root.render(<ChampionAbilityReader view={effects} chapter="base" onSelectChapter={() => {}} />))
-  const glyph = document.querySelector<HTMLElement>('[data-ability-effect="Fury"] > span')!
-  expect(glyph.style.mask).toContain("/api/game-icons/glossary-icons/fury.svg")
-  expect(glyph.style.backgroundColor).toBe("rgb(204, 51, 51)")
+  const glyph = document.querySelector<HTMLImageElement>('[data-ability-effect="Fury"] [data-variant="badge"] > img')!
+  expect(glyph.src).toContain("/api/game-icons/glossary-icons/fury.svg")
+  expect(glyph.parentElement?.style.color).toBe("rgb(204, 51, 51)")
   expect(effects.glossaryById.get("fury")!.iconUrl).toBe(source)
+})
+
+it("marks protection only when the heading has a single linked role", async () => {
+  const effects = effectView([{ id: 20, group: "base", title: "Bleed", template: { raw: "Immune to Bleed." } }])
+  const link = { id: 1, type: "IMMUNITY", source: null, ability: { name: "Bleed", categories: [] },
+    effectForm: "UNKNOWN", effectDirection: "UNKNOWN", synergyChampions: [] } satisfies ChampionDetailsView["champion"]["abilities"][number]
+  effects.champion = { ...effects.champion, abilities: [link] }
+  await act(async () => root.render(<ChampionAbilityReader view={effects} chapter="base" onSelectChapter={() => {}} />))
+  expect(document.querySelector('[data-ability-effect="Bleed"] [data-modifier="immunity"]')).not.toBeNull()
+  effects.champion.abilities.push({ ...link, id: 2, type: "ABILITY" })
+  await act(async () => root.render(<ChampionAbilityReader view={effects} chapter="base" onSelectChapter={() => {}} />))
+  expect(document.querySelector('[data-ability-effect="Bleed"] [data-effect-icon]')).not.toBeNull()
+  expect(document.querySelector('[data-ability-effect="Bleed"] [data-modifier]')).toBeNull()
 })
 
 it("retains headings that supply context and does not assign their icon to unrelated continuation lines", async () => {
@@ -108,7 +121,7 @@ it("retains headings that supply context and does not assign their icon to unrel
   expect(document.querySelectorAll("[data-ability-effect]")).toHaveLength(0)
 })
 
-it("uses only the source heading's effect for a multi-effect line and keeps a plain marker when its icon is unavailable", async () => {
+it("uses only the source heading's effect for a multi-effect line and falls back only for a known effect", async () => {
   const effects = effectView([
     { id: 31, group: "base", title: "Disorient", template: { raw: "Inflict Disorient and gain Fury." } },
     { id: 32, group: "base", title: "Fury and Energize", template: { raw: "Gain Fury and Energize Buffs." } },
@@ -116,8 +129,9 @@ it("uses only the source heading's effect for a multi-effect line and keeps a pl
   ])
   effects.glossaryById.set("energize", { ...effects.glossaryById.get("energize")!, iconUrl: null })
   await act(async () => root.render(<ChampionAbilityReader view={effects} chapter="base" onSelectChapter={() => {}} />))
-  expect([...document.querySelectorAll("[data-ability-effect]")].map(n => n.getAttribute("data-ability-effect"))).toEqual(["Disorient"])
-  expect([...document.querySelectorAll("h4")].map(n => n.textContent)).toEqual(["Fury and Energize", "Energize"])
+  expect([...document.querySelectorAll("[data-ability-effect]")].map(n => n.getAttribute("data-ability-effect"))).toEqual(["Disorient", "Energize"])
+  expect(document.querySelector('[data-ability-effect="Energize"] [data-effect-icon]')).not.toBeNull()
+  expect([...document.querySelectorAll("h4")].map(n => n.textContent)).toEqual(["Fury and Energize"])
 })
 
 it("keeps effect search, source anchors and linked-passage focus after simplifying the headings", async () => {

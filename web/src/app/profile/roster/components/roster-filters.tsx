@@ -11,7 +11,7 @@ import type { ChampionClass } from "@prisma/client";
 import type { RosterSortField, SortDirection } from "../types";
 import type { EffectForm, EffectDirection } from "@cerebro/core/domain/ability-source";
 import { AscensionEligibilityFilter, ChampionScopeFilter, ChoiceGroup, ClassChoices, MobileClassFilter, OwnedOnlyFilter, OwnershipFilter, ProgressionFilter, SourceRefinement, ImmunityRefinement } from "./roster-filter-fields";
-import { RosterFilterPicker } from "./roster-filter-picker";
+import { RosterEffectGlyph, RosterFilterPicker } from "./roster-filter-picker";
 import { RosterFilterSheet, useMobileRosterFilters } from "./roster-filter-sheet";
 import { buildActiveFilterRules, type RosterFilterRule } from "./roster-filter-rules";
 import type { RosterEffectOption, ProtectionOption } from "@/lib/roster-kit-options";
@@ -204,7 +204,12 @@ export function RosterFilters(props: SharedRosterFiltersProps) {
           {rules.map(rule => <button key={rule.id} type="button" aria-label={`Remove ${rule.label} filter`} onClick={rule.remove} className={cn(
             "flex min-h-10 max-w-full items-center gap-3 rounded-lg border px-3 py-1.5 text-left text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 sm:min-h-9",
             rule.accent ? "border-sky-400/20 bg-sky-400/5 text-sky-100 hover:bg-sky-400/10" : "border-slate-800/80 bg-slate-950/35 text-slate-300 hover:bg-slate-800/60",
-          )}><span className="min-w-0 break-words">{rule.label}</span><X className="h-3 w-3 shrink-0 opacity-50" /></button>)}
+          )}>
+            {rule.id === "abilities" && p.abilityFilter.slice(0, 2).map(name =>
+              <RosterEffectGlyph key={name} effectKind="ability" size={22} option={p.initialAbilities.find(item => item.name === name) ?? { id: name, name }} />)}
+            {rule.id === "protection" && p.immunityFilter.slice(0, 2).map(name =>
+              <RosterEffectGlyph key={name} effectKind={p.includeResistances ? "protection" : "immunity"} size={22} option={p.initialImmunities.find(item => item.name === name) ?? { id: name, name }} />)}
+            <span className="min-w-0 break-words">{rule.label}</span><X className="h-3 w-3 shrink-0 opacity-50" /></button>)}
           <Button type="button" variant="ghost" onClick={() => clearSelections(p)} className="h-10 px-2 text-[11px] text-slate-500 hover:text-slate-200 sm:ml-auto sm:h-9">Clear all</Button>
         </div>
       </div>}
@@ -218,9 +223,9 @@ export function RosterFilters(props: SharedRosterFiltersProps) {
         </div>}
         <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
           <RosterFilterPicker label="Tags" icon={Tag} options={p.initialTags} counts={p.facetCounts?.tags} values={p.tagFilter} onChange={p.onTagFilterChange} logic={p.tagLogic} onLogicChange={p.onTagLogicChange} />
-          <RosterFilterPicker label="Ability categories" icon={Layers} options={p.initialAbilityCategories} counts={p.facetCounts?.categories} values={p.abilityCategoryFilter} onChange={p.onAbilityCategoryFilterChange} logic={p.abilityCategoryLogic} onLogicChange={p.onAbilityCategoryLogicChange} />
-          <RosterFilterPicker label="Abilities" icon={Zap} options={p.initialAbilities} counts={p.facetCounts?.abilities} values={p.abilityFilter} onChange={p.onAbilityFilterChange} logic={p.abilityLogic} onLogicChange={p.onAbilityLogicChange} />
-          <RosterFilterPicker label={p.includeResistances ? "Immunities & resistances" : "Immunities"} triggerLabel="Protection" icon={Shield} options={p.initialImmunities} counts={p.facetCounts?.immunities} values={p.immunityFilter} onChange={p.onImmunityFilterChange} logic={p.immunityLogic} onLogicChange={p.onImmunityLogicChange} />
+          <RosterFilterPicker label="Ability categories" icon={Layers} effectKind="category" options={p.initialAbilityCategories} counts={p.facetCounts?.categories} values={p.abilityCategoryFilter} onChange={p.onAbilityCategoryFilterChange} logic={p.abilityCategoryLogic} onLogicChange={p.onAbilityCategoryLogicChange} />
+          <RosterFilterPicker label="Abilities" icon={Zap} effectKind="ability" options={p.initialAbilities} counts={p.facetCounts?.abilities} values={p.abilityFilter} onChange={p.onAbilityFilterChange} logic={p.abilityLogic} onLogicChange={p.onAbilityLogicChange} />
+          <RosterFilterPicker label={p.includeResistances ? "Immunities & resistances" : "Immunities"} triggerLabel="Protection" icon={Shield} effectKind={p.includeResistances ? "protection" : "immunity"} options={p.initialImmunities} counts={p.facetCounts?.immunities} values={p.immunityFilter} onChange={p.onImmunityFilterChange} logic={p.immunityLogic} onLogicChange={p.onImmunityLogicChange} />
         </div>
         <div className="flex flex-wrap items-center gap-x-6 gap-y-1">
           <SourceRefinement forms={p.effectForms} onFormsChange={p.onEffectFormsChange} directions={p.effectDirections} onDirectionsChange={p.onEffectDirectionsChange} formCounts={p.facetCounts?.forms} directionCounts={p.facetCounts?.directions} />

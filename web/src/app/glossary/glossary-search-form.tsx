@@ -1,31 +1,27 @@
 'use client';
 
-import Image from 'next/image';
+import { EffectGlyph } from '@/components/effect-glyph';
+import { useGlossaryDraft } from './glossary-category-picker';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent } from 'react';
-import { ArrowRight, CornerDownLeft, Search, Sparkles, X } from 'lucide-react';
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
+import { ChevronRight, CornerDownLeft, Search, X } from 'lucide-react';
 import { glossaryHref } from '@/lib/glossary-navigation';
 import { rankGlossarySearchOptions, type GlossarySearchOption } from '@/lib/glossary-search';
 import styles from './glossary-search-form.module.css';
-
-function SearchIcon({ option }: { option: GlossarySearchOption }) {
-  const [failed, setFailed] = useState<string | null>(null);
-  return <span className={styles.icon} aria-hidden="true" style={{ '--effect-color': option.color, '--effect-secondary': option.secondaryColor } as CSSProperties}>
-    {option.iconUrl && failed !== option.iconUrl ? <Image unoptimized src={option.iconUrl} width={28} height={28} alt="" onError={() => setFailed(option.iconUrl)}/> : <Sparkles size={23}/>}
-  </span>;
-}
 
 export function GlossarySearchForm({ options, initialQuery, categoryId, returnTo, clearHref, className }: {
   options: GlossarySearchOption[]; initialQuery: string; categoryId: number | null; returnTo: string; clearHref: string; className?: string;
 }) {
   const router = useRouter();
+  const { setQuery } = useGlossaryDraft();
   const urlQuery = useSearchParams()?.toString() ?? '';
   const id = useId(), input = useRef<HTMLInputElement>(null), wrapper = useRef<HTMLDivElement>(null);
   const context = `${initialQuery}\0${categoryId ?? ''}\0${returnTo}`;
   const [state, setState] = useState({ context, query: initialQuery, open: false, active: -1 });
   if (state.context !== context) setState({ context, query: initialQuery, open: false, active: -1 });
   const { query, open, active } = state;
+  useEffect(() => { setQuery(query); }, [query, setQuery]);
   const scopedOptions = useMemo(() => categoryId === null ? options : options.filter(option => option.categories.some(category => category.id === categoryId)), [options, categoryId]);
   const matches = useMemo(() => rankGlossarySearchOptions(scopedOptions, query), [scopedOptions, query]);
   const expanded = open && Boolean(query.trim());
@@ -70,33 +66,36 @@ export function GlossarySearchForm({ options, initialQuery, categoryId, returnTo
     <form action="/glossary#effects-results" method="get" className={styles.form} role="search" aria-label="Search effects">
       {categoryId !== null && <input type="hidden" name="category" value={categoryId}/>}
       <label htmlFor={id} className={styles.srOnly}>Search effects</label>
-      <div className={styles.controlArea}>
-        <div className={styles.controls}>
-          <div className={styles.field}>
-            <Search size={19} className={styles.searchIcon} aria-hidden="true"/>
-            <input id={id} ref={input} name="q" type="search" role="combobox" value={query} maxLength={100} autoComplete="off" spellCheck={false}
-              placeholder={categoryId !== null ? 'Search within this category…' : 'Search all effects…'} aria-autocomplete="list" aria-expanded={expanded}
-              aria-controls={expanded ? listId : undefined} aria-activedescendant={activeId} aria-describedby={expanded ? `${hintId} ${statusId}` : hintId}
-              onChange={event => setState(current => ({ ...current, query: event.target.value, open: true, active: -1 }))}
-              onFocus={() => setState(current => ({ ...current, open: true }))} onClick={() => setState(current => ({ ...current, open: true }))} onKeyDown={keyDown}/>
-            {query && <button type="button" aria-label="Clear effect search" className={styles.clearInput} onClick={() => { setState(current => ({ ...current, query: '', open: false, active: -1 })); input.current?.focus(); }}><X size={17} aria-hidden="true"/></button>}
-          </div>
-          <button type="submit" aria-label="Search effects" className={styles.submit}><span>Search</span><ArrowRight size={18} aria-hidden="true"/></button>
-        </div>
-        {expanded && <div className={styles.popup}>
-          <p id={statusId} role="status" className={styles.status}>{matches.length ? `${matches.length} suggestions${matches.length === 7 ? ' shown' : ''}. Use ↑ ↓ to choose.` : 'No matching effects. Try a shorter name or another search.'}</p>
-          <ul id={listId} role="listbox" aria-label="Matching effects" className={styles.list}>
-            {matches.map((option, index) => <li role="presentation" key={option.id}>
-              <a id={`${id}-option-${index}`} href={glossaryHref(option.id, returnTo)} role="option" aria-selected={active === index} tabIndex={-1} className={styles.option}
-                onPointerDown={event => event.preventDefault()} onMouseDown={event => event.preventDefault()} onMouseEnter={() => setState(current => ({ ...current, active: index }))} onClick={event => select(event, option)}>
-                <SearchIcon option={option}/><span className={styles.copy}><span className={styles.name}>{option.name}</span><span className={styles.description}>{option.description || 'Definition not recorded'}</span>{option.categories.length > 0 && <span className={styles.category}>{option.categories.slice(0, 2).map(category => category.name).join(' · ')}</span>}</span><ArrowRight size={16} className={styles.optionArrow} aria-hidden="true"/>
-              </a>
-            </li>)}
-          </ul>
-          {matches.length > 0 && <p className={styles.footer}><CornerDownLeft size={13} aria-hidden="true"/>{activeId ? 'Enter opens the selected effect' : 'Enter searches all matching effects'}</p>}
-        </div>}
+      <div className={styles.field}>
+        <button type="submit" aria-label="Search effects" className={styles.submit}><Search size={19} aria-hidden="true"/></button>
+        <input id={id} ref={input} name="q" type="search" role="combobox" value={query} maxLength={100} autoComplete="off" spellCheck={false}
+          placeholder="Search effects and definitions" aria-autocomplete="list" aria-expanded={expanded}
+          aria-controls={expanded ? listId : undefined} aria-activedescendant={activeId} aria-describedby={expanded ? `${hintId} ${statusId}` : hintId}
+          onChange={event => setState(current => ({ ...current, query: event.target.value, open: true, active: -1 }))}
+          onFocus={() => setState(current => ({ ...current, open: true }))} onClick={() => setState(current => ({ ...current, open: true }))} onKeyDown={keyDown}/>
+        {initialQuery ? (
+          <Link prefetch={false} href={clearHref} className={styles.clearInput} aria-label="Clear effect search"><X size={17} aria-hidden="true"/></Link>
+        ) : query && (
+          <button type="button" aria-label="Clear effect search" className={styles.clearInput}
+            onClick={() => { setState(current => ({ ...current, query: '', open: false, active: -1 })); input.current?.focus(); }}>
+            <X size={17} aria-hidden="true"/>
+          </button>
+        )}
       </div>
-      <div className={styles.help}><p id={hintId}>Choose an effect to view its sources, or search names and definitions.</p>{initialQuery && <Link prefetch={false} href={clearHref}>Clear search</Link>}</div>
+      {expanded && <div className={styles.popup}>
+        <p id={statusId} role="status" className={styles.status}>{matches.length ? `${matches.length} suggestions${matches.length === 7 ? ' shown' : ''}. Use ↑ ↓ to choose.` : 'No matching effects. Try a shorter name or another search.'}</p>
+        <ul id={listId} role="listbox" aria-label="Matching effects" className={styles.list}>
+          {matches.map((option, index) => <li role="presentation" key={option.id}>
+            <a id={`${id}-option-${index}`} href={glossaryHref(option.id, returnTo)} role="option" aria-selected={active === index} tabIndex={-1} className={styles.option}
+              onPointerDown={event => event.preventDefault()} onMouseDown={event => event.preventDefault()} onMouseEnter={() => setState(current => ({ ...current, active: index }))} onClick={event => select(event, option)}>
+              <EffectGlyph name={option.name} iconUrl={option.iconUrl} categories={option.categories.map(category => category.name)} color={option.color} size={36} variant="badge" />
+              <span className={styles.copy}><span className={styles.name}>{option.name}</span><span className={styles.description}>{option.description || 'Definition not recorded'}</span>{option.categories.length > 0 && <span className={styles.category}>{option.categories.slice(0, 2).map(category => category.name).join(' · ')}</span>}</span><ChevronRight size={16} className={styles.optionArrow} aria-hidden="true"/>
+            </a>
+          </li>)}
+        </ul>
+        {matches.length > 0 && <p className={styles.footer}><CornerDownLeft size={13} aria-hidden="true"/>{activeId ? 'Enter opens the selected effect' : 'Enter searches all matching effects'}</p>}
+      </div>}
+      <p className={styles.srOnly} id={hintId}>Choose an effect to view its sources, or search names and definitions.</p>
     </form>
   </div>;
 }

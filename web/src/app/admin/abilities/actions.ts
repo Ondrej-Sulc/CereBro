@@ -1,8 +1,11 @@
 "use server"
 
+import { getGameEffectColors } from "@/lib/champion-kit"
 import { audited } from "@/lib/admin-audit"
 import { prisma } from "@/lib/prisma"
-import { revalidatePath } from "next/cache"
+import { revalidatePath, updateTag } from "next/cache"
+import { effectIconChoice, effectIconKey, effectIconTag, effectId, readEffectIconChoice } from "@/lib/effect-icon-overrides"
+import { isOfficialEffectIcon } from "@/lib/game-icon-url"
 import { ensureAdmin } from "../actions"
 import { withActionContext } from "@/lib/with-request-context"
 
@@ -51,15 +54,19 @@ export const deleteAbilityCategory = withActionContext('deleteAbilityCategory', 
 
 export const getAbilities = withActionContext('getAbilities', async () => {
     await ensureAdmin("MANAGE_CHAMPIONS")
-    return await prisma.ability.findMany({
+    const abilities = await prisma.ability.findMany({
         orderBy: { name: 'asc' },
         include: {
+            gameGlossaryTerm: { select: { raw: true } },
             categories: {
                 select: { id: true, name: true }
             },
             _count: { select: { champions: true } }
         }
     })
+    return abilities.map(({ gameGlossaryTerm, ...ability }) => ({
+        ...ability, color: getGameEffectColors(gameGlossaryTerm?.raw).color,
+    }))
 });
 
 export const createAbility = withActionContext('createAbility', async (name: string, description: string | null, emoji: string | null, categoryIds: number[]) => {
@@ -99,6 +106,7 @@ export const updateAbility = withActionContext('updateAbility', async (id: numbe
       })
       return { before, after }
     })
+    updateTag(effectIconTag)
     revalidatePath("/admin/abilities")
 });
 
@@ -109,7 +117,40 @@ export const deleteAbility = withActionContext('deleteAbility', async (id: numbe
           include: { categories: { select: { id: true } } },
           where: { id }
       })
+      await tx.systemConfig.deleteMany({ where: { key: effectIconKey(id) } })
       return { before }
     })
+    updateTag(effectIconTag)
     revalidatePath("/admin/abilities")
 });
+
+type IconChoice = { symbol: string; modifier?: string } | { abilityId: number; modifier?: string }
+
+export const saveEffectIconOverride = withActionContext("saveEffectIconOverride", async (id: number, choice: IconChoice | null) => {
+    const actor = await ensureAdmin("MANAGE_CHAMPIONS")
+    const parsed = effectIconChoice.nullable().safeParse(choice)
+    if (!effectId.safeParse(id).success || !parsed.success) throw new Error("Invalid effect icon selection")
+    const icon = parsed.data
+    const key = effectIconKey(id)
+    await audited(actor, "Ability icon", async tx => {
+      // SystemConfig has no foreign key. Hold the ability until the edit commits.
+      const [target] = await tx.$queryRaw<{ id: number; name: string }[]>`
+        SELECT id, name FROM "Ability" WHERE id = ${id} FOR KEY SHARE`
+      if (!target) throw new Error("Ability not found")
+      if (icon && "abilityId" in icon) {
+        const source = await tx.ability.findUnique({ where: { id: icon.abilityId }, select: { iconUrl: true } })
+        if (!isOfficialEffectIcon(source?.iconUrl)) throw new Error("Official artwork unavailable")
+      }
+      const current = await tx.systemConfig.findUnique({ where: { key }, select: { value: true } })
+      const before = current ? { ...target, ...readEffectIconChoice(current.value) } : undefined
+      if (!icon) {
+        if (current) await tx.systemConfig.delete({ where: { key } })
+        return { before }
+      }
+      const value = JSON.stringify(icon)
+      await tx.systemConfig.upsert({ where: { key }, create: { key, value }, update: { value } })
+      return { before, after: { ...target, ...icon } }
+    })
+    updateTag(effectIconTag)
+    revalidatePath("/admin/abilities")
+})

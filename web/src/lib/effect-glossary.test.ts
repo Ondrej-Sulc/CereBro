@@ -8,7 +8,7 @@ const champion = { id: 1, name: 'Test Champion', slug: 'test', class: 'SCIENCE',
 function link(id = 10, extra: Partial<ChampionEffectSource> = {}): ChampionEffectSource {
   return { id, championId: 1, abilityId: 5, ability: { id: 5, name: 'Bleed' }, type: 'ABILITY', source: 'While blocking', effectForm: 'DEBUFF', effectDirection: 'GAIN', synergyChampions: [], ...extra };
 }
-const project = (links: ChampionEffectSource[], query = {}) => projectGlossaryChampions([{ ...champion, abilities: links }], [], 5, normalizeGlossaryFilters(query));
+const project = (links: ChampionEffectSource[], query = {}) => projectGlossaryChampions([{ ...champion, abilities: links }], [], 5, normalizeGlossaryFilters(query)).groups;
 
 describe('effect glossary identities and filters', () => {
   it('uses canonical numeric IDs, so normalized and duplicate names never collide', () => {
@@ -61,18 +61,22 @@ describe('public source-bound effect projection', () => {
     const bound = { ...source, overviewSummary: { text: 'Valid summary', sourceHash: hash }, resistances: [{ effectId: 5, effect: source.ability, mechanism: 'DAMAGE' as const, percent: 100, sourceHash: hash, evidence: { version: 1, records: [{ recordId: 90, templateHash: resistanceEvidenceHash({ text: '100%' }) }] } }] };
     const inputs = [{ ...champion, abilities: [bound] }];
     const valid = projectGlossaryChampions(inputs, [{ id: 90, championId: 1, template: { text: '100%' } }], 5, normalizeGlossaryFilters({}));
-    expect(valid.RESISTANCE[0].applications[0].resistance?.percent).toBe(100);
-    expect(valid.IMMUNITY).toHaveLength(0);
-    expect(projectGlossaryChampions(inputs, [{ id: 90, championId: 1, template: { text: 'changed' } }], 5, normalizeGlossaryFilters({})).RESISTANCE).toHaveLength(0);
+    expect(valid.groups.RESISTANCE[0].applications[0].resistance?.percent).toBe(100);
+    expect(valid.availableGroups.map(group => group.id)).toEqual(['RESISTANCE']);
+    const stale = projectGlossaryChampions(inputs, [{ id: 90, championId: 1, template: { text: 'changed' } }], 5, normalizeGlossaryFilters({}));
+    expect(stale.groups.RESISTANCE).toHaveLength(0);
+    expect(stale.availableGroups.map(group => group.id)).toEqual(['ABILITY']);
     expect(project([{ ...bound, synergyChampions: [{ championId: 2, champion: { name: 'New partner' } }] }]).ABILITY[0].applications[0].overviewSummary).toBeNull();
   });
   it('uses IDs for effect matching and obtainable rarities for public filtering', () => {
     expect(project([link(10, { abilityId: 6, ability: { id: 6, name: 'Bleed' } })]).ABILITY).toHaveLength(0);
     expect(project([link()], { stars: '5' }).ABILITY).toHaveLength(0);
     expect(project([link()], { stars: '7' }).ABILITY).toHaveLength(1);
-    expect(projectGlossaryChampions([{ ...champion, isPlayable: false, abilities: [link()] }], [], 5, normalizeGlossaryFilters({})).ABILITY).toHaveLength(0);
+    expect(projectGlossaryChampions([{ ...champion, isPlayable: false, abilities: [link()] }], [], 5, normalizeGlossaryFilters({})).availableGroups).toHaveLength(0);
     const synergy = link(20, { source: 'Synergy: Test (6★) with Partner (5★): While blocking', synergyChampions: [{ championId: 2, champion: { name: 'Partner' } }] });
     expect(project([synergy], { stars: '7' }).ABILITY).toHaveLength(0);
     expect(project([synergy], { stars: '6' }).ABILITY).toHaveLength(1);
+    const impossible = [{ ...champion, obtainable: ['7*'], abilities: [synergy] }];
+    expect(projectGlossaryChampions(impossible, [], 5, normalizeGlossaryFilters({})).availableGroups).toHaveLength(0);
   });
 });

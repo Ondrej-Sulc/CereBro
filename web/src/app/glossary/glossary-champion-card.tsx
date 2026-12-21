@@ -1,0 +1,133 @@
+import Image from 'next/image';
+import Link from 'next/link';
+import { ArrowUpRight, ChevronDown } from 'lucide-react';
+import type { CSSProperties } from 'react';
+import type { ChampionClass } from '@prisma/client';
+import { readAbilitySource } from '@cerebro/core/domain/ability-source';
+import { formatGameText } from '@cerebro/core/domain/champion-ability-text/renderer';
+import { resistanceLabel } from '@cerebro/core/domain/champion-resistance';
+import { EffectSourceMarks, EffectSources, SynergySource } from '@/components/champions/effect-sources';
+import { formatSynergyStars, synergyPartners } from '@/lib/champion-kit-source-display';
+import { summarizeChampionKitSource } from '@/lib/champion-kit';
+import { getChampionImageUrlOrPlaceholder } from '@/lib/championHelper';
+import { getChampionClassColors } from '@/lib/championClassHelper';
+import type { GlossaryDetail } from '@/lib/data/effect-glossary';
+import { isSynergyApplication } from '@/lib/effect-glossary';
+import styles from './glossary.module.css';
+
+type Champion = GlossaryDetail['results']['rows'][number];
+type ApplicationData = Champion['applications'][number];
+
+function readable(text?: string | null) {
+  if (!text || /[{}]|\b(?:unresolved|legacy|audit)\b|\b(?:text|link|addition):\s*\d+|\bvalue\s+(?:missing|not recorded)/i.test(text)) return '';
+  return formatGameText(text).trim();
+}
+
+function describeSource(application: ApplicationData) {
+  const { condition, effectForm, effectDirection } = readAbilitySource(application);
+  const synergy = isSynergyApplication(application);
+  // Legacy synergy copy can contain the only record of the partner requirements.
+  const original = readable(application.requirements ? application.requirements.condition : condition);
+  const summary = synergy ? '' : readable(application.overviewSummary);
+  const brief = summary || original;
+  let label = readable(application.sourceLabel);
+  if (!label || label === 'Base kit' || label === 'Conditional') {
+    // The Kit fallback is also used for unrecognized triggers. Never infer one from the link destination.
+    label = summarizeChampionKitSource(brief);
+    if (/^start(?:s)? each fight\b/i.test(brief)) label = 'Fight start';
+    else if (/^special attacks\b/i.test(brief)) label = 'Special Attacks';
+    else if (label === 'Base kit') label = application.type === 'IMMUNITY' ? 'Immunity' : application.type === 'RESISTANCE' ? 'Resistance' : 'Ability';
+  }
+  const unlinkedCondition = !application.sourceHref && original !== label && !brief.includes(original) ? original : '';
+  return { application, effectForm, effectDirection, synergy, label, brief, summary, unlinkedCondition };
+}
+type Source = ReturnType<typeof describeSource>;
+
+function prioritizeSources(sources: Source[]) {
+  if (sources.length <= 2) return sources;
+  const [first, ...others] = sources;
+  // A sparse entry between two distinct forms shouldn't push the second form out of the preview.
+  const second = others.find(row => row.effectForm !== 'UNKNOWN' && row.effectForm !== first.effectForm && row.label !== first.label)
+    ?? others.find(row => row.label !== first.label)
+    ?? others[0];
+  return [first, second, ...others.filter(row => row !== second)];
+}
+
+export function GlossaryChampionCard({ champion, stars }: { champion: Champion; stars: string }) {
+  const { synergySources } = champion;
+  const applications = synergySources ? champion.applications.filter(row => !isSynergyApplication(row)) : champion.applications;
+  const sources = prioritizeSources(applications.map(describeSource));
+  const remaining = sources.slice(2);
+  const triggers = [...new Set(remaining.map(row => row.label))];
+  const renderSource = (row: Source) => <SourceRow key={`${row.application.id}:${row.application.type}`} row={row} champion={champion.name} />;
+  const color = getChampionClassColors(champion.class as ChampionClass)?.color ?? '#94a3b8';
+  const query = new URLSearchParams({ tab: 'synergies' });
+  if (stars) query.set('rarity', stars);
+  const synergies = champion.applications.filter(isSynergyApplication);
+  const partners = [...new Set(synergies.flatMap(row => row.synergyChampions.map(partner => partner.champion.name)))];
+  const grouped = synergySources && <div className={styles.kitSynergySources} data-synergy-sources data-source-ids={synergies.map(row => row.id).join(',')}>
+    <EffectSources effect={synergySources.effect} groups={synergySources.groups} synergiesHref={champion.slug ? `/champions/${champion.slug}?${query}` : undefined} />
+  </div>;
+  return <article className={styles.championCard} aria-label={champion.name}>
+    <div className={styles.championIdentity} style={{ '--champion-color': color } as CSSProperties}>
+      <Image src={getChampionImageUrlOrPlaceholder(champion.images, '64')} alt="" width={44} height={44} className={styles.portrait} />
+      <div>
+        <h3 className={styles.championName}>{champion.slug
+          ? <Link prefetch={false} href={`/champions/${champion.slug}${stars ? `?rarity=${stars}` : ''}`}>{champion.name}<ArrowUpRight size={15} aria-hidden="true" /></Link>
+          : champion.name}</h3>
+        <p>{champion.class.charAt(0) + champion.class.slice(1).toLowerCase()}</p>
+      </div>
+    </div>
+    {sources.slice(0, 2).map(renderSource)}
+    {remaining.length > 0 && <details className={styles.moreSources}>
+      <summary>{remaining.length} more {remaining.length === 1 ? 'source' : 'sources'}
+        <span>{triggers.slice(0, 2).join(', ')}{triggers.length > 2 && '…'}</span><ChevronDown size={15} aria-hidden="true" />
+      </summary>
+      {remaining.map(renderSource)}
+    </details>}
+    {grouped && sources.length > 0 && synergies.length > 1 ? <details className={styles.moreSources}>
+      <summary>Synergy sources
+        {partners.length > 0 && <span>{partners.slice(0, 2).join(', ')}{partners.length > 2 && ` +${partners.length - 2}`}</span>}
+        <ChevronDown size={15} aria-hidden="true" />
+      </summary>
+      {grouped}
+    </details> : grouped}
+  </article>;
+}
+
+function ReviewedSummary({ text }: { text: string }) {
+  // Preserve the reviewed wording. Attack numbers and unqualified digits are not effect values.
+  return text.split(/(\b\d+(?:\.\d+)?(?:%|s\b| seconds?\b| stacks?\b))/gi)
+    .map((part, index) => index % 2 ? <strong key={index}>{part}</strong> : part);
+}
+
+function SourceRow({ row, champion }: { row: Source; champion: string }) {
+  const { application, effectForm, effectDirection, synergy, label, brief, summary, unlinkedCondition } = row;
+  const { requirements, sourceHref, resistance } = application;
+  if (synergy) {
+    const partners = application.synergyChampions.map(({ champion }) => ({
+      name: champion.name, slug: champion.slug ?? null, images: champion.images, class: champion.class,
+    }));
+    return <div className={styles.application} data-source-id={application.id}>
+      <SynergySource type={application.type} form={effectForm} direction={effectDirection}
+        activation={synergyPartners(partners, requirements?.partners)}
+        heading={{ label, href: sourceHref ?? undefined, ariaLabel: `${label} for ${champion} · ${application.ability.name}` }}
+        resistance={resistance} effectName={application.ability.name}
+        variants={requirements && <p className="mt-2 text-xs text-slate-400">{champion} {formatSynergyStars(requirements.ownerStars)}</p>}
+        nonStacking={!!requirements?.nonStacking && !/do(?:es)? not stack/i.test(brief)}
+        conditions={brief && brief !== label ? [brief] : []} />
+    </div>;
+  }
+  return <section className={styles.application} data-source-id={application.id}>
+    <h4 className={styles.sourceMetadata}>
+      {sourceHref
+        ? <Link prefetch={false} className={styles.sourceLink} href={sourceHref}
+            aria-label={`${label} for ${champion} · ${application.ability.name}`}>{label}<ArrowUpRight size={14} aria-hidden="true" /></Link>
+        : <span>{label}</span>}
+      {resistance && <span className={styles.resistance}>{resistanceLabel(resistance)}</span>}
+      <EffectSourceMarks className="ms-auto" type={application.type} form={effectForm} direction={effectDirection} />
+    </h4>
+    {brief && brief !== label && <p className={styles.brief}>{summary ? <ReviewedSummary text={summary} /> : brief}</p>}
+    {unlinkedCondition && <p className={styles.brief}>{unlinkedCondition}</p>}
+  </section>;
+}

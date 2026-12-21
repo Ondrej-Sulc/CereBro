@@ -1,0 +1,141 @@
+.browser { min-width: 0; scroll-margin-top: 84px; }
+.sidebar { display: none; }
+.filters, .pick, .choice, .tabs, .samples, .sheetHead { display: flex; align-items: center; }
+.filters { gap: 7px; }
+.pick, .reset {
+  min-height: 44px;
+  background: #101d31;
+  box-shadow: inset 0 0 0 1px #334964;
+  border-radius: 10px;
+}
+.pick {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 11px;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.35;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.pick svg { flex: none; color: #9fe6fc; }
+.pick[data-selected=true], .choice[aria-current] {
+  background: #102c40;
+  color: #aff0ff;
+  box-shadow: inset 0 0 0 1px #367089;
+  font-weight: 600;
+}
+.count { flex: none; font-weight: 500; font-variant-numeric: tabular-nums; color: #9bb0c9; }
+.pick .count { margin-left: auto; font-size: 12px; color: #b4d7e9; }
+.reset, .close {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  color: #b1c2d7;
+}
+.pick, .close, .tabs button { cursor: pointer; touch-action: manipulation; }
+
+.overlay { position: fixed; inset: 0; z-index: 100; background: #01051199; }
+.sheet {
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 101;
+  max-width: 520px;
+  max-height: 98dvh;
+  margin-inline: auto;
+  border-radius: 22px 22px 0 0;
+  color: #eff5ff;
+  background: #0c1527;
+  box-shadow: 0 -1px 0 #31405b, 0 -10px 38px #0005;
+  padding: 0 16px max(14px, env(safe-area-inset-bottom));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.sheetHead {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding-top: 13px;
+  height: 61px;
+  margin-bottom: 4px;
+  justify-content: space-between;
+  background: inherit;
+}
+.sheetHead::before {
+  content: "";
+  position: absolute;
+  inset: 9px 0 auto;
+  margin: auto;
+  width: 36px;
+  height: 4px;
+  background: #53627b;
+  border-radius: 6px;
+}
+.sheetHead h2, .sidebar h2 { font-size: 19px; font-weight: 650; letter-spacing: -.5px; }
+.close { margin-right: -8px; border-radius: 10px; }
+.close svg { border-radius: 50%; background: #1b293e; padding: 6px; width: 29px; height: 29px; }
+.tabs { background: #050c1b; margin: 10px 0 6px; padding: 3px; border-radius: 11px; gap: 2px; box-shadow: 0 0 0 1px #20304a; }
+.tabs button { flex: 1; color: #aabbd2; min-height: 38px; border-radius: 8px; font-size: 13px; font-weight: 600; }
+.tabs button[aria-selected=true] { color: #a7eeff; background: #18384e; box-shadow: 0 0 0 1px #32566f; }
+.options { min-height: 270px; }
+.sheet :is(a, button) { scroll-margin-top: 65px; }
+.sheet :is(a, button):focus-visible, .browser .sidebar a:focus-visible { outline: 2px solid #78e6ff; outline-offset: -2px; }
+
+.choice {
+  position: relative;
+  min-height: 54px;
+  gap: 8px;
+  border-radius: 10px;
+  padding: 6px 9px;
+  color: #e6edf9;
+  line-height: 1.25;
+  font-size: 14px;
+  font-weight: 500;
+  letter-spacing: -.12px;
+  overflow-wrap: anywhere;
+}
+.pinned .choice { min-height: 45px; }
+.choice:not([aria-current]) + .choice:not([aria-current])::before {
+  content: "";
+  height: 1px;
+  inset: 0 9px auto;
+  background: #202e44;
+  position: absolute;
+}
+.check { flex: none; color: #7ae2ff; }
+.samples { flex: none; gap: 5px; margin-left: auto; line-height: 0; }
+.choice .count { min-width: 26px; text-align: right; font-size: 13px; }
+.choice[aria-current] .count { color: #a7eeff; }
+@media (hover: hover) {
+  .choice:not([aria-current]):hover, .pick:hover, .reset:hover, .tabs button[aria-selected=false]:hover, .close:hover svg { background: #1b324c; }
+}
+@media (max-width: 346px) {
+  .samples { gap: 3px; }
+  .choice { padding: 6px; gap: 5px; font-size: 13px; }
+  .tabs button, .pick { font-size: 12px; }
+}
+@media (min-width: 960px) {
+  .filters { display: none; }
+  .sidebar { display: block; background: #0c1527; border: 1px solid #213049; border-radius: 16px; padding: 12px; }
+  .sidebar h2 { padding: 2px 6px 10px; }
+  .sidebar h3 {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    color: #a9bdd7;
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 1.3px;
+    padding: 5px 0 0 6px;
+    min-height: 34px;
+  }
+  .sidebar h3::after { content: ""; flex: 1; height: 1px; background: #26344c; }
+  .sidebar [data-group=Counters] h3 { color: #73dcff; }
+  .sidebar [data-group=Opponent] h3 { color: #ffab91; }
+  .sidebar [data-group=Self] h3 { color: #77e2c4; }
+  .choice { min-height: 44px; padding: 6px; gap: 6px; font-size: 13px; }
+}

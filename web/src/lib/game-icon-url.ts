@@ -8,6 +8,13 @@ export function gameIconSourceUrl(family: string, file: string): string | null {
   return ICON_ORIGIN + ICON_PREFIX + family + "/" + file;
 }
 
+/** Only canonical public artwork may be reused for another effect. */
+export function isOfficialEffectIcon(url: string | null | undefined): url is string {
+  if (!url) return false;
+  const [family, file] = url.split("/").slice(-2);
+  return url === gameIconSourceUrl(family, file);
+}
+
 /** CSS masks require CORS; retain the bound artwork through a same-origin URL. */
 export function gameIconMaskUrl(source: string): string {
   try {

@@ -3,6 +3,10 @@ import { act, type AnchorHTMLAttributes, type ImgHTMLAttributes } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { EffectIconProvider } from '@/components/effect-icon-provider';
+import { GlossaryCategories } from './glossary-categories';
+import { GlossaryQueryProvider } from './glossary-category-picker';
+import { normalizeGlossaryFilters } from '@/lib/effect-glossary';
 import { GlossarySearchForm } from './glossary-search-form';
 import type { GlossarySearchOption } from '@/lib/glossary-search';
 
@@ -56,11 +60,30 @@ it('renders a normal scoped GET search before JavaScript runs', () => {
   expect(host.querySelector('[role=listbox]')).toBeNull();
 });
 
+it('preserves pending edits when switching or clearing categories and resets pagination', async () => {
+  const filters = normalizeGlossaryFilters({ category: '52', page: '2' });
+  await act(async () => root.render(<GlossaryQueryProvider initialQuery={filters.q}>
+    <GlossarySearchForm options={options} initialQuery={filters.q} categoryId={filters.category}
+      returnTo={returnTo} clearHref="/glossary?category=52#effects-results"/>
+    <GlossaryCategories filters={filters} catalogTotal={options.length} allExamples={[]}
+      categories={[{ id: 14, name: 'Attack', description: '', examples: [], _count: { abilities: 1 } }]}/>
+  </GlossaryQueryProvider>));
+  await act(async () => input().focus());
+  await type('  Fury & Bleed  ');
+  const choice = container.querySelector('[data-category-choice][aria-label^="Attack"]')!;
+  const reset = container.querySelector('[aria-label="Clear category"]')!;
+  expect(choice.getAttribute('href')).toBe('/glossary?q=Fury+%26+Bleed&category=14#effects-results');
+  expect(reset.getAttribute('href')).toBe('/glossary?q=Fury+%26+Bleed#effects-results');
+  await type('');
+  expect(choice.getAttribute('href')).toBe('/glossary?category=14#effects-results');
+  expect(reset.getAttribute('href')).toBe('/glossary#effects-results');
+});
+
 it('offers bounded rich suggestions and opens an explicitly selected effect with its original return state', async () => {
   await render(); await act(async () => input().focus()); await type('bleed');
   const suggestions = [...container.querySelectorAll<HTMLAnchorElement>('[role=option]')];
   expect(suggestions).toHaveLength(7); expect(suggestions[0].textContent).toContain('Bleed');
-  expect(suggestions[0].textContent).toContain('Deals damage over time.'); expect(suggestions[0].querySelector('img')).not.toBeNull();
+  expect(suggestions[0].textContent).toContain('Deals damage over time.'); expect(suggestions[0].querySelector('[data-variant=badge] > img')).not.toBeNull();
   expect((await key('Enter')).defaultPrevented).toBe(false); expect(push).not.toHaveBeenCalled();
   await key('ArrowDown'); const selected = document.getElementById(input().getAttribute('aria-activedescendant')!)!;
   expect(selected.getAttribute('aria-selected')).toBe('true');
@@ -68,6 +91,30 @@ it('offers bounded rich suggestions and opens an explicitly selected effect with
   const destination = new URL(push.mock.calls[0][0] as string, 'https://cerebro.test');
   expect(destination.pathname).toBe('/glossary/1'); expect(destination.searchParams.get('returnTo')).toBe(returnTo);
   expect(input().getAttribute('aria-expanded')).toBe('false');
+});
+
+it('uses admin overrides ahead of recorded art for matching suggestions', async () => {
+  await act(async () => root.render(
+    <EffectIconProvider overrides={{ Bleed: { symbol: 'attack', modifier: 'up' } }}>
+      <GlossarySearchForm options={options} initialQuery="" categoryId={52}
+        returnTo={returnTo} clearHref="/glossary?category=52#effects-results"/>
+    </EffectIconProvider>
+  ));
+  await type('bleed');
+  const first = container.querySelector('[role=option]')!;
+  expect(first.querySelector('[data-variant=badge][data-effect-icon=override][data-modifier=up]')).not.toBeNull();
+  expect(first.querySelector('img')).toBeNull();
+});
+
+it('uses a glyph for absent or failed artwork without changing the suggestion', async () => {
+  await render(); await act(async () => input().focus()); await type('bleed');
+  const suggestions = container.querySelectorAll('[role=option]');
+  expect(suggestions[1].querySelector('[data-effect-icon]')).not.toBeNull();
+  const link = suggestions[0].getAttribute('href');
+  await act(async () => { suggestions[0].querySelector('img')!.dispatchEvent(new Event('error')); });
+  expect(suggestions[0].querySelector('[data-variant=badge] > img')).toBeNull();
+  expect(suggestions[0].querySelector('[data-variant=badge] > svg')).not.toBeNull();
+  expect(suggestions[0].getAttribute('href')).toBe(link);
 });
 
 it('keeps suggestions within the selected category and clears a stale selection when the context changes', async () => {

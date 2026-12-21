@@ -1,0 +1,61 @@
+.glyph {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  overflow: visible;
+  vertical-align: middle;
+  pointer-events: none;
+}
+
+.glyph > .base {
+  width: 100%;
+  height: 100%;
+}
+
+.glyph[data-modifier] > .base {
+  width: 85%;
+  height: 85%;
+}
+
+.glyph[data-variant="badge"] {
+  box-sizing: border-box;
+  border-radius: 50%;
+  border: 1.5px solid currentColor;
+  background: radial-gradient(circle at 50% 25%, color-mix(in srgb, currentColor 70%, #091527), color-mix(in srgb, currentColor 35%, #070d1d) 76%);
+  box-shadow: inset 0 0 0 1px #08122760, 0 1px 4px #0003;
+}
+
+.glyph[data-variant="badge"] > .base {
+  color: white;
+  width: 79%;
+  height: 79%;
+  object-fit: contain;
+}
+
+.glyph[data-variant="badge"] > img.base { filter: brightness(0) invert(1); }
+
+.glyph[data-variant="badge"][data-modifier] > .base {
+  width: 74%;
+  height: 74%;
+}
+
+/* Size against the rendered glyph, including in compact tiles that cap its diameter. */
+.glyph[data-modifier] > .badge {
+  --diameter: max(10px, 40% + 3px);
+  position: absolute;
+  right: min(-4px, -8%);
+  bottom: min(-4px, -8%);
+  width: var(--diameter);
+  height: var(--diameter);
+  border-radius: 50%;
+  color: #081524;
+  background: #ff938e;
+  box-shadow: 0 0 0 1.5px currentColor;
+}
+
+.glyph[data-modifier="up"] > .badge { background: #7dffbd; }
+.glyph[data-modifier="duration"] > .badge { background: #c4d7ff; }
+.glyph[data-modifier="immunity"] > .badge { background: #90ecff; }
+.glyph[data-modifier="resistance"] > .badge { background: #ffda84; }

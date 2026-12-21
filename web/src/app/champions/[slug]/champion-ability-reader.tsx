@@ -1,13 +1,13 @@
 "use client"
 
-import { gameIconMaskUrl } from "@/lib/game-icon-url"
+import { EffectGlyph } from "@/components/effect-glyph"
 import Image from "next/image"
 import { useEffect, useRef, useState, type ReactNode } from "react"
 import { ChevronRight, Search, Sparkles, X } from "lucide-react"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { championAbilityPanelMatchesChapter, formatGameText, type ChampionAbilityTextRecord, type PreparedChampionAbilityText, type PreparedChampionAbilityTextNode, type PreparedChampionAbilityTextPanel, type PreparedChampionAbilityTextRecordGroup, type PreparedChampionAbilityCurveSeries } from "@/lib/champion-ability-text"
 import { cn } from "@/lib/utils"
-import { buildChampionKitEffects, getGameEffectColors, type ChampionKitEffect } from "@/lib/champion-kit"
+import { buildChampionKitEffects, getGameEffectColors, kitEffectKinds, type ChampionKitEffect } from "@/lib/champion-kit"
 import { championAbilityTextContent, filterChampionAbilityPanels } from "@/lib/champion-ability-search"
 import { scrollToChampionSection } from "@/lib/champion-page-navigation"
 import type { ChampionDetailsView, GlossaryTerm } from "./champion-details-types"
@@ -91,8 +91,11 @@ function DossierDescriptions({ view, panels, targetRecordId, chapter, onSelectCh
     })
     return () => window.cancelAnimationFrame(frame)
   }, [targetRecordId, targetAvailable])
-  const effectsByName = new Map(buildChampionKitEffects(view.champion.abilities, view.glossaryById)
-    .map(effect => [effectKey(effect.name), effect]))
+  const effectsByName = new Map<string, ChampionKitEffect[]>()
+  for (const effect of buildChampionKitEffects(view.champion.abilities, view.glossaryById)) {
+    const key = effectKey(effect.name)
+    effectsByName.set(key, [...(effectsByName.get(key) ?? []), effect])
+  }
   const selectChapter = (chapter: string) => {
     onSelectChapter(chapter)
     window.requestAnimationFrame(() => scrollToChampionSection(readerRef.current))
@@ -126,7 +129,7 @@ function DossierDescriptions({ view, panels, targetRecordId, chapter, onSelectCh
             {panel.group === "signature" && view.sigLevel === 0 && <p className="mb-6 rounded-lg border border-amber-300/15 bg-amber-300/[.04] px-4 py-3 text-sm leading-6 text-amber-100/80">Unawakened at Sig 0. The signature ability becomes active after awakening.</p>}
             {panel.introRecord && <div className="mb-5 italic text-slate-400"><RenderedDescriptionTemplate prepared={panel.introRecord.prepared} glossaryById={view.glossaryById} theme={DESCRIPTION_THEME} query={query} /></div>}
             {panel.specialAttackIntros && panel.specialAttackIntros.length > 0 && <div className="mb-6 grid gap-5 border-b border-white/10 pb-6 xl:grid-cols-2">{panel.specialAttackIntros.map(({ number, record }) => <div key={record.id}><p className="mb-2 text-sm font-semibold text-slate-200">Special {number}{record.displayTitle ? ` · ${record.displayTitle}` : ""}</p><div className="italic text-slate-400"><RenderedDescriptionTemplate prepared={record.prepared} glossaryById={view.glossaryById} theme={DESCRIPTION_THEME} query={query} /></div></div>)}</div>}
-            <div className={styles.abilityGroups}>{panel.recordGroups.map(group => <AbilityRecordGroup key={group.id} group={group} query={query} effect={effectsByName.get(effectKey(group.title))} glossaryById={view.glossaryById} omitPanelHeading={Boolean(panel.specialAttackNumbers && group.title === panel.title)} targetRecordId={targetRecordId} accent={view.accent} />)}</div>
+            <div className={styles.abilityGroups}>{panel.recordGroups.map(group => <AbilityRecordGroup key={group.id} group={group} query={query} effects={effectsByName.get(effectKey(group.title))} glossaryById={view.glossaryById} omitPanelHeading={Boolean(panel.specialAttackNumbers && group.title === panel.title)} targetRecordId={targetRecordId} accent={view.accent} />)}</div>
             {panel.group === "signature" && !query.trim() && <ChampionSignatureChart view={view} />}
           </article>)}
           {activeChapter === "biography" && biography.length > 0 && <article id="dossier-biography" className="rounded-2xl border border-white/[.09] bg-[#0d131c] p-5 sm:p-8"><div className="mb-6 flex items-center justify-between gap-5"><h3 className="text-2xl font-semibold tracking-tight text-white">Biography</h3><Image src={view.secondaryUrl} alt="" width={96} height={96} className="h-24 w-24 object-contain" /></div><div className="space-y-5">{biography.map(record => <RenderedDescriptionTemplate key={record.id} prepared={record.prepared} glossaryById={view.glossaryById} theme={DESCRIPTION_THEME} query={query} />)}</div></article>}
@@ -138,9 +141,9 @@ function DossierDescriptions({ view, panels, targetRecordId, chapter, onSelectCh
   )
 }
 
-function AbilityRecordGroup({ group, effect, glossaryById, query, omitPanelHeading, targetRecordId, accent }: {
+function AbilityRecordGroup({ group, effects, glossaryById, query, omitPanelHeading, targetRecordId, accent }: {
   group: PreparedChampionAbilityTextRecordGroup
-  effect: ChampionKitEffect | undefined
+  effects: ChampionKitEffect[] | undefined
   glossaryById: Map<string, GlossaryTerm>
   query: string
   omitPanelHeading: boolean
@@ -149,13 +152,16 @@ function AbilityRecordGroup({ group, effect, glossaryById, query, omitPanelHeadi
 }) {
   const key = effectKey(group.title)
   const term = glossaryById.get(key)
+  // A heading alone cannot distinguish a champion's own effect from protection against it.
+  const effect = effects?.[0]
+  const kind = effects?.length === 1 && effect ? kitEffectKinds[effect.type] : "ability"
   const iconUrl = effect?.iconUrl ?? term?.iconUrl
   const color = effect?.color ?? getGameEffectColors(term?.raw).color
   // The imported group establishes the effect. Other effects mentioned in the
   // prose may be conditions or immunities, so they must not choose its marker.
   const records = group.records.map(record => ({
     record,
-    hasEffectIcon: Boolean(iconUrl && key && record.prepared.status === "ready"
+    hasEffectIcon: Boolean((effect || term) && key && record.prepared.status === "ready"
       && `_${effectKey(championAbilityTextContent(record.prepared))}_`.includes(`_${key}_`)),
   }))
   // A continuation may need the heading to explain "this effect" or a value.
@@ -168,7 +174,7 @@ function AbilityRecordGroup({ group, effect, glossaryById, query, omitPanelHeadi
       <ul className={styles.abilityRules}>{records.map(({ record, hasEffectIcon }) => {
         const targeted = String(record.id) === targetRecordId
         return <li key={record.id} id={`ability-record-${record.id}`} tabIndex={targeted ? -1 : undefined} className={cn(styles.abilityRule, hasEffectIcon && styles.abilityRuleWithEffect, "relative scroll-mt-[calc(var(--champion-header-height,4rem)+var(--champion-tabs-height)+2rem)]", targeted && "rounded-r-lg border-l-2 bg-white/[.045] py-2 pl-3 pr-4 outline-none")} style={targeted ? { borderColor: accent } : undefined}>
-          {hasEffectIcon ? <span aria-hidden="true" data-ability-effect={group.title} className={styles.abilityRuleEffect} style={{ backgroundColor: `${color}16`, borderColor: `${color}40` }}><span style={{ backgroundColor: color, mask: `url(${gameIconMaskUrl(iconUrl!)}) center / contain no-repeat`, WebkitMask: `url(${gameIconMaskUrl(iconUrl!)}) center / contain no-repeat` }} /></span> : <span aria-hidden="true" className={styles.abilityRuleMarker} />}
+          {hasEffectIcon ? <span aria-hidden="true" data-ability-effect={group.title} className={styles.abilityRuleEffect}><EffectGlyph variant="badge" kind={kind} name={effect?.name ?? term?.name ?? group.title} iconUrl={iconUrl} color={color} categories={effect?.categories ?? (term?.category ? [term.category] : undefined)} size={24} /></span> : <span aria-hidden="true" className={styles.abilityRuleMarker} />}
           <div className={styles.abilityRuleBody}><RenderedDescriptionTemplate prepared={record.prepared} glossaryById={glossaryById} theme={DESCRIPTION_THEME} query={query} /></div>
         </li>
       })}</ul>
@@ -499,7 +505,10 @@ function GlossaryEffectTooltip({ label, term, description, theme, query }: { lab
     <Popover>
       <PopoverTrigger asChild><button type="button" style={{ color: `color-mix(in srgb, ${getGameEffectColors(term?.raw).color} 40%, #e2e8f0)` }} className={cn("rounded-sm px-0.5 font-medium underline decoration-dotted underline-offset-4 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60", theme.glossary)}><SearchMatch text={label} query={query} /></button></PopoverTrigger>
       <PopoverContent side="top" collisionPadding={16} className="w-[min(310px,calc(100vw-2rem))] border-white/15 bg-[#0b0f15] p-4 text-white">
-        <div className="font-bold">{term?.name?.trim() || label}</div>
+        <div className="flex items-center gap-2 font-bold">
+          <EffectGlyph variant="badge" size={26} name={term?.name?.trim() || label} iconUrl={term?.iconUrl} color={getGameEffectColors(term?.raw).color} categories={term?.category ? [term.category] : undefined} />
+          {term?.name?.trim() || label}
+        </div>
         <p className="mt-2 text-sm leading-6 text-white/65">{formatGameText(description)}</p>
       </PopoverContent>
     </Popover>

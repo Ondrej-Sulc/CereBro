@@ -1,6 +1,6 @@
 "use client";
 
-import { gameIconMaskUrl } from "@/lib/game-icon-url"
+import { EffectGlyph } from "@/components/effect-glyph";
 import { useState, useSyncExternalStore } from "react";
 import { Check, ChevronDown, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -8,7 +8,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { cn } from "@/lib/utils";
-import type { RosterEffectOption } from "@/lib/roster-kit-options";
+import type { ProtectionOption } from "@/lib/roster-kit-options";
 import type { FacetCounts } from "@/lib/roster-filtering";
 
 const emptyViewport = () => "";
@@ -26,11 +26,24 @@ function subscribePickerViewport(onChange: () => void) {
   };
 }
 
-export function RosterFilterPicker({ label, triggerLabel, icon: Icon, options, counts, values, onChange, logic, onLogicChange, modal = false }: {
+type EffectKind = "ability" | "category" | "immunity" | "protection";
+
+export function RosterEffectGlyph({ option, effectKind, size = 25 }: {
+  option: ProtectionOption; effectKind: EffectKind; size?: number;
+}) {
+  const kind = option.resistanceOnly ? "resistance"
+    : effectKind !== "protection" ? effectKind
+    : option.resistanceOnly === false && !option.mixedProtection ? "immunity" : "ability";
+  return <EffectGlyph variant="badge" name={option.name} kind={kind} categories={option.categories}
+    iconUrl={option.iconUrl} size={kind === "category" ? 20 : size} color={option.color ?? "#b8c5d6"} />;
+}
+
+export function RosterFilterPicker({ label, triggerLabel, icon: Icon, effectKind, options, counts, values, onChange, logic, onLogicChange, modal = false }: {
   label: string;
   triggerLabel?: string;
   icon: LucideIcon;
-  options: RosterEffectOption[];
+  effectKind?: EffectKind;
+  options: ProtectionOption[];
   counts?: FacetCounts;
   values: string[];
   onChange: (values: string[]) => void;
@@ -43,12 +56,11 @@ export function RosterFilterPicker({ label, triggerLabel, icon: Icon, options, c
   const [showUnavailable, setShowUnavailable] = useState(false);
   const viewport = useSyncExternalStore(modal ? subscribePickerViewport : ignoreViewport, modal ? pickerViewport : emptyViewport, emptyViewport);
   const [viewportHeight, viewportTop] = viewport.split(":").map(Number);
-  const hasIcons = options.some(option => option.iconUrl);
   const allOptions = [...options, ...values.filter(value => !options.some(option => option.name === value)).map(name => ({ id: name, name }))]
     .sort((a, b) => a.name.localeCompare(b.name));
   const available = allOptions.filter(option => !counts || (counts[option.name] ?? 0) > 0 || values.includes(option.name));
   const unavailable = allOptions.filter(option => counts && !(counts[option.name] > 0) && !values.includes(option.name));
-  const renderOption = (option: RosterEffectOption) => {
+  const renderOption = (option: ProtectionOption) => {
     const selected = values.includes(option.name);
     const count = counts ? counts[option.name] ?? 0 : undefined;
     return <CommandItem
@@ -58,11 +70,7 @@ export function RosterFilterPicker({ label, triggerLabel, icon: Icon, options, c
       onSelect={() => onChange(selected ? values.filter(value => value !== option.name) : [...values, option.name])}
       className="min-h-10 gap-2 text-xs sm:min-h-9"
     >
-      {hasIcons && <span aria-hidden="true" data-effect-icon={option.iconUrl ? option.name : undefined} className="h-5 w-5 shrink-0" style={option.iconUrl ? {
-        backgroundColor: option.color ?? "#b8c5d6",
-        mask: `url(${JSON.stringify(gameIconMaskUrl(option.iconUrl))}) center / contain no-repeat`,
-        WebkitMask: `url(${JSON.stringify(gameIconMaskUrl(option.iconUrl))}) center / contain no-repeat`,
-      } : undefined} />}
+      {effectKind && <RosterEffectGlyph option={option} effectKind={effectKind} />}
       <span className="min-w-0 flex-1">{option.name}</span>
       {count != null && <span aria-hidden="true" className="shrink-0 text-[11px] tabular-nums text-slate-500">{count}</span>}
       <span aria-hidden="true" className={cn("flex h-4 w-4 shrink-0 items-center justify-center rounded border", selected ? "border-sky-400 bg-sky-400 text-slate-950" : "border-slate-600")}>

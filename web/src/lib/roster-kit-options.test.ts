@@ -11,6 +11,16 @@ it('uses projected effect names and marks resistance-only options for immunity-o
   ] });
 });
 
+it('carries category names without borrowing them from a resistance source', () => {
+  const ability = { name: 'Custom Effect', categories: [{ name: 'Death Counters' }] };
+  const options = rosterKitOptions([
+    { type: 'ABILITY', ability },
+    { type: 'ABILITY', ability, resistances: [{ effect: { name: 'Other Effect' }, mechanism: 'POTENCY', percent: 60 }] },
+  ]);
+  expect(options.abilities[0].categories).toEqual(['Death Counters']);
+  expect(options.immunities[0].categories).toBeUndefined();
+});
+
 it('keeps canonical icons and colours across ability, immunity, and resistance options', () => {
   const bleed = { name: 'Bleed', iconUrl: '/effects/bleed.svg', gameGlossaryTerm: { raw: { color_primary: 'DD3344' } } };
   const fury = { name: 'Fury', iconUrl: '/effects/fury.svg', gameGlossaryTerm: { raw: { color_primary: '#FF8800' } } };
@@ -25,7 +35,7 @@ it('keeps canonical icons and colours across ability, immunity, and resistance o
     { id: 'Fury', name: 'Fury', iconUrl: '/effects/fury.svg', color: '#FF8800' },
   ]);
   expect(result.immunities).toEqual([
-    { id: 'Bleed', name: 'Bleed', iconUrl: '/effects/bleed.svg', color: '#DD3344', resistanceOnly: false },
+    { id: 'Bleed', name: 'Bleed', iconUrl: '/effects/bleed.svg', color: '#DD3344', resistanceOnly: false, mixedProtection: true },
   ]);
 });
 
@@ -39,6 +49,13 @@ it('does not borrow the parent ability icon for a resistance target with no icon
     abilities: [{ id: 'Poison', name: 'Poison' }],
     immunities: [{ id: 'Bleed', name: 'Bleed', resistanceOnly: true }],
   });
+});
+
+it('preserves the game hue when the base artwork is a fallback', () => {
+  const ability = { name: 'Fury', gameGlossaryTerm: { raw: { color_primary: 'FF8800', internal: 'omitted' } } };
+  expect(rosterKitOptions([{ type: 'ABILITY', ability }]).abilities).toEqual([
+    { id: 'Fury', name: 'Fury', color: '#FF8800' },
+  ]);
 });
 
 it('uses a later recorded icon when earlier links have no icon and normalizes unknown colours', () => {

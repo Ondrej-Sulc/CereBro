@@ -2,7 +2,7 @@ import { projectChampionEffects, type ChampionEffect, type ChampionEffectSource,
 import { isChampionKitSourceAvailableAtRarity } from '@cerebro/core/domain/champion-kit';
 import { getObtainableStarLevels } from './champion-obtainable';
 import { glossaryEffectId, normalizeGlossaryReturnTo } from './glossary-navigation';
-export { glossaryEffectId, glossaryHref } from './glossary-navigation';
+export { glossaryEffectId, glossaryHref, glossaryQuery } from './glossary-navigation';
 
 export const GLOSSARY_GROUPS = [
   { id: 'ABILITY', label: 'Champions with this effect' },
@@ -40,37 +40,34 @@ export type GlossaryChampion = Omit<GlossaryChampionInput, 'abilities' | 'isPlay
 /** Shared canonical projection validates summaries and resistance receipts. Never classify by display name. */
 export function projectGlossaryChampions(champions: GlossaryChampionInput[], evidence: EffectEvidenceRecord[], effectId: number, filters: GlossaryFilters) {
   const groups: Record<GlossaryGroup, GlossaryChampion[]> = { ABILITY: [], IMMUNITY: [], RESISTANCE: [] };
+  const available = new Set<GlossaryGroup>();
   for (const champion of champions) {
     const stars = getObtainableStarLevels(champion);
-    if (!champion.isPlayable || !stars.length || (filters.stars && !stars.some(star => star === Number(filters.stars)))
+    if (!champion.isPlayable || !stars.length) continue;
+    // Only valid public sources establish availability, before any user filters.
+    const effects = projectChampionEffects(champion.abilities, evidence).filter(effect => effect.ability.id === effectId
+      && stars.some(star => isChampionKitSourceAvailableAtRarity(effect.source, star)));
+    for (const effect of effects) available.add(effect.type);
+    if ((filters.stars && !stars.some(star => star === Number(filters.stars)))
       || (filters.championClass && champion.class !== filters.championClass)
       || (filters.q && !champion.name.toLowerCase().includes(filters.q.toLowerCase()))) continue;
-    const effects = projectChampionEffects(champion.abilities, evidence).filter(effect => effect.ability.id === effectId
-      && stars.some(star => isChampionKitSourceAvailableAtRarity(effect.source, star))
-      && (!filters.stars || isChampionKitSourceAvailableAtRarity(effect.source, Number(filters.stars))));
     for (const group of GLOSSARY_GROUPS) {
-      const applications = effects.filter(effect => effect.type === group.id && (group.id !== 'ABILITY'
-        || ((!filters.form || effect.effectForm === filters.form) && (!filters.direction || effect.effectDirection === filters.direction))));
+      const applications = effects.filter(effect => effect.type === group.id
+        && (!filters.stars || isChampionKitSourceAvailableAtRarity(effect.source, Number(filters.stars)))
+        && (group.id !== 'ABILITY'
+          || ((!filters.form || effect.effectForm === filters.form) && (!filters.direction || effect.effectDirection === filters.direction))));
       if (!applications.length) continue;
       groups[group.id].push({ id: champion.id, name: champion.name, slug: champion.slug, class: champion.class,
         images: champion.images, obtainable: champion.obtainable, stars: [...stars], applications });
     }
   }
   for (const group of GLOSSARY_GROUPS) groups[group.id].sort((a, b) => a.name.localeCompare(b.name, 'en') || a.id - b.id);
-  return groups;
+  const availableGroups = GLOSSARY_GROUPS.filter(group => available.has(group.id));
+  return { groups, availableGroups };
 }
 
 export function glossaryPage<T>(rows: T[], requested: number, size: number) {
   const pages = Math.max(1, Math.ceil(rows.length / size));
   const page = Math.min(pages, Math.max(1, requested));
   return { rows: rows.slice((page - 1) * size, page * size), page, pages, total: rows.length, size };
-}
-
-export function glossaryQuery(path: string, filters: GlossaryFilters, overrides: Record<string, string | number | null> = {}) {
-  const values = { q: filters.q, category: filters.category, stars: filters.stars, class: filters.championClass,
-    form: filters.form, direction: filters.direction, group: filters.group, page: filters.page,
-    returnTo: path === '/glossary' ? '' : filters.returnTo, ...overrides };
-  const query = new URLSearchParams();
-  for (const [key, value] of Object.entries(values)) if (value && !(key === 'page' && value === 1)) query.set(key, String(value));
-  return `${path}${query.size ? `?${query}` : ''}`;
 }

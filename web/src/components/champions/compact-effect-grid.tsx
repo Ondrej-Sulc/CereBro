@@ -1,10 +1,10 @@
 "use client"
 
-import { gameIconMaskUrl } from "@/lib/game-icon-url"
+import { EffectGlyph } from "@/components/effect-glyph"
 import { createContext, useContext, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react"
 import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "framer-motion"
-import { Check, ChevronDown, Shield, Sparkles, UsersRound, X } from "lucide-react"
-import type { ChampionKitEffect } from "@/lib/champion-kit"
+import { Check, ChevronDown, UsersRound, X } from "lucide-react"
+import { kitEffectKinds, type ChampionKitEffect } from "@/lib/champion-kit"
 import { Tooltip, TooltipContent, TooltipTrigger, TooltipProvider } from "@/components/ui/tooltip"
 import styles from "./compact-effect-grid.module.css"
 
@@ -120,8 +120,6 @@ function EffectDetailsPanel({ id, triggerId, effect, position, onClose, children
 }
 
 export function ChampionEffectIcon({ effect, compact = false }: { effect: ChampionKitEffect; compact?: boolean }) {
-  const Icon = effect.type !== "ABILITY" ? Shield : Sparkles
-  return <span aria-hidden="true" className={`grid h-11 w-11 shrink-0 place-items-center rounded-full border ${compact ? styles.kitCompactIcon : ""}`} style={{ backgroundColor: `${effect.color}16`, borderColor: `${effect.color}40` }}>
-    {effect.iconUrl ? <span className={compact ? "h-6 w-6" : "h-7 w-7"} style={{ backgroundColor: effect.color, mask: `url(${gameIconMaskUrl(effect.iconUrl)}) center / contain no-repeat`, WebkitMask: `url(${gameIconMaskUrl(effect.iconUrl)}) center / contain no-repeat` }} /> : <Icon className="h-5 w-5" style={{ color: effect.color }} />}
-  </span>
+  return <EffectGlyph variant="badge" className={compact ? styles.kitCompactIcon : undefined}
+    name={effect.name} iconUrl={effect.iconUrl} kind={kitEffectKinds[effect.type]} categories={effect.categories} size={44} color={effect.color} />
 }
