@@ -12,11 +12,12 @@ import { activeTeam, type Draft } from "./run-draft";
 import type { Planner } from "./use-run-planner";
 
 export type PickKind = "counter" | "prefight" | "synergy";
-export type Filter = "all" | "owned" | "team" | "suggested" | "featured" | "popular";
+export type PickSource = "all" | "team" | "suggested" | "featured" | "popular";
 export type PickCandidate = ReturnType<typeof candidate>;
 export type CopyFilter = (championId:number,stars:number,isAwakened?:boolean)=>boolean;
 type Options = {
-  filter?:Filter;
+  filter?:PickSource;
+  ownedOnly?:boolean;
   matchesCopy?:CopyFilter;
   // The displayed subset may omit teammates that affect gate eligibility.
   route?:Pick<Planner,"source" | "champions" | "pairedPrefight" | "readOnly">;
@@ -69,7 +70,7 @@ export function pickCandidates(champions: RunChampion[], draft: Draft, kind: Pic
 }
 
 function candidate(champion: RunChampion, draft: Draft, kind: PickKind, occupied: Set<number>, limit: number,
-  swaps:QuestSelectionAssignment[] | null, advice:GuideAdvice | undefined, {filter,route,matchesCopy}:Options,
+  swaps:QuestSelectionAssignment[] | null, advice:GuideAdvice | undefined, {filter,ownedOnly,route,matchesCopy}:Options,
   teamCopies:ReturnType<typeof teamSlots>) {
   const role = kind === "counter" ? "prefight" : "counter";
   const fight = kind !== "synergy" ? draft.focus : null;
@@ -88,7 +89,7 @@ function candidate(champion: RunChampion, draft: Draft, kind: PickKind, occupied
   const rarities = runChampionStars(champion).filter(stars => {
     if (exactTeam && !onTeam(stars)) return false;
     const owned = champion.owned.find(copy => copy.stars === stars);
-    if (filter === "owned" && !owned) return false;
+    if (ownedOnly && !owned) return false;
     return !matchesCopy || matchesCopy(champion.id,stars,owned?.isAwakened);
   });
   const copies = rarities.map(stars => {

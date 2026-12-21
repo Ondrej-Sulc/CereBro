@@ -38,6 +38,8 @@ export function CounterChoices({planner,champions,browse}:{
   const marked = named.some(row => row.featured);
   const dated = classicSnapshotAt && (usage || marked);
   const missing = missingPicks(!!planner.advice || !!planner.guidance.size,!!recommended.length,marked,usage);
+  const ownedPicks = recommended.filter(row => row.champion.owned.length);
+  const eligiblePicks = ownedPicks.filter(row => row.owned).length;
   const alternative = !recommended.length && planner.variants.find(variant =>
     variant.key !== planner.advice?.key && variant.encounters[focused.id]?.counterIds.some(id => champions.has(id)));
 
@@ -64,7 +66,9 @@ export function CounterChoices({planner,champions,browse}:{
     {hasRoster && !owned && <p className={s.subtle}>No owned copies are eligible. Open My roster to see why.</p>}
     {recommended.length > 0 && <>
       <h4 className={c.recommended}><Star size={14}/>Recommended
-        {hasRoster && <small>{recommended.filter(row => row.champion.owned.length).length} of {recommended.length} owned</small>}
+        {hasRoster && <small>{ownedPicks.length} of {recommended.length} owned
+          {eligiblePicks < ownedPicks.length && ` · ${eligiblePicks} eligible`}
+        </small>}
       </h4>
       {grid(recommended,"Recommended counters")}
     </>}

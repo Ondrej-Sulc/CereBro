@@ -121,7 +121,7 @@ describe("Wheel of Fate fight requirements", () => {
       const limit = teamLimit(source, guide);
       const { candidates } = pickCandidates(catalog, draft, "counter", limit, advice);
       expect(candidates.map(c => c.hasEligible)).toEqual([true, false, true, false, true]);
-      const owned = pickCandidates(catalog, draft, "counter", limit, advice, { filter: "owned" });
+      const owned = pickCandidates(catalog, draft, "counter", limit, advice, { ownedOnly: true });
       expect(owned.candidates.map(c => c.hasEligible)).toEqual([true, false, false, false, false]);
       const save = (id: number, stars = 7) => validateRunProgress(source, guide, {
         choices: draft.route.choices, inactiveChoices: {}, selections: { [fight]: selection(id, stars) }, synergyChampionIds: [],

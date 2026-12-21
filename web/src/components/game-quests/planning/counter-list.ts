@@ -1,6 +1,6 @@
 import type { CounterStats } from "@/lib/explorer-planning/guide-types";
 import type { RunChampion } from "@/lib/explorer-quest-runs/types";
-import { pickCandidates, type CopyFilter, type Filter, type PickCandidate, type PickKind } from "./pick-candidates";
+import { pickCandidates, type CopyFilter, type PickSource, type PickCandidate, type PickKind } from "./pick-candidates";
 import type { Planner } from "./use-run-planner";
 
 type CounterEvidence = {
@@ -89,21 +89,22 @@ export function counterGroups(planner:Planner,champions:ReadonlyMap<number,RunCh
   };
 }
 
-export function pickerRows(planner:Planner,kind:PickKind,filter:Filter,{byChampion}:Evidence,
-  matchesCopy?:CopyFilter) {
+export function pickerRows(planner:Planner,kind:PickKind,filter:PickSource,{byChampion}:Evidence,
+  ownedOnly:boolean,matchesCopy?:CopyFilter) {
   const {champions,draft,limit,advice,team} = planner;
   const pool = champions.filter(c => {
+    if (ownedOnly && !c.owned.length) return false;
     switch (filter) {
       case "team": return team.has(c.id);
-      case "owned": return c.owned.length > 0;
       case "suggested": return byChampion.get(c.id)?.recommended;
       case "featured": return byChampion.get(c.id)?.featured;
       case "popular": return !!byChampion.get(c.id)?.players;
       default: return true;
     }
   });
-  const {candidates,occupied} = pickCandidates(pool,draft,kind,limit,advice,{filter,route:planner,matchesCopy});
-  const visible = matchesCopy ? candidates.filter(candidate => candidate.copies.length) : candidates;
+  const {candidates,occupied} = pickCandidates(pool,draft,kind,limit,advice,{filter,ownedOnly,route:planner,matchesCopy});
+  // On Epoch a champion can be owned at a different rarity than the assigned teammate.
+  const visible = matchesCopy || ownedOnly ? candidates.filter(candidate => candidate.copies.length) : candidates;
   const rows = addEvidence(visible,byChampion);
   if (filter === "popular") return rows.sort((a,b) => (b.players ?? 0)-(a.players ?? 0) || priority(a)-priority(b));
   return rows.sort((a,b) => priority(a)-priority(b)

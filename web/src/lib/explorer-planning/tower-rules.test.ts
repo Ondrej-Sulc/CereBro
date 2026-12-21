@@ -47,7 +47,7 @@ describe("Tower attacker restrictions", () => {
     const draft = startDraft(source, guide, [], { fight });
     expect(guideLabels(guide)).toEqual(["7★ Green Goblin (Stellar-Forged)"]);
     expect(source.notices).toEqual(["7★ Green Goblin (Stellar-Forged) only."]);
-    const { candidates } = pickCandidates(catalog, draft, "counter", teamLimit(source, guide), undefined, { filter: "owned" });
+    const { candidates } = pickCandidates(catalog, draft, "counter", teamLimit(source, guide), undefined, { ownedOnly: true });
     const reason = "Choose 7★ Green Goblin (Stellar-Forged).";
     expect(candidates[0].copies.map(copy => [copy.stars, copy.error])).toEqual([[7, null], [6, reason]]);
     expect(candidates[1].reason).toBe(reason);
