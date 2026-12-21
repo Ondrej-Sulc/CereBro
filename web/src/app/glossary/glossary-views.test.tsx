@@ -177,10 +177,13 @@ describe('glossary rendered behavior', () => {
     ]);
     expect(card.querySelector('[data-source-id="1"] a')?.getAttribute('href')).toBe('#ability-record-86042');
     expect(card.querySelector('[data-source-id="3"] a')?.getAttribute('href')).toBe('#ability-record-86068');
+    expect(Array.from(card.querySelectorAll(':scope > section > h4 [data-effect-mark]'), mark => mark.textContent)).toEqual(['Debuff', 'Inflicts', 'Passive', 'Inflicts']);
+    expect(card.querySelectorAll(':scope > section > h4 [data-effect-mark] svg[aria-hidden="true"]')).toHaveLength(4);
     const more = card.querySelector('details')!;
     expect(more.open).toBe(false);
     expect(more.querySelector('summary')?.textContent).toContain('Special Attacks, Special 1');
     expect(more.querySelector('[data-source-id="2"]')?.textContent).toBe('Special Attacks');
+    expect(more.querySelector('[data-source-id="2"] [data-effect-mark]')).toBeNull();
     expect(more.querySelector('[data-source-id="4"] h4')?.textContent).toBe('Special 1DebuffInflicts');
     expect(Array.from(more.querySelectorAll('h4 a'), link => link.getAttribute('href'))).toEqual([special, special]);
   });
@@ -206,7 +209,7 @@ describe('glossary rendered behavior', () => {
     expect(source.textContent).toBe('Ability');
     expect(source.querySelector('a')?.getAttribute('href')).toBe(application.sourceHref);
     expect(source.querySelector('details, p')).toBeNull();
-    Object.assign(application, { source: 'While blocking.', overviewSummary: 'unresolved', sourceHref: null, type: 'RESISTANCE', resistance: { percent: 100, mechanism: 'DURATION' } });
+    Object.assign(application, { source: 'While blocking.', overviewSummary: 'unresolved', sourceHref: null, type: 'RESISTANCE', effectDirection: 'GAIN', resistance: { percent: 100, mechanism: 'DURATION' } });
     const protection = documentFor(renderToStaticMarkup(<GlossaryDetailView data={data}/>)).querySelector('[data-source-id="40"]')!;
     expect(protection.querySelector('h4')?.textContent).toBe('Blocking100% duration reduction');
     expect(protection.querySelector('p')?.textContent).toBe('While blocking.');
@@ -354,6 +357,8 @@ describe('glossary rendered behavior', () => {
     const shared = doc.querySelector('[data-effect-sources]');
     expect(shared).not.toBeNull();
     expect(shared?.textContent?.split(condition)).toHaveLength(2);
+    expect(Array.from(shared!.querySelectorAll('[data-effect-mark]'), mark => mark.textContent)).toEqual(['Passive', 'Gains']);
+    expect(shared?.querySelector('p [data-effect-mark]')).toBeNull();
     expect(shared?.querySelector('a[href="/champions/patriot"] img')).not.toBeNull();
     const badge = shared?.querySelector('[data-synergy-badge]');
     expect(badge?.textContent).toBe('Synergy');

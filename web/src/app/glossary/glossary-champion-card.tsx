@@ -3,10 +3,10 @@ import Link from 'next/link';
 import { ArrowUpRight, ChevronDown } from 'lucide-react';
 import type { CSSProperties } from 'react';
 import type { ChampionClass } from '@prisma/client';
-import { EFFECT_DIRECTION_LABELS, EFFECT_FORM_LABELS, readAbilitySource } from '@cerebro/core/domain/ability-source';
+import { readAbilitySource } from '@cerebro/core/domain/ability-source';
 import { formatGameText } from '@cerebro/core/domain/champion-ability-text/renderer';
 import { resistanceLabel } from '@cerebro/core/domain/champion-resistance';
-import { EffectSources, SynergySourceBadge } from '@/components/champions/effect-sources';
+import { EffectSourceMarks, EffectSources, SynergySourceBadge } from '@/components/champions/effect-sources';
 import { summarizeChampionKitSource } from '@/lib/champion-kit';
 import { getChampionImageUrlOrPlaceholder } from '@/lib/championHelper';
 import { getChampionClassColors } from '@/lib/championClassHelper';
@@ -109,9 +109,8 @@ function SourceRow({ row, champion }: { row: Source; champion: string }) {
         ? <Link prefetch={false} className={styles.sourceLink} href={sourceHref}
             aria-label={`${label} for ${champion} · ${application.ability.name}`}>{label}<ArrowUpRight size={14} aria-hidden="true" /></Link>
         : <span>{label}</span>}
-      {effectForm !== 'UNKNOWN' && <span>{EFFECT_FORM_LABELS[effectForm]}</span>}
-      {application.type === 'ABILITY' && effectDirection !== 'UNKNOWN' && <span>{EFFECT_DIRECTION_LABELS[effectDirection]}</span>}
       {resistance && <span className={styles.resistance}>{resistanceLabel(resistance)}</span>}
+      <EffectSourceMarks className="ms-auto" type={application.type} form={effectForm} direction={effectDirection} />
     </h4>
     {synergy && <SynergySourceBadge champions={application.synergyChampions.map(({ champion }) => ({
       name: champion.name, slug: champion.slug ?? null, images: champion.images, class: champion.class,

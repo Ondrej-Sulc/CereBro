@@ -3,7 +3,7 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react"
 import { LayoutGrid, List, Shield, Sparkles, Swords } from "lucide-react"
 import { CompactEffectGrid, CompactEffectTile, ChampionEffectIcon as EffectIcon } from "@/components/champions/compact-effect-grid"
-import { EffectSources, EffectFormBadge } from "@/components/champions/effect-sources"
+import { EffectSources, EffectSourceMarks } from "@/components/champions/effect-sources"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { buildChampionKitOverviewEffects, groupChampionKitAbilitiesByDirection, groupChampionKitSources, type ChampionKitEffect } from "@/lib/champion-kit"
 import { buildChampionSynergyView, type ChampionSynergyCard } from "@/lib/champion-synergies"
@@ -143,7 +143,7 @@ function EffectDefinition({ effect, showAllForms }: { effect: ChampionKitEffect;
   const forms = [...new Set(effect.sources.map(source => source.effectForm))]
   const label = <>
     <EffectIcon effect={effect} />
-    <span className={styles.kitEffectLabel}><span className={styles.kitEffectName} style={{ color: `color-mix(in srgb, ${effect.color} 82%, white)` }}>{effect.name}</span>{(effect.type !== "ABILITY" || showAllForms) && <span className={styles.kitEffectMeta}>{effect.type !== "ABILITY" && <span className="text-[11px] font-medium text-cyan-200">{effect.type === "IMMUNITY" ? "Immunity" : "Resistance"}</span>}{showAllForms && forms.map(form => form !== "UNKNOWN" && <EffectFormBadge key={form} form={form} />)}</span>}</span>
+    <span className={styles.kitEffectLabel}><span className={styles.kitEffectName} style={{ color: `color-mix(in srgb, ${effect.color} 82%, white)` }}>{effect.name}</span>{(effect.type !== "ABILITY" || showAllForms) && <span className={styles.kitEffectMeta}>{effect.type !== "ABILITY" && <span className="text-[11px] font-medium text-cyan-200">{effect.type === "IMMUNITY" ? "Immunity" : "Resistance"}</span>}{showAllForms && forms.map(form => <EffectSourceMarks key={form} type={effect.type} form={form} />)}</span>}</span>
   </>
   if (!effect.description) return <div className={styles.kitEffectHeader}>{label}</div>
   return <Tooltip open={open} onOpenChange={setOpen} delayDuration={180}>
