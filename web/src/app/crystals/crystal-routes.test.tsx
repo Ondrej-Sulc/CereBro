@@ -1,6 +1,11 @@
 import { renderToStaticMarkup } from "react-dom/server"
 import type { ImgHTMLAttributes } from "react"
-import { expect, it, vi } from "vitest"
+import { afterAll, expect, it, vi } from "vitest"
+// The Next rewrite test harness expects the same global as its Node server.
+vi.hoisted(async () => {
+  vi.stubGlobal("AsyncLocalStorage", (await import("node:async_hooks")).AsyncLocalStorage)
+})
+afterAll(() => { vi.unstubAllGlobals() })
 const relics = vi.hoisted(() => vi.fn())
 
 vi.mock("next/navigation", () => ({
@@ -16,9 +21,63 @@ vi.mock("next/image", () => ({ default: ({ fill, priority, alt = "", ...props }:
 vi.mock("@/lib/prisma", () => ({ prisma: { champion: { findMany: async () => [] }, gameRelic: { findMany: relics } } }))
 vi.mock("next/cache", () => ({ unstable_cache: (fn: unknown) => fn }))
 import CrystalPage from "./[id]/page"
+import CachedCrystalPage from "./[id]/cached/page"
+import { cachedCrystalIds, crystalDocumentHeader, crystalRewrites } from "@/lib/crystal-page-cache"
+import { middleware } from "@/middleware"
+import { NextRequest } from "next/server"
+import { getRewrittenUrl, unstable_getResponseFromNextConfig } from "next/experimental/testing/server"
 import LegacyCrystalPage from "./openings/[id]/page"
 import LegacyCatalogPage from "./openings/page"
 import { clearCache } from "@/lib/cache"
+
+const titanUrl = "https://cerebro.example/crystals/7_star_titan_hero_shard_crystal"
+
+const marker = `x-middleware-request-${crystalDocumentHeader}`
+const rewrite = (headers: Record<string, string>) => unstable_getResponseFromNextConfig({
+  url: titanUrl, headers, nextConfig: { rewrites: crystalRewrites },
+})
+
+it.each(["GET", "HEAD"])("rewrites anonymous %s documents only inside Next", async method => {
+  const response = middleware(new NextRequest(titanUrl, { method }))
+  expect(response.headers.get(marker)).toBe("1")
+  expect(getRewrittenUrl(await rewrite({ [crystalDocumentHeader]: "1" }))).toBe(titanUrl + "/cached")
+  expect(response.headers.get("cache-control")).toBe("private, no-store")
+  expect(response.headers.has("x-app-version")).toBe(true)
+  expect(middleware(new NextRequest(titanUrl + "/cached")).status).toBe(404)
+})
+
+it("keeps client-router requests outside the cache after Next restores Flight headers", async () => {
+  expect(getRewrittenUrl(await rewrite({}))).toBeNull()
+  for (const header of ["rsc", "next-router-state-tree", "next-router-prefetch", "next-router-segment-prefetch"]) {
+    expect(getRewrittenUrl(await rewrite({ [crystalDocumentHeader]: "1", [header]: "1" })), header).toBeNull()
+  }
+})
+
+it("keeps personalized and filtered requests outside the cache even with a forged marker", () => {
+  for (const header of ["cookie", "authorization", "next-action", "next-url"]) {
+    const request = new NextRequest(titanUrl, { headers: { [header]: "test=1", [crystalDocumentHeader]: "1" } })
+    const response = middleware(request)
+    expect(response.headers.has(marker), header).toBe(false)
+    expect(response.headers.get("x-middleware-override-headers")?.split(",")).not.toContain(crystalDocumentHeader)
+  }
+  for (const request of [
+    new NextRequest(titanUrl, { method: "POST" }),
+    ...["?q=hulk", "?rarity=7", "?returnTo=/crystals", "?variant=test", "?_rsc=1", "/other", "_other"]
+      .map(suffix => new NextRequest(titanUrl + suffix)),
+    new NextRequest("https://cerebro.example/crystals/compare"),
+  ]) expect(middleware(request).headers.has(marker), request.url).toBe(false)
+})
+
+it("only caches known crystal pages with the default public projection", async () => {
+  for (const id of cachedCrystalIds) {
+    const params = Promise.resolve({ id })
+    const page = await CachedCrystalPage({ params })
+    const original = await CrystalPage({ params, searchParams: Promise.resolve({}) })
+    expect(page.type).toBe(original.type)
+    expect(page.props).toEqual(original.props)
+  }
+  await expect(CachedCrystalPage({ params: Promise.resolve({ id: "unknown" }) })).rejects.toThrow("NOT_FOUND")
+})
 
 it("redirects the old full catalog into the crystal catalog with search, order and pagination preserved", async () => {
   await expect(LegacyCatalogPage({ searchParams: Promise.resolve({ q: "banquet", sort: "name", page: "3" }) }))

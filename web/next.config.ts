@@ -6,6 +6,7 @@ import { createHash } from 'crypto';
 import { withPostHogConfig } from '@posthog/nextjs-config';
 import { getSourceMapConfig } from './src/lib/observability/source-map-config';
 import { isBetaEnvironment } from './src/lib/deployment-tier';
+import { crystalRewrites } from './src/lib/crystal-page-cache';
 
 function deriveServerActionsKey(secret: string): string {
   return createHash('sha256')
@@ -42,6 +43,7 @@ if (!process.env.NEXT_SERVER_ACTIONS_ENCRYPTION_KEY) {
 }
 
 const nextConfig: NextConfig = {
+  rewrites: crystalRewrites,
   generateBuildId: async () => buildId,
   env: {
     APP_VERSION: buildId,
