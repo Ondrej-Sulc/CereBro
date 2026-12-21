@@ -21,14 +21,15 @@ function missingPicks(hasGuide:boolean,recommended:boolean,featured:boolean,usag
   return null;
 }
 
-export function CounterChoices({planner,champions,browse,trigger}:{
+export function CounterChoices({planner,champions,browse,trigger,preview,setPreview}:{
   planner:Planner;
   champions:ReadonlyMap<number,RunChampion>;
   browse?:(ownedOnly:boolean)=>void;
   trigger:RefObject<HTMLButtonElement | null>;
+  preview:number | null;
+  setPreview:(id:number | null)=>void;
 }) {
   const {canEdit,focused} = planner;
-  const [preview,setPreview] = useState<number | null>(null);
   const [allPopular,setAllPopular] = useState(false);
   const popularId = useId();
   const {recommended,featured,popular,alternatives,named,owned,total,classicSnapshotAt,hasRoster} = useMemo(
@@ -50,15 +51,15 @@ export function CounterChoices({planner,champions,browse,trigger}:{
   }
 
   return <section className={c.choices} aria-label="Counter choices">
-    <header>
+    {(browse || planner.readOnly) && <header>
       <h3>{browse ? "Choose counter" : "Counter picks"}</h3>
       {!usage && !dated && <PickSources rows={named} guided={guided} compact/>}
       {browse && <button ref={trigger} type="button" className={c.browse} disabled={!canEdit} onClick={() => browse(owned > 0)}
         aria-label={owned ? `Browse my roster · ${owned} eligible ${owned === 1 ? "champion" : "champions"}` : "Browse all champions"}>
         <Search size={14}/>{owned ? `My roster · ${owned}` : "Browse all"}<ChevronRight size={14}/>
       </button>}
-    </header>
-    {(usage || dated) && <PickSources rows={named} guided={guided} total={total} classicSnapshotAt={classicSnapshotAt}/>}
+    </header>}
+    {(usage || dated || (!browse && !planner.readOnly)) && <PickSources rows={named} guided={guided} total={total} classicSnapshotAt={classicSnapshotAt}/>}
     {missing && <p className={s.subtle}>{missing}</p>}
     {alternative && <button type="button" className={c.otherGuide} disabled={planner.busy}
       aria-label={`Show picks from ${alternative.title}`} onClick={() => planner.chooseAdvice(alternative.key)}>

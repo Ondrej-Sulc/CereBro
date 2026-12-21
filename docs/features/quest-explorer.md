@@ -5,7 +5,7 @@
 Open any of the **234 quest maps** (184 Story, 50 Special) at `/quests` and choose **Plan a run**. Guests can start immediately. At `/quests/towers`, use **Plan block** on any of the **900 recorded blocks**. Floors follow a fixed order.
 
 1. Tap the path itself, a portal arc or a defender to choose a route. You can also press Tab to highlight each branch and Enter or Space to take it. Changing branches keeps compatible choices and remembers picks when you switch back. Try `/quests/me_necropolis_quest?plan=1&path=2` for Titania and Silver Surfer or `/quests/towers/class_mutant?block=1&plan=1` for a tower.
-2. Select a fight to see its requirements and any guide notes above **Choose counter**. For longer notes, **Read full strategy** reveals the remaining tips and any suggested tags or video links. Compare the picks, choose a rarity, then add pre-fights where allowed, synergies and revives.
+2. Select a fight to see its requirements and any guide notes above **Choose counter**. For longer notes, **Read full strategy** reveals the remaining tips and any suggested tags or video links. Tap a portrait to pick a counter, then add pre-fights where allowed, synergies and revives.
 3. Select the run name beside the save button to rename, duplicate or switch runs. A new run starts another team for the same objective. Guests can sign in through the save button and finish Discord sign-in in the same tab. Browser storage can preserve drafts for two hours during sign-in. Save each draft you want to keep on your active profile.
 4. If a save was uncertain, check **My Plans** at `/planning/quests` before retrying. **View saved details** shows a private, read-only record even if the map changes.
 5. After saving, open the sharing controls beside the run name, create a link and copy it. Anyone with this read-only link sees the run name, active route and picks. Other branches and your roster stay private. While shared, your active counter picks can contribute to anonymous usage percentages. Later saves update the same link until you stop sharing.
@@ -14,7 +14,11 @@ The map highlights your route in cyan. At each zoom level, all defenders on a ma
 
 ### Choosing an eligible counter
 
-Under **Choose counter**, tap a suggested portrait or open **My roster** to see your champions, including alternatives outside the guide. If you have no eligible owned copies, **Browse all** opens the full catalog. Tap **Change** on an assigned counter to replace it. The fight panel previews up to four eligible roster champions only when there are no **Recommended**, **Featured** or **Popular** picks.
+Under **Choose counter**, tap a portrait to assign that champion immediately. Tap it again or tap the assigned champion’s name to change the star rating. Tap another champion to switch, or use **Change** to browse the full catalog. You’ll be asked to confirm if a change would clear a linked pre-fight.
+
+The planner prefers an eligible copy you own. If none qualifies, it picks a **Manual** copy when available. Within each group, it prefers copies that fit the guide, then the highest star rating. Your picker filters still apply.
+
+Open **My roster** to see your champions, including alternatives outside the guide. If you have no eligible owned copies, **Browse all** opens the full catalog. The fight panel previews up to four eligible roster champions only when there are no **Recommended**, **Featured** or **Popular** picks.
 
 In the picker, search by **Name or tag** or switch between **All** and **Team** when available. The counter picker also offers **Recommended**, **Featured** and **Popular** when there are matching picks. On any tab, turn on **My roster** to limit results to copies you own or turn it off to include manual picks. You can also use the picker for **Add pre-fight** and **Team → + Synergy** where allowed.
 
@@ -26,7 +30,7 @@ A **Conditional** effect may require awakening or a specific trigger. For signat
 
 Quest and path rules still apply to filtered results. Turn on **Eligible only** to show champions with at least one matching copy you can use, or turn it off to inspect locked champions. **Clear filters** resets the class, effects and eligibility switch while keeping your tab, champion search and **My roster** setting.
 
-Portraits show the star level and rank of owned copies. Tap a portrait to pick a copy or check why it’s locked. **My roster** counts champions with an eligible owned copy for this fight. **Manual** copies are hypothetical. **Outside guide** means the rules allow the copy even though the guide doesn’t recommend it.
+Portraits show the star level and rank of owned copies. Tap a locked portrait to check why it’s unavailable. **My roster** counts champions with an eligible owned copy for this fight. **Manual** copies are hypothetical. **Outside guide** means the rules allow the copy even though the guide doesn’t recommend it.
 
 - **Wheel of Fate** requires a 7★ champion with every tag listed for that fight, even without a guide. Against Gorr in *Comes Around*, the same champion needs both Size M and Defensive Utility. This applies to owned and manual picks.
 - **Wheel of Fate and The Crucible** use one champion at a time on the reviewed layouts. When swapping between fights, use each champion and star level combination only once on the active route. A pre-fight must use the counter's own copy. There is no separate synergy slot.

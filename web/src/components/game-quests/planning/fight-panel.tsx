@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type RefObject } from "react";
 import {
-  ArrowLeft, BookOpen, Check, ChevronLeft, ChevronRight, Flag, Minus, Plus, Users, X,
+  ArrowLeft, BookOpen, Check, ChevronDown, ChevronLeft, ChevronRight, Flag, Minus, Plus, Users, X,
 } from "lucide-react";
 import { ReviveOrbIcon } from "@/components/planning/encounter-card/revive-control";
 import { RUN_REVIVES_MAX, type RunChampion, type RunPick } from "@/lib/explorer-quest-runs/types";
@@ -13,6 +13,7 @@ import { NodeReader } from "./node-reader";
 import { championLabel, Portrait, restrictionLabels } from "./plan-ui";
 import { RosterPicker } from "./roster-picker";
 import { CounterChoices } from "./counter-choices";
+import { CopyOptions } from "./champion-grid";
 import { FightGuide, GuideSelector } from "./fight-guide";
 import { pickCandidates, teamSlots, type PickKind } from "./pick-candidates";
 import { emptySelection } from "./run-draft";
@@ -103,36 +104,57 @@ function Team({ planner, champions, choose, show }: {
   </section>;
 }
 
-function PickSlot({ role, selected, planner, champion, choose, trigger, onRemove }: {
+function PickSlot({ role, selected, planner, champion, choose, trigger, onRemove, rarityOpen, setRarityOpen }: {
   role: "counter"|"prefight"; selected:RunPick|null; planner:Planner; champion?:RunChampion; choose:Chooser;
   trigger?:RefObject<HTMLButtonElement | null>; onRemove?:()=>void;
+  rarityOpen?:boolean; setRarityOpen?:(open:boolean)=>void;
 }) {
   const { readOnly, canEdit, focused, updateFight } = planner;
+  const rarityTrigger = useRef<HTMLButtonElement>(null);
+  const rarityId = useId();
   if (!focused) return null;
   const name = role === "counter" ? "Counter" : "Pre-fight";
   const label = selected ? championLabel(champion) : readOnly ? "Not assigned" : "Add pre-fight";
   const copy = selected && champion?.owned.find(entry => entry.stars === selected.stars);
   const needsCounter = role === "prefight" && planner.solo && !planner.selections[focused.id]?.counter;
   // Keep old picks visible and removable. The optional guide never invalidates a saved copy.
-  const issue = !readOnly && selected?.stars && champion
-    ? pickCandidates([champion],planner.draft,role,planner.limit,undefined,{route:planner}).candidates[0].copies
-      .find(entry => entry.stars === selected.stars)?.error : null;
+  const candidate = !readOnly && selected && champion
+    ? pickCandidates([champion],planner.draft,role,planner.limit,planner.advice,{route:planner}).candidates[0] : null;
+  const issue = candidate?.copies.find(entry => entry.stars === selected?.stars)?.error;
+  function closeRarity() {
+    setRarityOpen?.(false);
+    rarityTrigger.current?.focus({preventScroll:true});
+  }
   const contents = <>
     {selected ? <Portrait entry={champion} size={33}/> : !readOnly ? <Plus size={16}/> : null}
     <span>
-      {selected && <small>{name}{selected.stars ? ` · ${selected.stars}★` : ""}
-        {!readOnly && selected.stars && (copy ? ` R${copy.rank}` : " · Manual")}</small>}
+      {selected && <small>{name}{selected.stars && <span className={c.slotStars}> · {selected.stars}★
+        {!readOnly && (copy ? ` R${copy.rank}` : " · Manual")}</span>}</small>}
       <strong>{label}</strong>
     </span>
   </>;
   return <>
     <div className={s.pick} data-kind={role} data-filled={!!selected}>
       {readOnly ? <div>{contents}</div> : <>
-        <button ref={trigger} type="button" disabled={!canEdit || needsCounter} title={needsCounter ? "Choose a counter first" : undefined}
+        {candidate && setRarityOpen ? <>
+          <button type="button" ref={rarityTrigger} disabled={!canEdit} aria-label={`Change rarity · ${label}`}
+            aria-expanded={rarityOpen} aria-controls={rarityOpen ? rarityId : undefined}
+            onClick={() => setRarityOpen(!rarityOpen)} onKeyDown={event => {
+              if (rarityOpen && event.key === "Escape") {
+                event.preventDefault();
+                event.stopPropagation();
+                closeRarity();
+              }
+            }}>
+            {contents}<ChevronDown size={15}/>
+          </button>
+          <button className={c.change} ref={trigger} type="button" disabled={!canEdit}
+            aria-label={`Change counter · ${label}`} onClick={() => choose(role)}>Change</button>
+        </> : <button ref={trigger} type="button" disabled={!canEdit || needsCounter} title={needsCounter ? "Choose a counter first" : undefined}
           onClick={() => choose(role)} aria-label={selected ? `Change ${name.toLowerCase()} · ${label}` : label}>
           {contents}
           {selected && <span className={c.change}>Change</span>}
-        </button>
+        </button>}
         {selected && <button type="button" className={s.clear} disabled={!canEdit} title={`Remove ${name.toLowerCase()}`}
           aria-label={`Remove ${name.toLowerCase()}`} onClick={() => {
             onRemove?.();
@@ -141,6 +163,9 @@ function PickSlot({ role, selected, planner, champion, choose, trigger, onRemove
       </>}
     </div>
     {issue && <p className={s.warning} role="alert">{name} no longer eligible. {issue} Change or remove this pick.</p>}
+    {candidate && rarityOpen && <div id={rarityId}>
+      <CopyOptions row={candidate} picked={selected} planner={planner} kind={role} close={closeRarity}/>
+    </div>}
   </>;
 }
 
@@ -150,6 +175,7 @@ function CurrentFight({ planner, champions, scene, focusMap, choose, show, count
   const { focused, selections, route, guide, canEdit, readOnly, updateFight, closeInspection, inspected } = planner;
   const {counter, prefight, revivesUsed} = (focused && selections[focused.id]) ?? emptySelection;
   const counterTrigger = useRef<HTMLButtonElement>(null);
+  const [preview,setPreview] = useState<number | "assigned" | null>(null);
   const restore = useRef(false);
   // Browse and Change replace one another. Keep inline portrait picks in place.
   useEffect(() => {
@@ -166,8 +192,12 @@ function CurrentFight({ planner, champions, scene, focusMap, choose, show, count
   if (!focused) return <p className={s.empty}>This route has no recorded fights. You can still save the route.</p>;
   const index = route.encounters.indexOf(focused);
   const showPrefight = !!prefight || (guide.allowPrefights && !readOnly && (!planner.solo || !!counter));
+  function openPicker(kind:Picker) {
+    setPreview(null);
+    choose(kind);
+  }
   const prefightSlot = showPrefight && <PickSlot role="prefight" selected={prefight}
-    champion={prefight ? champions.get(prefight.championId) : undefined} planner={planner} choose={choose}/>;
+    champion={prefight ? champions.get(prefight.championId) : undefined} planner={planner} choose={openPicker}/>;
   const choosingCounter = !counter && !readOnly;
   const previous = route.encounters[index-1], next = route.encounters[index+1];
   const requirements = restrictionLabels(guide.encounters[focused.id]?.restrictions);
@@ -192,12 +222,14 @@ function CurrentFight({ planner, champions, scene, focusMap, choose, show, count
     <FightGuide key={"guide:"+(planner.advice?.key ?? guide.scopeKey)} planner={planner} champions={champions}/>
     {!choosingCounter && <div className={`${s.pickSlots} ${c.slots}`}>
       <PickSlot role="counter" selected={counter} champion={counter ? champions.get(counter.championId) : undefined}
-        planner={planner} choose={choose} trigger={counterTrigger} onRemove={() => {restore.current = true;}}/>
-      {prefightSlot}
+        planner={planner} choose={openPicker} trigger={counterTrigger} onRemove={() => {restore.current = true;setPreview(null);}}
+        rarityOpen={preview === "assigned"} setRarityOpen={open => setPreview(open ? "assigned" : null)}/>
+      {prefight && prefightSlot}
     </div>}
     <CounterChoices key={planner.advice?.key ?? guide.scopeKey} planner={planner}
-      champions={champions} trigger={counterTrigger} browse={choosingCounter ? owned => choose(owned ? "roster" : "counter") : undefined}/>
-    {choosingCounter && showPrefight && <div className={`${s.pickSlots} ${c.slots}`}>{prefightSlot}</div>}
+      preview={typeof preview === "number" ? preview : null} setPreview={setPreview}
+      champions={champions} trigger={counterTrigger} browse={choosingCounter ? owned => openPicker(owned ? "roster" : "counter") : undefined}/>
+    {(choosingCounter || !prefight) && showPrefight && <div className={`${s.pickSlots} ${c.slots}`}>{prefightSlot}</div>}
     <NodeReader planner={planner} scene={scene} focusMap={focusMap} fight={focused}/>
     {(!readOnly || revivesUsed > 0) && <div className={s.revives}>
       <ReviveOrbIcon className={s.reviveIcon}/>Revives

@@ -28,17 +28,17 @@
 
 .facts,.facts > span,.actionRow,.dialogTop,.teamHeader,
 .teamHeader h2,.teamMembers,.fightNav,.fightNav small,.defender,.revives,.listTitle,.order li > button,
-.videoLink,.objectiveName,.searchRow,.search,.filters,.copies,
+.videoLink,.objectiveName,.searchRow,.search,.filters,
 .runList a,.requiredTeam li {
   display:flex;
   align-items:center;
   gap:8px;
 }
 .dialogTop,.teamHeader,.objectiveName,.runList a { justify-content:space-between; }
-.facts,.teamMembers,.actionRow,.filters,.copies,
+.facts,.teamMembers,.actionRow,.filters,
 .listTitle { flex-wrap:wrap; }
 .primary,.secondary,.iconButton,.smallAction,.filters button,
-.fightNav button,.revives button,.copies button {
+.fightNav button,.revives button {
   display:inline-flex;
   align-items:center;
   justify-content:center;
@@ -54,7 +54,7 @@
   text-decoration:none;
   transition:background .15s, border-color .15s;
 }
-:is(.secondary,.iconButton,.smallAction,.filters button,.fightNav button,.revives button,.copies button):hover:not(:disabled) {
+:is(.secondary,.iconButton,.smallAction,.filters button,.fightNav button,.revives button):hover:not(:disabled) {
   background:#1b3b53;
   border-color:#4c819b;
 }
@@ -203,7 +203,7 @@
 }
 .videoLink { gap:6px; font-size:12px; margin:4px 0; color:var(--p-aqua); }
 .guideMark,.guideSelector > div,.fightGuide > summary,
-.strategy button,.chapters,.confirmCounter { display:flex; align-items:center; gap:6px; }
+.strategy button,.chapters { display:flex; align-items:center; gap:6px; }
 .guideMark,.guideSelector > div,.fightGuide > summary { color:var(--p-gold); font-size:12px; font-weight:600; }
 .guideSelector {
   display:grid; gap:5px; padding:11px 16px; scroll-margin-top:82px;
@@ -212,7 +212,6 @@
 .guideSelector > div span { margin-left:auto; color:#b5ccdc; font-weight:450; }
 .guideSelector strong { font-size:14px; line-height:1.35; }
 .guideHints { font-size:12px; line-height:1.45; color:#f8dca9; margin:0; }
-.copies button > small.outside { color:var(--p-gold); }
 .guidedRoute { flex-wrap:wrap; gap:0 10px; }
 .guidedRoute a {
   display:inline-flex; align-items:center; gap:5px; min-height:36px;
@@ -236,19 +235,12 @@
 .fightGuide[open] > summary > svg:last-child { transform:rotate(180deg); }
 .fightGuide > summary span { color:#8de2c2; font-size:11px; font-weight:500; margin-left:3px; }
 .fightGuide > summary [data-difficulty=HARD] { color:var(--p-rose); }
-.guideContent,.counterOptions { display:grid; grid-template-columns:minmax(0,1fr); gap:8px; }
+.guideContent { display:grid; grid-template-columns:minmax(0,1fr); gap:8px; }
 .guideContent { padding-bottom:10px; }
 .strategy button {
   font-size:12px; font-weight:550; min-height:32px; color:var(--p-aqua);
 }
 .strategy button:hover,.chapters a:hover { text-decoration:underline; }
-.counterOptions {
-  grid-column:1 / -1; padding:10px; border:1px solid #344c63; border-radius:8px; background:#081624;
-}
-.counterOptions .copies button { flex:1 0 52px; max-width:76px; min-height:50px; }
-.counterOptions .copies button[aria-pressed=true] { box-shadow:inset 0 0 0 1px var(--p-aqua); }
-.confirmCounter { justify-content:flex-end; }
-.confirmCounter button { font-size:12px; padding:6px 10px; }
 .chapters { flex-wrap:wrap; gap:6px; }
 .chapters .videoLink {
   gap:4px; padding:6px 8px; min-height:38px; margin:0; font-variant-numeric:tabular-nums;
@@ -415,12 +407,6 @@
 .searchRow select { max-width:40%; padding:8px; }
 .filters { gap:6px; }
 .filters button { min-height:33px; padding:5px 10px; font-size:12px; }
-.copies { grid-column:1 / -1; gap:6px; }
-.copies button { min-width:51px; min-height:45px; flex-direction:column; gap:1px; border-radius:8px; padding:4px 7px; line-height:1.2; }
-.copies button > small { color:var(--p-subtle); font-size:10px; }
-.copies button[data-owned=true] { color:var(--p-aqua); border-color:#30718b; background:#0b303e; }
-.copies button[aria-pressed=true] { border-color:var(--p-aqua); }
-.copies button[aria-disabled=true] { color:#92a7b9; border-color:#26394b; background:#0d192a; }
 @media (max-width:970px) {
   .layout { grid-template-columns:minmax(0,1fr); gap:12px; }
   .layout:not([data-fullscreen=true]) > .panel { height:auto; overflow:visible; }
@@ -429,7 +415,7 @@
 @media (max-width:620px) {
   .guideSelector { padding:10px 12px; }
   .strategy button { min-height:38px; }
-  .confirmCounter button,.chapters .videoLink,.guideSelector select { min-height:44px; }
+  .chapters .videoLink,.guideSelector select { min-height:44px; }
   .workspace { padding:12px; }
   .facts { gap:4px; }
   .facts > span { padding:3px 7px; }
@@ -450,7 +436,6 @@
   .search,.searchRow select { padding:6px; }
   .nameField input,.search input,.searchRow select { font-size:16px; }
   .search input::placeholder { font-size:13px; }
-  .copies button { min-width:48px; }
   .floorList { grid-template-columns:repeat(2,minmax(0,1fr)); }
 }
 @media (max-width:390px) {
@@ -479,5 +464,5 @@
 }
 @media (prefers-reduced-motion:reduce) {
   .primary,.secondary,.iconButton,.smallAction,.filters button,
-  .fightNav button,.revives button,.copies button { transition:none; }
+  .fightNav button,.revives button { transition:none; }
 }

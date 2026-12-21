@@ -68,31 +68,31 @@ type SummaryProps = {
   readOnly?:boolean;
   picked?:boolean;
   selectedStars?:number | null;
+  defaultCopy?:CounterRow["copies"][number] | null;
   ownedOnly?:boolean;
   inTeam?:boolean;
 };
 
-function Ownership({row,guest,selectedStars,ownedOnly}:Pick<SummaryProps,"row"|"guest"|"selectedStars"|"ownedOnly">) {
+function Ownership({row,guest,selectedStars,defaultCopy,ownedOnly}:Pick<SummaryProps,"row"|"guest"|"selectedStars"|"defaultCopy"|"ownedOnly">) {
   const owned = row.copies.filter(copy => copy.owned);
   const selected = row.copies.find(copy => copy.stars === selectedStars);
   const best = owned.find(copy => copy.stars === selectedStars) ??
     owned.find(copy => !copy.error && !copy.outside) ?? owned.find(copy => !copy.error) ?? owned[0];
-  const manual = row.copies.find(copy => !copy.owned && !copy.error && !copy.outside);
+  const shown = selected ?? defaultCopy;
   return <span className={c.ownership} data-owned-only={ownedOnly}>
     {best ? <span className={`${c.copyLabel} ${best.error ? c.blocked : c.owned}`}>
       <span className={ownedOnly ? "sr-only" : undefined}>Owned<span className="sr-only"> · </span></span>
       <b>{best.error && <LockKeyhole size={11} aria-label="Locked"/>}{best.stars}★ R{best.rank}</b>
     </span> : !guest && <span>{row.champion.owned.length ? "Other rarity owned" : "Not in roster"}</span>}
-    {(selected?.outside ?? best?.outside ?? row.outside) && <span className={c.outside}>Outside guide</span>}
+    {(shown?.outside ?? best?.outside ?? row.outside) && <span className={c.outside}>Outside guide</span>}
     {!row.hasEligible ? <span className={c.blocked}>Unavailable</span> :
-      selected && !selected.owned ? <span>Manual {selected.stars}★</span> :
-      !best ? guest && <span>Manual</span> :
-      (best.error || best.outside) && manual && <span>Manual {manual.stars}★</span>}
+      shown && !shown.owned ? <span>Manual {shown.stars}★</span> :
+      !best && guest && <span>Manual</span>}
   </span>;
 }
 
 /** Same attribution and usage whether browsing the fight or searching the catalog. */
-export function CounterSummary({row,total,guest,readOnly,picked,selectedStars,inTeam,ownedOnly}:SummaryProps) {
+export function CounterSummary({row,total,guest,readOnly,picked,selectedStars,defaultCopy,inTeam,ownedOnly}:SummaryProps) {
   const {champion,recommended,featured,copies} = row;
   const owned = copies.filter(copy => copy.owned).length;
   const onTeam = copies.filter(copy => copy.teamCopy);
@@ -123,7 +123,7 @@ export function CounterSummary({row,total,guest,readOnly,picked,selectedStars,in
     </span>
     <span className={c.info}>
       <strong title={champion.name}>{champion.name}</strong>
-      {!readOnly && <Ownership row={row} guest={guest} selectedStars={selectedStars} ownedOnly={ownedOnly}/>}
+      {!readOnly && <Ownership row={row} guest={guest} selectedStars={selectedStars} defaultCopy={defaultCopy} ownedOnly={ownedOnly}/>}
       {row.conditional && <small className={c.outside} title="A selected effect requires specific conditions">Conditional</small>}
       {featured && <span className={c.featured}><Sparkles size={11}/>Featured</span>}
     </span>
