@@ -235,6 +235,19 @@ describe("Quest champion filters",() => {
     expect(options()[0]).toBe(named("Ability · Trait 10"));
   });
 
+  it("suggests each Bleed variant ahead of more popular compound names while typing",async () => {
+    request.mockResolvedValueOnce({ok:true,json:async () => ({
+      effects:[{kind:"ability",name:"Bleed Duration Reduction"}, {kind:"immunity",name:"Bleed"},
+        {kind:"resistance",name:"Bleed"}, {kind:"ability",name:"Bleed",direction:"inflict"}],
+      champions:{"1":[0,1],"2":[0,2],"3":[0,3]},
+    })});
+    await click(named("Filters"));
+    await enter("Find an effect","blee");
+    const labels = options().map(option => option.getAttribute("aria-label"));
+    expect(labels.slice(0,3)).toEqual(expect.arrayContaining(["Immunity · Bleed","Resistance · Bleed","Ability · Inflicts Bleed"]));
+    expect(labels[3]).toBe("Ability · Bleed Duration Reduction");
+  });
+
   it("keeps focus in the combobox while choosing multiple effects with the keyboard",async () => {
     await click(named("Filters"));
     const input = effectSearch();
@@ -445,7 +458,7 @@ describe("Quest champion filters",() => {
     })});
     await click(named("Filters"));
     await enter("Find an effect","inflict bleed");
-    expect(named("Ability · Inflicts Bleed").textContent).toMatch(/Bleed\s*Inflicts/);
+    expect(named("Ability · Inflicts Bleed").textContent).toMatch(/Bleed.*Ability · Inflicts/);
     expect(document.querySelector('[aria-label="Ability · Gains Bleed"]')).toBeNull();
     await click(named("Ability · Inflicts Bleed"));
     await click("Show 1 champion");
@@ -453,7 +466,7 @@ describe("Quest champion filters",() => {
     await click(named("Remove Ability · Inflicts Bleed"));
     await click(named("Filters"));
     await enter("Find an effect","gain bleed");
-    expect(named("Ability · Gains Bleed").textContent).toMatch(/Bleed\s*Gains/);
+    expect(named("Ability · Gains Bleed").textContent).toMatch(/Bleed.*Ability · Gains/);
     expect(document.querySelector('[aria-label="Ability · Inflicts Bleed"]')).toBeNull();
     await enter("Find an effect","unknown bleed");
     await click(named("Ability · Bleed · direction unknown"));
