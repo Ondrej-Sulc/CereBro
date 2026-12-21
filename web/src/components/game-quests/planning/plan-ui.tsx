@@ -3,7 +3,7 @@
 import { useEffect, useId, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import Image from "next/image";
-import { ArrowUpRight, CirclePlay, UserRound, X } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, CirclePlay, UserRound, X } from "lucide-react";
 import { formatFightTime } from "@/lib/war-video-time";
 import type { RunChampion } from "@/lib/explorer-quest-runs/types";
 import type { QuestSelectionRestrictions } from "@/lib/player-quest-selection";
@@ -88,6 +88,9 @@ export function PlanDialog({ title, children, close, large = false, picker, back
     onClick={event => {if (event.target === event.currentTarget) close();}}>
     <div className={s.dialogSurface}>
       <header className={s.dialogTop}>
+        {back && <button type="button" className={s.iconButton} aria-label="Back to champions" onClick={back}>
+          <ArrowLeft size={18} aria-hidden="true"/>
+        </button>}
         <h2 id={titleId}>{title}</h2>
         <button type="button" aria-label="Close dialog" className={s.iconButton} onClick={close}><X size={18}/></button>
       </header>

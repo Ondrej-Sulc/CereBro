@@ -485,6 +485,10 @@ describe("Explorer counter choices",() => {
     expect(row("First").textContent).toContain("Owned · 7★ R3");
     expect(document.querySelector('[aria-label="View My other champion counter options"]')).toBeNull();
     await tap('[aria-label^="Browse my roster"]');
+    expect(find('dialog [aria-label="Eligible only"]').getAttribute("aria-checked")).toBe("true");
+    expect(document.querySelector('dialog [aria-label="View My other champion counter options"]')).toBeNull();
+    await tap('dialog [aria-label="Eligible only"]');
+    expect(find('dialog [aria-label="Eligible only"]').getAttribute("aria-checked")).toBe("false");
     await openCopies("My other champion");
     expect(find('dialog [aria-label="Counter options for My other champion"]').textContent).toContain("Defensive Utility");
     await openCopies("First");

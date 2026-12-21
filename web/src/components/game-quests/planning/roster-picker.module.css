@@ -1,0 +1,83 @@
+.controls.controls {
+  gap:5px;
+  padding-bottom:0;
+}
+.scopes {
+  position:relative;
+  display:flex;
+  align-items:stretch;
+  gap:clamp(7px,2.4cqw,14px);
+  overflow-x:auto;
+  overscroll-behavior-x:contain;
+  scrollbar-width:thin;
+  scrollbar-color:#395369 transparent;
+}
+.scopes button {
+  position:relative;
+  flex:none;
+  min-width:36px;
+  min-height:42px;
+  padding:0 3px;
+  white-space:nowrap;
+  font-size:13px;
+  font-weight:550;
+  color:#aac0d5;
+}
+.scopes button:focus-visible { outline-offset:-3px; }
+.scopes button:hover { color:white; }
+.scopes button[aria-pressed=true] { color:var(--p-aqua); }
+.scopes button[aria-pressed=true]::after {
+  content:"";
+  position:absolute;
+  inset:auto 0 0;
+  height:3px;
+  border-radius:3px 3px 0 0;
+  background:currentColor;
+}
+.results.results { gap:8px; }
+.availability,.availability button {
+  display:flex;
+  align-items:center;
+  gap:8px;
+  color:var(--p-subtle);
+  font-size:12px;
+}
+.availability {
+  justify-content:space-between;
+  flex-wrap:wrap;
+  min-height:24px;
+  font-variant-numeric:tabular-nums;
+}
+.availability strong { color:#e4edf7; font-weight:600; }
+.availability button {
+  color:#d5e7f7;
+  min-height:40px;
+  margin-left:auto;
+  font-weight:550;
+}
+.availability button span {
+  display:flex;
+  width:34px;
+  height:20px;
+  padding:3px;
+  border-radius:12px;
+  background:#38516a;
+}
+.availability button span::before {
+  content:"";
+  width:14px;
+  border-radius:50%;
+  background:#e4edf7;
+}
+.availability button[aria-checked=true] span { background:var(--p-aqua); justify-content:flex-end; }
+.availability button[aria-checked=true] span::before { background:#062839; }
+.empty { text-align:center; padding:24px 8px; color:var(--p-subtle); }
+.empty button { color:var(--p-aqua); min-height:44px; font-weight:600; }
+@container roster-picker (max-width:400px) {
+  .scopes { gap:6px; }
+  .scopes button { font-size:12px; }
+}
+@container roster-picker (max-height:440px) {
+  .controls.controls { padding-block:5px 0; gap:0; }
+  .scopes button { min-height:36px; }
+}
