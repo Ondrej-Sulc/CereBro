@@ -63,16 +63,16 @@ it("shares one ordered category layout for main and recorded pools while keeping
   expect(layout.contains(document.querySelector('[aria-label="Matching crystal categories"]'))).toBe(false)
   await renderFinder(await loadCrystalFinder({ champion: "agathaharkness", rarity: "7", category: "events" }))
   expect([...document.querySelectorAll('[data-crystal-category]')].map(section => section.getAttribute("data-crystal-category"))).toEqual(["main", "events"])
-  expect(document.querySelector('[data-crystal-category="events"] header')?.textContent).toContain("4 families")
-  expect(document.querySelector('[data-crystal-category="events"]')?.querySelectorAll('[data-compact-crystal-card]')).toHaveLength(4)
+  expect(document.querySelector('[data-crystal-category="events"] header')?.textContent).toContain("8 families")
+  expect(document.querySelector('[data-crystal-category="events"]')?.querySelectorAll('[data-compact-crystal-card]')).toHaveLength(8)
 })
 
 it("uses compact normal family cards for singletons, pairs and larger groups with exact opening links and finder context", async () => {
   const data = await loadCrystalFinder({ champion: "agathaharkness", rarity: "7" })
   await renderFinder(data)
   const grids = [...document.querySelectorAll('[data-compact-crystal-grid]')]
-  expect(grids.map(grid => grid.children.length)).toEqual([1, 2, 4, 2])
-  expect(document.querySelectorAll('[data-compact-crystal-card]')).toHaveLength(9)
+  expect(grids.map(grid => grid.children.length)).toEqual([1, 2, 8, 2])
+  expect(document.querySelectorAll('[data-compact-crystal-card]')).toHaveLength(13)
   const titan = document.querySelector('[data-crystal-family="7_star_titan_hero_shard_crystal"]')!
   expect(titan.textContent).toContain("18 champions")
   expect(titan.textContent).toContain("AGATHA HARKNESS recorded at 7★")

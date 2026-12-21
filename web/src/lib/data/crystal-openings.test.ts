@@ -10,7 +10,7 @@ it("keeps the Banquet source opening's material and nested rewards separate from
   expect(types.size).toBeGreaterThan(1)
   expect(types.has("res")).toBe(true)
   expect([...types].some(type => ["bp", "ebp", "ebpf"].includes(type))).toBe(true)
-  expect(result.source.gachaSha256).toBe("f40edcab981bc1e7bfa713d4af1e71c60e4b8095a75e4f4e62b4195bb8cafca0")
+  expect(result.source.gachaSha256).toBe("401ca18c41fafb58ca94c40d5f99805b880146cba02b6a4ef546e6915653a891")
   expect(loadCrystalOpening("missing")).toBeNull()
 })
 

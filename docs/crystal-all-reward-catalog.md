@@ -1,6 +1,30 @@
 # Static all-reward crystal catalog
 
-`src/data/game-crystal-openings/catalog.json` is an independent November 5, 2026 static opening snapshot. It does not replace or relabel the November 3 champion-membership snapshot in `src/data/game-crystals/catalog.json`.
+## December 21, 2026 update
+
+The opening and champion catalogs share the game snapshot captured at
+`2026-12-21T18:41:08+00:00` (gacha SHA-256
+`401ca18c41fafb58ca94c40d5f99805b880146cba02b6a4ef546e6915653a891`).
+It adds 23 definitions since December 11 and retains all earlier IDs.
+There are 2,481 definitions, 3,430 categories and 41,031 reward entries.
+
+The [Latverian Vaults event](https://playcontestofchampions.com/news/the-latverian-vaults-banquet-details/)
+has five reviewed entries. The game binds `banquet_crystal_dec26` and
+`greater_banquet_crystal_dec26` to their 2025 Grace templates.
+`superior_banquet_crystal_dec26` has a new template and links directly to
+`jubilant_crystal_dec26`. The two [unresolved selectors](selectable-rewards.md)
+in Jubilant stay separate from direct champion rewards.
+`2026_banquet_box` (Latverian Elite Box) records 12 distinct seven-star
+champion outcomes with their own conditional ascension rewards.
+The static definitions record Grace limits but do not disclose drop rates.
+[Kabam's December 7 announcement](https://playcontestofchampions.com/news/latverian-vaults-summary/)
+confirms an 8% chance of receiving Jubilant from Superior and a Grace limit of
+15 openings. Both pages cite this announcement separately from any captured
+odds table. This rate applies to getting a Jubilant Crystal, not to its contents.
+
+## Original November observations
+
+`src/data/game-crystal-openings/catalog.json` originally held an independent November 5, 2026 static opening snapshot. It did not replace or relabel the November 3 champion-membership snapshot in `src/data/game-crystals/catalog.json`.
 
 The source gacha SHA-256 is `c4873c0f509665e6f32a18be3c57d8c91887c1122e7a9b8b3e3423805922de3e`. Observation and source capture were recorded at `2026-11-05T14:05:24+00:00`; these timestamps describe captured evidence, not a crystal's release date, game version or current store availability. Public provenance contains only filenames, byte counts and hashes, never local paths or account state.
 

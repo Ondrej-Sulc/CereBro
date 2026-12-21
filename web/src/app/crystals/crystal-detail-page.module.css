@@ -46,6 +46,8 @@
 .sectionNav svg { width: 15px; height: 15px; color: #8ba7cd; }
 .sectionNav a > span { color: #7f99bd; font-size: 11px; font-variant-numeric: tabular-nums; }
 .sectionNav a:hover { border-color: #3b506e; background: #15263e; color: #ecf3ff; }
+.announcedRate { margin-top: 20px; padding: 14px 18px; border-left: 3px solid #8ba7cd; border-radius: 4px; background: #101c2e; color: #dce5f1; font-size: 14px; line-height: 1.6; }
+.announcedRate a { color: #a7c8ff; text-decoration: underline; text-underline-offset: 3px; }
 .layout { margin-top: 28px; }
 .main, .sidebar { min-width: 0; }
 .layout[data-crystal-layout="rewards"] { display: grid; grid-template-columns: minmax(0, 1fr) 292px; align-items: start; gap: 28px; }

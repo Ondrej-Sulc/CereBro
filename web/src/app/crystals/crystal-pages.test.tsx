@@ -249,7 +249,7 @@ it("links catalog cards to stable family pages with the selected star filter", a
   const html = renderToStaticMarkup(<CrystalCatalogView data={data} />)
   expect(html).toContain('href="/crystals/7_star_hero_shard_crystal?rarity=7&amp;returnTo=')
   expect(html).toContain("Main pools")
-  expect(html).toContain("11 Dec 2026")
+  expect(html).toContain("21 Dec 2026")
   expect(html).toContain("on sale")
 })
 

@@ -4,7 +4,10 @@ Crystal prize rows with type `sra` contain a selector object ID, rather than a
 GameStore item ID. `src/data/game-selectable-rewards/catalog.json` supplies exact
 names, descriptions and activation-icon references from the game's
 `SelectableRewardsState.Available` definition dictionary. It currently resolves
-all 111 selectors referenced by the recorded opening catalog.
+111 of the 113 selectors referenced by the December 21 opening catalog.
+The two new Jubilant 2026 selectors (`6af6a5c128e9354d0c7aa97b` and
+`6b04c07234009273064fdea8`) retain the generic fallback pending a verified
+registry capture for this game build.
 
 The Jubilant 2025 definitions resolve as follows:
 

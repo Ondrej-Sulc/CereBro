@@ -16,8 +16,16 @@ it("binds selector metadata and artwork to the captured definition and opening s
   expect(rewardArtworkSource.selectableRewards?.catalogSha256).toBe(checksum("src/data/game-selectable-rewards/catalog.json"))
   const selectors = [...openings.categories, ...openings.bonusRewards].flatMap(category => category.rewards.filter(row => row.type === "sra"))
   const ids = new Set(selectors.map(row => row.data))
-  expect(ids.size).toBe(111)
+  // These two Jubilant selectors postdate the reviewed registry. Keep them
+  // anonymous until exact names and artwork can be verified together.
+  const unresolved = ["6af6a5c128e9354d0c7aa97b", "6b04c07234009273064fdea8"]
+  expect([...ids].filter(id => !getSelectableReward(id)).sort()).toEqual(unresolved)
+  expect(ids.size).toBe(113)
   for (const id of ids) {
+    if (unresolved.includes(id)) {
+      expect(getRewardArtwork("sra", id)).toBeNull()
+      continue
+    }
     const definition = getSelectableReward(id)!
     const artwork = getRewardArtwork("sra", id)!
     expect(definition.name).not.toMatch(/^[a-f0-9]{24}$/i)

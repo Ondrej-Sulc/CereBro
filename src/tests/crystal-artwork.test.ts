@@ -1,6 +1,6 @@
 import { expect, it } from "vitest"
 import artwork from "../data/game-crystals/artwork.json"
-import { getChampionCrystals, getCrystalDetails } from "../data/game-crystals"
+import { getChampionCrystals, getCrystalDetails, getCrystalPresentation } from "../data/game-crystals"
 import { publishedCrystalArtworkSchema } from "../domain/crystal-artwork"
 
 it("ships only source-bound immutable cloud references, without local deployment assets", () => {
@@ -9,6 +9,14 @@ it("ships only source-bound immutable cloud references, without local deployment
   expect(manifest.assets.every(asset => asset.width > 0 && asset.height > 0)).toBe(true)
   expect(manifest.assets.every(asset => !Object.hasOwn(asset, "file"))).toBe(true)
 })
+
+it.each(["banquet_crystal_dec26", "greater_banquet_crystal_dec26", "superior_banquet_crystal_dec26", "jubilant_crystal_dec26", "2026_banquet_box"])(
+  "resolves the published icon and banner for %s", id => {
+    const crystal = getCrystalPresentation(id)!
+    expect(crystal.artworkUrl).toContain("/crystals/primary/")
+    expect(crystal.bannerArtworkUrl).toContain("/crystals/banner/")
+  },
+)
 
 it("uses actual, distinct in-game artwork for basic, Titan and Nexus crystals", () => {
   const hulk = getChampionCrystals("hulk").crystals

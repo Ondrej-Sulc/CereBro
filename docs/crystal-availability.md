@@ -2,12 +2,15 @@
 
 Crystal contents, named editions and acquisition availability are separate facts.
 `src/data/game-crystals/availability-catalog.json` holds an editorial review of
-46 exact opening IDs, reviewed on November 6, 2026. It does not modify the raw
+51 exact opening IDs, last reviewed on December 21, 2026. It does not modify the raw
 membership, all-reward, artwork, odds or history snapshots.
 
 The initial review covers 17 recurring Standard/shard openings, eight Empire of
 Doom Saga crystals, ten announced Bounty Boxes, and eleven Banquet openings
-from the 2022-2025 events. Other openings remain unverified. Main-pool priority
+from the 2022-2025 events. The December 21 review adds the three 2026 Banquet
+Grace crystals, Jubilant Crystal and Latverian Elite Box from the
+[Latverian Vaults announcement](https://playcontestofchampions.com/news/the-latverian-vaults-banquet-details/).
+Other openings remain unverified. Main-pool priority
 does not automatically assign availability, and equal champion pools do not
 transfer availability between Standard, Nexus, Epoch or other aliases.
 

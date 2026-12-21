@@ -181,7 +181,7 @@ it("partitions the unified catalog by rewards and filters main pools as a catego
   for (const data of kinds) expect(data.families.every(family => family.rewardKind === data.reward)).toBe(true)
   const items = await loadCrystalCatalog({ scope: "all", reward: "items", rarity: "7" })
   expect(items.rarity).toBe("")
-  expect(items.total).toBe(337)
+  expect(items.total).toBe(344)
   expect(items.categories.reduce((sum, category) => sum + category.count, 0)).toBe(items.total)
   expect(await loadCrystalCatalog({ reward: "items" })).toMatchObject({ category: "all", reward: "items", total: items.total })
   const main = await loadCrystalCatalog({ category: "main" })
@@ -231,7 +231,7 @@ it("preserves exact opening aliases and rejects a foreign legacy opening choice"
 it("puts newer dated Banquet editions first and supports an explicit alphabetical order", async () => {
   const newest = await loadCrystalCatalog({ scope: "all", category: "events", q: "greater banquet", sort: "newest" })
   expect(newest.sort).toBe("newest")
-  expect(newest.families[0].id).toBe("greater_banquet_crystal_dec25")
+  expect(newest.families.slice(0, 2).map(family => family.id)).toEqual(["greater_banquet_crystal_dec26", "greater_banquet_crystal_dec25"])
   const alphabetical = await loadCrystalCatalog({ scope: "all", category: "events", q: "greater banquet", sort: "name" })
   expect(alphabetical.sort).toBe("name")
   expect(alphabetical.families.map(family => family.id)).toEqual([...alphabetical.families].sort((a, b) => a.name.localeCompare(b.name, "en") || a.id.localeCompare(b.id, "en")).map(family => family.id))
@@ -252,7 +252,7 @@ it("groups a month's Login star ranges without combining the individual reward p
   const november = result.families.find(family => family.editionGroup?.label === "Nov 2026")!
   expect(november.editionGroup?.options.map(option => option.id)).toContain("login_crystal_7_star_nov26")
   expect(november.editionGroup?.options.map(option => option.id)).toContain("login_crystal_6_7_star_nov26")
-  expect(result.crystalCount).toBe(246)
+  expect(result.crystalCount).toBe(251)
   expect(result.total).toBeLessThan(result.crystalCount)
   const filtered = await loadCrystalCatalog({ scope: "all", q: "login", category: "calendar", rarity: "7" })
   expect(filtered.families.every(family => family.editionGroup?.options.every(option => option.rarities.includes(7)) ?? family.rarities.includes(7))).toBe(true)
@@ -276,7 +276,7 @@ it("keeps crystal browsing usable when optional portrait metadata is unavailable
   expect(data.families[0].championPreview).toEqual({ gameId: "northstar", name: "NORTHSTAR", portraitUrl: null })
 })
 
-it("finds Gwenom's recorded First Edition crystals by champion name at the exact star", async () => {
+it("finds Gwenom's recorded Grace crystals by champion name at the exact star", async () => {
   const result = await loadCrystalFinder({ q: "Gwenom", rarity: "7" })
   expect(result.selected?.gameId).toBe("gwenom")
   expect(result.main.some(family => family.variants.some(variant => variant.sourceIds.includes("7_star_titan_hero_shard_crystal")))).toBe(true)
@@ -388,10 +388,10 @@ it("returns the entire filtered champion pool, including from old paginated link
 })
 
 it("keeps First Edition rewards tied to their exact star level", async () => {
-  const seven = (await loadCrystalDetails("pfh_gwenom_en_pointe_crystal", { rarity: "7", q: "gwenom" }))!
-  expect(seven.champions).toEqual([expect.objectContaining({ gameId: "gwenom", firstEditionRarities: [7] })])
-  const six = (await loadCrystalDetails("pfh_gwenom_en_pointe_crystal", { rarity: "6", q: "gwenom" }))!
-  expect(six.champions).toEqual([expect.objectContaining({ gameId: "gwenom" })])
+  const seven = (await loadCrystalDetails("pfh_beast_furball_crystal", { rarity: "7", q: "beast" }))!
+  expect(seven.champions).toEqual([expect.objectContaining({ gameId: "beast", firstEditionRarities: [7] })])
+  const six = (await loadCrystalDetails("pfh_beast_furball_crystal", { rarity: "6", q: "beast" }))!
+  expect(six.champions).toEqual([expect.objectContaining({ gameId: "beast" })])
   expect(six.champions[0].firstEditionRarities).toBeUndefined()
 })
 
