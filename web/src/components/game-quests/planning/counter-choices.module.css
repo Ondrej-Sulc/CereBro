@@ -114,7 +114,7 @@ button.change:hover { color:white; }
   gap:6px;
   min-width:0;
 }
-.choices > header,.choices h4,.browse,.usageNote button,.info .featured,.picked,.inTeam {
+.choices > header,.choices h4,.browse,.usageNote button,.info .featured,.inTeam {
   display:flex;
   align-items:center;
   gap:5px;
@@ -217,8 +217,8 @@ button.change:hover { color:white; }
 .tile[data-owned=false] { background:#0b1828; }
 .tile[data-owned=false] .portrait { filter:saturate(.6); }
 [data-eligible=false] .tile[data-owned] .portrait { opacity:.55; filter:saturate(.45); }
-button.tile:hover:not(:disabled),button.tile[aria-expanded=true] { border-color:#83d9ef; background:#18374b; }
-[data-picked=true] > .tile { border-color:var(--p-aqua); box-shadow:0 0 0 1px var(--p-aqua); background:#103541; }
+[data-picked=false] > button.tile:is(:hover:not(:disabled),[aria-expanded=true]) { border-color:#83d9ef; background:#18374b; }
+[data-picked=true] > .tile { --picked-color:#65e8c2; border-color:var(--picked-color); }
 .summary { flex:1; }
 .art {
   position:relative;
@@ -232,7 +232,7 @@ button.tile:hover:not(:disabled),button.tile[aria-expanded=true] { border-color:
   isolation:isolate;
 }
 .portrait { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
-.classIcon,.marks > span,.picked,.inTeam,.usage {
+.classIcon,.marks > span,.inTeam,.usage {
   display:inline-flex;
   align-items:center;
   justify-content:center;
@@ -249,9 +249,25 @@ button.tile:hover:not(:disabled),button.tile[aria-expanded=true] { border-color:
 .marks { display:flex; flex-direction:column; gap:2px; top:2px; left:2px; }
 .marks > span { min-width:19px; min-height:19px; padding:1px; }
 .usage { top:2px; right:2px; padding:3px 4px; color:#85f3ff; font-size:12px; }
-.picked,.inTeam { bottom:2px; left:2px; padding:3px 4px; gap:2px; }
-.picked { background:var(--p-aqua); color:#062337; padding-inline:2px; gap:1px; }
-.inTeam { color:#a0efd7; }
+.inTeam { bottom:2px; left:2px; padding:3px 4px; gap:2px; color:#a0efd7; }
+.picked {
+  display:grid;
+  place-items:center;
+  bottom:3px;
+  left:3px;
+  width:19px;
+  height:19px;
+  border:1px solid #061c25;
+  border-radius:50%;
+  background:var(--picked-color);
+  color:#061c25;
+}
+/* Leave room for the check when a saved pick is recommended, locked and has multiple copies. */
+.marks:has(> :nth-child(3)) ~ .picked { left:23px; }
+@media (forced-colors:active) {
+  [data-picked=true] > .tile { border-color:Highlight; }
+  .picked { forced-color-adjust:none; background:Highlight; color:HighlightText; border-color:Canvas; }
+}
 .info { gap:3px; flex:1; align-items:center; padding:5px 2px; }
 .info strong {
   font-size:12px;

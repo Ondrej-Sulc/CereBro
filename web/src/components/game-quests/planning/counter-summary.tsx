@@ -116,7 +116,9 @@ export function CounterSummary({row,total,guest,readOnly,picked,selectedStars,de
         {!readOnly && owned > 1 && <span className={c.owned} title={`${owned} owned copies`}>+{owned-1}</span>}
       </span>
       <Usage players={row.players} total={total}/>
-      {picked ? <span className={c.picked}><Check size={12} strokeWidth={3}/>Picked</span> :
+      {picked ? <span className={c.picked}>
+        <Check size={13} strokeWidth={3.5} aria-hidden="true"/><span className="sr-only">Picked</span>
+      </span> :
         showTeam && <span className={c.inTeam} title={`On team at ${onTeam.map(copy => copy.stars+"★").join(", ")}`}>
           {onTeam.length > 1 && onTeam.length === copies.length ? "On team" : `Team ${onTeam[0].stars}★`}
         </span>}
