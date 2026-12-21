@@ -16,7 +16,11 @@ has five reviewed entries. The game binds `banquet_crystal_dec26` and
 in Jubilant stay separate from direct champion rewards.
 `2026_banquet_box` (Latverian Elite Box) records 12 distinct seven-star
 champion outcomes with their own conditional ascension rewards.
-The static definitions cannot establish drop rates or guarantee thresholds.
+The static definitions record Grace limits but do not disclose drop rates.
+[Kabam's December 7 announcement](https://playcontestofchampions.com/news/latverian-vaults-summary/)
+confirms an 8% chance of receiving Jubilant from Superior and a Grace limit of
+15 openings. Both pages cite this announcement separately from any captured
+odds table. This rate applies to getting a Jubilant Crystal, not to its contents.
 
 ## Original November observations
 

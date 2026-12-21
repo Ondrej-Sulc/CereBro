@@ -33,6 +33,13 @@ it.each(["25", "26"])("links Superior Banquet to the same Jubilant edition for 2
   expect(html).not.toContain("Rewards &amp; drop rates")
   expect(html).toContain("data-reward-artwork")
   expect(html).toContain(`href="/crystals/jubilant_crystal_dec${year}"`)
+  if (year === "26") {
+    expect(html).toContain("8% chance to drop a Jubilant Crystal")
+    expect(html).toContain("within 15 openings")
+    expect(html).toContain('href="https://playcontestofchampions.com/news/latverian-vaults-summary/"')
+  } else {
+    expect(html).not.toContain('aria-label="Published drop rate"')
+  }
   expect(html).not.toContain(`href="/crystals/jubilant_crystal_dec${year === "26" ? "25" : "26"}"`)
 })
 
@@ -44,7 +51,12 @@ it.each(["banquet_crystal_dec26", "greater_banquet_crystal_dec26", "jubilant_cry
     expect(html).toContain(hasChampions ? 'id="champion-pool-title"' : "Possible rewards")
     expect(html).not.toContain("Rewards &amp; drop rates")
     expect(html).not.toMatch(/6af6a5c128e9354d0c7aa97b|6b04c07234009273064fdea8/)
-    if (id === "jubilant_crystal_dec26") expect(html).toMatch(/reward selector/i)
+    if (id === "jubilant_crystal_dec26") {
+      expect(html).toMatch(/reward selector/i)
+      expect(html).toContain("Superior Banquet Grace Crystal has an 8% chance to drop a Jubilant Crystal")
+    } else {
+      expect(html).not.toContain('aria-label="Published drop rate"')
+    }
   },
 )
 
