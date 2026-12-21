@@ -22,14 +22,6 @@ function readable(text?: string | null) {
   return formatGameText(text).trim();
 }
 
-function addsDetail(original: string, brief: string, label: string) {
-  if (!original || original === brief) return false;
-  // Short trigger fragments often recur verbatim in the reviewed sentence.
-  const normalize = (text: string) => text.toLowerCase().replace(/[.,;:…]+(?=\s|$)/g, '').replace(/\s+/g, ' ');
-  const detail = normalize(original);
-  return !!detail && detail !== normalize(label) && !` ${normalize(brief)} `.includes(` ${detail} `);
-}
-
 function describeSource(application: ApplicationData) {
   const { condition, effectForm, effectDirection } = readAbilitySource(application);
   const synergy = isSynergyApplication(application);
@@ -45,8 +37,8 @@ function describeSource(application: ApplicationData) {
     else if (/^special attacks\b/i.test(brief)) label = 'Special Attacks';
     else if (label === 'Base kit') label = application.type === 'IMMUNITY' ? 'Immunity' : application.type === 'RESISTANCE' ? 'Resistance' : 'Ability';
   }
-  return { application, effectForm, effectDirection, synergy, label, brief, summary,
-    extra: addsDetail(original, brief, label) ? original : '' };
+  const unlinkedCondition = !application.sourceHref && original !== label && !brief.includes(original) ? original : '';
+  return { application, effectForm, effectDirection, synergy, label, brief, summary, unlinkedCondition };
 }
 type Source = ReturnType<typeof describeSource>;
 
@@ -109,13 +101,14 @@ function ReviewedSummary({ text }: { text: string }) {
 }
 
 function SourceRow({ row, champion }: { row: Source; champion: string }) {
-  const { application, effectForm, effectDirection, synergy, label, brief, summary, extra } = row;
+  const { application, effectForm, effectDirection, synergy, label, brief, summary, unlinkedCondition } = row;
   const { requirements, sourceHref, resistance } = application;
-  const reference = sourceHref && <Link prefetch={false} className={styles.sourceLink} href={sourceHref}
-    aria-label={`${label} for ${champion} · ${application.ability.name}`}>{label}<ArrowUpRight size={14} aria-hidden="true" /></Link>;
   return <section className={styles.application} data-source-id={application.id}>
     <h4 className={styles.sourceMetadata}>
-      {extra || !reference ? <span>{label}</span> : reference}
+      {sourceHref
+        ? <Link prefetch={false} className={styles.sourceLink} href={sourceHref}
+            aria-label={`${label} for ${champion} · ${application.ability.name}`}>{label}<ArrowUpRight size={14} aria-hidden="true" /></Link>
+        : <span>{label}</span>}
       {effectForm !== 'UNKNOWN' && <span>{EFFECT_FORM_LABELS[effectForm]}</span>}
       {application.type === 'ABILITY' && effectDirection !== 'UNKNOWN' && <span>{EFFECT_DIRECTION_LABELS[effectDirection]}</span>}
       {resistance && <span className={styles.resistance}>{resistanceLabel(resistance)}</span>}
@@ -124,6 +117,7 @@ function SourceRow({ row, champion }: { row: Source; champion: string }) {
       name: champion.name, slug: champion.slug ?? null, images: champion.images, class: champion.class,
     }))} />}
     {brief && brief !== label && <p className={styles.brief}>{summary ? <ReviewedSummary text={summary} /> : brief}</p>}
+    {unlinkedCondition && <p className={styles.brief}>{unlinkedCondition}</p>}
     {requirements && <div className={styles.requirements}>
       <p>Requires this champion at <strong>{requirements.ownerStars.map(star => `${star}★`).join('/')}</strong> with:</p>
       <div className={styles.partnerAlternatives}>{requirements.partners.split(/(\s+(?:OR|AND)\s+)/i).map((part, index) =>
@@ -132,11 +126,6 @@ function SourceRow({ row, champion }: { row: Source; champion: string }) {
         </span>)}</div>
       {requirements.nonStacking && !/do(?:es)? not stack/i.test(brief) && <p>Does not stack.</p>}
     </div>}
-    {extra && <details className={styles.sourceDetails}>
-      <summary aria-label={`Ability details for ${champion} · ${label}`}>Ability details <ChevronDown size={15} aria-hidden="true" /></summary>
-      {reference}
-      <p>{extra}</p>
-    </details>}
   </section>;
 }
 

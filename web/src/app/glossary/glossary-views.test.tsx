@@ -129,16 +129,34 @@ describe('glossary rendered behavior', () => {
     const doc = documentFor(renderToStaticMarkup(<GlossaryDetailView data={detail}/>));
     expect(doc.querySelector('a')?.getAttribute('href')).toBe('/glossary');
   });
-  it('keeps the reviewed brief visible and puts distinct wording and its exact link under Ability details', () => {
-    const doc = documentFor(renderToStaticMarkup(<GlossaryDetailView data={sourceCardDetail()} />));
+  it('links each activation directly to its champion context even when the original wording differs', () => {
+    const data = sourceCardDetail();
+    data.filters.stars = '7';
+    const exact = '/champions/gentle?tab=abilities&rarity=7&ability=one&chapter=base#ability-record-one';
+    const fallback = '/champions/heimdall?tab=abilities&rarity=7';
+    data.results.rows[0].applications[0].sourceHref = exact;
+    data.results.rows[1].applications[0].sourceHref = fallback;
+    const doc = documentFor(renderToStaticMarkup(<GlossaryDetailView data={data} />));
     const source = doc.querySelector('[data-source-id="40"]')!;
     expect(source.querySelector(':scope > p')?.textContent).toBe('Gain Indestructible while blocking.');
-    const details = source.querySelector('details')!;
-    expect(details.open).toBe(false);
-    expect(details.querySelector('summary')?.textContent?.trim()).toBe('Ability details');
-    expect(details.querySelector('p')?.textContent).toBe('The complete source has a longer native explanation.');
-    expect(details.querySelector('a')?.getAttribute('href')).toBe('/champions/gentle?tab=abilities&ability=one#ability-record-one');
-    expect(doc.querySelector('[data-source-id="41"] a')?.getAttribute('href')).toBe('/champions/heimdall?tab=abilities&ability=two#ability-record-two');
+    expect(source.querySelector('h4 a')?.getAttribute('href')).toBe(exact);
+    expect(doc.querySelector('[data-source-id="41"] h4 a')?.getAttribute('href')).toBe(fallback);
+    expect(doc.querySelector('[data-source-id] details')).toBeNull();
+    expect(doc.body.textContent).not.toContain('The complete source has a longer native explanation.');
+  });
+  it('keeps a plain trigger and its distinct condition when the champion has no slug', () => {
+    const data = sourceCardDetail();
+    const champion = data.results.rows[0];
+    champion.slug = null;
+    const application = champion.applications[0];
+    application.sourceHref = null;
+    application.sourceLabel = 'Blocking';
+    application.source = 'Only during the first 10 seconds.';
+    const card = documentFor(renderToStaticMarkup(<GlossaryDetailView data={data} />)).querySelector('article')!;
+    expect(card.querySelector('a, details')).toBeNull();
+    expect(card.querySelector('h4 span')?.textContent).toBe('Blocking');
+    expect(card.textContent).toContain('Gain Indestructible while blocking.');
+    expect(card.textContent).toContain('Only during the first 10 seconds.');
   });
   it('previews distinct forms with their own triggers and keeps sparse applications sharing a destination separate', () => {
     const data = sourceCardDetail();
@@ -164,9 +182,9 @@ describe('glossary rendered behavior', () => {
     expect(more.querySelector('summary')?.textContent).toContain('Special Attacks, Special 1');
     expect(more.querySelector('[data-source-id="2"]')?.textContent).toBe('Special Attacks');
     expect(more.querySelector('[data-source-id="4"] h4')?.textContent).toBe('Special 1DebuffInflicts');
-    expect(Array.from(more.querySelectorAll('a'), link => link.getAttribute('href'))).toEqual([special, special]);
+    expect(Array.from(more.querySelectorAll('h4 a'), link => link.getAttribute('href'))).toEqual([special, special]);
   });
-  it('links the trigger directly when there is no more copy, emphasizing only reviewed gameplay values', () => {
+  it('emphasizes only reviewed gameplay values beside the trigger link', () => {
     const data = sourceCardDetail();
     const application = data.results.rows[0].applications[0];
     const text = 'Charging Heavy after SP1 grants a 50% chance of Amplify for 4.5s.';
@@ -292,7 +310,7 @@ describe('glossary rendered behavior', () => {
     expect(doc.querySelector('[data-source-id="10"]')?.textContent).toContain('Only while blocking with Partner (6★).');
     expect(doc.querySelector('[data-source-id="11"]')).not.toBeNull();
     expect(doc.querySelector('a[href="/champions/partner"]')).not.toBeNull();
-    expect(doc.querySelector('a[href="/champions/test?tab=synergies"]')).not.toBeNull();
+    expect(doc.querySelector('[data-source-id="10"] h4 a[href="/champions/test?tab=synergies"]')).not.toBeNull();
     expect(doc.querySelector('nav[aria-label="Champion effect groups"]')).toBeNull();
     expect(doc.querySelector('h2')?.textContent).toBe('Immune');
     expect(doc.querySelector('select[name=direction]')).toBeNull();

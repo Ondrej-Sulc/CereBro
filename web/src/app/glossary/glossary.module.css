@@ -86,19 +86,15 @@
 .sourceMetadata .resistance,.brief strong{color:#87e8ae;font-weight:650}
 .brief{color:#d4deeb;font-size:15px;line-height:1.48;letter-spacing:-.008em;text-wrap:pretty;margin-top:4px}
 .championCard svg{flex-shrink:0}
-.sourceDetails>summary,.moreSources>summary{display:flex;align-items:center;gap:6px;cursor:pointer;width:fit-content;list-style:none;min-height:40px}
-.sourceDetails>summary::-webkit-details-marker,.moreSources>summary::-webkit-details-marker{display:none}
-.sourceDetails[open]>summary svg,.moreSources[open]>summary svg{transform:rotate(180deg)}
-.sourceDetails>summary,.moreSources>summary,.sourceMetadata>.sourceLink,.sourceLink{color:#8ed5ff;font-size:13px;font-weight:600}
-.sourceDetails>summary:hover,.moreSources>summary:hover,.sourceLink:hover,.championName a:hover{color:#c7eaff}
-.sourceDetails{color:#becde0;font-size:14px;line-height:1.5}
-.sourceDetails .sourceLink{min-height:28px}
-.moreSources>summary{display:grid;grid-template-columns:auto minmax(0,1fr) 15px;width:100%;margin-top:4px;gap:8px;padding-block:6px}
+.moreSources>summary{display:grid;grid-template-columns:auto minmax(0,1fr) 15px;align-items:center;width:100%;margin-top:4px;gap:8px;padding-block:6px;cursor:pointer;list-style:none;min-height:40px}
+.moreSources>summary::-webkit-details-marker{display:none}
+.moreSources[open]>summary svg{transform:rotate(180deg)}
+.moreSources>summary,.sourceMetadata>.sourceLink{color:#8ed5ff;font-size:13px;font-weight:600}
+.moreSources>summary:hover,.sourceLink:hover,.championName a:hover{color:#c7eaff}
 .moreSources>summary>span{font-weight:500;color:#adbed4;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .moreSources>summary>svg{grid-column:3}
 .moreSources[open]>.application:first-of-type{margin-top:3px}
-.championCard:has(>.application:last-child>.sourceDetails:not([open]),>.moreSources:last-child:not([open])){padding-bottom:4px}
-.application:has(>.sourceDetails:not([open]))+.application{margin-top:3px}
+.championCard:has(>.moreSources:last-child:not([open])){padding-bottom:4px}
 .kitSynergySources>[data-effect-sources]{border-top:0;padding-inline:0}
 .kitSynergySources>[data-effect-sources]>section:last-child{padding-bottom:0}
 @media(max-width:360px){.championCard{padding-inline:13px}.brief{font-size:14px}}
