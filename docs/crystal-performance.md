@@ -32,6 +32,22 @@ twelve cards at a time without further requests. The earlier warm local
 production response measurement was 9-35 ms; it has not been rebenchmarked for
 this presentation change.
 
+## Anonymous crystal detail cache
+
+The December 2026 traffic sample showed repeated requests for a small group of
+large pools. `web/src/lib/crystal-page-cache.ts` lists the exact IDs eligible for
+five-minute incremental static regeneration. Middleware rewrites bare anonymous
+GET and HEAD requests to an internal static route. Next generates each page on
+first use and refreshes it in the background after expiry. Each deployment starts
+with a fresh page cache. Requests with cookies, authorization, query strings or
+client-router headers continue through the dynamic page and its normal layout.
+
+On a production build, request `/crystals/7_star_titan_hero_shard_crystal` twice
+without cookies. Check for `x-nextjs-cache: HIT` on the second response and
+`Cache-Control: private, no-store` on both. Repeat with `?q=hulk` and with a
+test cookie. Neither should hit the page cache. Compare latency and 499/502
+rates at similar request volumes, including routes outside the cache.
+
 ## Measurement
 
 Use a production build, not `next dev`, for HTTP comparisons:
