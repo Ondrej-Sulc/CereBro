@@ -669,7 +669,9 @@ describe("planning on the actual Explorer map", () => {
       await act(async () => button.click());
       return get("dialog li[data-eligible]");
     };
-    const owned = await filter("My roster");
+    const rosterSwitch = 'dialog [role="switch"][aria-label="My roster"]';
+    await tap(rosterSwitch);
+    const owned = get("dialog li[data-eligible]");
     expect(owned.textContent).toContain("Recommended");
     await openCopies("Owned fighter");
     expect(owned.querySelector('[data-owned="false"]')).toBeNull();
@@ -685,7 +687,11 @@ describe("planning on the actual Explorer map", () => {
       const row = await filter(label);
       expect(row.textContent).toContain("Recommended");
       await openCopies("Owned fighter");
+      expect(document.querySelector('dialog [data-owned="false"]')).toBeNull();
+      await tap(rosterSwitch);
+      await openCopies("Owned fighter");
       expect(document.querySelector('dialog [aria-label="Owned fighter, 7 stars, hypothetical"][aria-disabled="false"]')).toBeTruthy();
+      await tap(rosterSwitch);
     }
     expect(fighter.obtainable).toEqual([6,7]);
   });

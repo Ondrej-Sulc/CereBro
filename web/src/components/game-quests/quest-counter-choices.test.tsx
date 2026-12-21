@@ -68,6 +68,7 @@ function find(selector:string) {
   return result;
 }
 const row = (name:string) => find('[aria-label="View '+name+' counter options"]');
+const rosterSwitch = 'dialog [role="switch"][aria-label="My roster"]';
 const openCopies = (name:string,role="counter") => tap(`dialog [aria-label="View ${name} ${role} options"]`);
 async function tap(selector:string | HTMLElement) {
   await act(async () => (typeof selector === "string" ? find(selector) : selector).click());
@@ -80,6 +81,7 @@ describe("Explorer counter choices",() => {
     const dialog = find("dialog");
     const grid = find('dialog ul[aria-label="Available champions"]');
     expect(grid.querySelectorAll("button")).toHaveLength(2);
+    expect(find(rosterSwitch).getAttribute("aria-checked")).toBe("true");
     expect(dialog.textContent).not.toMatch(/Recommended|Featured|players|%|Manual/);
     const first = find('dialog [aria-label="View First synergy options"]');
     expect(first.getAttribute("aria-expanded")).toBe("false");
@@ -146,6 +148,7 @@ describe("Explorer counter choices",() => {
     expect(fight.textContent).toContain("Classic plans");
     expect(fight.textContent).not.toContain("shared plans");
     await tap('[aria-label="Choose counter"]');
+    expect(find(rosterSwitch).getAttribute("aria-checked")).toBe("false");
     const popular = [...document.querySelectorAll<HTMLButtonElement>("dialog button")].find(b => b.textContent === "Popular")!;
     await tap(popular);
     expect(find("dialog").textContent).toContain("Classic · 19 Dec 2026");
@@ -155,6 +158,10 @@ describe("Explorer counter choices",() => {
     expect(results[1].textContent).toContain("45%");
     expect(results[1].textContent).toContain("Featured");
     expect(results[1].textContent).toContain("Recommended");
+    await tap(rosterSwitch);
+    expect(popular.getAttribute("aria-pressed")).toBe("true");
+    expect(document.querySelectorAll("dialog li[data-eligible]")).toHaveLength(1);
+    expect(find("dialog li[data-eligible]").textContent).toContain("45%");
   });
 
   it("explains the evidence threshold on a guided fight without suggesting an unpublished percentage",async () => {
@@ -206,6 +213,7 @@ describe("Explorer counter choices",() => {
     const plan = {...published,encounters:{a:{...entry,restrictions:{minStarLevel:7}}}};
     const fighter = {...roster[0],obtainable:[6,7],owned:[{stars:6,rank:5}]};
     await render(plan,{champions:[fighter]});
+    expect(find('[aria-label="Counter choices"] h4').textContent).toContain("1 of 1 owned · 0 eligible");
     expect(row("First").textContent).toContain("Owned · 6★ R5");
     expect(row("First").textContent).toContain("Manual 7★");
     await tap(row("First"));
@@ -237,7 +245,7 @@ describe("Explorer counter choices",() => {
       expect(document.activeElement).toBe(find(`dialog [aria-label="Pick ${index}, 7 stars, owned rank 2"]`));
     }
     expect(more()).toBeUndefined();
-    expect(find('dialog [aria-pressed=true]').textContent).toBe("My roster");
+    expect(find(rosterSwitch).getAttribute("aria-checked")).toBe("true");
     await tap('dialog [aria-label="Pick 66, 7 stars, owned rank 2"]');
     expect(find('[aria-label^="Change counter"]').textContent).toContain("Pick 66");
   });
@@ -286,6 +294,10 @@ describe("Explorer counter choices",() => {
 
   it("keeps featured and community choices available to guests and omits ownership from shared plans",async () => {
     await render(published,{profileId:null,signedIn:false,champions:roster.map(c => ({...c,owned:[]}))});
+    await tap('[aria-label="Choose counter"]');
+    expect(find("dialog").textContent).not.toContain("My roster");
+    expect(document.querySelector(rosterSwitch)).toBeNull();
+    await act(async () => {find("dialog").dispatchEvent(new Event("cancel",{cancelable:true}));});
     expect(row("Third").textContent).toContain("Manual");
     await tap(row("Third"));
     await tap('[aria-label="Third, 6 stars, hypothetical"]');
@@ -319,6 +331,11 @@ describe("Explorer counter choices",() => {
     expect(rosterRow.textContent).toContain("Owned · 7★ R3");
     const filter = [...document.querySelectorAll<HTMLButtonElement>("dialog button")].find(b => b.textContent === "Featured");
     await tap(filter!);
+    expect(find(rosterSwitch).getAttribute("aria-checked")).toBe("true");
+    expect(document.querySelector("dialog li[data-eligible]")).toBeNull();
+    await tap([...document.querySelectorAll<HTMLButtonElement>("dialog button")].find(b => b.textContent === "Include unowned")!);
+    expect(filter!.getAttribute("aria-pressed")).toBe("true");
+    expect(find(rosterSwitch).getAttribute("aria-checked")).toBe("false");
     expect(document.querySelectorAll("dialog li")).toHaveLength(1);
     expect(find("dialog li").textContent).toContain("Not in roster");
     await openCopies("Second");
@@ -703,6 +720,9 @@ describe("Explorer counter choices",() => {
     const tile = find("dialog li[data-eligible=true]");
     expect(tile.textContent).toContain("6★ R5");
     expect(tile.textContent).not.toContain("7★ R3");
+    await tap(rosterSwitch);
+    expect(team.getAttribute("aria-pressed")).toBe("true");
+    expect(find("dialog li[data-eligible=true]").textContent).not.toContain("7★ R3");
     await tap('dialog [aria-label="First, 6 stars, owned rank 5"]');
     expect(find('[aria-label="Team on this route"] h2').textContent).toContain("1 / 3");
   });

@@ -89,12 +89,15 @@ describe("Quest champion filters",() => {
     const sheet = find("dialog[data-picker=true]");
     const search = named("Find a champion");
     const tabs = named("Champion filters");
+    expect(named("My roster").getAttribute("aria-checked")).toBe("true");
     await click("Recommended");
-    expect(results()).toContain("Delta");
+    expect(results()).toContain("Bravo");
+    expect(results()).not.toContain("Delta");
     await enter("Find a champion","Alpha");
-    expect(sheet.textContent).toContain("No champions match");
-    await click("My roster");
+    expect(sheet.textContent).toContain("No matches in your roster.");
+    await click("All");
     expect(results()).toContain("Alpha");
+    expect(named("My roster").getAttribute("aria-checked")).toBe("true");
     expect(find("dialog")).toBe(sheet);
     expect(named("Find a champion")).toBe(search);
     expect(named("Champion filters")).toBe(tabs);
@@ -128,8 +131,12 @@ describe("Quest champion filters",() => {
     expect(results()).toContain("Alpha");
     expect(results()).not.toMatch(/Bravo|Charlie|Delta/);
     await click("Recommended");
+    expect(results()).toBe("");
+    await click("Include unowned");
+    expect(document.activeElement).toBe(named("My roster"));
+    expect(find('dialog [aria-pressed=true]').textContent).toBe("Recommended");
     expect(results()).toContain("Delta");
-    expect(results()).not.toContain("Bravo");
+    expect(results()).not.toMatch(/Alpha|Bravo/);
     await click("All");
     await click(named("Filters"));
     await click(find('dialog button[title="Tech"]'));
@@ -147,6 +154,34 @@ describe("Quest champion filters",() => {
     await enter("Find a champion","");
     expect(results()).toContain("Delta");
     expect(request).toHaveBeenCalledTimes(1);
+  });
+
+  it("counts effects only on owned recommended copies and preserves eligibility across scope changes",async () => {
+    const bravo = {...roster[1],obtainable:[6,7]};
+    await act(async () => root.render(<Fixture available={[roster[0],bravo,roster[2],roster[3]]}/>));
+    request.mockResolvedValueOnce({ok:true,json:async () => ({
+      effects:effects.effects,champions:{"1":[0,3],"2":[0,3],"4":[0,3]},rarities:{"2":{"3":[7]}},
+    })});
+    await click("Recommended");
+    expect(find("dialog li[data-eligible=false]").textContent).toContain("Bravo");
+    await click(named("Filters"));
+    expect(named("Filter by effects").textContent).toContain("Recommended · My roster");
+    await click(named("Immunities"));
+    await click(named("Abilities"));
+    const count = (label:string) => document.getElementById(named(label).getAttribute("aria-describedby")!)?.textContent;
+    expect(count("Immunity · Bleed")).toBe("1 matching champion");
+    expect(count("Ability · Fury")).toBe("0 matching champions");
+    await click(named("Eligible only"));
+    expect(count("Immunity · Bleed")).toBe("0 matching champions");
+    await click(named("Back to champions"));
+    expect(results()).toBe("");
+    await click(named("My roster"));
+    expect(named("Eligible only").getAttribute("aria-checked")).toBe("true");
+    expect(find("dialog li[data-eligible=true]").textContent).toContain("Bravo");
+    expect(results()).not.toMatch(/Alpha|Delta/);
+    await click(named("Filters"));
+    await click(named("Abilities"));
+    expect(count("Ability · Fury")).toBe("1 matching champion");
   });
 
   it("keeps the name query separate from effects and shows the active scope, class and live counts",async () => {
@@ -348,7 +383,7 @@ describe("Quest champion filters",() => {
     expect(results()).not.toMatch(/Alpha|Bravo/);
     await enter("Find a champion","#Avengers");
     expect(results()).toBe("");
-    await click("All");
+    await click(named("My roster"));
     expect(results()).toContain("Delta");
     expect(results()).not.toContain("Alpha");
     await enter("Find a champion","#Aveng");
@@ -412,7 +447,7 @@ describe("Quest champion filters",() => {
     expect(results()).toContain("Charlie");
     expect(results()).not.toContain("Alpha");
     await click(named("Eligible only"));
-    await click("All");
+    await click(named("My roster"));
     expect(named("View Delta counter options").textContent).toContain("Conditional");
     const bravo = named("View Bravo counter options");
     expect(bravo.textContent).toContain("Conditional");
@@ -452,7 +487,7 @@ describe("Quest champion filters",() => {
     await click("Show 1 champion");
     expect(results()).not.toMatch(/Alpha|Bravo/);
     expect(results()).toMatch(/Charlie.*7★ R2.*Conditional/);
-    await click("All");
+    await click(named("My roster"));
     expect(results()).not.toContain("Alpha");
     const bravo = named("View Bravo counter options");
     expect(bravo.textContent).toContain("Other rarity owned");
@@ -485,7 +520,8 @@ describe("Quest champion filters",() => {
     expect(document.activeElement).toBe(named("Filters"));
     expect(results()).toContain("Alpha");
     expect(results()).not.toContain("Bravo");
-    expect(find("dialog [aria-pressed=true]").textContent).toBe("My roster");
+    expect(find("dialog [aria-pressed=true]").textContent).toBe("All");
+    expect(named("My roster").getAttribute("aria-checked")).toBe("true");
     expect(request).toHaveBeenCalledTimes(2);
   });
 });
