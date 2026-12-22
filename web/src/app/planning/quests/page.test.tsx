@@ -1,13 +1,15 @@
+// @vitest-environment jsdom
 import { isValidElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import QuestsPage from "./page";
 import SavedPlanPage from "./saved/[id]/page";
+import { RUN_TITLE_MAX } from "@/lib/explorer-quest-runs/types";
 
 const mocks = vi.hoisted(() => ({
     archived: vi.fn(), revoke: vi.fn(), revalidate: vi.fn(),
     auth: vi.fn(), player: vi.fn(), runs: vi.fn(), snapshot: vi.fn(), earlier: vi.fn(), objectives: vi.fn(),
-    quests: vi.fn(), categories: vi.fn(), towers: vi.fn(), findQuest: vi.fn(), loadQuestMap: vi.fn(),
+    quests: vi.fn(), categories: vi.fn(), towers: vi.fn(), findQuest: vi.fn(), loadQuestMap: vi.fn(), artwork: vi.fn(),
 }));
 vi.mock("@/auth", () => ({ auth: mocks.auth }));
 vi.mock("@/lib/auth-helpers", () => ({ getUserPlayerWithAlliance: mocks.player }));
@@ -22,6 +24,7 @@ vi.mock("@/lib/prisma", () => ({ prisma: {
 vi.mock("@/app/actions/quest-catalog", () => ({ getQuestPlans: mocks.quests, getQuestCategories: mocks.categories }));
 vi.mock("@/components/planning/quest-list-client", () => ({ default: () => <div>Classic catalog</div> }));
 vi.mock("@cerebro/core/data/game-quests", () => ({ findQuest: mocks.findQuest, loadQuestMap: mocks.loadQuestMap }));
+vi.mock("@cerebro/core/data/game-quests/menu-art", () => ({ getQuestMenuArtwork: mocks.artwork }));
 vi.mock("@/lib/game-towers", () => ({ getTowerCatalog: mocks.towers }));
 
 const older = {
@@ -33,6 +36,16 @@ const summary = {
     sourceVersion: "private-version", updatedAt: "2026-10-12T08:03:00Z", revision: 1,
 };
 const page = async () => renderToStaticMarkup(await QuestsPage({}));
+
+function savedGroups(html: string) {
+    const host = document.createElement("div");
+    host.innerHTML = html;
+    return [...host.querySelectorAll('section[aria-labelledby="saved-runs"] [data-run-group]')];
+}
+
+function rowTitles(group: Element) {
+    return [...group.querySelectorAll("[data-run-row] [data-run-title]")].map(title => title.textContent);
+}
 
 function formAction(node: ReactNode): (() => Promise<void>) | undefined {
     if (Array.isArray(node)) {
@@ -96,6 +109,7 @@ describe("My Plans", () => {
         expect(html).not.toMatch(/run=archive|secret-link|hidden-map|objective:hidden|No saved Explorer runs yet/);
         expect(mocks.objectives).not.toHaveBeenCalled();
         expect(mocks.findQuest).not.toHaveBeenCalled();
+        expect(mocks.artwork).not.toHaveBeenCalled();
         expect(mocks.loadQuestMap).not.toHaveBeenCalled();
         expect(mocks.snapshot).not.toHaveBeenCalled();
     });
@@ -108,9 +122,14 @@ describe("My Plans", () => {
         mocks.runs.mockResolvedValue(["one", "four"].map(id => ({
             ...summary, id, title: "Run 1", ref: { kind: "quest", questId: id },
         })));
-        const html = await page();
-        expect(html).toContain("Road to the Labyrinth · Chapter 1 · Round 1");
-        expect(html).toContain("Road to the Labyrinth · Chapter 4 · Round 1");
+        const groups = savedGroups(await page());
+        expect(groups).toHaveLength(2);
+        for (const [id, chapter] of [["one", "Chapter 1"], ["four", "Chapter 4"]]) {
+            const group = groups.find(g => g.querySelector(`a[href="/quests/${id}?plan=1&run=${id}"]`))!;
+            expect(group.querySelector("h3")?.textContent).toBe("Road to the Labyrinth");
+            expect(group.querySelector("[data-run-variant]")?.textContent).toBe(chapter + " · Round 1");
+            expect(rowTitles(group)).toEqual(["Run 1"]);
+        }
         expect(mocks.loadQuestMap).not.toHaveBeenCalled();
     });
 
@@ -122,16 +141,31 @@ describe("My Plans", () => {
             { ...summary, id: "preset", title: "Carina attempt", scopeKey: "preset:carinas-challengers" },
             { ...summary, id: "fourth", title: "Tower run", ref: { kind: "tower", towerId: "tower", blockNumber: 4 } },
             { ...summary, id: "invalid", title: "Uncaptured", ref: { kind: "tower", towerId: "tower", blockNumber: 2 } },
-            { ...summary, id: "hidden", title: "Invisible objective", scopeKey: "objective:hidden" },
+            { ...summary, id: "hidden", title: "Invisible objective", scopeKey: "objective:hidden", ref: { kind: "quest", questId: "hidden-map" } },
             { ...summary, id: "removed", title: "Old personal run", ref: { kind: "quest", questId: "archived" } },
         ]);
         const html = await page();
         expect(html).toContain("My Plans");
         expect(html).toContain("Summoner");
-        expect(html).toContain("9.2.4 · The test map");
-        expect(html).toContain("Rising Tower · Block 4");
-        expect(html).toContain("Chosen Challengers");
-        expect(html.match(/Authored challenge/g)).toHaveLength(2);
+        const groups = savedGroups(html);
+        expect(groups[0].closest("section")?.querySelector("#saved-runs")?.textContent).toMatch(/Saved runs\s*8$/);
+        const challenge = groups.find(group => group.querySelector("[data-run-objective]")?.textContent === "Authored challenge")!;
+        expect(challenge.querySelector("h3")?.textContent).toBe("The test map");
+        expect(challenge.querySelector("[data-run-variant]")?.textContent).toBe("9.2.4");
+        expect(rowTitles(challenge).sort()).toEqual(["Another challenge run", "First challenge run"]);
+        expect(html.match(/Authored challenge/g)).toHaveLength(1);
+        const heading = challenge.querySelector("h3")!.parentElement!;
+        expect(heading.id).toBeTruthy();
+        expect(challenge.querySelector("ul")?.getAttribute("aria-labelledby")).toBe(heading.id);
+        for (const link of challenge.querySelectorAll("a")) {
+            expect(link.getAttribute("aria-describedby")).toBe(heading.id);
+            expect(link.getAttribute("aria-label")).toContain(link.closest("li")!.querySelector("[data-run-title]")!.textContent);
+        }
+        const preset = groups.find(group => group.querySelector("[data-run-objective]")?.textContent === "Chosen Challengers")!;
+        expect(rowTitles(preset)).toEqual(["Carina attempt"]);
+        const tower = groups.find(group => group.querySelector("h3")?.textContent === "Rising Tower")!;
+        expect(tower.querySelector("[data-run-variant]")?.textContent).toBe("Block 4");
+        expect(rowTitles(tower)).toEqual(["Tower run"]);
         for (const id of ["first", "second", "third", "preset"]) {
             expect(html).toContain(`href="/quests/variant?plan=1&amp;run=${id}"`);
         }
@@ -139,11 +173,69 @@ describe("My Plans", () => {
         for (const id of ["first", "second", "third", "preset", "fourth", "invalid", "hidden", "removed"]) {
             expect(html).toContain('href="/planning/quests/saved/' + id + '"');
         }
-        expect(html).toContain("Old personal run");
-        expect(html.match(/Map unavailable/g)).toHaveLength(3);
-        expect(html).not.toMatch(/run=invalid|run=hidden|run=removed|private-account|private-version|active-profile/);
+        const unavailable = groups.filter(group => group.querySelector("h3")?.textContent === "Map unavailable");
+        expect(unavailable.flatMap(rowTitles).sort()).toEqual(["Invisible objective", "Old personal run", "Uncaptured"]);
+        for (const group of unavailable) {
+            expect(group.querySelector("[data-run-variant], [data-run-objective]")).toBeNull();
+            expect(group.querySelector('a:not([href^="/planning/quests/saved/"])')).toBeNull();
+        }
+        expect(html).not.toMatch(/run=invalid|run=hidden|run=removed|private-account|private-version|active-profile|native-map-hash|objective:hidden|hidden-map/);
+        expect(mocks.findQuest).not.toHaveBeenCalledWith("hidden-map");
+        expect(mocks.runs).toHaveBeenCalledTimes(1);
+        expect(mocks.objectives).toHaveBeenCalledTimes(1);
+        expect(mocks.objectives).toHaveBeenCalledWith(expect.objectContaining({
+            where: expect.objectContaining({ isVisible: true, questPlan: { status: "VISIBLE" } }),
+        }));
+        expect(mocks.towers).toHaveBeenCalledTimes(1);
+        expect(mocks.snapshot).not.toHaveBeenCalled();
         expect(mocks.loadQuestMap).not.toHaveBeenCalled();
         expect(mocks.quests).not.toHaveBeenCalled();
+    });
+
+    it("orders groups by their newest save and keeps blocks and same-named objectives separate", async () => {
+        mocks.towers.mockResolvedValue([{ id: "tower", name: "Rising Tower", blockNumbers: [2, 4] }]);
+        mocks.objectives.mockResolvedValue(["a", "b"].map(id => ({ id, title: "Shared title", shortTitle: "Shared" })));
+        const run = (blockNumber: number, scopeKey: string, day: number) => ({
+            ...summary, scopeKey, ref: { kind: "tower", towerId: "tower", blockNumber },
+            id: "save-" + day, title: "Attempt " + day, updatedAt: `2026-10-${day}T08:03:00Z`,
+        });
+        mocks.runs.mockResolvedValue([
+            run(4, "base", 10), run(2, "base", 13), run(4, "objective:a", 12),
+            run(4, "base", 15), run(4, "objective:b", 14), run(4, "base", 11),
+        ]);
+        const groups = savedGroups(await page());
+        expect(groups.map(rowTitles)).toEqual([
+            ["Attempt 15", "Attempt 11", "Attempt 10"], ["Attempt 14"], ["Attempt 13"], ["Attempt 12"],
+        ]);
+        expect(groups.map(g => g.querySelector("[data-run-variant]")?.textContent)).toEqual(["Block 4", "Block 4", "Block 2", "Block 4"]);
+        expect(groups.map(g => g.querySelector("[data-run-objective]")?.textContent)).toEqual([undefined, "Shared title", undefined, "Shared title"]);
+        expect([...groups[0].querySelectorAll("time")].map(time => new Date(time.dateTime).getUTCDate())).toEqual([15, 11, 10]);
+        expect(mocks.findQuest).not.toHaveBeenCalled();
+        expect(mocks.loadQuestMap).not.toHaveBeenCalled();
+    });
+
+    it("shortens only exact generated names for their own source, including capped and short objective titles", async () => {
+        const long = "A".repeat(RUN_TITLE_MAX), suffix = " · Run 12";
+        const capped = long.slice(0, RUN_TITLE_MAX - suffix.length) + suffix;
+        mocks.objectives.mockResolvedValue([{ id: "long", title: long }, { id: "short", title: "Full challenge", shortTitle: "Brief" }]);
+        mocks.runs.mockResolvedValue([
+            { ...summary, title: "9.2.4 · The test map · Run 2" },
+            { ...summary, id: "custom", title: "My route · Run 3" },
+            { ...summary, id: "edited", title: "9.2.4 · The test map · Run 4 (safe)" },
+            { ...summary, id: "long", title: capped, scopeKey: "objective:long" },
+            { ...summary, id: "short", title: "Brief · Run 5", scopeKey: "objective:short" },
+            { ...summary, id: "preset", title: "Carina · Run 6", scopeKey: "preset:carinas-challengers" },
+            { ...summary, id: "tower", title: "Rising Tower · Block 4 · Run 7", ref: { kind: "tower", towerId: "tower", blockNumber: 4 } },
+        ]);
+        const titles = savedGroups(await page()).flatMap(rowTitles);
+        expect(titles.sort()).toEqual(["Run 2", "My route · Run 3", "9.2.4 · The test map · Run 4 (safe)", "Run 12", "Run 5", "Run 6", "Run 7"].sort());
+    });
+
+    it("keeps the original name if shortening would duplicate a custom label within the group", async () => {
+        const generated = "9.2.4 · The test map · Run 1";
+        mocks.runs.mockResolvedValue([{ ...summary, title: generated }, { ...summary, id: "custom", title: "Run 1" }]);
+        const [group] = savedGroups(await page());
+        expect(rowTitles(group).sort()).toEqual([generated, "Run 1"]);
     });
 
     it("keeps exact earlier saves accessible and loads the classic guide browser on request", async () => {
