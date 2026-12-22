@@ -8,8 +8,12 @@ export const presetLabels = {
   "out-of-this-world": { title: "Out of This World", shortTitle: "Dimensional" },
 } as const;
 
-const titles = new Map(Object.entries(presetLabels).map(([slug, label]) => ["preset:" + slug, label.title]));
+const labels = new Map(Object.entries(presetLabels).map(([slug, label]) => ["preset:" + slug, label]));
+
+export function getPresetLabel(scopeKey: string) {
+  return labels.get(scopeKey);
+}
 
 export function getPresetTitle(scopeKey: string): string | null {
-  return titles.get(scopeKey) ?? null;
+  return getPresetLabel(scopeKey)?.title ?? null;
 }

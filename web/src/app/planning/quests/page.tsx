@@ -1,15 +1,18 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowRight, BookOpen, Castle, ChevronRight, Compass, MapPinned, Route, Target } from "lucide-react";
+import { ArrowRight, BookOpen, ChevronRight, Compass, MapPinned, Route } from "lucide-react";
 import { auth } from "@/auth";
 import { getQuestCategories, getQuestPlans } from "@/app/actions/quest-catalog";
 import QuestListClient from "@/components/planning/quest-list-client";
 import { getUserPlayerWithAlliance } from "@/lib/auth-helpers";
-import { getPresetTitle } from "@/lib/explorer-planning/guide-presets";
-import { questSourceTitle, towerSourceTitle } from "@/lib/explorer-planning/route-title";
+import { getPresetLabel } from "@/lib/explorer-planning/guide-presets";
+import { publicText } from "@/lib/explorer-planning/guide-projection";
+import { questSourceLabels, towerSourceLabels } from "@/lib/explorer-planning/route-title";
+import { compactRunTitle } from "@/lib/explorer-quest-runs/title";
 import { listMyArchivedExplorerRuns, listMyExplorerRuns } from "@/lib/explorer-quest-runs/server";
 import { prisma } from "@/lib/prisma";
 import { explorerPlanHref, hasExactLegacyScope, legacyScopeSelect, personalQuestHref, savedRunHref } from "@/lib/quest-plan-links";
+import { SavedRuns, SavedRunsHeader, type RunGroup } from "./saved-runs";
 
 export const metadata: Metadata = {
     title: "My Plans - CereBro",
@@ -17,41 +20,68 @@ export const metadata: Metadata = {
     robots: { index: false },
 };
 
-async function loadRuns() {
+async function loadRuns(): Promise<RunGroup[]> {
     const runs = await listMyExplorerRuns();
     if (!runs.length) return [];
-    const objectiveIds = runs.flatMap(run => run.scopeKey.startsWith("objective:") ? [run.scopeKey.slice("objective:".length)] : []);
-    // Only read catalog labels here. Opening a run loads and validates the full map.
-    const [quests, towers, objectives] = await Promise.all([
-        runs.some(r => r.ref.kind === "quest") ? import("@cerebro/core/data/game-quests") : null,
+    const objectiveIds = [...new Set(runs.flatMap(run => run.scopeKey.startsWith("objective:") ? [run.scopeKey.slice("objective:".length)] : []))];
+    // Only read catalog labels and posters. Opening a run validates the full map.
+    const hasQuests = runs.some(r => r.ref.kind === "quest");
+    const [quests, artwork, towers, objectives] = await Promise.all([
+        hasQuests ? import("@cerebro/core/data/game-quests") : null,
+        hasQuests ? import("@cerebro/core/data/game-quests/menu-art") : null,
         runs.some(r => r.ref.kind === "tower") ? import("@/lib/game-towers").then(m => m.getTowerCatalog()) : [],
         objectiveIds.length ? prisma.questObjective.findMany({
             where: { id: { in: objectiveIds }, isVisible: true, questPlan: { status: "VISIBLE" } },
-            select: { id: true, title: true },
+            select: { id: true, title: true, shortTitle: true },
         }) : [],
     ]);
-    const titles = new Map(objectives.map(o => [`objective:${o.id}`, o.title]));
-    return runs.map(run => {
+    const labels = new Map(objectives.map(o => [`objective:${o.id}`, o]));
+    // Insertion order puts the most recently touched group and its newest run first.
+    const groups = new Map<string, typeof runs>();
+    for (const run of [...runs].sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))) {
         const { ref, scopeKey } = run;
-        const objective = getPresetTitle(scopeKey) ?? titles.get(scopeKey);
-        let source: string | null = null;
-        if (scopeKey === "base" || objective) {
+        const key = JSON.stringify(ref.kind === "tower"
+            ? [ref.kind, ref.towerId, ref.blockNumber, scopeKey] : [ref.kind, ref.questId, scopeKey]);
+        const group = groups.get(key) ?? [];
+        group.push(run);
+        groups.set(key, group);
+    }
+
+    return [...groups.values()].map(group => {
+        const { ref, scopeKey } = group[0];
+        const objective = getPresetLabel(scopeKey) ?? labels.get(scopeKey);
+        let source: ReturnType<typeof questSourceLabels> | null = null;
+        let art: string | null = null;
+        if (scopeKey === "base" || objective?.title) {
             if (ref.kind === "tower") {
                 const tower = towers.find(t => t.id === ref.towerId);
                 if (tower && (tower.capturedBlockNumbers ?? tower.blockNumbers).includes(ref.blockNumber)) {
-                    source = towerSourceTitle(tower.name, ref.blockNumber);
+                    source = towerSourceLabels(tower.name, ref.blockNumber);
+                    art = tower.artwork?.url ?? null;
                 }
             } else {
                 const quest = quests?.findQuest(ref.questId);
-                if (quest?.coverage === "full-map") source = questSourceTitle(quest);
+                if (quest?.coverage === "full-map") {
+                    source = questSourceLabels(quest);
+                    art = artwork?.getQuestMenuArtwork(quest)?.url ?? null;
+                }
             }
         }
-        // Keep private recovery available if a map or guide is no longer published.
+        const prefix = objective ? publicText(objective.shortTitle) || objective.title : source?.title;
+        const siblings = new Set(group.map(run => run.title));
         return {
-            href: source ? explorerPlanHref(ref, { run: run.id }) : null,
-            savedHref: savedRunHref(run.id),
-            title: run.title, source, objective: source ? objective : null, tower: ref.kind === "tower",
-            updated: new Date(run.updatedAt),
+            name: source?.name ?? "Map unavailable",
+            variant: source?.variant,
+            art,
+            objective: source ? objective?.title : undefined,
+            tower: ref.kind === "tower",
+            runs: group.map(run => ({
+                // Keep private recovery and the full title for unavailable maps or guides.
+                href: source ? explorerPlanHref(ref, { run: run.id }) : null,
+                savedHref: savedRunHref(run.id),
+                title: source && prefix ? compactRunTitle(run.title, prefix, siblings) : run.title,
+                updated: new Date(run.updatedAt),
+            })),
         };
     });
 }
@@ -119,14 +149,15 @@ export default async function QuestsPage({ searchParams }: {
     const session = await auth();
     const player = session?.user?.id ? await getUserPlayerWithAlliance() : null;
     const showGuides = (await searchParams)?.guides === "1";
-    const [runs, archivedRuns, earlier, guides] = player ? await Promise.all([
+    const [groups, archivedRuns, earlier, guides] = player ? await Promise.all([
         loadRuns(), listMyArchivedExplorerRuns(), loadEarlierPlans(player.id), showGuides ? loadClassicGuides(player.id) : null,
     ]) : [[], [], [], null];
-    const active = new Set(runs.map(run => run.savedHref));
+    const active = new Set(groups.flatMap(group => group.runs.map(run => run.savedHref)));
     const archived = archivedRuns.filter(run => !active.has(savedRunHref(run.id)));
 
     return (
-        <div className="mx-auto max-w-6xl space-y-8 px-4 pb-14 pt-5 sm:px-6 sm:pt-8 lg:px-8">
+        <div className="mx-auto max-w-6xl space-y-6 px-4 pb-14 pt-5 sm:px-6 sm:pt-8 lg:px-8">
+            {player && groups.length ? <SavedRunsHeader profileName={player.ingameName}/> :
             <header className="relative isolate overflow-hidden rounded-2xl border border-cyan-900/60 bg-[radial-gradient(ellipse_at_75%_0%,#153b49,transparent_64%),linear-gradient(115deg,#0b1926,#07111c)] p-5 sm:p-8">
                 <Compass aria-hidden="true" className="pointer-events-none absolute -right-14 -top-20 -z-10 size-80 -rotate-12 text-cyan-200/[0.065]" strokeWidth={0.9} />
                 <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
@@ -148,7 +179,7 @@ export default async function QuestsPage({ searchParams }: {
                         <MapPinned className="size-4" aria-hidden="true" /> Choose a quest <ArrowRight className="size-4" aria-hidden="true" />
                     </Link>
                 </div>
-            </header>
+            </header>}
 
             {!player ? (
                 <section className="rounded-2xl border border-slate-800 bg-slate-900/50 px-5 py-8 text-center">
@@ -169,44 +200,12 @@ export default async function QuestsPage({ searchParams }: {
                     <section aria-labelledby="saved-runs">
                         <div className="mb-3 flex items-center justify-between gap-3">
                             <h2 id="saved-runs" className="text-lg font-semibold text-white">
-                                Saved runs <span className="ml-1 text-sm font-medium text-slate-400">{runs.length}</span>
+                                Saved runs <span className="ml-1 text-sm font-medium text-slate-400">{active.size}</span>
                             </h2>
-                            {runs.length > 1 && <span className="text-xs text-slate-400">Recently updated first</span>}
+                            {active.size > 1 && <span className="text-xs text-slate-400">Recently updated first</span>}
                         </div>
-                        {runs.length ? (
-                            <ul className="grid gap-3 md:grid-cols-2">
-                                {runs.map(run => {
-                                    const Icon = run.tower ? Castle : run.objective ? Target : Route;
-                                    return (
-                                        <li key={run.savedHref} className="relative flex min-w-0 flex-col gap-3 rounded-2xl border border-slate-800 bg-slate-900/50 p-4 transition hover:border-cyan-600/70 hover:bg-slate-900 sm:p-5">
-                                            <div className="flex items-start gap-3 sm:gap-4">
-                                                <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-cyan-300/10 text-cyan-200">
-                                                    <Icon aria-hidden="true" className="size-5" />
-                                                </span>
-                                                <div className="min-w-0 flex-1">
-                                                    <h3 className="break-words font-semibold leading-snug text-white">{run.title}</h3>
-                                                    <p className="mt-1 break-words text-sm text-slate-300">{run.source ?? "Map unavailable"}</p>
-                                                    {run.objective && <p className="mt-1 break-words text-sm text-amber-200">{run.objective}</p>}
-                                                    <time className="mt-2 block text-xs text-slate-400" dateTime={run.updated.toISOString()}>Updated {day.format(run.updated)}</time>
-                                                </div>
-                                            </div>
-                                            <div className="mt-auto flex flex-wrap items-center justify-between gap-x-3 border-t border-slate-800 pt-1.5">
-                                                <Link href={run.savedHref} prefetch={false}
-                                                    className="relative z-10 inline-flex min-h-9 items-center rounded text-xs font-medium text-slate-300 underline-offset-4 hover:text-white hover:underline focus-visible:outline-2 focus-visible:outline-cyan-300">
-                                                    View saved details <span className="sr-only">for {run.title}</span>
-                                                </Link>
-                                                {run.href && (
-                                                    <Link href={run.href} prefetch={false}
-                                                        className="group inline-flex min-h-9 items-center gap-1 text-sm font-semibold text-cyan-200 after:absolute after:inset-0 after:rounded-2xl hover:text-cyan-100 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-cyan-300">
-                                                        Open run <span className="sr-only">{run.title}</span>
-                                                        <ArrowRight className="size-3.5 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
-                                                    </Link>
-                                                )}
-                                            </div>
-                                        </li>
-                                    );
-                                })}
-                            </ul>
+                        {groups.length ? (
+                            <SavedRuns groups={groups}/>
                         ) : (
                             <div className="rounded-2xl border border-dashed border-slate-700 px-5 py-7 text-center">
                                 <Route className="mx-auto mb-3 size-6 text-cyan-300" aria-hidden="true" />

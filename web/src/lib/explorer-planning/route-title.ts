@@ -13,11 +13,15 @@ function displayName(value: string) {
 
 /** Both the open map and My Plans have the selected summary. No sibling map
  * lookup is needed to distinguish repeated rounds and difficulty names. */
-export function questSourceTitle(quest: QuestSummary): string {
+export function questSourceLabels(quest: QuestSummary) {
   const difficulty = (quest.difficulty || quest.minProgressionRank != null) ? questDifficulty(quest) : "";
   if (quest.section !== "Special") {
     const number = `${quest.actIndex}.${quest.chapterIndex}.${quest.questIndex}`;
-    return [number, quest.name, difficulty].filter(Boolean).join(" · ");
+    return {
+      name: quest.name,
+      variant: [number, difficulty].filter(Boolean).join(" · "),
+      title: [number, quest.name, difficulty].filter(Boolean).join(" · "),
+    };
   }
   const entry = quest.hierarchy[0];
   const collection = displayName(entry?.actName || quest.containerSetName);
@@ -30,9 +34,19 @@ export function questSourceTitle(quest: QuestSummary): string {
   if (name && name !== collection && !collection.endsWith(` - ${name}`)) parts.push(name);
   const variant = displayName(difficulty);
   if (variant && !parts.includes(variant)) parts.push(variant);
-  return parts.join(" · ");
+  return { name: collection, variant: parts.slice(1).join(" · "), title: parts.join(" · ") };
+}
+
+export function questSourceTitle(quest: QuestSummary): string {
+  return questSourceLabels(quest).title;
+}
+
+export function towerSourceLabels(name: string, blockNumber: number) {
+  const tower = displayName(name);
+  const variant = `Block ${blockNumber}`;
+  return { name: tower, variant, title: `${tower} · ${variant}` };
 }
 
 export function towerSourceTitle(name: string, blockNumber: number): string {
-  return `${displayName(name)} · Block ${blockNumber}`;
+  return towerSourceLabels(name, blockNumber).title;
 }

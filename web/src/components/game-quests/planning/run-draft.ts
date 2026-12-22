@@ -3,6 +3,7 @@ import { resolveRoute, RouteError, selectRouteTarget } from "@/lib/explorer-plan
 import type { PlanSource, ResolvedRoute, RouteChoices, RouteTarget } from "@/lib/explorer-planning/route-types";
 import { decodeState, encodeState } from "@/lib/explorer-quest-runs/state";
 import { championRarityKey } from "@/lib/player-quest-selection";
+import { defaultRunTitle } from "@/lib/explorer-quest-runs/title";
 import {
   RUN_TITLE_MAX, type ExplorerRun, type RunProgress, type RunQuery, type RunSelection, type RunWorkspace,
 } from "@/lib/explorer-quest-runs/types";
@@ -79,8 +80,7 @@ export function newTitle(source: PlanSource, guide: PlanGuide, runs: RunWorkspac
   let index = 1;
   const titles = new Set(runs.map(run => run.title));
   for (;;) {
-    const suffix = ` · Run ${index++}`;
-    const candidate = title.slice(0, RUN_TITLE_MAX - suffix.length) + suffix;
+    const candidate = defaultRunTitle(title, index++);
     if (!titles.has(candidate)) return candidate;
   }
 }
