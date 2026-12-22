@@ -156,16 +156,18 @@ describe("quest map controls", () => {
     }
   });
 
-  it('opens a global modifier and its scope when restoring an exact source-bound link',async()=>{
+  it('opens only the linked application when restoring an exact source-bound link',async()=>{
     const map=(await loadQuestMap('a09_ch03_q02'))!;
     const tile=map.tiles.find(t=>t.coordinate.join(',')==='13,19')!;
     const application=tile.applications.find(a=>a.sourceType==='Global')!;
     const host=await render(<QuestMapExplorer map={map} initialNode="13,19"/>);
-    expect(host.querySelector<HTMLElement>('[data-modifier-scope="Global"]')!.hidden).toBe(true);
+    expect(host.querySelector<HTMLElement>('[data-modifier-scope="Global"]')!.hidden).toBe(false);
+    expect(host.querySelector('[data-quest-application][open]')).toBeNull();
     const params=new URLSearchParams({node:'13,19',application:application.id,sourceHash:map.sourceHash});
     await act(async()=>{window.history.replaceState(null,'',`/quests/${map.questId}?${params}`);window.dispatchEvent(new PopStateEvent('popstate'));});
     expect(host.querySelector<HTMLElement>('[data-modifier-scope="Global"]')!.hidden).toBe(false);
     expect(host.querySelector<HTMLDetailsElement>(`[data-quest-application="${application.id}"]`)?.open).toBe(true);
+    expect(host.querySelectorAll('[data-quest-application][open]')).toHaveLength(1);
     expect(host.querySelectorAll('[data-quest-application]')).toHaveLength(14);
   });
   it("groups Medusa's linked and global modifiers while sharing only their repeated context", async () => {
@@ -178,8 +180,9 @@ describe("quest map controls", () => {
     const global = inspector.querySelector('[data-modifier-scope="Global"]')!;
     expect(linked).not.toBeNull();
     expect(global).not.toBeNull();
-    expect(inspector.querySelector('[data-modifier-tab="Link"]')?.textContent).toBe('Linked6');
-    expect(inspector.querySelector('[data-modifier-tab="Global"]')?.textContent).toBe('Global8');
+    expect(linked.querySelector('h4')?.textContent).toMatch(/^Linked\s*6$/);
+    expect(global.querySelector('h4')?.textContent).toMatch(/^Global\s*8$/);
+    expect(inspector.querySelector('[role="tablist"]')).toBeNull();
     expect(linked.querySelectorAll('[data-quest-application]')).toHaveLength(6);
     expect(global.querySelectorAll('[data-quest-application]')).toHaveLength(8);
     expect([...inspector.querySelectorAll('[data-quest-application]')].map(row => row.getAttribute('data-quest-application'))).toEqual(tile.applications.map(a => a.id));
@@ -192,7 +195,7 @@ describe("quest map controls", () => {
     const highlighted = inspector.querySelector('[data-highlighted]')!;
     expect(highlighted.getAttribute('data-quest-application')).toBe(tile.applications[3].id);
     expect((highlighted as HTMLDetailsElement).open).toBe(true);
-    expect(inspector.querySelector<HTMLElement>('[data-modifier-scope="Global"]')?.hidden).toBe(true);
+    expect(global.hasAttribute('hidden')).toBe(false);
     expect(highlighted.id).toBe(`application-${tile.applications[3].id}`);
     expect(highlighted.querySelector('a[aria-label^="Link to "]')).toBeNull();
     expect(JSON.stringify(tile.applications)).toBe(before);
