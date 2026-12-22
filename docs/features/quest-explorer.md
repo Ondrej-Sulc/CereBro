@@ -6,6 +6,8 @@ Open any of the **234 quest maps** (184 Story, 50 Special) at `/quests` and choo
 
 The quest header shows the boss and any champion requirements. Open **Quest details** beside **Plan a run** to check energy per tile, recommended team rating and team size when available.
 
+Select a fight to see **Node modifiers** grouped by scope. Open several rows to compare their effects, or choose **Expand all**. When multiple modifiers share the same source, **Shared modifier details** lists their linked locations together.
+
 1. Tap the path itself, a portal arc or a defender to choose a route. You can also press Tab to highlight each branch and Enter or Space to take it. Changing branches keeps compatible choices and remembers picks when you switch back. Try `/quests/me_necropolis_quest?plan=1&path=2` for Titania and Silver Surfer or `/quests/towers/class_mutant?block=1&plan=1` for a tower.
 2. Select a fight to see its requirements and any guide notes above **Choose counter**. For longer notes, **Read full strategy** reveals the remaining tips and any suggested tags or video links. Tap a portrait to pick a counter, then add pre-fights where allowed, synergies and revives.
 3. Select the run name beside the save button to rename, duplicate or switch runs. A new run starts another team for the same objective. Guests can sign in through the save button and finish Discord sign-in in the same tab. Browser storage can preserve drafts for two hours during sign-in. Save each draft you want to keep on your active profile.

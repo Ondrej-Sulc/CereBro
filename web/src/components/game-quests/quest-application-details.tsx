@@ -31,15 +31,6 @@ function ApplicationContent({application:a,showContext=true,choose,positionLabel
   </>;
 }
 
-export function QuestApplicationReader({application:a,highlighted=false,hidden,readerId,labelledBy,...props}:ApplicationProps&{hidden:boolean;readerId:string;labelledBy:string}) {
-  return <article className={styles.reader} id={`application-${a.id}`} hidden={hidden} data-quest-application={a.id} data-highlighted={highlighted||undefined}>
-    <div role="tabpanel" id={readerId} aria-labelledby={labelledBy} tabIndex={0}>
-      <h4 className={styles.readerHeading}><QuestNodeModifierIcon iconKey={a.iconKey} size={22}/><span className={styles.readerTitle}>{gameText(a.name)||"Node modifier"}</span>{a.target==="attacker"&&<small>Attacker</small>}</h4>
-      <ApplicationContent application={a} {...props}/>
-    </div>
-  </article>;
-}
-
 export function QuestApplicationDetails({ application:a, initialOpen = false, highlighted = false, showSourceType = true, open, onExpandedChange, flat=false, ...props }: ApplicationProps & {
   open?:boolean;onExpandedChange?:(expanded:boolean)=>void;flat?:boolean;
 }) {

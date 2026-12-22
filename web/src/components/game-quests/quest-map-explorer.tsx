@@ -138,7 +138,11 @@ export function QuestMapExplorer({ map, preparation, initialPath, initialNode, p
           {!selectedEncounters.length&&!selectedFeatures && <p className={styles.muted}>No placed defender recorded here.</p>}
           {selectedFeatures&&<QuestMapFeatureDetails location={selectedFeatures}/>}
           <QuestPortalDetails tile={selectedTile} choose={choose} positionLabel={c=>questPositionLabel(map,c)}/>
-          {(selectedEncounters.length > 0 || (!selectedFeatures && selectedRegionTile)) && <div className={styles.modifierSection}><h3>Node modifiers <span>{selectedTile.applications.length}</span></h3>{!selectedTile.applications.length && <p className={styles.muted}>No node modifiers recorded here.</p>}<QuestModifierGroups key={`${selected}:${map.sourceHash}:${selectedApplication??""}`} applications={selectedTile.applications} questId={map.questId} sourceHash={map.sourceHash} shareUrl={shareUrl} selectedApplication={selectedApplication} positionLabel={c=>questPositionLabel(map,c)} choose={choose}/></div>}
+          {(selectedEncounters.length > 0 || (!selectedFeatures && selectedRegionTile)) && <div className={styles.modifierSection}>
+            <QuestModifierGroups key={`${selected}:${map.sourceHash}:${selectedApplication??""}`} applications={selectedTile.applications}
+              questId={map.questId} sourceHash={map.sourceHash} shareUrl={shareUrl} selectedApplication={selectedApplication}
+              positionLabel={c=>questPositionLabel(map,c)} choose={choose}/>
+          </div>}
           </>}
         </div>
       </section>

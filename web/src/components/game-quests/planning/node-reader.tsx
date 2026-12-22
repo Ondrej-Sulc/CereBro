@@ -65,7 +65,7 @@ export function NodeReader({ planner, scene, focusMap, fight }: Props & {fight?:
     <QuestPortalDetails tile={tile} choose={travel} positionLabel={positionLabel}/>
     {tile.applications.length > 0 && <details className={s.details} open={inspected ? true : undefined}>
       <summary>Node modifiers · {tile.applications.length}</summary>
-      <QuestModifierGroups key={node} applications={tile.applications} questId={map.questId} sourceHash={map.sourceHash}
+      <QuestModifierGroups key={node} showHeading={false} applications={tile.applications} questId={map.questId} sourceHash={map.sourceHash}
         shareUrl={shareUrl} choose={inspectTile} positionLabel={positionLabel}/>
     </details>}
     {inspected && !details && !tile.portals.length && !tile.applications.length && !preview?.length &&
