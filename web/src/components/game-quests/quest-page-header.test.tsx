@@ -8,10 +8,17 @@ import { getBossPreview } from "@cerebro/core/data/game-quests/permanent";
 import type { QuestPortrait } from "@/lib/game-quests/presentation";
 import { QuestPageHeader } from "./quest-page-header";
 import { projectQuestPortraits } from "@/lib/game-quests/presentation";
+import QuestPage from "@/app/quests/[id]/page";
 
+vi.mock("@/lib/game-quests/champions", () => ({
+  loadQuestPortraits: async () => ({}),
+  loadBossPortraits: async () => ({}),
+  loadRewardPortraits: async () => ({}),
+}));
+vi.mock("@/components/effect-icon-layout", () => ({ default: vi.fn() }));
 vi.mock("next/link", () => ({ default: ({prefetch,...props}: AnchorHTMLAttributes<HTMLAnchorElement>&{prefetch?:boolean}) => {void prefetch;return <a {...props}/>;} }));
-vi.mock("next/image", () => ({ default: ({ fill, priority, alt, ...props }: ImgHTMLAttributes<HTMLImageElement> & { fill?: boolean; priority?: boolean }) => {
-  void fill; void priority;
+vi.mock("next/image", () => ({ default: ({ fill, priority, unoptimized, alt, ...props }: ImgHTMLAttributes<HTMLImageElement> & { fill?: boolean; priority?: boolean; unoptimized?: boolean }) => {
+  void fill; void priority; void unoptimized;
   // eslint-disable-next-line @next/next/no-img-element -- Native image mock preserves decorative alt semantics.
   return <img alt={alt ?? ""} {...props}/>;
 } }));
@@ -21,6 +28,51 @@ const render = (id: string, stale = false) => {
   host.innerHTML = renderToStaticMarkup(<QuestPageHeader quest={stale ? { ...quest, sourceHash: "changed" } : quest}/>);
   return host;
 };
+
+it("keeps the Mausoleum identity, boss, entry rule and planning action visible before opening quest details", async () => {
+  const id = "me_mausoleum_ch01_q02";
+  const page = await QuestPage({ params: Promise.resolve({ id }), searchParams: Promise.resolve({}) });
+  const host = document.createElement("div");
+  host.innerHTML = renderToStaticMarkup(page);
+  expect(host.querySelectorAll("h1")).toHaveLength(1);
+  expect(host.querySelector("h1")?.textContent).toBe("Deathless Mausoleum");
+  expect(host.querySelector("[data-quest-number]")?.textContent).toBe("1.1.2");
+  expect([...host.querySelectorAll("span")].some(label => label.textContent === "Hard")).toBe(true);
+  expect(host.querySelector('a[href="/quests?category=Special&collection=mausoleum"]')).not.toBeNull();
+  const boss = host.querySelector('[data-quest-header-boss] a[href="/champions/thanos-deathless"]')!;
+  expect(boss.textContent).toContain("Thanos (Deathless)");
+  expect(boss.textContent).toContain("7★");
+  const rule = host.querySelector("[data-champion-requirement]")!;
+  expect(rule.textContent).toContain("Each champion: Deathless and 7★");
+  const actions = host.querySelectorAll('a[href*="plan=1"]');
+  expect(actions).toHaveLength(1);
+  expect(actions[0].textContent).toBe("Plan a run");
+  expect(actions[0].getAttribute("href")).toBe(`/quests/${id}?plan=1`);
+  expect(host.querySelector('nav[aria-label="Quest view"] [aria-current="page"]')).toBeNull();
+  for (const element of [boss, rule, actions[0]]) expect(element.closest("details")).toBeNull();
+
+  const details = host.querySelector<HTMLDetailsElement>("[data-quest-preparation] details")!;
+  expect(details.open).toBe(false);
+  expect(details.querySelector("summary")?.textContent).toContain("Quest details");
+  expect([...details.querySelectorAll("dd")].map(el => el.textContent)).toEqual(["1", "60,000", "1–5 champions"]);
+});
+
+it.each([
+  ["me_mausoleum_ch01_q01", "Deathless Mausoleum", "Normal"],
+  ["me_crucible_ch02_q02", "The Crucible", "Legendary"],
+])("separates the collection title and difficulty for %s", (id, title, difficulty) => {
+  const host = render(id);
+  expect(host.querySelector("h1")?.textContent).toBe(title);
+  expect(host.textContent).toContain(difficulty);
+});
+
+it("retains a long quest name and its separate progression range", () => {
+  const quest = { ...findQuest("a06_ch03_q05")!, minProgressionRank: 4, maxProgressionRank: 6 };
+  const host = document.createElement("div");
+  host.innerHTML = renderToStaticMarkup(<QuestPageHeader quest={quest} />);
+  expect(host.querySelector("h1")?.textContent).toBe("The World for the People");
+  expect(host.textContent).toContain("Progression rank 4–6");
+});
 
 it.each(["pve_may2023_shootingstar_6","a05_ch03_q03","realm3"])("keeps %s's exact artwork at its intrinsic aspect ratio",id=>{
   const q=findQuest(id)!,art=getQuestMenuArtwork(q)!;

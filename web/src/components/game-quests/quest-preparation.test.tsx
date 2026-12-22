@@ -59,6 +59,7 @@ it("preserves the source's AND/OR requirement label without recomputing its grou
   const host = render({ source, championRequirement: { groups: [["star7", "deathless"], ["star6", "saga"]], label, resolved: true } });
   expect(host.querySelector("[data-champion-requirement] strong")?.textContent).toBe(label);
   expect(host.querySelector("dl")).toBeNull();
+  expect(host.querySelector("details")).toBeNull();
 });
 
 it.each([

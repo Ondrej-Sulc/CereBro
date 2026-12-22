@@ -83,6 +83,18 @@ describe("Tower browsing outcomes", () => {
     expect(host.textContent).toContain("Attacker restriction");
     expect(host.textContent).toContain("Restriction details unresolved");
   });
+  it("keeps the Floors and Plan block controls for a captured tower block with floors", async () => {
+    const tower: TowerCatalogEntry = { id: "class_skill", name: "Skill Tower", section: "class", archiveStatus: "unknown", artwork: null, blockNumbers: [147], capturedBlockNumbers: [147], floorCount: 1 };
+    const view: TowerBlockView = { tower, block: raw as unknown as TowerBlockView["block"], floors: [floor()], blockRewards: [], ratingRewards: [], entryCost: [], blockModifiers: [], topBlockModifiers: [] };
+    const host = await render(<TowerDetail tower={tower} view={view} current={147}/>);
+    const mode = host.querySelector('nav[aria-label="Quest view"]')!;
+    expect(mode.querySelector('[aria-current="page"]')?.textContent).toBe("Floors");
+    const plan = mode.querySelector("a[data-plan-entry]")!;
+    expect(plan.textContent).toBe("Plan block 147");
+    expect(plan.getAttribute("href")).toBe("/quests/towers/class_skill?block=147&plan=1");
+    await act(async () => root!.render(<TowerDetail tower={tower} view={{ ...view, floors: [] }} current={147}/>));
+    expect(host.querySelector("a[data-plan-entry]")).toBeNull();
+  });
   it("separates timed Event Towers and labels missing floor data without implying an account lock", async () => {
     const tower: TowerCatalogEntry = { id: "event_castellan_5", name: "DOOM TOWER", section: "event", archiveStatus: "unknown", artwork: null, blockNumbers: [1, 2], capturedBlockNumbers: [], floorCount: 61, endsAt: "2026-11-18T18:00:00Z" };
     const host = await render(<TowerCatalog towers={[tower]} query="" section="event" status=""/>);

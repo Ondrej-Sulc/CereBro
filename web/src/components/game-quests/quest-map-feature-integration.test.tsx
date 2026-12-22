@@ -74,7 +74,7 @@ it("shows a real path chest while preserving the source map", async () => {
   const before=JSON.stringify(map);
   window.history.replaceState(null,"",`/quests/${map.questId}`);
   const host=document.createElement("div");document.body.append(host);root=createRoot(host);
-  await act(async()=>root!.render(<><QuestPreparationSummary preparation={map.details?.preparation}/><QuestMapExplorer map={map} featureLocations={projectQuestMapFeatures(map)}/></>));
+  await act(async()=>root!.render(<QuestMapExplorer map={map} preparation={<QuestPreparationSummary preparation={map.details?.preparation}/>} featureLocations={projectQuestMapFeatures(map)}/>));
   const preparation=host.querySelector('[data-quest-preparation]')!;
   expect(preparation.textContent).toContain("Energy per tile2");
   expect(preparation.textContent).toContain("12,062");
@@ -98,4 +98,6 @@ it("selects an exact recorded Mausoleum portal destination",async()=>{
   expect(host.querySelector('section[aria-labelledby="coordinate-heading"]')?.textContent).not.toContain("Node modifiers");
   await act(async()=>destination.click());
   expect(new URL(window.location.href).searchParams.get("node")).toBe(portal.portals[0].target.join(','));
+  const plan = host.querySelector<HTMLAnchorElement>("a[data-plan-entry]")!;
+  expect(new URL(plan.href).searchParams.get("node")).toBe(portal.portals[0].target.join(","));
 },60000);
