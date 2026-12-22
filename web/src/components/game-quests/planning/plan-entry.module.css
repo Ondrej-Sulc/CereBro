@@ -1,3 +1,21 @@
+.plan {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 6px 12px;
+  border-radius: 9px;
+  background: #68e8f7;
+  color: #062333;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.3;
+  text-decoration: none;
+}
+.plan:hover { background: #a7f5ff; }
+.plan svg { flex: none; }
+
 .mode {
   display:flex;
   align-items:center;

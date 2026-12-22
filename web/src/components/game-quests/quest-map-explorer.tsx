@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect,useRef, useState } from "react";
+import { useEffect,useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { ChevronDown, Link2, Route } from "lucide-react";
 import { coordinateKey, routeEncounters, type Coordinate, type QuestMap } from "@cerebro/core/domain/game-quests";
@@ -20,7 +20,7 @@ import { QuestMapFeatureDetails } from "./quest-map-features";
 import { QuestPortalDetails } from "./quest-portal-details";
 import { PlanEntry } from "./planning/plan-entry";
 
-export function QuestMapExplorer({ map, initialPath, initialNode, portraits = {}, artwork, initialApplication, spawnRegions, initialRegion, featureLocations = [] }: { map: QuestMap; initialPath?: string; initialNode?: string; initialApplication?:string; portraits?: Record<string, Portrait>; artwork?: { url: string; theme: string } | null; spawnRegions?:QuestSpawnRegionLayer; initialRegion?:string; featureLocations?:QuestMapFeatureLocation[] }) {
+export function QuestMapExplorer({ map, preparation, initialPath, initialNode, portraits = {}, artwork, initialApplication, spawnRegions, initialRegion, featureLocations = [] }: { map: QuestMap; preparation?: ReactNode; initialPath?: string; initialNode?: string; initialApplication?:string; portraits?: Record<string, Portrait>; artwork?: { url: string; theme: string } | null; spawnRegions?:QuestSpawnRegionLayer; initialRegion?:string; featureLocations?:QuestMapFeatureLocation[] }) {
   const layer=spawnRegions?.regions.length?spawnRegions:undefined;
   const explicitInitialRegion=layer?.regions.find(r=>r.id===initialRegion);
   const explicitInitialPath = map.paths.find(p => String(p.index) === initialPath);
@@ -101,7 +101,10 @@ export function QuestMapExplorer({ map, initialPath, initialNode, portraits = {}
   return <div className={styles.explorer}>
     {map.modifierCoverage && map.modifierCoverage.applications > map.modifierCoverage.resolvedDefinitions && <p className={styles.coverageNote} data-modifier-coverage>All {map.modifierCoverage.applications} recorded modifier assignments are preserved. Their complete definitions and native icons were not captured.</p>}
     {!layer&&map.encounters.length===1&&map.encounters[0].final&&map.paths.length>1&&<p className={styles.coverageNote} data-encounter-coverage>This saved preview records only the final-boss placement. Other defenders are not established by this capture.</p>}
-    <PlanEntry href={`/quests/${encodeURIComponent(map.questId)}?${planParams}`} />
+    <div className={styles.actions}>
+      {preparation}
+      <PlanEntry href={`/quests/${encodeURIComponent(map.questId)}?${planParams}`} />
+    </div>
     <QuestBoard className={styles.layout} mapClassName={styles.mapPanel} map={map} portraits={portraits} selected={selected}
       pathIndex={pathIndex} highlightRoute={highlightRoute} onChoose={choose} viewportRef={scrollRef} artwork={artwork}
       spawnRegions={layer} selectedRegion={selectedRegion?.id} onChooseRegion={chooseRegion} featureLocations={featureLocations}

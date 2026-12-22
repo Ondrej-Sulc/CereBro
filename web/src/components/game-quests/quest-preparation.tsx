@@ -1,4 +1,4 @@
-import { Gauge, ShieldCheck, UsersRound } from "lucide-react";
+import { ChevronDown, Gauge, ShieldCheck, UsersRound } from "lucide-react";
 import Image from "next/image";
 import type { QuestPreparation } from "@cerebro/core/domain/game-quests/quest-details";
 import { getQuestRewardArtwork } from "@cerebro/core/data/game-quests/reward-artwork";
@@ -27,23 +27,27 @@ export function QuestPreparationSummary({ preparation }: { preparation?: QuestPr
   if (!hasMetrics && !requirement) return null;
 
   return <section className={styles.summary} aria-label="Quest preparation" data-quest-preparation>
-    {hasMetrics && <dl className={styles.metrics}>
-      {energyPerTile !== undefined && <div className={styles.metric}>
-        <dt>{energyArtwork && <Image className={styles.energyIcon} src={energyArtwork.url} width={26} height={26} alt="" aria-hidden="true" unoptimized/>}Energy per tile</dt>
-        <dd className={styles.energy}>{energyPerTile}</dd>
-      </div>}
-      {recommendedTeamRating !== undefined && <div className={styles.metric}>
-        <dt><Gauge size={13} aria-hidden="true" />Recommended team rating</dt>
-        <dd>{recommendedTeamRating.toLocaleString("en-US")}</dd>
-      </div>}
-      {teamSize && <div className={styles.metric}>
-        <dt><UsersRound size={13} aria-hidden="true" />Team size</dt>
-        <dd className={styles.teamSize}>{teamSize}</dd>
-      </div>}
-    </dl>}
     {requirement && <div className={styles.requirement} data-champion-requirement>
-      <p className={styles.requirementLabel}><ShieldCheck size={14} aria-hidden="true" />Champion requirement</p>
-      <p className={styles.requirementText}><strong>{requirement}</strong></p>
+      <ShieldCheck size={16} aria-hidden="true" />
+      <span className="sr-only">Champion requirement</span>
+      <strong>{requirement}</strong>
     </div>}
+    {hasMetrics && <details className={styles.details}>
+      <summary>Quest details <ChevronDown size={16} aria-hidden="true"/></summary>
+      <dl className={styles.metrics}>
+        {energyPerTile !== undefined && <div className={styles.metric}>
+          <dt>{energyArtwork && <Image className={styles.energyIcon} src={energyArtwork.url} width={26} height={26} alt="" aria-hidden="true" unoptimized/>}Energy per tile</dt>
+          <dd className={styles.energy}>{energyPerTile}</dd>
+        </div>}
+        {recommendedTeamRating !== undefined && <div className={styles.metric}>
+          <dt><Gauge size={13} aria-hidden="true" />Recommended team rating</dt>
+          <dd>{recommendedTeamRating.toLocaleString("en-US")}</dd>
+        </div>}
+        {teamSize && <div className={styles.metric}>
+          <dt><UsersRound size={13} aria-hidden="true" />Team size</dt>
+          <dd className={styles.teamSize}>{teamSize}</dd>
+        </div>}
+      </dl>
+    </details>}
   </section>;
 }
