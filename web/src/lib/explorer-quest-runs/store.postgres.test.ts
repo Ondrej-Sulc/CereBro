@@ -28,13 +28,13 @@ vi.mock("../cache", () => ({
   getFromCache: (_key: string, _ttl: number, read: () => unknown) => read(),
 }));
 vi.mock("../explorer-planning/source", original => ({
-  loadPlanSource: async (ref: PlanSourceRef) => {
+  loadPlanSource: vi.fn(async (ref: PlanSourceRef) => {
     if (ref.kind === "quest" && ref.questId === "me_necropolis_quest") {
       return (await original<typeof import("../explorer-planning/source")>()).loadPlanSource(ref);
     }
     const source = fixtureSources.find(candidate => candidate.key === planSourceKey(ref));
     return source && session.stale ? { ...source, version: "changed" } : source ?? null;
-  },
+  }),
 }));
 vi.mock("../explorer-planning/legacy-bindings", async original => {
   const real = await original<typeof import("../explorer-planning/legacy-bindings")>();
@@ -170,6 +170,58 @@ describe.skipIf(!process.env.EXPLORER_RUN_TEST_DATABASE_URL)("Explorer run stora
       await prisma.tag.deleteMany({ where: { name: { in: ["Deathless", "New restriction"] }, category: "Organization" } });
     }
     await prisma.$disconnect();
+  });
+
+  it("orders assigned encounters by verified route position for My Plans details", async () => {
+    const selections = { d: progress.selections.d, boss: progress.selections.a };
+    const { id } = success(await saveExplorerRun({ ...draft, selections }));
+    vi.mocked(loadPlanSource).mockClear();
+    const recovery = await getMyExplorerRunSnapshot(id);
+    expect(recovery?.route).toBeUndefined();
+    for (const profile of [null, "other-profile"]) {
+      session.player = profile;
+      expect(await getMyExplorerRunSnapshot(id, true)).toBeNull();
+    }
+    expect(loadPlanSource).not.toHaveBeenCalled();
+    session.player = "player";
+    const details = await getMyExplorerRunSnapshot(id, true);
+    expect(details?.champions).toEqual([1, 2, 3].map(id => ({
+      id, name: "Champ " + id, imageUrl: "/icons/" + id + ".png",
+    })));
+    expect(details?.route).toEqual({
+      title: source.title, pathIndex: null, fightCount: 2,
+      fights: [
+        { id: "boss", name: "Repeated", imageUrl: null, rarity: null, number: 2 },
+        { id: "d", name: "Repeated", imageUrl: null, rarity: null, number: null },
+      ],
+    });
+    expect(details?.selections).toEqual(selections);
+    vi.mocked(loadPlanSource).mockRejectedValueOnce(new Error("Map unavailable"));
+    expect(await getMyExplorerRunSnapshot(id, true)).toEqual(recovery);
+    session.stale = true;
+    expect(await getMyExplorerRunSnapshot(id, true)).toEqual(recovery);
+    session.stale = false;
+    const state = { version: 1, ...progress, selections, ruleDigest: "0".repeat(64) };
+    await prisma.explorerQuestRun.update({ where: { id }, data: { state } });
+    expect((await getMyExplorerRunSnapshot(id, true))?.route).toBeUndefined();
+  });
+
+  it("keeps private recovery available when a My Plans details import changes or is archived", async () => {
+    const input = await makeLegacy();
+    const { id } = await prisma.$transaction(tx => importExplorerRun(tx, input));
+    const details = await getMyExplorerRunSnapshot(id, true);
+    expect(details?.route?.fights).toMatchObject([{ id: "boss", number: 2 }]);
+    expect(details?.shareEnabled).toBe(true);
+    for (const secret of ["shareToken", "sourceDigest", "ruleDigest", "Private guide title", "Author notes"]) {
+      expect(JSON.stringify(details)).not.toContain(secret);
+    }
+    await prisma.explorerQuestRun.update({ where: { id }, data: { sourceDigest: "a".repeat(64) } });
+    const recovery = await getMyExplorerRunSnapshot(id);
+    expect(await getMyExplorerRunSnapshot(id, true)).toEqual(recovery);
+    await prisma.questPlan.update({ where: { id: "run-legacy" }, data: { status: "ARCHIVED" } });
+    vi.mocked(loadPlanSource).mockClear();
+    expect(await getMyExplorerRunSnapshot(id, true)).toEqual(recovery);
+    expect(loadPlanSource).not.toHaveBeenCalled();
   });
 
   it("projects only the owner's requested revision and all saved branches for My Plans portraits", async () => {
@@ -704,6 +756,12 @@ describe.skipIf(!process.env.EXPLORER_RUN_TEST_DATABASE_URL)("Explorer run stora
     };
     const duplicate = success(await saveExplorerRun({ ...content, copyOf: { id, revision: original.revision } }));
     const copy = success(await setExplorerRunShared({ id: duplicate.id, revision: 1, shared: true }));
+    expect((await getMyExplorerRunSnapshot(copy.id, true))?.route?.fights).toMatchObject([{ id: "boss", number: null }]);
+    await prisma.questObjective.update({ where: { id: "challenge" }, data: { isVisible: false } });
+    vi.mocked(loadPlanSource).mockClear();
+    expect(await getMyExplorerRunSnapshot(copy.id, true)).toEqual(await getMyExplorerRunSnapshot(copy.id));
+    expect(loadPlanSource).not.toHaveBeenCalled();
+    await prisma.questObjective.update({ where: { id: "challenge" }, data: { isVisible: true } });
     await prisma.questObjective.update({ where: { id: "challenge" }, data: { title: "Clarified wording" } });
     await prisma.questEncounter.update({ where: { id: "old-fight" }, data: { tips: "New tip" } });
     for (const run of [original, copy]) {

@@ -158,15 +158,20 @@ export async function currentGuide(
   return guide;
 }
 
+export async function verifiedRunRoute(db: GuideDb, source: PlanSource, row: RunRecord) {
+  const run = verifyCurrentSource(source, row);
+  const guide = await currentGuide(db, source, run.scopeKey, row.importedFrom, row.sourceDigest);
+  const route = verifyPinnedRoute(source, guide, run, row);
+  return { run, route };
+}
+
 export async function readCurrentRun(
   db: GuideDb,
   source: PlanSource,
   row: RunRecord,
   readOnly: boolean,
 ): Promise<ExplorerRun> {
-  const run = verifyCurrentSource(source, row);
-  const guide = await currentGuide(db, source, run.scopeKey, row.importedFrom, row.sourceDigest);
-  const route = verifyPinnedRoute(source, guide, run, row);
+  const { run, route } = await verifiedRunRoute(db, source, row);
   if (!readOnly) return run;
   if (!row.shareToken) unavailable();
   const active = new Set(route.encounters.map(e => e.id));

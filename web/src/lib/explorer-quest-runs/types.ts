@@ -41,7 +41,14 @@ export type ArchivedRunSummary = Pick<RunSummary, "id" | "title" | "revision" | 
 /** Owner-only recovery of personal decisions even when the original map is gone. */
 export type RunSnapshot = RunSummary & RunProgress & {
   shareEnabled: boolean;
-  champions: { id: number; name: string }[];
+  champions: { id: number; name: string; imageUrl?: string | null }[];
+  /** Verified metadata for assigned encounters only. Other saved branches have no route position. */
+  route?: {
+    title: string;
+    pathIndex: number | null;
+    fightCount: number;
+    fights: { id: string; name: string; imageUrl: string | null; rarity: number | null; number: number | null }[];
+  };
 };
 
 export type RunChampion = {

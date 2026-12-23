@@ -1,11 +1,12 @@
 import { getUserPlayerWithAlliance } from "../auth-helpers";
-import type { PlanSource } from "../explorer-planning/route-types";
+import type { PlanSource, RouteEncounter } from "../explorer-planning/route-types";
 import { loadPlanSource } from "../explorer-planning/source";
 import { prisma } from "../prisma";
 import { getRunChampions } from "./catalog";
+import { runPortraitUrl } from "./portraits";
 import {
   hasOriginalIdentity, legacyGrantWhere, originalVisible, personalProgress, readCurrentRun,
-  recordSummary, runSelect, summarySelect,
+  recordSummary, runSelect, summarySelect, verifiedRunRoute, type RunRecord,
 } from "./records";
 import { RunError, runIdSchema, shareTokenSchema } from "./state";
 import type { ArchivedRunSummary, RunQuery, RunSnapshot, RunSummary, RunWorkspace } from "./types";
@@ -54,23 +55,59 @@ export async function listMyArchivedExplorerRuns(): Promise<ArchivedRunSummary[]
   });
 }
 
-/** No public alternative, shared cache, map, author data or import dependency.
- * The owner can inspect their exact saved decisions when a mapping goes stale. */
-export async function getMyExplorerRunSnapshot(id: string): Promise<RunSnapshot | null> {
+/** Only attach encounter labels when the saved route still verifies against the live source. */
+async function snapshotRoute(row: RunRecord): Promise<RunSnapshot["route"]> {
+  const summary = recordSummary(row);
+  if (!summary || !row.state || typeof row.state !== "object" || Array.isArray(row.state) ||
+      !row.state.ruleDigest || (row.importedFrom && !row.sourceDigest)) return;
+  try {
+    // Copies have no original relation for recordSummary to check before loading the map.
+    if (!row.importedFrom && summary.scopeKey.startsWith("objective:")) {
+      const visible = await prisma.questObjective.findFirst({
+        where: { id: summary.scopeKey.slice("objective:".length), isVisible: true, questPlan: { status: "VISIBLE" } },
+        select: { id: true },
+      });
+      if (!visible) return;
+    }
+    const source = await loadPlanSource(summary.ref);
+    if (!source) return;
+    const { run, route } = await verifiedRunRoute(prisma, source, row);
+    const assigned = new Set(Object.keys(run.selections));
+    const fights: NonNullable<RunSnapshot["route"]>["fights"] = [];
+    function add({ id, name, imageUrl, rarity }: RouteEncounter, number: number | null) {
+      if (assigned.delete(id)) fights.push({ id, name, imageUrl, rarity, number });
+    }
+    route.encounters.forEach((fight, index) => add(fight, index + 1));
+    source.encounters.forEach(fight => add(fight, null));
+    if (assigned.size) return;
+    return { title: source.title, pathIndex: route.pathIndex, fightCount: route.encounters.length, fights };
+  } catch {
+    // Missing guides, changed rules or unreadable maps never block private recovery.
+    return;
+  }
+}
+
+/** Owner-only decisions. Route metadata is opt-in so recovery never depends on map availability. */
+export async function getMyExplorerRunSnapshot(id: string, includeRoute = false): Promise<RunSnapshot | null> {
   if (!runIdSchema.safeParse(id).success) return null;
   const player = await getUserPlayerWithAlliance();
   if (!player) return null;
   const row = await prisma.explorerQuestRun.findUnique({
-    where: { id, playerId: player.id }, select: { ...summarySelect, state: true, shareToken: true },
+    where: { id, playerId: player.id }, select: runSelect,
   });
   if (!row) return null;
   try {
     const progress = personalProgress(row);
     const ids = assignmentChampionIds(progress);
     const champions = ids.length ? await prisma.champion.findMany({
-      where: { id: { in: ids } }, select: { id: true, name: true }, orderBy: { id: "asc" },
+      where: { id: { in: ids } }, select: { id: true, name: true, images: true }, orderBy: { id: "asc" },
     }) : [];
-    return { ...progress, champions, shareEnabled: row.shareToken !== null };
+    const route = includeRoute ? await snapshotRoute(row) : undefined;
+    return {
+      ...progress, shareEnabled: row.shareToken !== null,
+      champions: champions.map(({ id, name, images }) => ({ id, name, imageUrl: runPortraitUrl(images) })),
+      ...(route && { route }),
+    };
   } catch (error) {
     if (error instanceof RunError) return null;
     throw error;

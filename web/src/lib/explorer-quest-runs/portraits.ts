@@ -4,6 +4,11 @@ import { prisma } from "../prisma";
 import { runIdSchema } from "./state";
 import type { RunPortrait, RunSummary } from "./types";
 
+export function runPortraitUrl(images: unknown): string | null {
+  const url = getChampionImageUrl(images, "64");
+  return /^(?:https:\/\/|\/(?![\\/]))/.test(url) ? url : null;
+}
+
 type Projection = Pick<RunSummary, "id" | "revision"> & {
   counters: unknown;
   prefights: unknown;
@@ -71,8 +76,7 @@ export async function getMyRunPortraits(runs: readonly RunSummary[]): Promise<Ma
     });
     const portraits = new Map<number, RunPortrait>();
     for (const { id, name, images } of champions) {
-      const url = getChampionImageUrl(images, "64");
-      portraits.set(id, { id, name, imageUrl: /^(?:https:\/\/|\/(?![\\/]))/.test(url) ? url : null });
+      portraits.set(id, { id, name, imageUrl: runPortraitUrl(images) });
     }
     return new Map([...teams].map(([id, team]) => [
       id, team.flatMap(championId => portraits.get(championId) ?? []),
