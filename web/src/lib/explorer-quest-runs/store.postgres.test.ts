@@ -67,7 +67,7 @@ import { resolveRoute } from "../explorer-planning/route";
 import { loadPlanSource } from "../explorer-planning/source";
 import { prisma } from "../prisma";
 import {
-  getMyExplorerRunSnapshot, getPublicLegacyRunSummary, getRunWorkspace,
+  getMyExplorerRunSnapshot, getMyRunPortraits, getPublicLegacyRunSummary, getRunWorkspace,
   listMyArchivedExplorerRuns, listMyExplorerRuns,
 } from "./server";
 import { importExplorerRun, validateExplorerRunImport } from "./store";
@@ -170,6 +170,40 @@ describe.skipIf(!process.env.EXPLORER_RUN_TEST_DATABASE_URL)("Explorer run stora
       await prisma.tag.deleteMany({ where: { name: { in: ["Deathless", "New restriction"] }, category: "Organization" } });
     }
     await prisma.$disconnect();
+  });
+
+  it("projects only the owner's requested revision and all saved branches for My Plans portraits", async () => {
+    const state = {
+      version: 1, choices: {}, inactiveChoices: {},
+      selections: {
+        first: { counter: null, prefight: { championId: 1, stars: 7 }, revivesUsed: 0 },
+        alternate: { counter: { championId: 3, stars: null }, prefight: null, revivesUsed: 0 },
+      },
+      synergyChampionIds: [2, 3, 4], // 3 is repeated and 4 is not playable.
+    };
+    const row = {
+      playerId: "player", sourceKey: source.key, sourceRef: source.ref, sourceVersion: source.version,
+      scopeKey: "base", title: "Owner's run", revision: 1, state,
+    };
+    await prisma.explorerQuestRun.createMany({ data: [
+      { ...row, id: "valid" }, { ...row, id: "omitted" },
+      { ...row, id: "wrong-player", playerId: "other-profile" },
+      { ...row, id: "changed", revision: 2 },
+      { ...row, id: "unsupported", state: { ...state, version: 2 } },
+      { ...row, id: "broken", state: { ...state, selections: [] } },
+      { ...row, id: "partial", state: { ...state, selections: {
+        invalid: { counter: [{ championId: 2 }], prefight: { championId: "3" } },
+      }, synergyChampionIds: [1, [2], false, -1, 0.25, 2147483648] } },
+    ] });
+    const runs = ["valid", "wrong-player", "changed", "unsupported", "broken", "partial"].map(id => ({
+      id, ref: source.ref, scopeKey: "base", title: row.title, revision: 1, updatedAt: "", sourceVersion: source.version,
+    }));
+    const portraits = await getMyRunPortraits(runs);
+    expect([...portraits.keys()].sort()).toEqual(["partial", "valid"]);
+    expect(portraits.get("valid")).toEqual([3, 1, 2].map(id => ({
+      id, name: "Champ " + id, imageUrl: "/icons/" + id + ".png",
+    })));
+    expect(portraits.get("partial")?.map(p => p.id)).toEqual([1]);
   });
 
   it("plans anonymously without creating a row and keeps new saves private", async () => {
