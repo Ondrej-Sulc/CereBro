@@ -15,7 +15,8 @@ import { RosterPicker } from "./roster-picker";
 import { CounterChoices } from "./counter-choices";
 import { CopyOptions } from "./champion-grid";
 import { FightGuide, GuideSelector } from "./fight-guide";
-import { pickCandidates, teamSlots, type PickKind } from "./pick-candidates";
+import { pickCandidates, teamSlots, type FightRole, type PickKind } from "./pick-candidates";
+import { TeamAssignments, type ShowAssignment, type TeamMember } from "./team-assignments";
 import { emptySelection } from "./run-draft";
 import type { PlanScreenProps } from "./scene";
 import type { Planner } from "./use-run-planner";
@@ -57,11 +58,31 @@ function RequiredTeam({ planner, champions }: { planner:Planner; champions:Champ
 }
 
 function Team({ planner, champions, choose, show }: {
-  planner:Planner; champions:Champions; choose:Chooser; show:(fight:RouteEncounter)=>void;
+  planner:Planner; champions:Champions; choose:Chooser; show:ShowAssignment;
 }) {
-  const { limit, draft, canEdit, tooMany, readOnly } = planner;
+  const [review,setReview] = useState<string | null>(null);
+  const { limit, draft, canEdit, readOnly } = planner;
+  const heading = useRef<HTMLHeadingElement>(null);
+  const removing = useRef(false);
+  function removeSynergy(id:number) {
+    removing.current = true;
+    planner.removeSynergy(id);
+    setReview(null);
+  }
+  // A synergy-only portrait and the review button can both disappear.
+  useEffect(() => {
+    if (!removing.current) return;
+    removing.current = false;
+    heading.current?.focus({preventScroll:true});
+  }, [draft.synergyChampionIds]);
   const byCopy = isEpochRoute(planner.source);
   const team = teamSlots(draft,byCopy);
+  const excess = team.size - limit;
+  const members:TeamMember[] = [...team].map(([key,slot]) => {
+    const champion = champions.get(slot.pick.championId);
+    const stars = slot.pick.stars ? `${slot.pick.stars} stars` : "rarity unknown";
+    return {...slot,key,champion,title:championLabel(champion)+(byCopy ? ", "+stars : "")};
+  });
   const soloRule = hasSingleUseCounters(planner.source)
     ? "Solo fights · One use per champion and star level." : "One champion per fight.";
   if (planner.solo && !team.size && !draft.guide.requiredTeam && !planner.conflict) {
@@ -69,27 +90,20 @@ function Team({ planner, champions, choose, show }: {
   }
   return <section className={s.team} aria-label="Team on this route">
     <div className={s.teamHeader}>
-      <h2><Users size={15}/>Team <span>{team.size}{Number.isFinite(limit) && ` / ${limit}`}</span></h2>
+      <h2 ref={heading} tabIndex={-1}><Users size={15}/>Team <span>{team.size}{Number.isFinite(limit) && ` / ${limit}`}</span></h2>
       {!readOnly && !planner.solo &&
         <button className={s.smallAction} type="button" disabled={!canEdit} onClick={() => choose("synergy")}><Plus size={14}/>Synergy</button>}
     </div>
     <div className={s.teamMembers}>
-      {[...team].map(([key,{pick,fight,synergy}]) => {
-        const champion = champions.get(pick.championId);
-        const stars = pick.stars ? `${pick.stars} stars` : "rarity unknown";
-        const title = championLabel(champion)+(byCopy ? ", "+stars : "");
-        const portrait = <>
-          <Portrait entry={champion} size={40}/>
-          {byCopy && <span className={c.teamStars} aria-hidden="true">{pick.stars ?? "?"}★</span>}
-        </>;
-        return <div key={key} className={s.teamSlot} title={title}>
-          {fight ? <button type="button" aria-label={`Show first fight for ${title}`} onClick={() => show(fight)}>
-            {portrait}</button>
-            : <span role="img" aria-label={title}>{portrait}</span>}
+      {members.map(({key,pick,synergy,champion,title}) =>
+        <div key={key} className={s.teamSlot} title={title}>
+          <button type="button" aria-haspopup="dialog" aria-label={`View assignments for ${title}`} onClick={() => setReview(key)}>
+            <Portrait entry={champion} size={40}/>
+            {byCopy && <span className={c.teamStars} aria-hidden="true">{pick.stars ?? "?"}★</span>}
+          </button>
           {synergy && !readOnly && <button className={s.removeSynergy} aria-label={`Remove ${title} from synergies`} type="button"
-            disabled={!canEdit} onClick={() => planner.removeSynergy(pick.championId)}><X size={12}/></button>}
-        </div>;
-      })}
+            disabled={!canEdit} onClick={() => removeSynergy(pick.championId)}><X size={12}/></button>}
+        </div>)}
       {Number.isFinite(limit) && Array.from({length:Math.max(0, Math.min(7,limit) - team.size)}, (_,index) =>
         <span key={index} className={s.teamEmpty} aria-hidden="true">{team.size+index+1}</span>)}
       {!team.size && !Number.isFinite(limit) && <span className={s.subtle}>No champions assigned</span>}
@@ -99,8 +113,19 @@ function Team({ planner, champions, choose, show }: {
       : planner.source.teamLimit == null && planner.source.simultaneousTeamLimit != null &&
       <p className={s.subtle}>{planner.source.simultaneousTeamLimit} at a time · {planner.source.swapCoverage === "captured" ? "Swaps available" : "Swap locations unverified"}</p>}
     <RequiredTeam planner={planner} champions={champions}/>
-    {planner.conflict && <p className={s.warning} role="alert">{planner.conflict}</p>}
-    {tooMany && <p className={s.warning} role="alert">This route uses {planner.team.size} champions. Remove {planner.team.size - limit} before saving.</p>}
+    {(planner.conflict || excess > 0) && <div className={`${s.warning} ${s.overLimit}`}>
+      <div role="alert">
+        {planner.conflict && <p>{planner.conflict}</p>}
+        {excess > 0 && <p>{byCopy || readOnly
+          ? `This route uses ${team.size} team slots. The limit is ${limit}.`
+          : `This route uses ${team.size} champions. Remove ${excess} before saving.`}</p>}
+      </div>
+      {excess > 0 && <button type="button" className={s.smallAction} aria-label="Review team" aria-haspopup="dialog"
+        onClick={() => setReview("all")}>Review team<ChevronRight size={14} aria-hidden="true"/></button>}
+    </div>}
+    {review && <TeamAssignments members={review === "all" ? members : members.filter(member => member.key === review)}
+      removeSynergy={readOnly ? undefined : removeSynergy} canEdit={canEdit}
+      byCopy={byCopy} show={show} close={() => setReview(null)}/>}
   </section>;
 }
 
@@ -134,7 +159,8 @@ function PickSlot({ role, selected, planner, champion, choose, trigger, onRemove
     </span>
   </>;
   return <>
-    <div className={s.pick} data-kind={role} data-filled={!!selected}>
+    <div className={s.pick} data-kind={role} data-filled={!!selected} tabIndex={-1}
+      role="group" aria-label={`${name} · ${label}`}>
       {readOnly ? <div>{contents}</div> : <>
         {candidate && setRarityOpen ? <>
           <button type="button" ref={rarityTrigger} disabled={!canEdit} aria-label={`Change rarity · ${label}`}
@@ -248,12 +274,23 @@ export function FightPanel({ planner, scene, focusMap, panelRef }: Props) {
   const { focused, selections, route, champions, inspected, canEdit, notice } = planner;
   const byId = useMemo(() => new Map(champions.map(champion => [champion.id,champion])), [champions]);
   const top = useRef<HTMLDivElement>(null);
+  const pendingRole = useRef<FightRole | null>(null);
   useEffect(() => {
     if (panelRef.current) panelRef.current.scrollTop = 0;
   }, [panelRef, focused?.id, inspected, notice]);
-  function show(fight:RouteEncounter) {
+  // Run after the dialog restores focus and the panel resets its scroll.
+  // showFight replaces the draft even when the fight is already selected.
+  useEffect(() => {
+    if (!pendingRole.current) return;
+    const slot = panelRef.current?.querySelector<HTMLElement>(`[data-kind="${pendingRole.current}"]`);
+    pendingRole.current = null;
+    slot?.focus({preventScroll:true});
+    slot?.scrollIntoView?.({block:"center"});
+  }, [panelRef,planner.draft]);
+  function show(fight:RouteEncounter, role?:FightRole) {
+    pendingRole.current = role ?? null;
     planner.showFight(fight.id); focusMap(fight.nodeId);
-    if (panelRef.current && panelRef.current.scrollHeight <= panelRef.current.clientHeight &&
+    if (!role && panelRef.current && panelRef.current.scrollHeight <= panelRef.current.clientHeight &&
         top.current && top.current.getBoundingClientRect().top < 0) top.current.scrollIntoView?.({ block:"start" });
   }
   const picked = route.encounters.filter(fight => selections[fight.id]?.counter).length;

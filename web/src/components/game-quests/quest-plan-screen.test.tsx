@@ -1130,9 +1130,13 @@ describe("planning on the actual Explorer map", () => {
   it("lets a shared viewer inspect another branch while the owner's walk remains read only", async () => {
     const {source,guides} = necro;
     const draft = startDraft(source,guides[0],[],{path:"2"});
+    const fight = draft.route.encounters[1];
+    draft.selections[fight.id] = {counter:{championId:manual.id,stars:6},prefight:null,revivesUsed:0};
+    draft.synergyChampionIds = [manual.id];
+    draft.synergyStars = {[manual.id]:7};
     const run = record({...progressOf(draft), title:"Run shared", ref:source.ref, sourceVersion:source.version,
       scopeKey:"base", profileId:"test"},"shared");
-    const workspace = {...necro.workspace, run, profileId:null, signedIn:false, readOnly:true, champions:[]};
+    const workspace = {...necro.workspace, run, profileId:null, signedIn:false, readOnly:true, champions:[manual]};
     await render(<PlanScreen {...necro} guides={[guides[0]]} workspace={workspace} location={{share:"opaque"}}/>);
     expect(document.querySelector('header [aria-label^="My runs"],header [aria-label="Share this run"]')).toBeNull();
     expect(get('header a[href*="plan=1"]').getAttribute("href")).toBe(source.explorerHref + "?plan=1&objective=base");
@@ -1142,6 +1146,12 @@ describe("planning on the actual Explorer map", () => {
     expect(document.querySelector('header [aria-label="Dismiss planning tip"]')).toBeNull();
     const before = order();
     await tap(marker("ex_jubilee"));
+    expect(order()).toEqual(before);
+    await tap('[aria-label="View assignments for Manual fighter"]');
+    expect(get("dialog").textContent).toContain("Synergy · 7★");
+    expect(document.querySelector('[aria-label^="Remove "]')).toBeNull();
+    await tap('dialog [aria-label^="Fight 2 · Counter · 6★"]');
+    expect(document.activeElement).toBe(get(`[data-focused-fight="${fight.id}"] [data-kind="counter"]`));
     expect(order()).toEqual(before);
     expect(document.querySelector("[data-plan-save],[aria-label^='Browse my roster'],[aria-label='Browse all champions'],[aria-label^='Change counter'],[data-plan-edge]")).toBeNull();
     expect(document.body.textContent).toContain("Read only");

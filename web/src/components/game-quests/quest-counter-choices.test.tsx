@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { findQuest, loadQuestMap } from "../../../../src/data/game-quests";
 import { projectQuestSource } from "@/lib/explorer-planning/graph";
 import { basePlanGuide } from "@/lib/explorer-planning/guide-rules";
-import { champions, guide, source } from "@/lib/explorer-quest-runs/test-fixtures";
+import { champions, guide, progress, source } from "@/lib/explorer-quest-runs/test-fixtures";
 import type { RunChampion } from "@/lib/explorer-quest-runs/types";
 import { validateRunProgress } from "@/lib/explorer-quest-runs/validation";
 import { saveExplorerRun } from "@/app/actions/explorer-quest-runs";
@@ -70,6 +70,8 @@ function find(selector:string) {
 const tile = (name:string) => `:is([aria-label^="Pick ${name}, "],[aria-label="View ${name} counter options"])`;
 const row = (name:string) => find('[aria-label="Counter choices"] '+tile(name));
 const rosterSwitch = 'dialog [role="switch"][aria-label="My roster"]';
+const assignmentLabels = () => [...document.querySelectorAll('dialog button[aria-label^="Fight "],dialog button[aria-label^="Floor "]')]
+  .map(button => button.ariaLabel);
 const openCopies = (name:string,role="counter") => tap(`dialog [aria-label="View ${name} ${role} options"]`);
 async function tap(selector:string | HTMLElement) {
   await act(async () => (typeof selector === "string" ? find(selector) : selector).click());
@@ -95,6 +97,52 @@ describe("Explorer counter choices",() => {
     await tap('dialog [aria-label="My other champion, 7 stars, owned rank 2"]');
     expect(document.querySelector("dialog")).toBeNull();
     expect(find('[aria-label="Remove My other champion from synergies"]')).toBeTruthy();
+    await tap('[aria-label="View assignments for My other champion"]');
+    expect(find('dialog [aria-label="My other champion"]').textContent).toContain("Synergy · 7★");
+    expect(assignmentLabels()).toHaveLength(0);
+    await tap('dialog [aria-label="Remove My other champion from synergies"]');
+    expect(document.querySelector('[aria-label="View assignments for My other champion"]')).toBeNull();
+    expect(document.activeElement).toBe(find('[aria-label="Team on this route"] h2'));
+  });
+
+  it("reviews an over-limit team, excluding inactive assignments, and jumps to the exact pre-fight to repair it",async () => {
+    const run = {...progress,id:"existing",revision:1,ref:source.ref,sourceVersion:source.version,scopeKey:"base",
+      title:"Existing plan",updatedAt:"2026-01-01T10:00:00Z",shareToken:null,
+      synergyChampionIds:[3],synergyStars:{"3":6}};
+    await render(guide,{run},source,{fight:"boss"});
+    expect(find("[data-save]").hasAttribute("disabled")).toBe(true);
+    await tap('[aria-label="Review team"]');
+    expect(find("dialog h2").textContent).toBe("Team assignments");
+    expect(find('dialog [aria-label="First"]').textContent).toContain("Counter");
+    expect(find('dialog [aria-label="Second"]').textContent).toContain("Pre-fight");
+    expect(find('dialog [aria-label="Third"]').textContent).toContain("Synergy · 6★");
+    // Third also counters on the inactive branch at 5★.
+    expect(assignmentLabels()).toEqual([
+      "Fight 1 · Counter · 7★ · Repeated","Fight 1 · Pre-fight · 6★ · Repeated",
+    ]);
+    await tap('dialog [aria-label^="Fight 1 · Pre-fight"]');
+    expect(document.querySelector("dialog")).toBeNull();
+    expect(document.activeElement).toBe(find('[data-focused-fight="a"] [data-kind="prefight"]'));
+    await tap('[aria-label="Remove pre-fight"]');
+    expect(document.querySelector('[aria-label="Review team"]')).toBeNull();
+    expect(find("[data-save]").hasAttribute("disabled")).toBe(false);
+    expect(saveExplorerRun).not.toHaveBeenCalled();
+  });
+
+  it("shows a tower's actual floor number when jumping to a counter on the current floor",async () => {
+    const tower = {...source,ref:{kind:"tower" as const,towerId:"tower",blockNumber:2},
+      encounters:source.encounters.map((fight,i) => ({...fight,kind:"floor" as const,floorNumber:i+11}))};
+    await render(basePlanGuide(tower),{},tower);
+    await tap(row("First"));
+    const counter = find('[data-kind="counter"]');
+    const scroll = vi.fn();
+    counter.scrollIntoView = scroll;
+    const portrait = find('[aria-label="View assignments for First"]');
+    portrait.focus();
+    await tap(portrait);
+    await tap('dialog [aria-label="Floor 11 · Counter · 7★ · Repeated"]');
+    expect(document.activeElement).toBe(counter);
+    expect(scroll).toHaveBeenCalledWith({block:"center"});
   });
 
   it("combines recommendations, marked picks, ownership and this fight's usage once per champion",async () => {
@@ -597,6 +645,10 @@ describe("Explorer counter choices",() => {
     await openCopies("First","pre-fight");
     await tap('dialog [aria-label="First, 7 stars, owned rank 3"]');
     expect(find('[aria-label^="Change pre-fight"]').textContent).toContain("First");
+    await tap('[aria-label="View assignments for First"]');
+    expect(assignmentLabels()).toEqual([expect.stringContaining("Counter · 7★"),expect.stringContaining("Pre-fight · 7★")]);
+    await tap('dialog [aria-label*="Pre-fight · 7★"]');
+    expect(document.activeElement).toBe(find('[data-kind="prefight"]'));
     await tap('[aria-label="Remove counter"]');
     expect(document.querySelector('[aria-label^="Change pre-fight"]')).toBeNull();
     expect(document.querySelector('[aria-label="Add pre-fight"]')).toBeNull();
@@ -734,7 +786,7 @@ describe("Explorer counter choices",() => {
     expect(find('[data-kind="counter"]').textContent).toContain("First");
   });
 
-  it("counts Epoch slots by copy and takes each portrait to its exact first fight",async () => {
+  it("counts Epoch slots by copy and keeps each rarity's assignments separate",async () => {
     const id = "me_pain2024_fin_quest";
     const map = projectQuestSource(findQuest(id)!,(await loadQuestMap(id))!);
     const plan = basePlanGuide(map);
@@ -756,6 +808,7 @@ describe("Explorer counter choices",() => {
     expect(team.textContent?.match(/7★/g)).toHaveLength(2);
     expect(team.querySelector('[aria-label="Remove First, 6 stars from synergies"]')).toBeNull();
     await tap('[aria-label="Remove First, 7 stars from synergies"]');
+    expect(document.activeElement).toBe(team.querySelector("h2"));
     expect(team.querySelector("h2")?.textContent).toContain("3 / 3");
     await tap('[aria-label^="Browse my roster"]');
     expect(find('dialog li[data-eligible=false]').textContent).toContain("Extra");
@@ -770,10 +823,17 @@ describe("Explorer counter choices",() => {
     await tap("[data-save]");
     expect(saveExplorerRun).toHaveBeenCalledOnce();
     expect(find("[data-save]").hasAttribute("disabled")).toBe(true);
-    for (const [stars,fight] of [[6,a],[7,b]] as const) {
-      await tap(`[aria-label="Show first fight for First, ${stars} stars"]`);
-      expect(find("[data-focused-fight]").dataset.focusedFight).toBe(fight.id);
-    }
+    await tap('[aria-label="View assignments for First, 6 stars"]');
+    expect(assignmentLabels()).toEqual([
+      `Fight 1 · Counter · 6★ · ${a.name}`,`Fight 4 · Counter · 6★ · ${d.name}`,
+    ]);
+    await tap('dialog [aria-label^="Fight 1 · Counter"]');
+    expect(find("[data-focused-fight]").dataset.focusedFight).toBe(a.id);
+    await tap('[aria-label="View assignments for First, 7 stars"]');
+    expect(assignmentLabels()).toEqual([`Fight 2 · Counter · 7★ · ${b.name}`]);
+    await tap('dialog [aria-label^="Fight 2 · Counter"]');
+    expect(find("[data-focused-fight]").dataset.focusedFight).toBe(b.id);
+    expect(find("[data-save]").hasAttribute("disabled")).toBe(true);
     await tap('[aria-label="Remove counter"]');
     expect(team.querySelector("h2")?.textContent).toContain("2 / 3");
     await tap('[aria-label^="Browse my roster"]');
@@ -828,7 +888,13 @@ describe("Explorer counter choices",() => {
     await tap(team);
     await tap('dialog [aria-label="Pick First, 7 stars, owned rank 3"]');
     expect(find('[aria-label="Team on this route"] h2').textContent).toContain("1 / 2");
-    expect(find('[aria-label="Show first fight for First"]')).toBeTruthy();
+    await tap('[aria-label="Previous fight"]');
+    await tap('[aria-label="View assignments for First"]');
+    expect(assignmentLabels()).toEqual([
+      "Fight 1 · Counter · 6★ · Repeated","Fight 2 · Counter · 7★ · Repeated",
+    ]);
+    await tap('dialog [aria-label^="Fight 2 · Counter"]');
+    expect(document.activeElement).toBe(find('[data-focused-fight="boss"] [data-kind="counter"]'));
   });
 
   it("flags an invalid old Epoch pick, allows unchanged owner edits and offers a legal repair",async () => {

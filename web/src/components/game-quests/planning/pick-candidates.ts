@@ -23,25 +23,38 @@ type Options = {
   route?:Pick<Planner,"source" | "champions" | "pairedPrefight" | "readOnly">;
 };
 
+export type FightRole = Exclude<PickKind,"synergy">;
+type Assignment = { fight:RouteEncounter; index:number; role:FightRole; pick:RunPick };
+export type TeamSlot = { pick:RunPick; assignments:Assignment[]; synergy?:RunPick };
+
+function visitTeam(draft:Draft, assigned:(pick:RunPick,role:FightRole,index:number)=>void, synergy:(pick:RunPick)=>void) {
+  for (const [index,fight] of draft.route.encounters.entries()) {
+    const row = draft.selections[fight.id];
+    if (row?.counter) assigned(row.counter,"counter",index);
+    if (row?.prefight) assigned(row.prefight,"prefight",index);
+  }
+  for (const championId of draft.synergyChampionIds) {
+    synergy({championId,stars:draft.synergyStars[championId] ?? null});
+  }
+}
+
 // Epoch counts copies. Other teams keep one slot per champion, even if a
 // different star level is assigned later on the route.
 export function teamSlots(draft:Draft, byCopy:boolean) {
-  const slots = new Map<string,{pick:RunPick;fight?:RouteEncounter;synergy:boolean}>();
-  function add(pick:RunPick,fight?:RouteEncounter) {
+  const slots = new Map<string,TeamSlot>();
+  function slotFor(pick:RunPick) {
     const rarity = byCopy ? championRarityKey(pick.championId,pick.stars) : null;
     const key = rarity ?? String(pick.championId);
-    const slot = slots.get(key);
-    if (!slot) slots.set(key,{pick,fight,synergy:!fight});
-    else if (!fight) slot.synergy = true;
+    let slot = slots.get(key);
+    if (!slot) {
+      slot = {pick,assignments:[]};
+      slots.set(key,slot);
+    }
+    return slot;
   }
-  for (const fight of draft.route.encounters) {
-    const row = draft.selections[fight.id];
-    if (row?.counter) add(row.counter,fight);
-    if (row?.prefight) add(row.prefight,fight);
-  }
-  for (const championId of draft.synergyChampionIds) {
-    add({championId,stars:draft.synergyStars[championId] ?? null});
-  }
+  visitTeam(draft, (pick,role,index) => {
+    slotFor(pick).assignments.push({fight:draft.route.encounters[index],index,role,pick});
+  }, pick => { slotFor(pick).synergy = pick; });
   return slots;
 }
 
@@ -60,7 +73,12 @@ export function pickCandidates(champions: RunChampion[], draft: Draft, kind: Pic
   const occupied = activeTeam(draft, replacing);
   // Badges always identify an assigned rarity, even when two rarities
   // share one champion slot. Only Epoch limits the Team filter by copy.
-  const teamCopies = teamSlots(draft,true);
+  const teamCopies = new Set<string>();
+  function addCopy(pick:RunPick) {
+    const key = championRarityKey(pick.championId,pick.stars);
+    if (key) teamCopies.add(key);
+  }
+  visitTeam(draft,addCopy,addCopy);
   const swaps = draft.guide.unlimitedSwaps ? draft.route.encounters.map(({id}) => {
     const counter = draft.selections[id]?.counter;
     return {questEncounterId:id, selectedChampionId:counter?.championId, selectedChampionStars:counter?.stars};
@@ -71,7 +89,7 @@ export function pickCandidates(champions: RunChampion[], draft: Draft, kind: Pic
 
 function candidate(champion: RunChampion, draft: Draft, kind: PickKind, occupied: Set<number>, limit: number,
   swaps:QuestSelectionAssignment[] | null, advice:GuideAdvice | undefined, {filter,ownedOnly,route,matchesCopy}:Options,
-  teamCopies:ReturnType<typeof teamSlots>) {
+  teamCopies:ReadonlySet<string>) {
   const role = kind === "counter" ? "prefight" : "counter";
   const fight = kind !== "synergy" ? draft.focus : null;
   let reason: string | null = null;
