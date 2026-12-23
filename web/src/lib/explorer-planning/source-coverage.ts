@@ -12,6 +12,7 @@ import { loadTowerBlock as eventBlock, towerEventIndex } from "../../../../src/d
 import { coordinateKey } from "../../../../src/domain/game-quests";
 import { RUN_TITLE_MAX } from "../explorer-quest-runs/types";
 import { projectQuestSource, projectTowerSource } from "./graph";
+import { basePlanGuide, effectiveTeamLimit } from "./guide-rules";
 import { resolveRoute, selectRouteTarget } from "./route";
 import type { PlanSource, ResolvedRoute } from "./route-types";
 
@@ -28,6 +29,11 @@ function checkWalk(source: PlanSource, route: ResolvedRoute) {
 }
 
 async function audit() {
+  // Saved runs and reviewed guide placements rely on the original map versions.
+  const gauntletVersions = new Map([
+    ["me_grandmastergauntlet_1", "762e03217ff7b00596022902e6bb2a9e0b796639231832539cdb31f66a572db6"],
+    ["me_grandmastergauntlet_2", "324bb8cf72473a9556a37c14aea949a969f9363b9ca41eebdb0c5b6ca80879bf"],
+  ]);
   const sources = new Set<string>();
   const titles = new Map<string, string>();
   function record(source: PlanSource) {
@@ -41,7 +47,7 @@ async function audit() {
     maps: 0, story: 0, special: 0, linear: 0, branching: 0, tiles: 0,
     recordedPaths: 0, fixedFights: 0, npcOrUnmatched: 0, regions: 0,
     availableBranches: 0, directTargets: 0, towers: 0, blocks: 0, floors: 0,
-    fixedTeamLimits: 0, simultaneousOnly: 0, swapMaps: 0, swaps: 0,
+    fixedTeamLimits: 0, defaultTeamLimits: 0, simultaneousOnly: 0, swapMaps: 0, swaps: 0,
   };
   for (const summary of questCatalog) {
     const quest = findQuest(summary.id), map = await loadQuestMap(summary.id);
@@ -66,12 +72,22 @@ async function audit() {
     const swaps = map.swapPoints?.points.length ?? 0;
     counts.swapMaps += Number(swaps > 0);
     counts.swaps += swaps;
+    const limit = effectiveTeamLimit(source, basePlanGuide(source));
     if (swaps || map.swapPoints?.coverage !== "captured") {
       assert.equal(source.teamLimit, null, source.key);
+      assert.equal(source.defaultTeamLimit, undefined, source.key);
+      assert.equal(limit, Infinity, source.key);
       counts.simultaneousOnly += Number(source.simultaneousTeamLimit !== null);
     } else {
       assert.equal(source.teamLimit, source.simultaneousTeamLimit, source.key);
+      assert.equal(source.defaultTeamLimit, source.teamLimit === null ? 5 : undefined, source.key);
+      assert.equal(limit, source.teamLimit ?? 5, source.key);
       counts.fixedTeamLimits += Number(source.teamLimit !== null);
+      counts.defaultTeamLimits += Number(source.defaultTeamLimit !== undefined);
+    }
+    if (gauntletVersions.has(quest.id)) {
+      assert.equal(source.version, gauntletVersions.get(quest.id), source.key);
+      assert.equal(limit, 5, source.key);
     }
     if (Object.keys(route.choices).length) counts.branching++;
     else counts.linear++;
@@ -101,6 +117,7 @@ async function audit() {
     }
   }
 
+  for (const id of gauntletVersions.keys()) assert.ok(sources.has(`quest:${id}`), id);
   for (const { towers, index, load } of [
     { towers: permanentData.towers, index: towerBackendIndex, load: classBlock },
     { towers: towerChallengeIndex.towers, index: towerChallengeIndex, load: challengeBlock },
@@ -116,6 +133,7 @@ async function audit() {
         assert.ok(block, entry.path);
         const source = projectTowerSource({ tower: { ...tower, blockNumbers }, block, floors: [...block.floors] });
         record(source);
+        assert.equal(source.defaultTeamLimit, undefined, source.key);
         const route = resolveRoute(source, { strict: true, choices: {} });
         checkWalk(source, route);
         assert.equal(route.nodes.length, entry.floors, entry.path);

@@ -1,4 +1,4 @@
-import { validateGuidePick } from "../explorer-planning/guide-rules";
+import { effectiveTeamLimit, validateGuidePick } from "../explorer-planning/guide-rules";
 import type { PlanGuide } from "../explorer-planning/guide-types";
 import { resolveRoute } from "../explorer-planning/route";
 import { isEpochRoute, isSoloRoute, routeEditConflict } from "../explorer-planning/route-eligibility";
@@ -149,7 +149,7 @@ export function validatedRun(
       if (active.has(id)) team.add(pick.championId);
     }
   }
-  const limit = Math.min(source.teamLimit ?? Infinity, guide.teamLimit ?? Infinity);
+  const limit = effectiveTeamLimit(source, guide);
   if (team.size > limit) invalid(`The active route allows up to ${limit} champions.`);
   const conflict = routeEditConflict(source, {
     route, selections, synergyChampionIds: progress.synergyChampionIds, synergyStars: progress.synergyStars,

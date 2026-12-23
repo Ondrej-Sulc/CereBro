@@ -137,6 +137,7 @@ export function projectQuestSource(
   return versioned({
     ref, key: planSourceKey(ref), explorerHref, title: questSourceTitle(quest),
     teamLimit: fixedTeam ? simultaneousTeamLimit : null, simultaneousTeamLimit, swapCoverage,
+    ...(fixedTeam && simultaneousTeamLimit === null && { defaultTeamLimit: 5 }),
     ...(prep?.championRequirement && { championRequirement: prep.championRequirement }),
     start, end, nodes, encounters, examples, notices,
   }, map.sourceHash);

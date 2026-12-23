@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { saveExplorerRun, setExplorerRunShared } from "@/app/actions/explorer-quest-runs";
+import { effectiveTeamLimit } from "@/lib/explorer-planning/guide-rules";
 import type { PlanGuide } from "@/lib/explorer-planning/guide-types";
 import { RouteError } from "@/lib/explorer-planning/route";
 import { isSoloRoute, routeEditConflict, routeEligibilityConflict } from "@/lib/explorer-planning/route-eligibility";
@@ -9,7 +10,7 @@ import type { RouteChoices, RouteTarget } from "@/lib/explorer-planning/route-ty
 import type { ExplorerRun, RunPick, RunResult, RunSelection } from "@/lib/explorer-quest-runs/types";
 import {
   activeTeam, applySuggestion, changeFight, newTitle, planHref, progressOf, resumeGuestDrafts, routeThrough,
-  signInWithDraft, startDraft, swapConflict, teamLimit, type Draft,
+  signInWithDraft, startDraft, swapConflict, type Draft,
 } from "./run-draft";
 import type { PlanScreenProps } from "./scene";
 import { useFightGuides } from "./use-fight-guides";
@@ -32,7 +33,7 @@ export function useRunPlanner(props:PlanScreenProps) {
   const { guide, route, saved, focus, selections } = draft;
   const fightGuides = useFightGuides(draft,props);
   const focused = route.encounters.find(fight => fight.id === focus);
-  const team = activeTeam(draft), limit = teamLimit(source, guide);
+  const team = activeTeam(draft), limit = effectiveTeamLimit(source, guide);
   const tooMany = team.size > limit;
   const solo = isSoloRoute(source);
   const pairedPrefight = solo || !!guide.unlimitedSwaps;
@@ -43,7 +44,7 @@ export function useRunPlanner(props:PlanScreenProps) {
   // An owner can keep an unchanged old assignment while correcting other picks.
   const canSave = canEdit && !tooMany && !swapIssue && (!saved || draft.dirty) && Boolean(draft.title.trim())
     && !routeEditConflict(source,draft,champions);
-  const canShare = !!saved && canEdit && (!draft.dirty || !!saved.shareToken) && !guide.demo;
+  const canShare = !!saved && canEdit && (!!saved.shareToken || (!draft.dirty && !tooMany)) && !guide.demo;
 
   useEffect(() => {
     if (!unsaved || readOnly) return;

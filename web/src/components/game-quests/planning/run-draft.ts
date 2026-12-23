@@ -142,10 +142,6 @@ export function changeFight(draft: Draft, id: string, patch: Partial<RunSelectio
   return { ...draft, selections, dirty:true };
 }
 
-export function teamLimit(source: PlanSource, guide: PlanGuide) {
-  return Math.min(source.teamLimit ?? Infinity, guide.teamLimit ?? Infinity);
-}
-
 // An inactive branch may retain picks. On re-entry explain duplicate copies
 // without throwing away either assignment or treating unknown caps as swaps.
 export function swapConflict(draft:Draft) {

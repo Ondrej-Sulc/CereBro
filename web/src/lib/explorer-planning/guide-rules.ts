@@ -48,6 +48,12 @@ export function findPlanGuide(guides: readonly PlanGuide[], scopeKey?: string | 
   return guides.find(guide => guide.scopeKey === (scopeKey ?? "base")) ?? null;
 }
 
+/** Apply the planner default outside the recorded source and guide rules so saved runs can reopen for correction. */
+export function effectiveTeamLimit(source: PlanSource, guide: PlanGuide): number {
+  const fallback = guide.unlimitedSwaps ? undefined : source.defaultTeamLimit;
+  return Math.min(source.teamLimit ?? fallback ?? Infinity, guide.teamLimit ?? Infinity);
+}
+
 /** The original planner uses an explicit null for Unlimited Swaps, incompatible with a fixed native team. */
 export function hasSwapModeConflict(source: PlanSource, quest: { teamLimit?: number | null }): boolean {
   return source.teamLimit != null && quest.teamLimit === null;

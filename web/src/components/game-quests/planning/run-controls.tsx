@@ -7,6 +7,7 @@ import {
   PencilLine, Plus, Save, Share2, ShieldCheck, Star, Target, Unlink, X,
 } from "lucide-react";
 import { RUN_TITLE_MAX } from "@/lib/explorer-quest-runs/types";
+import { effectiveTeamLimit } from "@/lib/explorer-planning/guide-rules";
 import type { PlanGuide } from "@/lib/explorer-planning/guide-types";
 import { planHref } from "./run-draft";
 import { ObjectivePreview } from "./objective-preview";
@@ -42,6 +43,7 @@ function Objectives({ planner, close }: Control) {
       <div className={s.objectives}>
         {guides.filter(option => !option.hiddenFromPicker || option.scopeKey === guide.scopeKey).map(option => {
           const active = option.scopeKey === guide.scopeKey;
+          const limit = effectiveTeamLimit(planner.source, option);
           return <button type="button" key={option.scopeKey} data-objective={option.slug}
             aria-pressed={active} onClick={() => { if (active || start(option, "switch")) close(); }}>
             <span className={s.objectiveName}>{labelOf(option)}{active && <Check size={17}/>}</span>
@@ -54,7 +56,7 @@ function Objectives({ planner, close }: Control) {
             <GuideFacts planner={planner} guide={option} inPicker/>
             {option.requiredTeam ? <small>All {option.requiredTeam.members.length} required · {option.requiredTeam.stars}★</small>
               : option.unlimitedSwaps ? <small>Unlimited swaps</small>
-              : option.teamLimit != null && <small>Team of up to {option.teamLimit}</small>}
+              : Number.isFinite(limit) && <small>Team of up to {limit}</small>}
           </button>;
         })}
       </div>

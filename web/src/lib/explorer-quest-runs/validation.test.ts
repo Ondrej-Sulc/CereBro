@@ -1,4 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { findQuest, loadQuestMap } from "@cerebro/core/data/game-quests";
+import { projectQuestSource } from "../explorer-planning/graph";
+import { basePlanGuide, enforcedRules } from "../explorer-planning/guide-rules";
+import { resolveRoute } from "../explorer-planning/route";
 import { toRunRosterEntry } from "./champion";
 import { decodeState, encodeState, parseInput, saveSchema, sharingSchema } from "./state";
 import { champions, draft as content, guide, objective, progress, source } from "./test-fixtures";
@@ -49,6 +53,35 @@ describe("Explorer run wire format", () => {
 });
 
 describe("Explorer route and team validation", () => {
+  it.each(["me_grandmastergauntlet_1", "me_grandmastergauntlet_2"])(
+    "limits %s to five active champions while preserving saved route identity", async id => {
+      const quest = findQuest(id)!;
+      const map = (await loadQuestMap(id))!;
+      const gauntlet = projectQuestSource(quest, map);
+      const base = basePlanGuide(gauntlet);
+      const unverified = projectQuestSource(quest, { ...map, swapPoints: undefined });
+      expect(gauntlet).toMatchObject({ teamLimit: null, defaultTeamLimit: 5, version: unverified.version });
+      expect(enforcedRules(base)).toBe(enforcedRules(basePlanGuide(unverified)));
+
+      const route = resolveRoute(gauntlet, { pathIndex: 0 });
+      const catalog = [1, 2, 3, 4, 5, 6].map(id => ({ ...champions[0], id, gameId: "test-" + id }));
+      const five: RunProgress = {
+        choices: route.choices, inactiveChoices: {}, synergyChampionIds: [],
+        selections: Object.fromEntries(route.encounters.slice(0, 5).map((fight, index) => [
+          fight.id, { counter: { championId: index + 1, stars: 7 }, prefight: null, revivesUsed: 0 },
+        ])),
+      };
+      const six = { ...five, synergyChampionIds: [6], synergyStars: { 6: 7 } };
+      expect(validateRunProgress(gauntlet, base, five, catalog)).toEqual(five);
+      expect(() => validateRunProgress(gauntlet, base, six, catalog)).toThrow(/up to 5/);
+      expect(() => validateRunProgress(gauntlet, base, six, catalog, six)).toThrow(/up to 5/);
+      expect(validateRunProgress(gauntlet, base, five, catalog, six)).toEqual(five);
+      expect(() => validateRunProgress(gauntlet, { ...base, teamLimit: 3 }, five, catalog)).toThrow(/up to 3/);
+      expect(validateRunProgress(gauntlet, { ...base, unlimitedSwaps: true }, six, catalog)).toEqual(six);
+      expect(validateRunProgress(unverified, base, six, catalog)).toEqual(six);
+    },
+  );
+
   it("uses active assignments only for team size, retains the dormant memory and validates every rarity", () => {
     expect(validateRunProgress(source, guide, progress, champions)).toEqual(progress);
     expect(toRunRosterEntry(champions[0], 5)).toMatchObject({ isUnowned: true, stars: 5 });

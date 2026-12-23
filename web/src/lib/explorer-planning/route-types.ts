@@ -45,6 +45,8 @@ export type PlanSource = {
   explorerHref: string;
   /** Enforce across the whole run only when the team is known to stay fixed. */
   teamLimit: number | null;
+  /** Planner default for a fixed team without a recorded maximum. */
+  defaultTeamLimit?: number;
   /** Native maximum at one time. null means no maximum was recorded. */
   simultaneousTeamLimit?: number | null;
   swapCoverage?: "captured" | "partial" | "uncaptured";

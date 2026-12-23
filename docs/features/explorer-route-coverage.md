@@ -11,7 +11,9 @@ Every public quest variant is its own planning source. A tower plan covers the c
 
 ## Team size and swaps
 
-The native maximum team size (`simultaneousTeamLimit`) applies at one time. The planner enforces a run-wide maximum (`teamLimit`) only where the swap overlay confirms a fixed team. Necropolis has a verified five-person team. A specific challenge can impose further restrictions.
+The native maximum team size (`simultaneousTeamLimit`) applies at one time. When the swap data is complete and shows no swap points, the planner applies the recorded maximum to the whole run (`teamLimit`). Seven maps record this maximum, including five champions for Necropolis. A specific challenge can impose further restrictions.
+
+Another 123 fixed-team maps omit the maximum. The planner defaults to five champions for these runs (`defaultTeamLimit`), including both **The Gauntlet** and **The Ordeal** in The Grandmaster's Gauntlet. The default stays separate from the recorded data so saved map versions and guide bindings remain stable. It applies to 88 Story maps and 35 Special maps. Towers and maps with confirmed or unverified swaps receive no such default.
 
 The four Crucible and three Wheel of Fate maps each specify one champion at a time. Acceptance specifies three. These eight maps have incomplete swap evidence. Players can assign different attackers to different fights, with a warning to check swap rules in the game. A generic choice tile cannot establish a swap location. The 96 maps with confirmed swaps currently have no recorded simultaneous cap.
 
@@ -41,7 +43,7 @@ pnpm exec tsx web/src/lib/explorer-planning/source-coverage.ts
 
 The first two commands use the same test configurations as CI. The quest suite resolves the web and core aliases, uses jsdom for interaction tests that opt into it, and excludes PostgreSQL tests even if test URLs are set. The separate discovery suite repeats four quest tests, so count unique files when combining results.
 
-The coverage check uses the checked-in game data and does not require player data, a database, or network access. The current snapshots yielded these results on 17 December 2026.
+The coverage check uses the checked-in game data and does not require player data, a database, or network access. The current snapshots yielded these results on 23 December 2026.
 
 | Source or behavior | Verified |
 | --- | ---: |
@@ -52,7 +54,8 @@ The coverage check uses the checked-in game data and does not require player dat
 | Outgoing branch choices selected directly | 2,055 |
 | Fixed placements selected directly | 6,027 |
 | Fixed placements without a frozen playable identity | 436 |
-| Confirmed team limits for a whole run | 7 |
+| Fixed-team maps with a recorded maximum | 7 |
+| Fixed-team maps with a five-champion planning default | 123 |
 | Simultaneous limits with unverified swaps | 8 |
 | Maps with confirmed swap locations | 96 maps, 154 locations |
 | Selectable encounter regions in Abyss and Labyrinth | 62 + 23 |

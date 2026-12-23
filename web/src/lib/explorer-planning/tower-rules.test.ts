@@ -3,12 +3,12 @@ import { loadTowerBlock as challengeBlock } from "@cerebro/core/data/game-quests
 import { loadTowerBlock as eventBlock } from "@cerebro/core/data/game-quests/tower-events";
 import { pickCandidates } from "../../components/game-quests/planning/pick-candidates";
 import { guideLabels } from "../../components/game-quests/planning/plan-ui";
-import { startDraft, teamLimit } from "../../components/game-quests/planning/run-draft";
+import { startDraft } from "../../components/game-quests/planning/run-draft";
 import { ruleDigest } from "../explorer-quest-runs/records";
 import type { RunChampion, RunProgress } from "../explorer-quest-runs/types";
 import { validateRunProgress } from "../explorer-quest-runs/validation";
 import { projectTowerSource } from "./graph";
-import { basePlanGuide } from "./guide-rules";
+import { basePlanGuide, effectiveTeamLimit } from "./guide-rules";
 import { resolveRoute } from "./route";
 
 const stellar: RunChampion = {
@@ -47,7 +47,7 @@ describe("Tower attacker restrictions", () => {
     const draft = startDraft(source, guide, [], { fight });
     expect(guideLabels(guide)).toEqual(["7★ Green Goblin (Stellar-Forged)"]);
     expect(source.notices).toEqual(["7★ Green Goblin (Stellar-Forged) only."]);
-    const { candidates } = pickCandidates(catalog, draft, "counter", teamLimit(source, guide), undefined, { ownedOnly: true });
+    const { candidates } = pickCandidates(catalog, draft, "counter", effectiveTeamLimit(source, guide), undefined, { ownedOnly: true });
     const reason = "Choose 7★ Green Goblin (Stellar-Forged).";
     expect(candidates[0].copies.map(copy => [copy.stars, copy.error])).toEqual([[7, null], [6, reason]]);
     expect(candidates[1].reason).toBe(reason);
@@ -97,7 +97,7 @@ describe("Tower attacker restrictions", () => {
       owned: i === 0 || i === 2 ? [{ stars: 6, rank: 4 }] : [],
     }));
     const draft = startDraft(source, guide, [], { fight: route.encounters[0].id });
-    const { candidates } = pickCandidates(champions, draft, "counter", teamLimit(source, guide));
+    const { candidates } = pickCandidates(champions, draft, "counter", effectiveTeamLimit(source, guide));
     expect(candidates.map(c => c.reason)).toEqual([null, reason, reason, null, reason]);
     expect(guideLabels(guide)).toEqual([`#${tag} attackers`]);
     expect(source.notices).toEqual([`#${tag} attackers only.`]);

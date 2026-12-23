@@ -145,6 +145,45 @@ describe("planning on the actual Explorer map", () => {
     expect(actions.saveExplorerRun).not.toHaveBeenCalled();
   });
 
+  it("opens an oversized Gauntlet run for review, revocation and repair before saving or sharing again", async () => {
+    const props = await fixture("me_grandmastergauntlet_2");
+    const draft = startDraft(props.source,props.guides[0],[]);
+    const champions = [1,2,3,4,5,6].map(id => ({...champion,id,gameId:"fixture-"+id,name:"Fighter "+id}));
+    for (const [index,fight] of draft.route.encounters.slice(0,5).entries()) {
+      draft.selections[fight.id] = {counter:{championId:index+1,stars:7},prefight:null,revivesUsed:0};
+    }
+    const run = record({...progressOf(draft),synergyChampionIds:[6],synergyStars:{6:7},
+      title:"Old Gauntlet",profileId:"profile",ref:props.source.ref,sourceVersion:props.source.version,scopeKey:"base"},"old");
+    run.shareToken = "existing-link";
+    actions.setExplorerRunShared.mockResolvedValue({ok:true,run:{...run,shareToken:null,revision:2}});
+    actions.saveExplorerRun.mockImplementation(async (input:SaveRunInput) => ({
+      ok:true,run:{...record(input,run.id),revision:3},
+    }));
+    await render(<PlanScreen {...props} workspace={{...props.workspace,champions,run,runs:[run]}}/>);
+    const team = '[aria-label="Team on this route"]';
+    const share = '[aria-label="Share this run"]';
+    const review = '[aria-label="Review team"]';
+    expect(get(team+" h2").textContent).toContain("6 / 5");
+    await tap(share);
+    const revoke = [...document.querySelectorAll<HTMLButtonElement>("dialog button")].find(b => b.textContent === "Stop sharing")!;
+    await act(async () => revoke.click());
+    expect(actions.setExplorerRunShared).toHaveBeenCalledWith({id:run.id,revision:1,shared:false});
+    await tap('[aria-label="Close dialog"]');
+    expect(get(share).hasAttribute("disabled")).toBe(true);
+    await tap('[aria-label="Add one revive"]');
+    expect(get("[data-plan-save]").hasAttribute("disabled")).toBe(true);
+    await tap(review);
+    await tap('dialog [aria-label="Remove Fighter 6 from synergies"]');
+    expect(document.querySelector(review)).toBeNull();
+    expect(get(team+" h2").textContent).toContain("5 / 5");
+    await tap("[data-plan-save]");
+    expect(actions.saveExplorerRun).toHaveBeenCalledWith(expect.objectContaining({
+      id:run.id,revision:2,synergyChampionIds:[],synergyStars:{},
+      selections:{...run.selections,[draft.focus!]:{...run.selections[draft.focus!],revivesUsed:1}},
+    }));
+    expect(get(share).hasAttribute("disabled")).toBe(false);
+  });
+
   it("saves a partial run from the progress bar and mirrors header save state", async () => {
     const props = await fixture("me_wheelfate2025_1");
     const save = '[aria-label="Run progress"] [data-plan-save]';
