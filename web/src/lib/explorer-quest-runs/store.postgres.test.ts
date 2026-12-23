@@ -28,9 +28,9 @@ vi.mock("../cache", () => ({
   getFromCache: (_key: string, _ttl: number, read: () => unknown) => read(),
 }));
 vi.mock("../explorer-planning/source", original => ({
-  loadPlanSource: vi.fn(async (ref: PlanSourceRef) => {
-    if (ref.kind === "quest" && ref.questId === "me_necropolis_quest") {
-      return (await original<typeof import("../explorer-planning/source")>()).loadPlanSource(ref);
+  loadPlanSource: vi.fn(async (ref: PlanSourceRef, options?: { portraits?: boolean }) => {
+    if (ref.kind === "quest" ? ref.questId === "me_necropolis_quest" : ref.towerId === "challenge_saga") {
+      return (await original<typeof import("../explorer-planning/source")>()).loadPlanSource(ref, options);
     }
     const source = fixtureSources.find(candidate => candidate.key === planSourceKey(ref));
     return source && session.stale ? { ...source, version: "changed" } : source ?? null;
@@ -67,11 +67,12 @@ import { resolveRoute } from "../explorer-planning/route";
 import { loadPlanSource } from "../explorer-planning/source";
 import { prisma } from "../prisma";
 import {
-  getMyExplorerRunSnapshot, getMyRunPortraits, getPublicLegacyRunSummary, getRunWorkspace,
+  getMyExplorerRunSnapshot, getMyRunPreviews, getPublicLegacyRunSummary, getRunWorkspace,
   listMyArchivedExplorerRuns, listMyExplorerRuns,
 } from "./server";
 import { importExplorerRun, validateExplorerRunImport } from "./store";
-import { champions, draft, objective, progress, source } from "./test-fixtures";
+import { ruleDigest } from "./records";
+import { champions, draft, guide, objective, progress, source } from "./test-fixtures";
 
 const refs: PlanSourceRef[] = [
   source.ref, { kind: "quest", questId: "hard-variant" },
@@ -224,14 +225,30 @@ describe.skipIf(!process.env.EXPLORER_RUN_TEST_DATABASE_URL)("Explorer run stora
     expect(loadPlanSource).not.toHaveBeenCalled();
   });
 
-  it("projects only the owner's requested revision and all saved branches for My Plans portraits", async () => {
+  it("previews existing saves and reserves imported plans for verified details", async () => {
+    const saved = success(await saveExplorerRun(draft));
+    const empty = success(await saveExplorerRun({ ...draft, selections: {} }));
+    const imported = await makeLegacy();
+    const { id } = await prisma.$transaction(tx => importExplorerRun(tx, imported));
+    vi.mocked(loadPlanSource).mockClear();
+    const previews = await getMyRunPreviews(await listMyExplorerRuns());
+    expect(loadPlanSource).toHaveBeenCalledTimes(1);
+    expect(previews.has(id)).toBe(false);
+    expect(previews.get(saved.id)).toMatchObject({
+      picks: [{ id: 1 }, { id: 2 }], otherPicks: [{ id: 3 }], progress: { picked: 1, total: 2 },
+    });
+    expect(previews.get(empty.id)).toEqual({ picks: [], otherPicks: [], progress: { picked: 0, total: 2 } });
+  });
+
+  it("projects only the owner's requested revision and separates inactive picks", async () => {
     const state = {
-      version: 1, choices: {}, inactiveChoices: {},
+      version: 1, choices: progress.choices, inactiveChoices: {},
+      ruleDigest: ruleDigest(source, guide, resolveRoute(source, { choices: progress.choices })),
       selections: {
-        first: { counter: null, prefight: { championId: 1, stars: 7 }, revivesUsed: 0 },
-        alternate: { counter: { championId: 3, stars: null }, prefight: null, revivesUsed: 0 },
+        a: { counter: null, prefight: { championId: 1, stars: 7 }, revivesUsed: 0 },
+        d: { counter: { championId: 3, stars: null }, prefight: { championId: 2, stars: null }, revivesUsed: 0 },
       },
-      synergyChampionIds: [2, 3, 4], // 3 is repeated and 4 is not playable.
+      synergyChampionIds: [2, 4], // 2 is repeated and 4 is not playable.
     };
     const row = {
       playerId: "player", sourceKey: source.key, sourceRef: source.ref, sourceVersion: source.version,
@@ -250,12 +267,13 @@ describe.skipIf(!process.env.EXPLORER_RUN_TEST_DATABASE_URL)("Explorer run stora
     const runs = ["valid", "wrong-player", "changed", "unsupported", "broken", "partial"].map(id => ({
       id, ref: source.ref, scopeKey: "base", title: row.title, revision: 1, updatedAt: "", sourceVersion: source.version,
     }));
-    const portraits = await getMyRunPortraits(runs);
-    expect([...portraits.keys()].sort()).toEqual(["partial", "valid"]);
-    expect(portraits.get("valid")).toEqual([3, 1, 2].map(id => ({
+    const previews = await getMyRunPreviews(runs);
+    expect([...previews.keys()]).toEqual(["valid"]);
+    expect(previews.get("valid")?.progress).toEqual({ picked: 0, total: 2 });
+    expect(previews.get("valid")?.picks).toEqual([1, 2].map(id => ({
       id, name: "Champ " + id, imageUrl: "/icons/" + id + ".png",
     })));
-    expect(portraits.get("partial")?.map(p => p.id)).toEqual([1]);
+    expect(previews.get("valid")?.otherPicks.map(p => p.id)).toEqual([3]);
   });
 
   it("plans anonymously without creating a row and keeps new saves private", async () => {
@@ -440,6 +458,14 @@ describe.skipIf(!process.env.EXPLORER_RUN_TEST_DATABASE_URL)("Explorer run stora
     expect(await getRunWorkspace(source, { share: shared.shareToken! })).toBeNull();
   });
 
+  it("projects the same tower route without loading its portrait or reward views", async () => {
+    const ref = { kind: "tower", towerId: "challenge_saga", blockNumber: 1 } as const;
+    const full = (await loadPlanSource(ref))!;
+    const preview = (await loadPlanSource(ref, { portraits: false }))!;
+    expect(preview.version).toBe(full.version);
+    expect(preview.encounters.map(e => e.id)).toEqual(full.encounters.map(e => e.id));
+  });
+
   it("reopens the real Necropolis route, preserves alternate picks and enforces native Carina limits", async () => {
     const ref = { kind: "quest", questId: "me_necropolis_quest" } as const;
     const map = (await loadPlanSource(ref))!;
@@ -471,6 +497,13 @@ describe.skipIf(!process.env.EXPLORER_RUN_TEST_DATABASE_URL)("Explorer run stora
     };
     const partial = success(await saveExplorerRun(mutants));
     expect((await getRunWorkspace(map, { run: partial.id }))?.run).toEqual(partial);
+    const previews = await getMyRunPreviews(await listMyExplorerRuns());
+    expect(previews.get(link.id)).toMatchObject({
+      picks: [{ id: 3 }], otherPicks: [{ id: 1 }, { id: 2 }], progress: { picked: 1, total: 15 },
+    });
+    expect(previews.get(partial.id)).toMatchObject({
+      picks: [{ id: 3 }], otherPicks: [], progress: { picked: 1, total: 7 },
+    });
     expect(await saveExplorerRun({ ...mutants, choices })).toMatchObject({ ok: false, code: "invalid" });
     expect(await saveExplorerRun({ ...mutants, selections: { [sauron]: progress.selections.a } }))
       .toMatchObject({ ok: false, code: "invalid" });

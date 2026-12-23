@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act } from "react";
+import { act, StrictMode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -105,6 +105,69 @@ function record(input:SaveRunInput,id:string):ExplorerRun {
 }
 
 describe("planning on the actual Explorer map", () => {
+  it("resumes an owned run once at the first missing counter on its saved route without making an edit", async () => {
+    const {source,guides} = necro;
+    const draft = startDraft(source,guides[0],[],{path:"2"});
+    const [first,second,unfinished,later] = draft.route.encounters;
+    const pick = {championId:champion.id,stars:7};
+    const run = record({...progressOf(draft),title:"In progress",profileId:"profile",ref:source.ref,
+      sourceVersion:source.version,scopeKey:"base",selections:{
+        [later.id]:{counter:pick,prefight:null,revivesUsed:0},
+        [unfinished.id]:{counter:null,prefight:pick,revivesUsed:2},
+        [first.id]:{counter:pick,prefight:null,revivesUsed:0},
+        [second.id]:{counter:pick,prefight:null,revivesUsed:0},
+      }},"mine");
+    const workspace = {...necro.workspace,run,runs:[run]};
+    window.history.replaceState(null,"","?plan=1&run=mine");
+    const replace = vi.spyOn(window.history,"replaceState");
+    const scroll = vi.fn();
+    const original = Object.getOwnPropertyDescriptor(HTMLElement.prototype,"scrollIntoView");
+    Object.defineProperty(HTMLElement.prototype,"scrollIntoView",{configurable:true,value:scroll});
+    try {
+      await render(<StrictMode><PlanScreen {...necro} workspace={workspace} location={{run:run.id}}/></StrictMode>);
+      expect(order()).toEqual(draft.route.encounters.map(fight => fight.id));
+      const current = get(`[data-focused-fight="${unfinished.id}"]`);
+      expect(document.activeElement).toBe(current);
+      expect(scroll.mock.contexts[0]).toBe(current);
+      expect(scroll).toHaveBeenCalledWith({block:"start"});
+      expect(get("[data-plan-save]").textContent).toBe("Saved");
+      expect(replace).not.toHaveBeenCalled();
+      expect(actions.saveExplorerRun).not.toHaveBeenCalled();
+      await tap('[aria-label="Next fight"]');
+      expect(get("[data-focused-fight]").getAttribute("data-focused-fight")).toBe(later.id);
+      expect(scroll).toHaveBeenCalledOnce();
+    } finally {
+      if (original) Object.defineProperty(HTMLElement.prototype,"scrollIntoView",original);
+      else Reflect.deleteProperty(HTMLElement.prototype,"scrollIntoView");
+    }
+  });
+
+  it("leaves explicit targets, completed runs and read-only views out of automatic resume", async () => {
+    const props = await fixture("a05_ch01_q01");
+    const draft = startDraft(props.source,props.guides[0],[]);
+    const [first,,target] = draft.route.encounters;
+    const picked = {counter:{championId:champion.id,stars:7},prefight:null,revivesUsed:0};
+    const run = record({...progressOf(draft),title:"Test run",profileId:"profile",ref:props.source.ref,
+      sourceVersion:props.source.version,scopeKey:"base",selections:{[first.id]:picked}},"mine");
+    const workspace = {...props.workspace,run};
+    const cases = [
+      {location:{run:run.id,fight:target.id},workspace,expected:target.id},
+      {location:{run:run.id,node:target.nodeId},workspace,expected:target.id},
+      {location:{run:run.id,region:target.id},workspace,expected:target.id},
+      {location:{run:run.id,path:"0"},workspace,expected:first.id},
+      {location:{share:"public"},workspace:{...workspace,readOnly:true,profileId:null},expected:first.id},
+      {location:{run:run.id},workspace:{...workspace,run:{...run,
+        selections:Object.fromEntries(draft.route.encounters.map(fight => [fight.id,picked]))}},expected:first.id},
+    ];
+    for (const [key,entry] of cases.entries()) {
+      const screen = <PlanScreen {...props} key={key} location={entry.location} workspace={entry.workspace}/>;
+      if (root) await act(async () => root!.render(screen));
+      else await render(screen);
+      expect(get("[data-focused-fight]").getAttribute("data-focused-fight")).toBe(entry.expected);
+      expect(document.activeElement).not.toBe(get("[data-focused-fight]"));
+    }
+  });
+
   it("jumps to fight order and cycles through the remaining counters without advancing on pick", async () => {
     const props = await fixture("a05_ch01_q01");
     const draft = startDraft(props.source,props.guides[0],[]);

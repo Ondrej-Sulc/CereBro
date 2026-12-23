@@ -9,7 +9,7 @@ import { getPresetLabel } from "@/lib/explorer-planning/guide-presets";
 import { publicText } from "@/lib/explorer-planning/guide-projection";
 import { questSourceLabels, towerSourceLabels } from "@/lib/explorer-planning/route-title";
 import { compactRunTitle } from "@/lib/explorer-quest-runs/title";
-import { getMyRunPortraits, listMyArchivedExplorerRuns, listMyExplorerRuns } from "@/lib/explorer-quest-runs/server";
+import { getMyRunPreviews, listMyArchivedExplorerRuns, listMyExplorerRuns } from "@/lib/explorer-quest-runs/server";
 import { prisma } from "@/lib/prisma";
 import { explorerPlanHref, hasExactLegacyScope, legacyScopeSelect, personalQuestHref, savedRunHref } from "@/lib/quest-plan-links";
 import { SavedRuns, SavedRunsHeader, type RunGroup } from "./saved-runs";
@@ -24,7 +24,7 @@ async function loadRuns(): Promise<RunGroup[]> {
     const runs = await listMyExplorerRuns();
     if (!runs.length) return [];
     const objectiveIds = [...new Set(runs.flatMap(run => run.scopeKey.startsWith("objective:") ? [run.scopeKey.slice("objective:".length)] : []))];
-    // Only read catalog labels and posters. Opening a run validates the full map.
+    // Resolve available sources from catalog labels and posters before loading previews.
     const hasQuests = runs.some(r => r.ref.kind === "quest");
     const [quests, artwork, towers, objectives] = await Promise.all([
         hasQuests ? import("@cerebro/core/data/game-quests") : null,
@@ -70,9 +70,9 @@ async function loadRuns(): Promise<RunGroup[]> {
         return { group, ref, objective, source, art };
     });
 
-    // Keep unavailable maps and unpublished guides out of the picks lookup.
+    // Keep unavailable maps and unpublished guides out of the preview lookup.
     const available = resolved.flatMap(({ group, source }) => source ? group : []);
-    const portraits = available.length ? await getMyRunPortraits(available) : null;
+    const previews = available.length ? await getMyRunPreviews(available) : null;
     return resolved.map(({ group, ref, objective, source, art }) => {
         const prefix = objective ? publicText(objective.shortTitle) || objective.title : source?.title;
         const siblings = new Set(group.map(run => run.title));
@@ -86,7 +86,7 @@ async function loadRuns(): Promise<RunGroup[]> {
                 // Keep private recovery and the full title for unavailable maps or guides.
                 href: source ? explorerPlanHref(ref, { run: run.id }) : null,
                 savedHref: savedRunHref(run.id),
-                picks: portraits?.get(run.id) ?? [],
+                preview: previews?.get(run.id),
                 title: source && prefix ? compactRunTitle(run.title, prefix, siblings) : run.title,
                 updated: new Date(run.updatedAt),
             })),
@@ -242,7 +242,7 @@ export default async function QuestsPage({ searchParams }: {
                                                 </span>
                                             </span>
                                             <span className="inline-flex items-center gap-1 text-xs font-medium text-cyan-200 group-hover:text-white">
-                                                View saved details <ChevronRight className="size-4" aria-hidden="true" />
+                                                View summary <ChevronRight className="size-4" aria-hidden="true" />
                                             </span>
                                         </Link>
                                     </li>

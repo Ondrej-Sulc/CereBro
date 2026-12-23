@@ -24,12 +24,18 @@ export async function getTowerCatalog(): Promise<TowerCatalogEntry[]> {
   }))];
 }
 
-export async function getTowerBlockView(towerId: string, blockNumber: number): Promise<TowerBlockView | null> {
+export async function getTowerBlockData(towerId: string, blockNumber: number) {
   const tower = (await getTowerCatalog()).find(t => t.id === towerId);
   if (!tower || !Number.isSafeInteger(blockNumber) || !tower.blockNumbers.includes(blockNumber)) return null;
   const loader = tower.section === "event" ? loadEventBlock : tower.section === "challenge" ? loadChallengeBlock : loadTowerBlock;
   const block = await loader(towerId, blockNumber);
-  if (!block) return null;
+  return block ? { tower, block, floors: block.floors } : null;
+}
+
+export async function getTowerBlockView(towerId: string, blockNumber: number): Promise<TowerBlockView | null> {
+  const dataSource = await getTowerBlockData(towerId, blockNumber);
+  if (!dataSource) return null;
+  const { tower, block } = dataSource;
   const portraits = await loadTowerPortraits(block);
   const identity = `tower:${towerId}:block:${blockNumber}`;
   const data = block.blockData;

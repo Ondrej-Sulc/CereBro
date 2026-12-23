@@ -122,7 +122,7 @@ export function checkedState(...args: Parameters<typeof validatedRun>) {
 }
 
 export function verifyPinnedRoute(
-  source: PlanSource, guide: PlanGuide, progress: RunProgress, row: RunRecord,
+  source: PlanSource, guide: PlanGuide, progress: Pick<RunProgress, "choices">, row: Pick<RunRecord, "state">,
 ) {
   const route = resolveRunRoute(source, guide, progress);
   const state = row.state;

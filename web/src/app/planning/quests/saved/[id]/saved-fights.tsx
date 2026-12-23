@@ -18,7 +18,7 @@ function Champion({ fighter, stars }: { fighter?: Fighter; stars: number | null 
     </span>;
 }
 
-export function SavedFights({ run }: { run: RunSnapshot }) {
+export function SavedFights({ run, picked }: { run: RunSnapshot; picked: number }) {
     const { route } = run;
     const champions = new Map(run.champions.map(champion => [champion.id, champion]));
     const pick = ({ championId, stars }: RunPick) => <Champion fighter={champions.get(championId)} stars={stars}/>;
@@ -41,9 +41,9 @@ export function SavedFights({ run }: { run: RunSnapshot }) {
         return <section data-fights={kind} aria-labelledby={kind}>
             <div className={styles.sectionTitle}>
                 <h2 id={kind}>{title}</h2>
-                {numbered && route && <span>
+                {numbered && route && route.fightCount > 0 && <span>
                     {route.pathIndex != null && `Path ${route.pathIndex + 1} · `}
-                    {rows.length} of {route.fightCount} fights
+                    {picked} of {route.fightCount} {route.fightCount === 1 ? "fight" : "fights"} picked
                 </span>}
             </div>
             {rows.length ? <div className={styles.fights}>

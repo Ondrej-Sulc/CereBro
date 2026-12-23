@@ -1,7 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { Castle, ChevronRight, MapPinned, Target } from "lucide-react";
-import type { RunPortrait } from "@/lib/explorer-quest-runs/types";
+import type { RunPreview } from "@/lib/explorer-quest-runs/types";
 import styles from "./saved-runs.module.css";
 
 export type RunGroup = {
@@ -15,15 +15,19 @@ export type RunGroup = {
         updated: Date;
         href: string | null;
         savedHref: string;
-        picks: RunPortrait[];
+        preview?: RunPreview;
     }[];
 };
 
 const date = new Intl.DateTimeFormat("en", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 const visiblePicks = 5;
 
-function SavedPicks({ id, picks }: { id: string; picks: RunPortrait[] }) {
-    const description = `Saved picks across all paths · ${picks.map(pick => pick.name).join(", ")}`;
+function SavedPicks({ id, preview }: { id: string; preview: RunPreview }) {
+    const { picks, otherPicks, progress } = preview;
+    const description = [
+        picks.length && `${progress ? "Current path" : "Saved picks"} · ${picks.map(pick => pick.name).join(", ")}`,
+        otherPicks.length && `Other paths · ${otherPicks.map(pick => pick.name).join(", ")}`,
+    ].filter(Boolean).join(". ");
     return <span id={id} className={styles.picks} data-run-picks role="img" aria-label={description} title={description}>
         {picks.slice(0, visiblePicks).map(pick => (
             <span key={pick.id} className={styles.portrait} data-run-pick>
@@ -32,6 +36,7 @@ function SavedPicks({ id, picks }: { id: string; picks: RunPortrait[] }) {
             </span>
         ))}
         {picks.length > visiblePicks && <span>+{picks.length - visiblePicks}</span>}
+        {otherPicks.length > 0 && <span className={styles.other}>{otherPicks.length} on other paths</span>}
     </span>;
 }
 
@@ -63,7 +68,11 @@ export function SavedRuns({ groups }: { groups: RunGroup[] }) {
                 </div>
                 <ul aria-labelledby={headingId}>
                     {group.runs.map((run, runIndex) => {
-                        const picksId = run.picks.length ? `${headingId}-picks-${runIndex}` : null;
+                        const { preview } = run;
+                        const progress = preview?.progress && preview.progress.total > 0 ? preview.progress : undefined;
+                        const action = progress && progress.picked < progress.total ? "Continue" : "Open";
+                        const progressId = progress ? `${headingId}-progress-${runIndex}` : undefined;
+                        const picksId = preview?.picks.length || preview?.otherPicks.length ? `${headingId}-picks-${runIndex}` : undefined;
                         const label = <span className={styles.label}>
                             <span data-run-title>{run.title}</span>
                             <time dateTime={run.updated.toISOString()}>{date.format(run.updated)}</time>
@@ -71,14 +80,27 @@ export function SavedRuns({ groups }: { groups: RunGroup[] }) {
                         return <li data-run-row className={styles.row} key={run.savedHref}>
                             {run.href ?
                                 <Link prefetch={false} href={run.href} className={styles.open}
-                                    aria-label={`Open run · ${run.title}`} aria-describedby={picksId ? `${headingId} ${picksId}` : headingId}>
-                                    {label}<span className={styles.openAction}>Open <ChevronRight size={15} aria-hidden="true"/></span>
-                                    {picksId && <SavedPicks id={picksId} picks={run.picks}/>}
+                                    aria-label={`${action} run · ${run.title}`}
+                                    aria-describedby={[headingId, progressId, picksId].filter(Boolean).join(" ")}>
+                                    <span className={styles.heading}>
+                                        {label}<span className={styles.openAction}>{action} <ChevronRight size={15} aria-hidden="true"/></span>
+                                    </span>
+                                    {progress && <span className={styles.progress}>
+                                        <span aria-hidden="true">{progress.picked === progress.total
+                                            ? `All ${progress.total} picked` : `${progress.picked} / ${progress.total} picked`}</span>
+                                        <span id={progressId} className="sr-only">
+                                            Counters picked for {progress.picked} of {progress.total} {progress.total === 1 ? "fight" : "fights"} on the current path
+                                        </span>
+                                        <span className={styles.track} aria-hidden="true">
+                                            <span style={{ width: `${100 * progress.picked / progress.total}%` }}/>
+                                        </span>
+                                    </span>}
+                                    {preview && picksId && <SavedPicks id={picksId} preview={preview}/>}
                                 </Link> :
                                 <div className={styles.unavailable}>{label}</div>}
-                            <Link prefetch={false} href={run.savedHref} className={styles.details}
-                                aria-label={`Details for ${run.title}`} aria-describedby={headingId}>
-                                Details
+                            <Link prefetch={false} href={run.savedHref} className={styles.summary}
+                                aria-label={`Summary for ${run.title}`} aria-describedby={headingId}>
+                                Summary
                             </Link>
                         </li>;
                     })}

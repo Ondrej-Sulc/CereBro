@@ -3,10 +3,11 @@
 import { projectQuestSource, projectTowerSource } from "./graph";
 import type { PlanSource, PlanSourceRef } from "./route-types";
 
-export async function loadPlanSource(ref: PlanSourceRef): Promise<PlanSource | null> {
+export async function loadPlanSource(ref: PlanSourceRef, { portraits = true } = {}): Promise<PlanSource | null> {
   if (ref.kind === "tower") {
-    const { getTowerBlockView } = await import("../game-towers/reader");
-    const view = await getTowerBlockView(ref.towerId, ref.blockNumber);
+    const { getTowerBlockView, getTowerBlockData } = await import("../game-towers/reader");
+    const read = portraits ? getTowerBlockView : getTowerBlockData;
+    const view = await read(ref.towerId, ref.blockNumber);
     return view ? projectTowerSource(view) : null;
   }
   if (ref.kind !== "quest") return null;
@@ -15,10 +16,9 @@ export async function loadPlanSource(ref: PlanSourceRef): Promise<PlanSource | n
   if (!quest) return null;
   const map = await loadQuestMap(quest.id);
   if (!map) return null;
-  const [{ loadQuestSpawnRegions }, { loadQuestPortraits }] = await Promise.all([
-    import("@cerebro/core/data/game-quests/spawn-regions"),
-    import("../game-quests/champions"),
+  const [regions, images] = await Promise.all([
+    import("@cerebro/core/data/game-quests/spawn-regions").then(m => m.loadQuestSpawnRegions(map)),
+    portraits ? import("../game-quests/champions").then(m => m.loadQuestPortraits(map)) : {},
   ]);
-  const [regions, portraits] = await Promise.all([loadQuestSpawnRegions(map), loadQuestPortraits(map)]);
-  return projectQuestSource(quest, map, portraits, regions);
+  return projectQuestSource(quest, map, images, regions);
 }

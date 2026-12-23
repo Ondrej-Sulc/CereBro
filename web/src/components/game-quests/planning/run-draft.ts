@@ -95,7 +95,8 @@ export function startDraft(
     ? { rules: guide.rules, choices: saved.choices, strict: true }
     : { rules: guide.rules, pathIndex: location.path && /^\d+$/.test(location.path) ? Number(location.path) : undefined,
         node: location.node, focusEncounterId: requested });
-  const focus = route.encounters.find(fight => fight.id === requested)?.id ??
+  const nodeTarget = saved && !requested && location.node ? source.nodes[location.node]?.encounterIds : undefined;
+  const focus = route.encounters.find(fight => fight.id === requested || nodeTarget?.includes(fight.id))?.id ??
     route.focusEncounterId ?? route.encounters[0]?.id ?? null;
   return {
     guide, saved, route, focus, title: saved?.title ?? newTitle(source, guide, runs),

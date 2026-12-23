@@ -59,6 +59,14 @@ const progress = {
   synergyStars: entries(rarity).optional(),
 };
 
+/** Only the route and champion IDs used by the owner list. */
+export const previewSchema = z.object({
+  choices: progress.choices,
+  ruleDigest: z.string().regex(/^[a-f0-9]{64}$/),
+  assignments: entries(z.tuple([positiveId.nullable(), positiveId.nullable()])),
+  synergies: progress.synergyChampionIds,
+});
+
 const content = {
   ...progress,
   inactiveChoices: progress.inactiveChoices.default({}),

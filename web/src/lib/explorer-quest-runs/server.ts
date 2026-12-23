@@ -12,7 +12,7 @@ import { RunError, runIdSchema, shareTokenSchema } from "./state";
 import type { ArchivedRunSummary, RunQuery, RunSnapshot, RunSummary, RunWorkspace } from "./types";
 import { assignmentChampionIds } from "./validation";
 
-export { getMyRunPortraits } from "./portraits";
+export { getMyRunPreviews } from "./portraits";
 
 async function summaries(playerId: string, source?: PlanSource): Promise<RunSummary[]> {
   const rows = await prisma.explorerQuestRun.findMany({

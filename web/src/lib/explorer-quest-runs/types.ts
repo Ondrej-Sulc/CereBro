@@ -36,6 +36,12 @@ export type ExplorerRun = RunSummary & RunProgress & { shareToken: string | null
 
 export type RunPortrait = { id: number; name: string; imageUrl: string | null };
 
+export type RunPreview = {
+  picks: RunPortrait[];
+  otherPicks: RunPortrait[];
+  progress?: { picked: number; total: number };
+};
+
 export type ArchivedRunSummary = Pick<RunSummary, "id" | "title" | "revision" | "updatedAt"> & { shareEnabled: boolean };
 
 /** Owner-only recovery of personal decisions even when the original map is gone. */

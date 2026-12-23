@@ -107,6 +107,7 @@
   scrollbar-width:thin;
 }
 .top { scroll-margin-top:82px; }
+.layout:not([data-fullscreen=true]) .focused { scroll-margin-top:calc(var(--site-header-height,64px) + 10px); }
 .team,.focused,.location,.order,.floors { padding:14px 16px; }
 .team { display:grid; gap:9px; border-bottom:1px solid var(--p-line); background:#112339; }
 .teamHeader h2,.listTitle h2,.floors h2 { margin:0; font-size:14px; font-weight:680; }
@@ -436,7 +437,7 @@ button.assignment:hover { background:#143849; }
   .layout { grid-template-columns:minmax(0,1fr); gap:12px; }
   .layout:not([data-fullscreen=true]) > .panel { height:auto; overflow:visible; }
   .mapPanel,.floors,.panel { border-radius:12px; }
-  .layout:not([data-fullscreen=true]) :is(.focused,.order,.pick) { scroll-margin-top:calc(var(--site-header-height,64px) + 10px); }
+  .layout:not([data-fullscreen=true]) :is(.order,.pick) { scroll-margin-top:calc(var(--site-header-height,64px) + 10px); }
   .workspace[data-read-only=false] .layout:not([data-fullscreen=true]) :is(button,a,summary,select,.pick) {
     scroll-margin-bottom:calc(68px + env(safe-area-inset-bottom));
   }

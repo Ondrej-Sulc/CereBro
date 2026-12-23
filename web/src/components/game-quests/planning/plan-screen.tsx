@@ -1,6 +1,6 @@
 "use client";
 
-import { useLayoutEffect, useRef, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 import { Check, ChevronRight, ListOrdered } from "lucide-react";
 import { coordinateKey } from "@cerebro/core/domain/game-quests";
 import { QuestBoard } from "../quest-board";
@@ -103,6 +103,19 @@ export function PlanScreen(props:PlanScreenProps) {
   const panelRef = useRef<HTMLElement>(null);
 
   const picked = new Set(route.encounters.filter(fight => selections[fight.id]?.counter).map(fight => fight.id));
+  const resumeOnMount = useRef(planner.resumeRun && !!focused && !picked.has(focused.id));
+  useEffect(() => {
+    if (!resumeOnMount.current) return;
+    // Let the panel reset its scroll and the board fit the full map first.
+    let active = true;
+    queueMicrotask(() => {
+      if (!active) return;
+      resumeOnMount.current = false;
+      jumpTo(panelRef.current?.querySelector<HTMLElement>("[data-focused-fight]"));
+    });
+    return () => { active = false; };
+  }, []);
+
   const mapPlan = scene.kind === "quest" ? describePlanMap(scene.map, route, guide.rules, picked,
     (from, to) => target({from,to}), readOnly, planner.explainLocked) : undefined;
   const inspector = <FightPanel scene={scene} planner={planner} panelRef={panelRef} focusMap={node => centerLocation(viewportRef,node)}/>;

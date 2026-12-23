@@ -22,8 +22,17 @@ export function useRunPlanner(props:PlanScreenProps) {
   const { source, guides, workspace, scopeKey, location } = props;
   const { readOnly, profileId, champions } = workspace;
   const [runs, setRuns] = useState(workspace.runs);
-  const [draft, setDraft] = useState(() => startDraft(source, guides.find(option => option.scopeKey === scopeKey)!,
-    workspace.runs, location, workspace.run));
+  const resumeRun = !readOnly && !!workspace.run && location.run === workspace.run.id &&
+    !location.fight && !location.region && !location.node && !location.path && !location.guide && !location.resume;
+  const [draft, setDraft] = useState(() => {
+    const initial = startDraft(source, guides.find(option => option.scopeKey === scopeKey)!,
+      workspace.runs, location, workspace.run);
+    if (resumeRun) {
+      const unfinished = initial.route.encounters.find(fight => !initial.selections[fight.id]?.counter);
+      if (unfinished) initial.focus = unfinished.id;
+    }
+    return initial;
+  });
   const [otherDrafts, setOtherDrafts] = useState(new Map<string, Draft>());
   const [inspected, setInspected] = useState<string | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
@@ -262,7 +271,7 @@ export function useRunPlanner(props:PlanScreenProps) {
 
   return {
     ...fightGuides,
-    source, guides, champions, runs, draft, route, guide, saved, focused, selections,
+    source, guides, champions, runs, draft, route, guide, saved, focused, selections, resumeRun,
     team, limit, tooMany, solo, pairedPrefight, conflict, inspected, readOnly, profileId, canEdit, canSave, canShare, notice, busy,
     start, rename, target, inspect, showFight, pick, updateFight, recommend, removeSynergy, save, share,
     previewRoute: (option:PlanGuide) => objectiveDraft(option).route,

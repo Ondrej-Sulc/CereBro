@@ -146,7 +146,7 @@ export function projectQuestSource(
 type TowerSourceView = {
   tower: Pick<TowerBlockView["tower"], "id" | "name" | "blockNumbers">;
   block: Pick<TowerBlockView["block"], "towerId" | "blockNumber" | "blockData" | "source" | "declaredFloorCount">;
-  floors: {
+  floors: readonly {
     floorNumber: number;
     defender: { gameId: string | null; imageUrl?: string | null; name?: string; rarity: number | null } | null;
   }[];

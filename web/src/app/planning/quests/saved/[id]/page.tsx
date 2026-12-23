@@ -12,7 +12,7 @@ import { SavedFights } from "./saved-fights";
 import styles from "./saved.module.css";
 
 export const metadata: Metadata = {
-    title: "Saved plan details - CereBro",
+    title: "Saved plan summary - CereBro",
     robots: { index: false, follow: false },
 };
 
@@ -56,6 +56,7 @@ export default async function SavedPlanPage({ params, searchParams }: {
 
     const { route } = run;
     const href = route && explorerPlanHref(run.ref, { run: run.id });
+    const picked = route?.fights.filter(fight => fight.number != null && run.selections[fight.id]?.counter).length ?? 0;
     const title = route ? compactRunTitle(run.title, route.title, new Set()) : run.title;
     const names = new Map(run.champions.map(champion => [champion.id, champion.name]));
     const champion = (pick: RunPick) => {
@@ -68,8 +69,8 @@ export default async function SavedPlanPage({ params, searchParams }: {
             <header>
                 <div className={styles.navigation}>
                     <Link href="/planning/quests"><ArrowLeft size={16} aria-hidden="true"/>My Plans</Link>
-                    {href && <Link className={styles.open} href={href} prefetch={false}>
-                        Open run <ArrowRight size={16} aria-hidden="true"/>
+                    {route && href && <Link className={styles.open} href={href} prefetch={false}>
+                        {picked < route.fightCount ? "Continue" : "Open run"} <ArrowRight size={16} aria-hidden="true"/>
                     </Link>}
                 </div>
                 <h1>{title}</h1>
@@ -90,7 +91,7 @@ export default async function SavedPlanPage({ params, searchParams }: {
                             <p className={hint}>If you stop sharing, existing links to this run will stop working permanently.</p>
                             {query?.sharing === "changed" && (
                                 <p role="alert" className="mt-2 text-sm text-amber-200">
-                                    Sharing is still on. Review the latest saved details and try again.
+                                    Sharing is still on. Review the latest summary and try again.
                                 </p>
                             )}
                         </div>
@@ -106,7 +107,7 @@ export default async function SavedPlanPage({ params, searchParams }: {
                     Sharing is off. Existing links no longer open this run.
                 </p>
             ) : null}
-            <SavedFights run={run}/>
+            <SavedFights run={run} picked={picked}/>
             <details className={styles.technical} data-technical>
                 <summary>Technical details <ChevronDown size={16} aria-hidden="true"/></summary>
                 <p className={hint}>Revision {run.revision}</p>

@@ -4,17 +4,17 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import QuestsPage from "./page";
 import SavedPlanPage from "./saved/[id]/page";
-import { RUN_TITLE_MAX, type RunPortrait } from "@/lib/explorer-quest-runs/types";
+import { RUN_TITLE_MAX, type RunPreview } from "@/lib/explorer-quest-runs/types";
 
 const mocks = vi.hoisted(() => ({
-    archived: vi.fn(), portraits: vi.fn(), revoke: vi.fn(), revalidate: vi.fn(),
+    archived: vi.fn(), previews: vi.fn(), revoke: vi.fn(), revalidate: vi.fn(),
     auth: vi.fn(), player: vi.fn(), runs: vi.fn(), snapshot: vi.fn(), earlier: vi.fn(), objectives: vi.fn(),
     quests: vi.fn(), categories: vi.fn(), towers: vi.fn(), findQuest: vi.fn(), loadQuestMap: vi.fn(), artwork: vi.fn(),
 }));
 vi.mock("@/auth", () => ({ auth: mocks.auth }));
 vi.mock("@/lib/auth-helpers", () => ({ getUserPlayerWithAlliance: mocks.player }));
 vi.mock("@/lib/explorer-quest-runs/server", () => ({
-    getMyRunPortraits: mocks.portraits,
+    getMyRunPreviews: mocks.previews,
     listMyExplorerRuns: mocks.runs, listMyArchivedExplorerRuns: mocks.archived, getMyExplorerRunSnapshot: mocks.snapshot,
 }));
 vi.mock("@/app/actions/explorer-quest-runs", () => ({ revokeExplorerRunShare: mocks.revoke }));
@@ -65,7 +65,7 @@ beforeEach(() => {
     mocks.player.mockResolvedValue({ id: "active-profile", ingameName: "Summoner", discordId: "private-account" });
     mocks.runs.mockResolvedValue([]);
     mocks.archived.mockResolvedValue([]);
-    mocks.portraits.mockResolvedValue(new Map());
+    mocks.previews.mockResolvedValue(new Map());
     mocks.earlier.mockResolvedValue([]);
     mocks.objectives.mockResolvedValue([{ id: "o", title: "Authored challenge" }]);
     mocks.towers.mockResolvedValue([{ id: "tower", name: "Rising Tower", blockNumbers: [2, 4], capturedBlockNumbers: [4] }]);
@@ -85,7 +85,7 @@ describe("My Plans", () => {
         expect(html).toContain("as a guest");
         expect(mocks.player).not.toHaveBeenCalled();
         expect(mocks.runs).not.toHaveBeenCalled();
-        expect(mocks.portraits).not.toHaveBeenCalled();
+        expect(mocks.previews).not.toHaveBeenCalled();
         expect(mocks.archived).not.toHaveBeenCalled();
         expect(mocks.earlier).not.toHaveBeenCalled();
         expect(mocks.quests).not.toHaveBeenCalled();
@@ -95,7 +95,7 @@ describe("My Plans", () => {
         mocks.player.mockResolvedValue(null);
         expect(await page()).toContain("A player profile is required");
         expect(mocks.runs).not.toHaveBeenCalled();
-        expect(mocks.portraits).not.toHaveBeenCalled();
+        expect(mocks.previews).not.toHaveBeenCalled();
         expect(mocks.archived).not.toHaveBeenCalled();
         expect(mocks.earlier).not.toHaveBeenCalled();
     });
@@ -110,16 +110,17 @@ describe("My Plans", () => {
         expect(html).toContain("Keep my team");
         expect(html).toContain("Sharing enabled");
         expect(html).toContain('href="/planning/quests/saved/archive"');
+        expect(html).toContain("View summary");
         expect(html).not.toMatch(/run=archive|secret-link|hidden-map|objective:hidden|No saved Explorer runs yet/);
         expect(mocks.objectives).not.toHaveBeenCalled();
         expect(mocks.findQuest).not.toHaveBeenCalled();
         expect(mocks.artwork).not.toHaveBeenCalled();
-        expect(mocks.portraits).not.toHaveBeenCalled();
+        expect(mocks.previews).not.toHaveBeenCalled();
         expect(mocks.loadQuestMap).not.toHaveBeenCalled();
         expect(mocks.snapshot).not.toHaveBeenCalled();
     });
 
-    it("skips the portrait lookup when only recovery links are available", async () => {
+    it("skips the preview lookup when only recovery links are available", async () => {
         mocks.runs.mockResolvedValue([
             { ...summary, id: "removed", ref: { kind: "quest", questId: "gone" } },
             { ...summary, id: "hidden", scopeKey: "objective:hidden" },
@@ -127,26 +128,29 @@ describe("My Plans", () => {
         const html = await page();
         expect(html).toContain('href="/planning/quests/saved/removed"');
         expect(html).toContain('href="/planning/quests/saved/hidden"');
-        expect(html).not.toContain("data-run-picks");
-        expect(mocks.portraits).not.toHaveBeenCalled();
+        expect(html).not.toMatch(/data-run-picks| picked|Continue/);
+        expect(mocks.previews).not.toHaveBeenCalled();
     });
 
-    it("shows each run's own picks, names every champion across paths and leaves empty runs compact", async () => {
+    it("shows active portraits and names additional champions saved on other paths separately", async () => {
         const second = { ...summary, id: "second", title: "Right path" };
         const empty = { ...summary, id: "empty", title: "Undecided" };
         mocks.runs.mockResolvedValue([summary, second, empty]);
         const names = ["Kate Bishop", "Wasp", "Hulk", "Black Cat", "Quake", "Thor", "Odin"];
         const picks = names.map((name, index) => ({ id: index + 1, name, imageUrl: `/champions/pick-${index}.png` }));
-        mocks.portraits.mockResolvedValue(new Map<string, RunPortrait[]>([
-            [second.id, [{ id: 8, name: "Iron Man", imageUrl: null }]],
-            [summary.id, picks],
-            [empty.id, []],
+        mocks.previews.mockResolvedValue(new Map<string, RunPreview>([
+            [second.id, { picks: [{ id: 8, name: "Iron Man", imageUrl: null }], otherPicks: [] }],
+            [summary.id, {
+                picks, progress: { picked: 8, total: 13 },
+                otherPicks: [{ id: 9, name: "Tigra", imageUrl: "/champions/tigra.png" }],
+            }],
+            [empty.id, { picks: [], otherPicks: [] }],
         ]));
         const [group] = savedGroups(await page());
         const row = (id: string) => group.querySelector(`a[href="/quests/variant?plan=1&run=${id}"]`)!.closest("[data-run-row]")!;
         const preview = row(summary.id).querySelector('[data-run-picks][role="img"]')!;
-        expect(preview.getAttribute("aria-label")).toContain("across all paths");
-        expect(preview.getAttribute("aria-label")).toContain(names.join(", "));
+        expect(preview.getAttribute("aria-label")).toBe(`Current path · ${names.join(", ")}. Other paths · Tigra`);
+        expect(preview.textContent).toContain("1 on other paths");
         expect(preview.querySelectorAll("[data-run-pick]")).toHaveLength(5);
         const images = [...preview.querySelectorAll("img")];
         expect(images).toHaveLength(5);
@@ -157,15 +161,57 @@ describe("My Plans", () => {
         expect(preview.textContent).toContain("+2");
         const open = row(summary.id).querySelector('a[href^="/quests/"]')!;
         expect(preview.id).toBeTruthy();
-        expect(open.getAttribute("aria-describedby")?.split(" ")).toEqual([group.querySelector("ul")?.getAttribute("aria-labelledby"), preview.id]);
+        const ids = open.getAttribute("aria-describedby")!.split(" ");
+        expect(ids[0]).toBe(group.querySelector("ul")?.getAttribute("aria-labelledby"));
+        expect(open.querySelector(`#${ids[1]}`)?.textContent).toBe("Counters picked for 8 of 13 fights on the current path");
+        expect(ids[2]).toBe(preview.id);
         const fallback = row(second.id).querySelector("[data-run-picks]")!;
-        expect(fallback.getAttribute("aria-label")).toContain("Iron Man");
+        expect(fallback.getAttribute("aria-label")).toBe("Saved picks · Iron Man");
         expect(fallback.querySelector("[data-run-pick]")?.textContent).toBe("IM");
         expect(fallback.querySelector("img")).toBeNull();
         expect(fallback.textContent).not.toContain("+");
         expect(row(empty.id).querySelector("[data-run-picks]")).toBeNull();
         expect(mocks.loadQuestMap).not.toHaveBeenCalled();
         expect(mocks.snapshot).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        [{ picked: 0, total: 13 }, "Continue", "0 / 13 picked"],
+        [{ picked: 8, total: 13 }, "Continue", "8 / 13 picked"],
+        [{ picked: 13, total: 13 }, "Open", "All 13 picked"],
+        [{ picked: 0, total: 0 }, "Open", null],
+        [undefined, "Open", null],
+    ] as const)("shows verified progress %j with a %s action and a separate summary", async (progress, action, label) => {
+        mocks.runs.mockResolvedValue([summary]);
+        if (progress) mocks.previews.mockResolvedValue(new Map<string, RunPreview>([
+            [summary.id, { progress, picks: [], otherPicks: [] }],
+        ]));
+        const [group] = savedGroups(await page());
+        const open = group.querySelector('a[href="/quests/variant?plan=1&run=first"]')!;
+        expect(open.getAttribute("aria-label")).toBe(`${action} run · Left path`);
+        expect(open.textContent).toContain(action);
+        if (label) expect(open.textContent).toContain(label);
+        else expect(open.textContent).not.toContain("picked");
+        expect(group.textContent).not.toMatch(/complete|finished|details/i);
+        const readOnly = group.querySelector('a[href="/planning/quests/saved/first"]')!;
+        expect(readOnly.textContent).toBe("Summary");
+        expect(readOnly.getAttribute("aria-label")).toBe("Summary for Left path");
+    });
+
+    it("keeps off-path picks visible without implying the active path has a team", async () => {
+        mocks.runs.mockResolvedValue([summary]);
+        mocks.previews.mockResolvedValue(new Map<string, RunPreview>([
+            [summary.id, {
+                progress: { picked: 0, total: 8 }, picks: [],
+                otherPicks: [{ id: 8, name: "Iron Man", imageUrl: null }, { id: 9, name: "Thor", imageUrl: null }],
+            }],
+        ]));
+        const [group] = savedGroups(await page());
+        expect(group.textContent).toContain("0 / 8 picked");
+        expect(group.querySelector("[data-run-pick]")).toBeNull();
+        const picks = group.querySelector("[data-run-picks]")!;
+        expect(picks.textContent).toBe("2 on other paths");
+        expect(picks.getAttribute("aria-label")).toBe("Other paths · Iron Man, Thor");
     });
 
     it("distinguishes identical round and run names across special quest chapters", async () => {
@@ -239,9 +285,9 @@ describe("My Plans", () => {
         expect(html).not.toMatch(/run=invalid|run=hidden|run=removed|private-account|private-version|active-profile|native-map-hash|objective:hidden|hidden-map/);
         expect(mocks.findQuest).not.toHaveBeenCalledWith("hidden-map");
         expect(mocks.runs).toHaveBeenCalledTimes(1);
-        expect(mocks.portraits).toHaveBeenCalledTimes(1);
-        expect(mocks.portraits).toHaveBeenCalledWith(expect.arrayContaining(available));
-        expect(mocks.portraits.mock.calls[0][0]).toHaveLength(available.length);
+        expect(mocks.previews).toHaveBeenCalledTimes(1);
+        expect(mocks.previews).toHaveBeenCalledWith(expect.arrayContaining(available));
+        expect(mocks.previews.mock.calls[0][0]).toHaveLength(available.length);
         expect(mocks.objectives).toHaveBeenCalledTimes(1);
         expect(mocks.objectives).toHaveBeenCalledWith(expect.objectContaining({
             where: expect.objectContaining({ isVisible: true, questPlan: { status: "VISIBLE" } }),
@@ -346,7 +392,7 @@ describe("My Plans", () => {
         expect(mocks.findQuest).not.toHaveBeenCalled();
         expect(mocks.runs).not.toHaveBeenCalled();
         expect(mocks.archived).not.toHaveBeenCalled();
-        expect(mocks.portraits).not.toHaveBeenCalled();
+        expect(mocks.previews).not.toHaveBeenCalled();
         const host = document.createElement("div");
         host.innerHTML = html;
         const technical = host.querySelector<HTMLDetailsElement>("details[data-technical]")!;
@@ -376,7 +422,7 @@ describe("My Plans", () => {
         expect(host.textContent).toContain("9.2.4 · The test map");
         expect(host.textContent).toContain("Path 3");
         expect(host.textContent).toContain("2 of 9 fights");
-        expect(host.querySelector('a[href="/quests/variant?plan=1&run=first"]')?.textContent).toContain("Open run");
+        expect(host.querySelector('a[href="/quests/variant?plan=1&run=first"]')?.textContent).toContain("Continue");
         const active = host.querySelectorAll('[data-fights="route"] [data-saved-fight]');
         expect(active).toHaveLength(2);
         expect(active[0].textContent).toContain("Medusa");
@@ -394,6 +440,26 @@ describe("My Plans", () => {
         expect(alternate.textContent).toContain("Wolverine");
         expect(alternate.querySelector("[data-fight-number]")).toBeNull();
         expect(host.querySelector("[data-synergies]")?.textContent).toMatch(/Wasp.*5★/);
+    });
+
+    it("counts only current path counters in the summary, even with other saved assignments", async () => {
+        const route = {
+            title: "Test map", fightCount: 2,
+            fights: [
+                { id: "encounter-A", number: 1 }, { id: "encounter-B", number: null }, { id: "encounter-C", number: 2 },
+            ],
+        };
+        mocks.snapshot.mockResolvedValueOnce({
+            ...saved, route, selections: {
+                ...saved.selections, "encounter-A": { ...saved.selections["encounter-A"], counter: null },
+            },
+        }).mockResolvedValueOnce({ ...saved, route });
+        const partial = (await savedDetails()).host;
+        expect(partial.textContent).toContain("1 of 2 fights picked");
+        expect(partial.querySelector('a[href*="plan=1"]')?.textContent).toContain("Continue");
+        const full = (await savedDetails()).host;
+        expect(full.textContent).toContain("2 of 2 fights picked");
+        expect(full.querySelector('a[href*="plan=1"]')?.textContent).toContain("Open run");
     });
 
     it("preserves exact owner recovery data without inventing route positions or reopening a stale map", async () => {

@@ -66,7 +66,7 @@
   white-space: nowrap;
 }
 
-.profile:hover, .details:hover {
+.profile:hover, .summary:hover {
   color: white;
 }
 
@@ -146,17 +146,24 @@
 
 .open, .unavailable {
   min-width: 0;
-  padding-inline: 16px 14px;
   color: #ebf4ff;
 }
 
 .list .open {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  /* Keep both actions aligned with the title even when picks use a second row. */
-  grid-row: 1 / span 2;
+  /* Reserve the top right cell for Summary and use the full width below. */
+  grid-column: 1 / -1;
+  grid-row: 1 / span 3;
+  grid-template-columns: subgrid;
   grid-template-rows: subgrid;
-  column-gap: 12px;
+}
+
+.heading, .unavailable {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-inline: 16px 12px;
 }
 
 .openAction {
@@ -169,7 +176,7 @@
   font-weight: 600;
 }
 
-.open:hover, .details:hover {
+.open:hover, .summary:hover {
   background: #102539;
 }
 
@@ -194,16 +201,43 @@
   font-weight: 400;
 }
 
-.picks {
+.progress, .picks {
   grid-column: 1 / -1;
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 5px;
-  padding-bottom: 11px;
+  padding: 0 16px 11px;
   color: #b2c8dc;
   font-size: 12px;
   font-weight: 600;
+}
+
+.progress {
+  gap: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.track {
+  flex: 1;
+  height: 4px;
+  border-radius: 2px;
+  background: #23384d;
+}
+
+.track span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: #51c7d7;
+}
+
+.picks {
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.other {
+  color: #99aec3;
+  font-weight: 400;
 }
 
 .portrait {
@@ -225,15 +259,17 @@
   object-fit: cover;
 }
 
-.details {
+.summary {
+  grid-column: 2;
+  grid-row: 1;
   position: relative;
-  padding: 0 16px;
+  padding: 0 14px;
   font-size: 13px;
   font-weight: 500;
   color: #b3cbe0;
 }
 
-.details::before {
+.summary::before {
   content: "";
   position: absolute;
   left: 0;
@@ -253,7 +289,7 @@
     padding-inline: 9px;
     font-size: 12px;
   }
-  .details {
-    padding-inline: 12px;
+  .summary {
+    padding-inline: 10px;
   }
 }

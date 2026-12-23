@@ -1,85 +1,120 @@
+import type { z } from "zod";
 import { getUserPlayerWithAlliance } from "../auth-helpers";
 import { getChampionImageUrl } from "../championHelper";
+import { planSourceKey } from "../explorer-planning/graph";
+import { findPlanGuide } from "../explorer-planning/guide-rules";
+import { loadPlanGuides } from "../explorer-planning/guides";
+import { loadPlanSource } from "../explorer-planning/source";
 import { prisma } from "../prisma";
-import { runIdSchema } from "./state";
-import type { RunPortrait, RunSummary } from "./types";
+import { verifyPinnedRoute } from "./records";
+import { previewSchema, runIdSchema } from "./state";
+import type { RunPortrait, RunPreview, RunSummary } from "./types";
 
 export function runPortraitUrl(images: unknown): string | null {
   const url = getChampionImageUrl(images, "64");
   return /^(?:https:\/\/|\/(?![\\/]))/.test(url) ? url : null;
 }
 
-type Projection = Pick<RunSummary, "id" | "revision"> & {
-  counters: unknown;
-  prefights: unknown;
-  synergies: unknown;
-};
+type PreviewState = z.infer<typeof previewSchema>;
+type Projection = Pick<RunSummary, "id" | "revision"> & PreviewState;
 
-function isId(value: unknown): value is number {
-  return typeof value === "number" && Number.isInteger(value) && value > 0 && value <= 2147483647;
+function previewTeam({ assignments, synergies }: PreviewState, encounters: { id: string }[]) {
+  const counters: number[] = [], prefights: number[] = [];
+  for (const { id } of encounters) {
+    const [counter, prefight] = assignments[id] ?? [];
+    if (counter) counters.push(counter);
+    if (prefight) prefights.push(prefight);
+  }
+  const active = new Set([...counters, ...prefights, ...synergies]);
+  const other = new Set<number>();
+  for (const pair of Object.values(assignments)) {
+    for (const id of pair) if (id && !active.has(id)) other.add(id);
+  }
+  return {
+    active: [...active], other: [...other].sort((a, b) => a - b),
+    progress: { picked: counters.length, total: encounters.length },
+  };
 }
 
-function ids(value: unknown): number[] {
-  return Array.isArray(value) ? value.filter(isId) : [];
-}
-
-/** Owner-only decoration for already visible summaries. A stale run or a missing
- * portrait must never block the list or expose a different revision's team. */
-export async function getMyRunPortraits(runs: readonly RunSummary[]): Promise<Map<string, RunPortrait[]>> {
+/** Owner-only decoration of already visible summaries. Never interpret a stale
+ * route's inactive picks as the current team. */
+export async function getMyRunPreviews(runs: readonly RunSummary[]): Promise<Map<string, RunPreview>> {
   if (!runs.length) return new Map();
   try {
     const player = await getUserPlayerWithAlliance();
     if (!player) return new Map();
-    const revisions = new Map<string, number>();
-    for (const { id, revision } of runs) {
-      if (runIdSchema.safeParse(id).success && isId(revision)) revisions.set(id, revision);
+    const requested = new Map<string, RunSummary>();
+    for (const run of runs) {
+      if (runIdSchema.safeParse(run.id).success && Number.isInteger(run.revision) &&
+          run.revision > 0 && run.revision <= 2147483647) requested.set(run.id, run);
     }
-    if (!revisions.size) return new Map();
+    if (!requested.size) return new Map();
 
-    // One bound parameter for all (id, revision) pairs. Project only numbers
-    // across every saved branch, without transferring picks or route state.
-    const requested = [...revisions].map(([id, revision]) => ({ id, revision }));
+    // Project only route choices, their digest and champion IDs. In each
+    // [counter, pre-fight] pair null means unassigned, false fails validation.
+    // Imports need a full original-plan check, reserved for the details page.
+    const wanted = [...requested.values()].map(({ id, revision, ref, scopeKey, sourceVersion }) =>
+      ({ id, revision, ref, scopeKey, sourceVersion, sourceKey: planSourceKey(ref) }));
     const rows = await prisma.$queryRaw<Projection[]>`
-      SELECT r.id, r.revision,
-        jsonb_path_query_array(r.state,
-          'strict $.selections.* ? (exists(@.counter.championId)).counter.championId ? (@.type() == "number")') AS counters,
-        jsonb_path_query_array(r.state,
-          'strict $.selections.* ? (exists(@.prefight.championId)).prefight.championId ? (@.type() == "number")') AS prefights,
-        jsonb_path_query_array(r.state, 'strict $.synergyChampionIds[*] ? (@.type() == "number")') AS synergies
-      FROM jsonb_to_recordset(${JSON.stringify(requested)}::jsonb) AS wanted(id text, revision integer)
-      JOIN "ExplorerQuestRun" r ON r.id = wanted.id AND r.revision = wanted.revision
-      WHERE r."playerId" = ${player.id}
+      SELECT r.id, r.revision, r.state->'choices' AS choices, r.state->>'ruleDigest' AS "ruleDigest",
+        r.state->'synergyChampionIds' AS synergies,
+        COALESCE((SELECT jsonb_object_agg(key, jsonb_build_array(
+          CASE WHEN value->'counter' = 'null'::jsonb THEN NULL
+            WHEN jsonb_typeof(value#>'{counter,championId}') = 'number' THEN value#>'{counter,championId}'
+            ELSE 'false'::jsonb END,
+          CASE WHEN value->'prefight' = 'null'::jsonb THEN NULL
+            WHEN jsonb_typeof(value#>'{prefight,championId}') = 'number' THEN value#>'{prefight,championId}'
+            ELSE 'false'::jsonb END
+        )) FROM jsonb_each(r.state->'selections')), '{}'::jsonb) AS assignments
+      FROM jsonb_to_recordset(${JSON.stringify(wanted)}::jsonb) AS w(
+        id text, revision integer, ref jsonb, "scopeKey" text, "sourceVersion" text, "sourceKey" text)
+      JOIN "ExplorerQuestRun" r ON r.id = w.id AND r.revision = w.revision
+        AND r."sourceRef" = w.ref AND r."sourceKey" = w."sourceKey"
+        AND r."scopeKey" = w."scopeKey" AND r."sourceVersion" = w."sourceVersion"
+      WHERE r."playerId" = ${player.id} AND r."importedFromId" IS NULL
         AND r.state->'version' = '1'::jsonb
         AND jsonb_typeof(r.state->'selections') = 'object'
-        AND jsonb_typeof(r.state->'synergyChampionIds') = 'array'
     `;
 
-    const teams = new Map<string, number[]>();
-    const allIds = new Set<number>();
-    for (const row of rows) {
-      if (revisions.get(row.id) !== row.revision) continue;
-      // Encounter keys have no route order without a map. Break ties by
-      // champion ID and keep the player's explicit synergy ordering.
-      const team = new Set([
-        ...ids(row.counters).sort((a, b) => a - b),
-        ...ids(row.prefights).sort((a, b) => a - b),
-        ...ids(row.synergies),
-      ]);
-      for (const id of team) allIds.add(id);
-      if (team.size) teams.set(row.id, [...team]);
-    }
-    if (!allIds.size) return new Map();
-
-    const champions = await prisma.champion.findMany({
-      where: { id: { in: [...allIds] }, isPlayable: true },
-      select: { id: true, name: true, images: true },
+    const teams = new Map<string, ReturnType<typeof previewTeam>>();
+    const valid = rows.flatMap(row => {
+      const run = requested.get(row.id);
+      if (!run || run.revision !== row.revision) return [];
+      const state = previewSchema.safeParse(row);
+      return state.success ? [{ run, state: state.data }] : [];
     });
+    // Keep only one map in memory, even with many runs on many maps.
+    for (const [key, group] of Map.groupBy(valid, ({ run }) => planSourceKey(run.ref))) {
+      const { ref } = group[0].run;
+      const source = await loadPlanSource(ref, { portraits: false }).catch(() => null);
+      if (!source || source.key !== key) continue;
+      const guides = await loadPlanGuides(source, { db: prisma }).catch(() => []);
+      const known = new Set(source.encounters.map(e => e.id));
+      for (const { run, state } of group) {
+        const guide = findPlanGuide(guides, run.scopeKey);
+        if (!guide || source.version !== run.sourceVersion) continue;
+        if (Object.keys(state.assignments).some(id => !known.has(id))) continue;
+        try {
+          const route = verifyPinnedRoute(source, guide, state, { state: { ruleDigest: state.ruleDigest } });
+          teams.set(run.id, previewTeam(state, route.encounters));
+        } catch {
+          // A changed rule or invalid branch affects only this saved revision.
+        }
+      }
+    }
+
+    const ids = new Set([...teams.values()].flatMap(team => [...team.active, ...team.other]));
+    const champions = ids.size ? await prisma.champion.findMany({
+      where: { id: { in: [...ids] }, isPlayable: true },
+      select: { id: true, name: true, images: true },
+    }).catch(() => []) : [];
     const portraits = new Map<number, RunPortrait>();
     for (const { id, name, images } of champions) {
       portraits.set(id, { id, name, imageUrl: runPortraitUrl(images) });
     }
+    const picks = (team: number[]) => team.flatMap(id => portraits.get(id) ?? []);
     return new Map([...teams].map(([id, team]) => [
-      id, team.flatMap(championId => portraits.get(championId) ?? []),
+      id, { picks: picks(team.active), otherPicks: picks(team.other), progress: team.progress },
     ]));
   } catch {
     // Saved run links and private recovery remain usable if this optional read fails.

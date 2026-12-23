@@ -14,7 +14,7 @@ function invalid(message: string): never {
 }
 
 /** Only an actual walk can become active. Inactive picks remain private draft memory. */
-export function resolveRunRoute(source: PlanSource, guide: PlanGuide, progress: RunProgress) {
+export function resolveRunRoute(source: PlanSource, guide: PlanGuide, progress: Pick<RunProgress, "choices">) {
   try {
     return resolveRoute(source, { choices: progress.choices, rules: guide.rules, strict: true });
   } catch (error) {
