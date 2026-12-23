@@ -9,7 +9,7 @@ import { getPresetLabel } from "@/lib/explorer-planning/guide-presets";
 import { publicText } from "@/lib/explorer-planning/guide-projection";
 import { questSourceLabels, towerSourceLabels } from "@/lib/explorer-planning/route-title";
 import { compactRunTitle } from "@/lib/explorer-quest-runs/title";
-import { listMyArchivedExplorerRuns, listMyExplorerRuns } from "@/lib/explorer-quest-runs/server";
+import { getMyRunPortraits, listMyArchivedExplorerRuns, listMyExplorerRuns } from "@/lib/explorer-quest-runs/server";
 import { prisma } from "@/lib/prisma";
 import { explorerPlanHref, hasExactLegacyScope, legacyScopeSelect, personalQuestHref, savedRunHref } from "@/lib/quest-plan-links";
 import { SavedRuns, SavedRunsHeader, type RunGroup } from "./saved-runs";
@@ -47,7 +47,7 @@ async function loadRuns(): Promise<RunGroup[]> {
         groups.set(key, group);
     }
 
-    return [...groups.values()].map(group => {
+    const resolved = [...groups.values()].map(group => {
         const { ref, scopeKey } = group[0];
         const objective = getPresetLabel(scopeKey) ?? labels.get(scopeKey);
         let source: ReturnType<typeof questSourceLabels> | null = null;
@@ -67,6 +67,13 @@ async function loadRuns(): Promise<RunGroup[]> {
                 }
             }
         }
+        return { group, ref, objective, source, art };
+    });
+
+    // Keep unavailable maps and unpublished guides out of the picks lookup.
+    const available = resolved.flatMap(({ group, source }) => source ? group : []);
+    const portraits = available.length ? await getMyRunPortraits(available) : null;
+    return resolved.map(({ group, ref, objective, source, art }) => {
         const prefix = objective ? publicText(objective.shortTitle) || objective.title : source?.title;
         const siblings = new Set(group.map(run => run.title));
         return {
@@ -79,6 +86,7 @@ async function loadRuns(): Promise<RunGroup[]> {
                 // Keep private recovery and the full title for unavailable maps or guides.
                 href: source ? explorerPlanHref(ref, { run: run.id }) : null,
                 savedHref: savedRunHref(run.id),
+                picks: portraits?.get(run.id) ?? [],
                 title: source && prefix ? compactRunTitle(run.title, prefix, siblings) : run.title,
                 updated: new Date(run.updatedAt),
             })),

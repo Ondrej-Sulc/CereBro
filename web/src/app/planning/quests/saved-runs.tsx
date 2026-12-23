@@ -1,6 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { Castle, ChevronRight, MapPinned, Target } from "lucide-react";
+import type { RunPortrait } from "@/lib/explorer-quest-runs/types";
 import styles from "./saved-runs.module.css";
 
 export type RunGroup = {
@@ -14,10 +15,25 @@ export type RunGroup = {
         updated: Date;
         href: string | null;
         savedHref: string;
+        picks: RunPortrait[];
     }[];
 };
 
 const date = new Intl.DateTimeFormat("en", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+const visiblePicks = 5;
+
+function SavedPicks({ id, picks }: { id: string; picks: RunPortrait[] }) {
+    const description = `Saved picks across all paths · ${picks.map(pick => pick.name).join(", ")}`;
+    return <span id={id} className={styles.picks} data-run-picks role="img" aria-label={description} title={description}>
+        {picks.slice(0, visiblePicks).map(pick => (
+            <span key={pick.id} className={styles.portrait} data-run-pick>
+                {pick.imageUrl ? <Image src={pick.imageUrl} alt="" width={28} height={28} unoptimized/> :
+                    pick.name.split(/\s+/).slice(0, 2).map(word => word[0]).join("").toUpperCase()}
+            </span>
+        ))}
+        {picks.length > visiblePicks && <span>+{picks.length - visiblePicks}</span>}
+    </span>;
+}
 
 export function SavedRunsHeader({ profileName }: { profileName: string }) {
     return <header className={styles.header}>
@@ -46,7 +62,8 @@ export function SavedRuns({ groups }: { groups: RunGroup[] }) {
                     </p>}
                 </div>
                 <ul aria-labelledby={headingId}>
-                    {group.runs.map(run => {
+                    {group.runs.map((run, runIndex) => {
+                        const picksId = run.picks.length ? `${headingId}-picks-${runIndex}` : null;
                         const label = <span className={styles.label}>
                             <span data-run-title>{run.title}</span>
                             <time dateTime={run.updated.toISOString()}>{date.format(run.updated)}</time>
@@ -54,8 +71,9 @@ export function SavedRuns({ groups }: { groups: RunGroup[] }) {
                         return <li data-run-row className={styles.row} key={run.savedHref}>
                             {run.href ?
                                 <Link prefetch={false} href={run.href} className={styles.open}
-                                    aria-label={`Open run · ${run.title}`} aria-describedby={headingId}>
+                                    aria-label={`Open run · ${run.title}`} aria-describedby={picksId ? `${headingId} ${picksId}` : headingId}>
                                     {label}<span className={styles.openAction}>Open <ChevronRight size={15} aria-hidden="true"/></span>
+                                    {picksId && <SavedPicks id={picksId} picks={run.picks}/>}
                                 </Link> :
                                 <div className={styles.unavailable}>{label}</div>}
                             <Link prefetch={false} href={run.savedHref} className={styles.details}
