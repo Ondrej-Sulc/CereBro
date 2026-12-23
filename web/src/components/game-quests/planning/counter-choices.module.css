@@ -22,7 +22,7 @@
   color:#bed2e4;
   font-size:12px;
 }
-.change { margin-left:auto; font-size:12px; font-weight:600; }
+.change { margin-left:auto; font-size:12px; font-weight:600; white-space:nowrap; }
 button.change { min-height:44px; padding-inline:9px; color:#b5edfa; }
 button.change:hover { color:white; }
 .slotStars { white-space:nowrap; }

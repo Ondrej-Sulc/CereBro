@@ -105,6 +105,69 @@ function record(input:SaveRunInput,id:string):ExplorerRun {
 }
 
 describe("planning on the actual Explorer map", () => {
+  it("jumps to fight order and cycles through the remaining counters without advancing on pick", async () => {
+    const props = await fixture("a05_ch01_q01");
+    const draft = startDraft(props.source,props.guides[0],[]);
+    const fights = draft.route.encounters;
+    const pick = {championId:champion.id,stars:7};
+    for (const [index,fight] of fights.entries()) {
+      draft.selections[fight.id] = {counter:index === 0 || index === 2 ? null : pick, prefight:null, revivesUsed:0};
+    }
+    const run = record({...progressOf(draft),title:"In progress",profileId:"profile",ref:props.source.ref,
+      sourceVersion:props.source.version,scopeKey:"base"},"current");
+    await render(<PlanScreen {...props} location={{fight:fights[0].id}} workspace={{...props.workspace,run}}/>);
+    const count = '[aria-label$="show fight order"]';
+    const next = "[data-next-unassigned]";
+    expect(get(count).textContent).toBe(`${fights.length-2}/${fights.length} picked`);
+    expect(get(next).textContent).toBe("Next unassigned");
+    await tap(count);
+    expect(document.activeElement).toBe(get("[data-fight-order]"));
+    await tap(next);
+    expect(document.activeElement).toBe(get(`[data-focused-fight="${fights[2].id}"]`));
+    await tap(next);
+    expect(document.activeElement).toBe(get(`[data-focused-fight="${fights[0].id}"]`));
+    await openCatalog();
+    await tap('dialog [aria-label="Pick Owned fighter, 7 stars, owned rank 4"]');
+    expect(get("[data-focused-fight]").getAttribute("data-focused-fight")).toBe(fights[0].id);
+    await tap(next);
+    const lastFight = get(`[data-focused-fight="${fights[2].id}"]`);
+    const scroll = vi.fn();
+    lastFight.scrollIntoView = scroll;
+    await tap(count);
+    await tap(next);
+    expect(document.activeElement).toBe(lastFight);
+    expect(scroll).toHaveBeenCalledWith({block:"start"});
+    await openCatalog();
+    await tap('dialog [aria-label="Pick Owned fighter, 7 stars, owned rank 4"]');
+    expect(get(count).textContent).toBe(`${fights.length}/${fights.length} picked`);
+    expect(get('[aria-label="Run progress"] [role="status"]').textContent).toBe("All picked");
+    expect(document.querySelector(next)).toBeNull();
+    expect(actions.saveExplorerRun).not.toHaveBeenCalled();
+  });
+
+  it("saves a partial run from the progress bar and mirrors header save state", async () => {
+    const props = await fixture("me_wheelfate2025_1");
+    const save = '[aria-label="Run progress"] [data-plan-save]';
+    let finish!: () => void;
+    actions.saveExplorerRun.mockImplementationOnce((input:SaveRunInput) => new Promise(resolve => {
+      finish = () => resolve({ok:true,run:record(input,"partial")});
+    }));
+    await render(<PlanScreen {...props}/>);
+    expect(get('[aria-label="Run progress"]').textContent).toContain("0/13 picked");
+    await tap('[aria-label="Add one revive"]');
+    expect(get(save).textContent).toBe("Save");
+    await tap(save);
+    expect(get(save).textContent).toBe("Saving…");
+    expect(get(save).hasAttribute("disabled")).toBe(true);
+    await act(async () => finish());
+    expect(get(save).textContent).toBe("Saved");
+    expect(get(save).hasAttribute("disabled")).toBe(true);
+    expect(get("header [data-plan-save]").textContent).toBe("Saved");
+    await tap('[aria-label="Add one revive"]');
+    expect(get(save).hasAttribute("disabled")).toBe(false);
+    expect(actions.saveExplorerRun).toHaveBeenCalledOnce();
+  });
+
   it("shows a first-plan tip once and keeps the steps in Plan help without editing the run", async () => {
     const props = await fixture("a05_ch01_q01");
     const tip = 'header [aria-label="Dismiss planning tip"]';
@@ -280,6 +343,40 @@ describe("planning on the actual Explorer map", () => {
     await tap('[aria-label="Next fight"]');
     expect(document.querySelector(selector)).toBeNull();
     expect(get("[data-focused-fight]").textContent).not.toMatch(/Fight guide|Suggested tags/);
+  });
+
+  it("keeps modifiers above the visible strategy and saved pre-fight and revives below recommendations", async () => {
+    const props = await fixture("a05_ch01_q01");
+    const guide = props.guides[0];
+    const draft = startDraft(props.source,guide,[]);
+    const [fight] = draft.route.encounters;
+    guide.encounters[fight.id] = {
+      headline:"Bait the special",tips:"Punish on recovery",counterIds:[champion.id],videos:[],restrictions:{minStarLevel:6},
+    };
+    const run = record({...progressOf(draft),title:"Saved run",ref:props.source.ref,sourceVersion:props.source.version,
+      scopeKey:"base",profileId:"profile",selections:{
+        [fight.id]:{counter:{championId:champion.id,stars:7},prefight:{championId:manual.id,stars:7},revivesUsed:1},
+      }},"saved");
+    await render(<PlanScreen {...props} workspace={{...props.workspace,run,runs:[run]}}/>);
+    const panel = get("[data-focused-fight]");
+    const [nodes,strategy] = panel.querySelectorAll<HTMLDetailsElement>(":scope > details");
+    expect(nodes.querySelector("summary")?.textContent).toMatch(/^Node modifiers · [1-9]\d*$/);
+    expect(nodes.open).toBe(false);
+    expect(strategy.open).toBe(true);
+    expect(strategy.textContent).toContain("Punish on recovery");
+    const sections = [
+      panel.querySelector("h2")!, [...panel.querySelectorAll("p")].find(p => p.textContent === "6★+")!,
+      nodes, strategy, get('[data-kind="counter"]'), get('[aria-label="Recommended counters"]'),
+      get('[aria-label="Additional preparation"] [aria-label^="Change pre-fight"]'),
+      get('[aria-label="Additional preparation"] [aria-label="Add one revive"]'),
+    ];
+    for (const [index,element] of sections.slice(1).entries()) {
+      expect(sections[index].compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
+    await tap("[data-focused-fight] details > summary");
+    expect(nodes.open).toBe(true);
+    expect(strategy.open).toBe(true);
+    expect(get("[data-plan-save]").textContent).toBe("Saved");
   });
 
   it("puts the matched strategy before both the counter action and grid without touching saved picks", async () => {
@@ -1040,6 +1137,7 @@ describe("planning on the actual Explorer map", () => {
     expect(document.querySelector('header [aria-label^="My runs"],header [aria-label="Share this run"]')).toBeNull();
     expect(get('header a[href*="plan=1"]').getAttribute("href")).toBe(source.explorerHref + "?plan=1&objective=base");
     expect(get("header").textContent).toContain("Run shared");
+    expect(document.querySelector('[aria-label="Run progress"]')).toBeNull();
     expect(get("header").textContent).not.toContain("Choose counter");
     expect(document.querySelector('header [aria-label="Dismiss planning tip"]')).toBeNull();
     const before = order();
@@ -1134,7 +1232,9 @@ describe("planning on the actual Explorer map", () => {
     await tap('[aria-label="Add one revive"]');
     const url = window.location.href;
     const write = vi.spyOn(Storage.prototype,"setItem").mockImplementation(() => { throw new Error("Quota exceeded"); });
-    await tap("[data-plan-save]");
+    const save = '[aria-label="Run progress"] [data-plan-save]';
+    expect(get(save).textContent).toBe("Sign in to save");
+    await tap(save);
     expect(write).toHaveBeenCalledOnce();
     expect(window.location.href).toBe(url);
     expect(get('[role="alert"]').textContent).toContain("Your edits are still here");

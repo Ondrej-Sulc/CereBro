@@ -192,18 +192,17 @@ function CurrentFight({ planner, champions, scene, focusMap, choose, show, count
   if (!focused) return <p className={s.empty}>This route has no recorded fights. You can still save the route.</p>;
   const index = route.encounters.indexOf(focused);
   const showPrefight = !!prefight || (guide.allowPrefights && !readOnly && (!planner.solo || !!counter));
+  const showRevives = !readOnly || revivesUsed > 0;
   function openPicker(kind:Picker) {
     setPreview(null);
     choose(kind);
   }
-  const prefightSlot = showPrefight && <PickSlot role="prefight" selected={prefight}
-    champion={prefight ? champions.get(prefight.championId) : undefined} planner={planner} choose={openPicker}/>;
   const choosingCounter = !counter && !readOnly;
   const previous = route.encounters[index-1], next = route.encounters[index+1];
   const requirements = restrictionLabels(guide.encounters[focused.id]?.restrictions);
   const wheel = wheelFightRequirement(guide,focused.id);
   const stopsHere = guide.rules.endEncounterId === focused.id;
-  return <section className={s.focused} data-focused-fight={focused.id}>
+  return <section className={s.focused} data-focused-fight={focused.id} tabIndex={-1}>
     <div className={s.fightNav}>
       <span>{focused.kind === "floor" ? `Floor ${focused.floorNumber}` : `Fight ${index+1} of ${route.encounters.length}`}</span>
       {stopsHere ? <small><Flag size={12}/>Finish</small> : focused.boss && <small>Boss</small>}
@@ -219,26 +218,28 @@ function CurrentFight({ planner, champions, scene, focusMap, choose, show, count
     </div>
     {wheel && <p className={s.rules}>{wheel}</p>}
     {requirements.length > 0 && <p className={s.rules}>{requirements.join(" · ")}</p>}
+    <NodeReader planner={planner} scene={scene} focusMap={focusMap} fight={focused}/>
     <FightGuide key={"guide:"+(planner.advice?.key ?? guide.scopeKey)} planner={planner} champions={champions}/>
     {!choosingCounter && <div className={`${s.pickSlots} ${c.slots}`}>
       <PickSlot role="counter" selected={counter} champion={counter ? champions.get(counter.championId) : undefined}
         planner={planner} choose={openPicker} trigger={counterTrigger} onRemove={() => {restore.current = true;setPreview(null);}}
         rarityOpen={preview === "assigned"} setRarityOpen={open => setPreview(open ? "assigned" : null)}/>
-      {prefight && prefightSlot}
     </div>}
     <CounterChoices key={planner.advice?.key ?? guide.scopeKey} planner={planner}
       preview={typeof preview === "number" ? preview : null} setPreview={setPreview}
       champions={champions} trigger={counterTrigger} browse={choosingCounter ? owned => openPicker(owned ? "roster" : "counter") : undefined}/>
-    {(choosingCounter || !prefight) && showPrefight && <div className={`${s.pickSlots} ${c.slots}`}>{prefightSlot}</div>}
-    <NodeReader planner={planner} scene={scene} focusMap={focusMap} fight={focused}/>
-    {(!readOnly || revivesUsed > 0) && <div className={s.revives}>
-      <ReviveOrbIcon className={s.reviveIcon}/>Revives
-      {!readOnly && <button type="button" aria-label="Remove one revive" disabled={!canEdit || revivesUsed <= 0}
-        onClick={() => updateFight(focused.id,{revivesUsed:revivesUsed-1})}><Minus size={13}/></button>}
-      <strong>{revivesUsed}</strong>
-      {!readOnly && <button type="button" aria-label="Add one revive" disabled={!canEdit || revivesUsed >= RUN_REVIVES_MAX}
-        onClick={() => updateFight(focused.id,{revivesUsed:revivesUsed+1})}><Plus size={13}/></button>}
-    </div>}
+    {(showPrefight || showRevives) && <section className={`${s.pickSlots} ${c.slots}`} aria-label="Additional preparation">
+      {showPrefight && <PickSlot role="prefight" selected={prefight}
+        champion={prefight ? champions.get(prefight.championId) : undefined} planner={planner} choose={openPicker}/>}
+      {showRevives && <div className={s.revives}>
+        <ReviveOrbIcon className={s.reviveIcon}/>Revives
+        {!readOnly && <button type="button" aria-label="Remove one revive" disabled={!canEdit || revivesUsed <= 0}
+          onClick={() => updateFight(focused.id,{revivesUsed:revivesUsed-1})}><Minus size={13}/></button>}
+        <strong>{revivesUsed}</strong>
+        {!readOnly && <button type="button" aria-label="Add one revive" disabled={!canEdit || revivesUsed >= RUN_REVIVES_MAX}
+          onClick={() => updateFight(focused.id,{revivesUsed:revivesUsed+1})}><Plus size={13}/></button>}
+      </div>}
+    </section>}
   </section>;
 }
 
@@ -266,7 +267,7 @@ export function FightPanel({ planner, scene, focusMap, panelRef }: Props) {
         counterPicker={dialog === "counter" || dialog === "roster"}
         scene={scene} focusMap={focusMap} choose={choose} show={show}/>
     </div>
-    {route.encounters.length > 0 && <div className={s.order}>
+    {route.encounters.length > 0 && <div className={s.order} data-fight-order tabIndex={-1}>
       <div className={s.listTitle}><h2>Fight order</h2><span>{picked} / {route.encounters.length} picked</span>
         {revives > 0 && <span>{revives} revives</span>}</div>
       <ol>

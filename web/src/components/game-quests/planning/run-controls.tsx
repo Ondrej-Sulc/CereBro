@@ -155,15 +155,23 @@ function QuestHeading({ source }: Pick<Planner,"source">) {
   </div>;
 }
 
+export function SaveRunButton({ planner, compact = false }: { planner:Planner; compact?:boolean }) {
+  const { saved, draft, busy, profileId, canSave, save } = planner;
+  const isSaved = !!saved && !draft.dirty;
+  const label = busy ? "Saving…" : !profileId ? "Sign in to save" : isSaved ? "Saved"
+    : draft.createKey && planner.notice?.recover ? "Retry save" : compact ? "Save" : "Save run";
+  return <button type="button" className={`${s.primary} ${h.save}`} disabled={!canSave} onClick={() => void save()}
+    data-plan-save data-saved={isSaved} aria-live="polite">
+    {isSaved ? <Check size={18}/> : !compact && <Save size={17}/>}{label}
+  </button>;
+}
+
 function RunActions({ planner, onRuns, onShare }: { planner:Planner; onRuns:()=>void; onShare:()=>void }) {
-  const { source, saved, readOnly, canEdit, canSave, canShare, profileId, busy, guide, draft, save } = planner;
+  const { source, saved, readOnly, canEdit, canShare, guide, draft } = planner;
   const base = guide.scopeKey === "base" ? source.title : labelOf(guide);
   const suffix = / · (Run \d+)$/.exec(draft.title);
   const name = suffix && draft.title === base.slice(0, RUN_TITLE_MAX - suffix[0].length) + suffix[0]
     ? suffix[1] : draft.title;
-  const isSaved = !!saved && !draft.dirty;
-  const saveLabel = busy ? "Saving…" : !profileId ? "Sign in to save" : isSaved ? "Saved"
-    : draft.createKey && planner.notice?.recover ? "Retry save" : "Save run";
   return <div className={h.actions}>
     {readOnly ? <>
       <div className={`${h.sharedName} ph-no-capture ph-mask`}>
@@ -184,10 +192,7 @@ function RunActions({ planner, onRuns, onShare }: { planner:Planner; onRuns:()=>
         disabled={!canShare} onClick={onShare}>
         {saved.shareToken ? <><Link2 size={16}/>Shared</> : <><Share2 size={16}/>Share</>}
       </button>}
-      <button type="button" className={`${s.primary} ${h.save}`} disabled={!canSave} onClick={() => void save()}
-        data-plan-save data-saved={isSaved} aria-live="polite">
-        {isSaved ? <Check size={18}/> : <Save size={17}/>}{saveLabel}
-      </button>
+      <SaveRunButton planner={planner}/>
     </>}
   </div>;
 }

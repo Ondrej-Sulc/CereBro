@@ -49,7 +49,7 @@
 .runMenu svg:last-child { margin-left:auto; color:var(--p-subtle); }
 .actions .share[data-shared=true] { border-color:#38748a; color:var(--p-aqua); }
 .actions .save { min-width:112px; }
-.actions .save[data-saved=true] {
+.save[data-saved=true] {
   background:#0b302f;
   border-color:#2d665d;
   color:#90efca;

@@ -1,12 +1,13 @@
 "use client";
 
-import { useRef, type RefObject } from "react";
+import { useLayoutEffect, useRef, type RefObject } from "react";
+import { Check, ChevronRight, ListOrdered } from "lucide-react";
 import { coordinateKey } from "@cerebro/core/domain/game-quests";
 import { QuestBoard } from "../quest-board";
 import { FightPanel } from "./fight-panel";
 import { describePlanMap } from "./plan-map";
 import { Portrait } from "./plan-ui";
-import { RunHeader } from "./run-controls";
+import { RunHeader, SaveRunButton } from "./run-controls";
 import { useRunPlanner, type Planner } from "./use-run-planner";
 import type { PlanScreenProps, TowerScene } from "./scene";
 import s from "./plan.module.css";
@@ -53,6 +54,47 @@ function centerLocation(ref:RefObject<HTMLDivElement | null>, node:string) {
   });
 }
 
+function jumpTo(target:HTMLElement | null | undefined) {
+  target?.focus({preventScroll:true});
+  target?.scrollIntoView?.({block:"start"});
+}
+
+function PlanProgress({ planner, picked, panelRef, viewportRef }: {
+  planner:Planner;
+  picked:ReadonlySet<string>;
+  panelRef:RefObject<HTMLElement | null>;
+  viewportRef:RefObject<HTMLDivElement | null>;
+}) {
+  const { route:{encounters}, focused, draft } = planner;
+  const current = focused ? encounters.indexOf(focused) : -1;
+  const next = encounters.find((fight,index) => index > current && !picked.has(fight.id))
+    ?? encounters.find(fight => !picked.has(fight.id));
+  const pendingJump = useRef(false);
+
+  // Wait for the new fight to replace the old fight or node inspector.
+  // The draft changes even when the current fight is the only one left.
+  useLayoutEffect(() => {
+    if (!pendingJump.current) return;
+    pendingJump.current = false;
+    jumpTo(panelRef.current?.querySelector<HTMLElement>("[data-focused-fight]"));
+  }, [draft,panelRef]);
+
+  return <div className={`${s.progress} ph-no-capture ph-mask`} role="group" aria-label="Run progress">
+    <button type="button" className={s.progressCount} onClick={() => jumpTo(panelRef.current?.querySelector<HTMLElement>("[data-fight-order]"))}
+      aria-label={`${picked.size}/${encounters.length} picked, show fight order`}>
+      <ListOrdered size={16} aria-hidden="true"/>
+      <span>{picked.size}/{encounters.length} picked</span>
+    </button>
+    {next ? <button type="button" className={s.secondary} data-next-unassigned disabled={planner.busy} onClick={() => {
+      pendingJump.current = true;
+      planner.showFight(next.id);
+      centerLocation(viewportRef,next.nodeId);
+    }}>Next unassigned<ChevronRight size={16} aria-hidden="true"/></button>
+      : <span className={s.complete} role="status"><Check size={16}/>All picked</span>}
+    <SaveRunButton planner={planner} compact/>
+  </div>;
+}
+
 export function PlanScreen(props:PlanScreenProps) {
   const { scene, source } = props;
   const planner = useRunPlanner(props);
@@ -68,9 +110,7 @@ export function PlanScreen(props:PlanScreenProps) {
   const selectedRegion = !inspected && focused?.kind === "region" ? focused.id : undefined;
   return <div className={s.workspace} data-plan-screen={source.ref.kind} data-read-only={readOnly}>
     <RunHeader planner={planner} onViewGuide={() => {
-      const section = panelRef.current?.querySelector<HTMLElement>("[data-guide-selector]");
-      section?.focus({preventScroll:true});
-      section?.scrollIntoView?.({block:"start"});
+      jumpTo(panelRef.current?.querySelector<HTMLElement>("[data-guide-selector]"));
     }}/>
     {scene.kind === "quest" ?
       <QuestBoard className={s.layout} mapClassName={s.mapPanel} map={scene.map} portraits={scene.portraits}
@@ -81,5 +121,7 @@ export function PlanScreen(props:PlanScreenProps) {
         selectedRegion={selectedRegion} onChooseRegion={encounterId => target({encounterId})}
         inspector={inspector}/> :
       <div className={s.layout}><FloorTrack scene={scene} planner={planner}/>{inspector}</div>}
+    {!readOnly && route.encounters.length > 0 &&
+      <PlanProgress planner={planner} picked={picked} panelRef={panelRef} viewportRef={viewportRef}/>}
   </div>;
 }

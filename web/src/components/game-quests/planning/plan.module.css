@@ -407,10 +407,47 @@
 .searchRow select { max-width:40%; padding:8px; }
 .filters { gap:6px; }
 .filters button { min-height:33px; padding:5px 10px; font-size:12px; }
+.progress { display:none; }
 @media (max-width:970px) {
   .layout { grid-template-columns:minmax(0,1fr); gap:12px; }
   .layout:not([data-fullscreen=true]) > .panel { height:auto; overflow:visible; }
   .mapPanel,.floors,.panel { border-radius:12px; }
+  .layout:not([data-fullscreen=true]) :is(.focused,.order) { scroll-margin-top:calc(var(--site-header-height,64px) + 10px); }
+  .workspace[data-read-only=false] .layout:not([data-fullscreen=true]) :is(button,a,summary,select) {
+    scroll-margin-bottom:calc(68px + env(safe-area-inset-bottom));
+  }
+  .layout:not([data-fullscreen=true]) + .progress {
+    position:sticky;
+    bottom:0;
+    z-index:2;
+    display:grid;
+    grid-template-columns:minmax(0,1fr) minmax(0,1.45fr) minmax(0,1fr);
+    gap:6px;
+    margin-top:10px;
+    padding:7px max(6px,env(safe-area-inset-right)) calc(7px + env(safe-area-inset-bottom)) max(6px,env(safe-area-inset-left));
+    background:#0b1929;
+    border:1px solid #34516a;
+    border-radius:14px 14px 0 0;
+    box-shadow:0 -6px 18px #02091366;
+  }
+  :global(body:has(dialog[open])) .progress { visibility:hidden; }
+  .progress > button,.complete {
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    min-width:0;
+    min-height:44px;
+    gap:4px;
+    padding:4px;
+    font-size:13px;
+    line-height:1.2;
+    font-weight:650;
+    text-align:center;
+    text-wrap:balance;
+  }
+  .progressCount { color:var(--p-aqua); font-variant-numeric:tabular-nums; border-radius:9px; }
+  .progressCount:hover { background:#173347; }
+  .complete { color:#90efca; }
 }
 @media (max-width:620px) {
   .guideSelector { padding:10px 12px; }
@@ -438,8 +475,13 @@
   .search input::placeholder { font-size:13px; }
   .floorList { grid-template-columns:repeat(2,minmax(0,1fr)); }
 }
+@media (max-width:440px) {
+  .progressCount > svg { display:none; }
+}
 @media (max-width:390px) {
   .workspace { padding:9px; }
+  .progress .secondary > svg { display:none; }
+  .progress > button,.complete { padding-inline:2px; font-size:12px; }
 }
 @media (max-width:360px) {
   .search > svg { display:none; }
