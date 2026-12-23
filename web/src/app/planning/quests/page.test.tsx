@@ -322,28 +322,121 @@ describe("My Plans", () => {
         expect(mocks.quests).toHaveBeenCalledWith(undefined, "VISIBLE", "active-profile");
     });
 
-    it("renders only the stored owner's decisions with explicit inactive branches, rarities and no editable shell", async () => {
-        mocks.snapshot.mockResolvedValue({
-            ...summary, shareToken: "secret-link", playerId: "private-profile", sourceDigest: "private-digest",
-            choices: { "15,22": "16,21" }, inactiveChoices: { "23,20": "23,19" },
-            champions: [{ id: 1, name: "Kate Bishop" }, { id: 2, name: "America Chavez" }, { id: 3, name: "Wasp" }],
-            selections: {
-                "encounter-A": { counter: { championId: 1, stars: 7 }, prefight: { championId: 2, stars: 6 }, revivesUsed: 12 },
-                "encounter-B": { counter: { championId: 4, stars: null }, prefight: null, revivesUsed: 0 },
-            },
-            synergyChampionIds: [3], synergyStars: { "3": 5 },
-        });
+    const saved = {
+        ...summary, shareEnabled: false, shareToken: "secret-link", playerId: "private-profile", sourceDigest: "private-digest",
+        choices: { "15,22": "16,21" }, inactiveChoices: { "23,20": "23,19" },
+        champions: [
+            { id: 1, name: "Kate Bishop", imageUrl: "/kate.png" },
+            { id: 2, name: "America Chavez", imageUrl: "/america.png" },
+            { id: 3, name: "Wasp", imageUrl: null },
+        ],
+        selections: {
+            "encounter-A": { counter: { championId: 1, stars: 7 }, prefight: { championId: 2, stars: 6 }, revivesUsed: 12 },
+            "encounter-B": { counter: { championId: 4, stars: null }, prefight: null, revivesUsed: 0 },
+            "encounter-C": { counter: { championId: 2, stars: 6 }, prefight: null, revivesUsed: 0 },
+        },
+        synergyChampionIds: [3], synergyStars: { "3": 5 },
+    };
+
+    async function savedDetails() {
         const html = renderToStaticMarkup(await SavedPlanPage({ params: Promise.resolve({ id: summary.id }) }));
-        expect(mocks.snapshot).toHaveBeenCalledWith(summary.id);
-        for (const text of [
-            "Left path", "15,22", "16,21", "Other saved branches", "23,20", "23,19", "encounter-A", "encounter-B",
-            "Kate Bishop · 7★", "America Chavez · 6★", "Champion #4", "Wasp · 5★", "Revives", ">12<", ">0<",
-        ]) expect(html).toContain(text);
-        expect(html).not.toMatch(/secret-link|private-|<button|<form|<input|<textarea|Champion #4 ·/);
+        expect(mocks.snapshot).toHaveBeenCalledWith(summary.id, true);
+        expect(html).not.toMatch(/secret-link|private-profile|private-version|private-digest|<button|<form|<input|<textarea/);
         expect(mocks.loadQuestMap).not.toHaveBeenCalled();
         expect(mocks.findQuest).not.toHaveBeenCalled();
         expect(mocks.runs).not.toHaveBeenCalled();
         expect(mocks.archived).not.toHaveBeenCalled();
+        expect(mocks.portraits).not.toHaveBeenCalled();
+        const host = document.createElement("div");
+        host.innerHTML = html;
+        const technical = host.querySelector<HTMLDetailsElement>("details[data-technical]")!;
+        expect(technical.open).toBe(false);
+        expect(technical.querySelector("summary")?.textContent).toContain("Technical details");
+        technical.remove();
+        expect(host.textContent).not.toMatch(/Revision|15,22|16,21|23,20|23,19|encounter-|Champion #/);
+        expect(host.querySelector("h1")?.textContent).toBe("Left path");
+        expect(host.textContent).toContain("Read only");
+        expect(host.querySelector('a[href="/planning/quests"]')).not.toBeNull();
+        return { host, technical };
+    }
+
+    it("shows portraits in verified route order and separates alternate fights from the current path", async () => {
+        mocks.snapshot.mockResolvedValue({
+            ...saved,
+            route: {
+                title: "9.2.4 · The test map", pathIndex: 2, fightCount: 9,
+                fights: [
+                    { id: "encounter-C", name: "Medusa", imageUrl: "/medusa.png", rarity: 7, number: 2 },
+                    { id: "encounter-A", name: "Gorr", imageUrl: "/gorr.png", rarity: 6, number: 8 },
+                    { id: "encounter-B", name: "Wolverine", imageUrl: null, rarity: null, number: null },
+                ],
+            },
+        });
+        const { host } = await savedDetails();
+        expect(host.textContent).toContain("9.2.4 · The test map");
+        expect(host.textContent).toContain("Path 3");
+        expect(host.textContent).toContain("2 of 9 fights");
+        expect(host.querySelector('a[href="/quests/variant?plan=1&run=first"]')?.textContent).toContain("Open run");
+        const active = host.querySelectorAll('[data-fights="route"] [data-saved-fight]');
+        expect(active).toHaveLength(2);
+        expect(active[0].textContent).toContain("Medusa");
+        expect(active[0].querySelector("[data-fight-number]")?.textContent).toContain("2");
+        expect(active[0].querySelector("[data-counter]")?.textContent).toContain("America Chavez");
+        expect(active[0].querySelector("[data-prefight], [data-revives]")).toBeNull();
+        expect(active[1].querySelector("[data-fight-number]")?.textContent).toContain("8");
+        expect(active[1].textContent).toMatch(/Gorr.*6★/);
+        expect(active[1].querySelector('img[src*="gorr.png"]')).not.toBeNull();
+        expect(active[1].querySelector('[data-counter] img[src*="kate.png"]')).not.toBeNull();
+        expect(active[1].querySelector("[data-counter]")?.textContent).toMatch(/Kate Bishop.*7★/);
+        expect(active[1].querySelector("[data-prefight]")?.textContent).toMatch(/America Chavez.*6★/);
+        expect(active[1].querySelector("[data-revives]")?.textContent).toContain("12");
+        const alternate = host.querySelector('[data-fights="other"] [data-saved-fight]')!;
+        expect(alternate.textContent).toContain("Wolverine");
+        expect(alternate.querySelector("[data-fight-number]")).toBeNull();
+        expect(host.querySelector("[data-synergies]")?.textContent).toMatch(/Wasp.*5★/);
+    });
+
+    it("preserves exact owner recovery data without inventing route positions or reopening a stale map", async () => {
+        mocks.snapshot.mockResolvedValue({
+            ...saved, selections: {
+                ...saved.selections,
+                "encounter-D": { counter: null, prefight: null, revivesUsed: 1 },
+                "encounter-E": { counter: null, prefight: null, revivesUsed: 0 },
+            },
+        });
+        const { host, technical } = await savedDetails();
+        expect(host.querySelector('a[href*="plan=1"], [data-fight-number], [data-fights="route"]')).toBeNull();
+        expect(host.textContent).toContain("without a verified route");
+        const assignments = host.querySelector('[data-fights="unknown"]')!;
+        expect(assignments.querySelectorAll("[data-saved-fight]")).toHaveLength(4);
+        expect(assignments.querySelectorAll("[data-counter]")).toHaveLength(3);
+        expect(assignments.querySelectorAll("[data-revives]")).toHaveLength(2);
+        for (const name of ["Defender unavailable", "Kate Bishop", "America Chavez", "Unknown champion"]) {
+            expect(assignments.textContent).toContain(name);
+        }
+        for (const text of ["Revision 1", "15,22", "16,21", "Other saved branches", "23,20", "23,19", "Wasp · 5★"]) {
+            expect(technical.textContent).toContain(text);
+        }
+        const values = (id: string) => {
+            const row = [...technical.querySelectorAll("code")].find(code => code.textContent === id)!.closest("li")!;
+            return [...row.querySelectorAll("dd")].map(detail => detail.textContent);
+        };
+        expect(values("encounter-A")).toEqual(["Kate Bishop · 7★", "America Chavez · 6★", "12"]);
+        expect(values("encounter-B")).toEqual(["Champion #4"]);
+        expect(values("encounter-C")).toEqual(["America Chavez · 6★"]);
+    });
+
+    it("reopens the exact tower block without adding a path number or empty champion sections", async () => {
+        mocks.snapshot.mockResolvedValue({
+            ...saved, ref: { kind: "tower", towerId: "tower", blockNumber: 4 },
+            choices: {}, inactiveChoices: {}, selections: {}, synergyChampionIds: [], synergyStars: {}, champions: [],
+            route: { title: "Rising Tower · Block 4", pathIndex: null, fightCount: 6, fights: [] },
+        });
+        const { host } = await savedDetails();
+        expect(host.textContent).toContain("Rising Tower · Block 4");
+        expect(host.textContent).not.toMatch(/Path \d/);
+        expect(host.querySelector('a[href="/quests/towers/tower?block=4&plan=1&run=first"]')).not.toBeNull();
+        expect(host.querySelector("[data-saved-fight], [data-synergies], [data-prefight], [data-revives]")).toBeNull();
     });
 
     it("uses the same missing-plan response for an unauthorized or deleted snapshot", async () => {
@@ -351,6 +444,8 @@ describe("My Plans", () => {
         await expect(SavedPlanPage({ params: Promise.resolve({ id: "another-profile" }) })).rejects.toMatchObject({
             digest: expect.stringMatching(/^NEXT_HTTP_ERROR_FALLBACK;404|^NEXT_NOT_FOUND/),
         });
+        expect(mocks.snapshot).toHaveBeenCalledWith("another-profile", true);
+        expect(mocks.revoke).not.toHaveBeenCalled();
     });
 
     it("lets a snapshot owner only turn sharing off, using the exact saved revision", async () => {
