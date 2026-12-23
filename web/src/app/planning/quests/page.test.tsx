@@ -4,16 +4,17 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import QuestsPage from "./page";
 import SavedPlanPage from "./saved/[id]/page";
-import { RUN_TITLE_MAX } from "@/lib/explorer-quest-runs/types";
+import { RUN_TITLE_MAX, type RunPortrait } from "@/lib/explorer-quest-runs/types";
 
 const mocks = vi.hoisted(() => ({
-    archived: vi.fn(), revoke: vi.fn(), revalidate: vi.fn(),
+    archived: vi.fn(), portraits: vi.fn(), revoke: vi.fn(), revalidate: vi.fn(),
     auth: vi.fn(), player: vi.fn(), runs: vi.fn(), snapshot: vi.fn(), earlier: vi.fn(), objectives: vi.fn(),
     quests: vi.fn(), categories: vi.fn(), towers: vi.fn(), findQuest: vi.fn(), loadQuestMap: vi.fn(), artwork: vi.fn(),
 }));
 vi.mock("@/auth", () => ({ auth: mocks.auth }));
 vi.mock("@/lib/auth-helpers", () => ({ getUserPlayerWithAlliance: mocks.player }));
 vi.mock("@/lib/explorer-quest-runs/server", () => ({
+    getMyRunPortraits: mocks.portraits,
     listMyExplorerRuns: mocks.runs, listMyArchivedExplorerRuns: mocks.archived, getMyExplorerRunSnapshot: mocks.snapshot,
 }));
 vi.mock("@/app/actions/explorer-quest-runs", () => ({ revokeExplorerRunShare: mocks.revoke }));
@@ -64,6 +65,7 @@ beforeEach(() => {
     mocks.player.mockResolvedValue({ id: "active-profile", ingameName: "Summoner", discordId: "private-account" });
     mocks.runs.mockResolvedValue([]);
     mocks.archived.mockResolvedValue([]);
+    mocks.portraits.mockResolvedValue(new Map());
     mocks.earlier.mockResolvedValue([]);
     mocks.objectives.mockResolvedValue([{ id: "o", title: "Authored challenge" }]);
     mocks.towers.mockResolvedValue([{ id: "tower", name: "Rising Tower", blockNumbers: [2, 4], capturedBlockNumbers: [4] }]);
@@ -83,6 +85,7 @@ describe("My Plans", () => {
         expect(html).toContain("as a guest");
         expect(mocks.player).not.toHaveBeenCalled();
         expect(mocks.runs).not.toHaveBeenCalled();
+        expect(mocks.portraits).not.toHaveBeenCalled();
         expect(mocks.archived).not.toHaveBeenCalled();
         expect(mocks.earlier).not.toHaveBeenCalled();
         expect(mocks.quests).not.toHaveBeenCalled();
@@ -92,6 +95,7 @@ describe("My Plans", () => {
         mocks.player.mockResolvedValue(null);
         expect(await page()).toContain("A player profile is required");
         expect(mocks.runs).not.toHaveBeenCalled();
+        expect(mocks.portraits).not.toHaveBeenCalled();
         expect(mocks.archived).not.toHaveBeenCalled();
         expect(mocks.earlier).not.toHaveBeenCalled();
     });
@@ -110,6 +114,56 @@ describe("My Plans", () => {
         expect(mocks.objectives).not.toHaveBeenCalled();
         expect(mocks.findQuest).not.toHaveBeenCalled();
         expect(mocks.artwork).not.toHaveBeenCalled();
+        expect(mocks.portraits).not.toHaveBeenCalled();
+        expect(mocks.loadQuestMap).not.toHaveBeenCalled();
+        expect(mocks.snapshot).not.toHaveBeenCalled();
+    });
+
+    it("skips the portrait lookup when only recovery links are available", async () => {
+        mocks.runs.mockResolvedValue([
+            { ...summary, id: "removed", ref: { kind: "quest", questId: "gone" } },
+            { ...summary, id: "hidden", scopeKey: "objective:hidden" },
+        ]);
+        const html = await page();
+        expect(html).toContain('href="/planning/quests/saved/removed"');
+        expect(html).toContain('href="/planning/quests/saved/hidden"');
+        expect(html).not.toContain("data-run-picks");
+        expect(mocks.portraits).not.toHaveBeenCalled();
+    });
+
+    it("shows each run's own picks, names every champion across paths and leaves empty runs compact", async () => {
+        const second = { ...summary, id: "second", title: "Right path" };
+        const empty = { ...summary, id: "empty", title: "Undecided" };
+        mocks.runs.mockResolvedValue([summary, second, empty]);
+        const names = ["Kate Bishop", "Wasp", "Hulk", "Black Cat", "Quake", "Thor", "Odin"];
+        const picks = names.map((name, index) => ({ id: index + 1, name, imageUrl: `/champions/pick-${index}.png` }));
+        mocks.portraits.mockResolvedValue(new Map<string, RunPortrait[]>([
+            [second.id, [{ id: 8, name: "Iron Man", imageUrl: null }]],
+            [summary.id, picks],
+            [empty.id, []],
+        ]));
+        const [group] = savedGroups(await page());
+        const row = (id: string) => group.querySelector(`a[href="/quests/variant?plan=1&run=${id}"]`)!.closest("[data-run-row]")!;
+        const preview = row(summary.id).querySelector('[data-run-picks][role="img"]')!;
+        expect(preview.getAttribute("aria-label")).toContain("across all paths");
+        expect(preview.getAttribute("aria-label")).toContain(names.join(", "));
+        expect(preview.querySelectorAll("[data-run-pick]")).toHaveLength(5);
+        const images = [...preview.querySelectorAll("img")];
+        expect(images).toHaveLength(5);
+        images.forEach((image, index) => {
+            expect(image.getAttribute("alt")).toBe("");
+            expect(decodeURIComponent(image.src)).toContain(picks[index].imageUrl);
+        });
+        expect(preview.textContent).toContain("+2");
+        const open = row(summary.id).querySelector('a[href^="/quests/"]')!;
+        expect(preview.id).toBeTruthy();
+        expect(open.getAttribute("aria-describedby")?.split(" ")).toEqual([group.querySelector("ul")?.getAttribute("aria-labelledby"), preview.id]);
+        const fallback = row(second.id).querySelector("[data-run-picks]")!;
+        expect(fallback.getAttribute("aria-label")).toContain("Iron Man");
+        expect(fallback.querySelector("[data-run-pick]")?.textContent).toBe("IM");
+        expect(fallback.querySelector("img")).toBeNull();
+        expect(fallback.textContent).not.toContain("+");
+        expect(row(empty.id).querySelector("[data-run-picks]")).toBeNull();
         expect(mocks.loadQuestMap).not.toHaveBeenCalled();
         expect(mocks.snapshot).not.toHaveBeenCalled();
     });
@@ -134,12 +188,15 @@ describe("My Plans", () => {
     });
 
     it("keeps all named runs for the same challenge distinct, including exact tower block re-entry", async () => {
-        mocks.runs.mockResolvedValue([
+        const available = [
             summary,
             { ...summary, id: "second", title: "First challenge run", scopeKey: "objective:o" },
             { ...summary, id: "third", title: "Another challenge run", scopeKey: "objective:o" },
             { ...summary, id: "preset", title: "Carina attempt", scopeKey: "preset:carinas-challengers" },
             { ...summary, id: "fourth", title: "Tower run", ref: { kind: "tower", towerId: "tower", blockNumber: 4 } },
+        ];
+        mocks.runs.mockResolvedValue([
+            ...available,
             { ...summary, id: "invalid", title: "Uncaptured", ref: { kind: "tower", towerId: "tower", blockNumber: 2 } },
             { ...summary, id: "hidden", title: "Invisible objective", scopeKey: "objective:hidden", ref: { kind: "quest", questId: "hidden-map" } },
             { ...summary, id: "removed", title: "Old personal run", ref: { kind: "quest", questId: "archived" } },
@@ -182,6 +239,9 @@ describe("My Plans", () => {
         expect(html).not.toMatch(/run=invalid|run=hidden|run=removed|private-account|private-version|active-profile|native-map-hash|objective:hidden|hidden-map/);
         expect(mocks.findQuest).not.toHaveBeenCalledWith("hidden-map");
         expect(mocks.runs).toHaveBeenCalledTimes(1);
+        expect(mocks.portraits).toHaveBeenCalledTimes(1);
+        expect(mocks.portraits).toHaveBeenCalledWith(expect.arrayContaining(available));
+        expect(mocks.portraits.mock.calls[0][0]).toHaveLength(available.length);
         expect(mocks.objectives).toHaveBeenCalledTimes(1);
         expect(mocks.objectives).toHaveBeenCalledWith(expect.objectContaining({
             where: expect.objectContaining({ isVisible: true, questPlan: { status: "VISIBLE" } }),
