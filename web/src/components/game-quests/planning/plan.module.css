@@ -446,7 +446,7 @@ button.assignment:hover { background:#143849; }
     bottom:0;
     z-index:2;
     display:grid;
-    grid-template-columns:minmax(0,1fr) minmax(0,1.45fr) minmax(0,1fr);
+    grid-template-columns:minmax(0,1fr) minmax(0,1.45fr) 28%;
     gap:6px;
     margin-top:10px;
     padding:7px max(6px,env(safe-area-inset-right)) calc(7px + env(safe-area-inset-bottom)) max(6px,env(safe-area-inset-left));
@@ -472,6 +472,11 @@ button.assignment:hover { background:#143849; }
   }
   .progressCount { color:var(--p-aqua); font-variant-numeric:tabular-nums; border-radius:9px; }
   .progressCount:hover { background:#173347; }
+  .layout:not([data-fullscreen=true]) + .progress:has([data-plan-undo]) {
+    /* Keep the rightmost Save target in the same place when Undo appears. */
+    grid-template-columns:minmax(0,1fr) minmax(0,1.45fr) auto 28%;
+  }
+  .progress [data-plan-undo] { min-width:44px; }
   .complete { color:#90efca; }
 }
 @media (max-width:620px) {
@@ -502,6 +507,7 @@ button.assignment:hover { background:#143849; }
 }
 @media (max-width:440px) {
   .progressCount > svg { display:none; }
+  .progress:has([data-plan-undo]) > button > svg { display:none; }
 }
 @media (max-width:390px) {
   .workspace { padding:9px; }

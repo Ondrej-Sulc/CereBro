@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
 import {
   ArrowLeft, ArrowUpRight, BookOpen, Check, ChevronDown, Copy, Flag, FolderOpen, Info, Link2, LockKeyhole,
-  PencilLine, Plus, Save, Share2, ShieldCheck, Star, Target, Unlink, X,
+  PencilLine, Plus, Save, Share2, ShieldCheck, Star, Target, Undo2, Unlink, X,
 } from "lucide-react";
 import { RUN_TITLE_MAX } from "@/lib/explorer-quest-runs/types";
 import { effectiveTeamLimit } from "@/lib/explorer-planning/guide-rules";
@@ -45,7 +45,7 @@ function Objectives({ planner, close }: Control) {
           const active = option.scopeKey === guide.scopeKey;
           const limit = effectiveTeamLimit(planner.source, option);
           return <button type="button" key={option.scopeKey} data-objective={option.slug}
-            aria-pressed={active} onClick={() => { if (active || start(option, "switch")) close(); }}>
+            aria-pressed={active} disabled={!planner.canChangeObjective} onClick={() => { if (active || start(option, "switch")) close(); }}>
             <span className={s.objectiveName}>{labelOf(option)}{active && <Check size={17}/>}</span>
             <ObjectivePreview option={option} planner={planner}/>
             {option.shortTitle && option.title !== option.shortTitle && <small>{option.title}</small>}
@@ -65,7 +65,7 @@ function Objectives({ planner, close }: Control) {
 }
 
 function MyRuns({ planner, close }: Control) {
-  const { draft, guide, saved, runs, source, guides, start, rename } = planner;
+  const { draft, guide, saved, runs, source, guides, start, rename, canSwitch } = planner;
   const [name,setName] = useState(draft.title);
   return <PlanDialog title="My runs" close={close}>
     <div className={s.dialogBody}>
@@ -84,16 +84,17 @@ function MyRuns({ planner, close }: Control) {
         </button>
       </form>
       <div className={h.runOptions}>
-        <button type="button" className={s.secondary} aria-label="New run" onClick={() => { if (start(guide, "empty")) close(); }}>
+        <button type="button" className={s.secondary} disabled={!canSwitch} aria-label="New run" onClick={() => { if (start(guide, "empty")) close(); }}>
           <Plus size={17}/>New run
         </button>
-        <button type="button" className={s.secondary} onClick={() => { if (start(guide, "copy")) close(); }}>
+        <button type="button" className={s.secondary} disabled={!canSwitch} onClick={() => { if (start(guide, "copy")) close(); }}>
           <Copy size={16}/>Duplicate
         </button>
       </div>
       {runs.length === 0 ? <p className={s.subtle}>Save your first run to return to its route and picks.</p> : <div className={s.runList}>
         <h3 className={s.subheading}>Switch runs · {runs.length}</h3>
-        {runs.map(run => <a key={run.id} href={planHref(source, {run:run.id})}
+        {runs.map(run => <a key={run.id} href={canSwitch ? planHref(source, {run:run.id}) : undefined}
+          aria-disabled={!canSwitch}
           aria-current={saved?.id === run.id ? "page" : undefined}>
           <div>
             <strong>{run.title}</strong>
@@ -103,8 +104,8 @@ function MyRuns({ planner, close }: Control) {
         </a>)}
       </div>}
       {/* A document visit both triggers the unsaved-drafts guard and reads a fresh private library. */}
-      {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
-      {planner.profileId && <a className={h.plansLink} href="/planning/quests">All my plans<ArrowUpRight size={16}/></a>}
+      {planner.profileId && <a className={h.plansLink} href={canSwitch ? "/planning/quests" : undefined}
+        aria-disabled={!canSwitch}>All my plans<ArrowUpRight size={16}/></a>}
     </div>
   </PlanDialog>;
 }
@@ -120,9 +121,9 @@ function ShareRun({ planner, close }: Control) {
         Anyone with the link can see your run name, active route and picks. Other branches and your roster stay private.
         {" "}While this run is shared, its active counter picks can contribute to anonymous usage percentages.
       </p>
-      {draft.dirty && <p className={s.rules}>{address
-        ? "The link shows your last save. Stop sharing now to keep your next save private."
-        : "Save your edits before creating a new link."}</p>}
+      <p className={s.rules}>{address
+        ? "The link shows your last save. Autosave is off while sharing. Stop sharing before saving private changes."
+        : "Creating a link turns off autosave. Choose Save run to publish later edits."}</p>
       {address ? <>
         <label className={s.nameField}>Read-only link<input className="ph-no-capture ph-mask" readOnly value={address} onFocus={event => event.currentTarget.select()}/></label>
         <div className={s.actionRow}>
@@ -130,7 +131,7 @@ function ShareRun({ planner, close }: Control) {
             try { await navigator.clipboard.writeText(address); setCopy("success"); }
             catch { setCopy("fallback"); }
           }}>{copy === "success" ? <><Check size={16}/>Copied</> : <><Copy size={16}/>Copy link</>}</button>
-          <button type="button" className={s.secondary} disabled={busy} onClick={() => {setCopy("idle"); void share(false);}}><Unlink size={16}/>Stop sharing</button>
+          <button type="button" className={s.secondary} disabled={busy || !canShare} onClick={() => {setCopy("idle"); void share(false);}}><Unlink size={16}/>Stop sharing</button>
         </div>
         {copy === "fallback" && <p role="status" className={s.subtle}>Select the link above to copy it manually.</p>}
       </> : <button type="button" className={s.primary} disabled={!canShare}
@@ -157,19 +158,92 @@ function QuestHeading({ source }: Pick<Planner,"source">) {
   </div>;
 }
 
+type SaveStatus = {
+  label:string;
+  tone?:"saved" | "saving" | "pending" | "warning";
+  hint?:string;
+  review?:boolean;
+};
+
+function saveStatus(planner:Planner, compact:boolean):SaveStatus {
+  const { saved, draft, busy, profileId, autosaving, offline, saveError, invalid, recovery, needsSave } = planner;
+  if (busy || autosaving) return { label:"Saving…", tone:"saving" };
+  if (recovery || saveError?.kind === "conflict") return {
+    label:"Review", tone:"warning", review:true, hint:recovery ? "Review local draft" : "Review save conflict",
+  };
+  if (!profileId) return { label:"Sign in to save" };
+  if (saved && !draft.dirty) return { label:"Saved", tone:"saved" };
+  if (offline) return { label:"Offline · pending", tone:"warning" };
+  if (invalid && draft.dirty) return {
+    label:planner.tooMany ? "Over limit" : "Not saved", tone:"warning", hint:"Resolve the team issue to save",
+  };
+  if (saveError || (draft.createKey && planner.notice?.recover)) return { label:"Retry save", tone:"warning" };
+  if (saved && !saved.shareToken && !needsSave) {
+    return { label:"Pending", tone:"pending", hint:"Autosave pending. Save now" };
+  }
+  return { label:compact ? "Save" : "Save run", hint:saved?.shareToken ? "Save and update the shared link" : undefined };
+}
+
+function reviewSaveOptions() {
+  const panel = document.querySelector<HTMLElement>("[data-plan-save-options]");
+  panel?.focus({preventScroll:true});
+  panel?.scrollIntoView?.({block:"start"});
+}
+
 export function SaveRunButton({ planner, compact = false }: { planner:Planner; compact?:boolean }) {
-  const { saved, draft, busy, profileId, canSave, save } = planner;
-  const isSaved = !!saved && !draft.dirty;
-  const label = busy ? "Saving…" : !profileId ? "Sign in to save" : isSaved ? "Saved"
-    : draft.createKey && planner.notice?.recover ? "Retry save" : compact ? "Save" : "Save run";
-  return <button type="button" className={`${s.primary} ${h.save}`} disabled={!canSave} onClick={() => void save()}
-    data-plan-save data-saved={isSaved} aria-live="polite">
-    {isSaved ? <Check size={18}/> : !compact && <Save size={17}/>}{label}
-  </button>;
+  const { label, tone, hint, review } = saveStatus(planner, compact);
+  return <>
+    {planner.undo && <button type="button" className={`${s.secondary} ${h.undo}`} data-plan-undo
+      title="Undo last change" onClick={planner.undo} disabled={!planner.canEdit}>
+      <Undo2 size={16}/>Undo
+    </button>}
+    <button type="button" className={`${s.primary} ${h.save}`} disabled={!review && !planner.canSave}
+      onClick={review ? reviewSaveOptions : () => void planner.save()} title={hint}
+      data-plan-save data-tone={tone} aria-live={compact ? undefined : "polite"}>
+      {tone === "saved" ? <Check size={16}/> : !tone && !compact && <Save size={17}/>}{label}
+    </button>
+  </>;
+}
+
+function SaveOptions({ planner }: { planner:Planner }) {
+  const { recovery, saveError, notice, saved, draft, invalid, needsSave } = planner;
+  const hasRecovery = !!recovery;
+  useEffect(() => {
+    // Let the initial fight jump settle before bringing the draft decision into view.
+    if (!hasRecovery || !window.requestAnimationFrame) return;
+    const frame = window.requestAnimationFrame(reviewSaveOptions);
+    return () => window.cancelAnimationFrame(frame);
+  }, [hasRecovery]);
+  if (planner.readOnly) return null;
+  if (recovery) return <div className={`${s.notice} ${h.recovery}`} data-plan-save-options tabIndex={-1}>
+    <p role="status">Unsaved changes in this tab for <strong className="ph-no-capture ph-mask">{recovery.title}</strong>.{" "}
+      {recovery.asNew ? "Restore as a new run to keep the saved version unchanged." : "Restore to review before saving."}
+    </p>
+    <div className={s.actionRow}>
+      <button type="button" className={s.primary} data-plan-restore onClick={planner.restoreRecovery}>Restore</button>
+      <button type="button" className={s.secondary} data-plan-discard onClick={planner.dismissRecovery}>Discard</button>
+    </div>
+  </div>;
+  if (saveError || notice?.recover) return <div className={`${s.warning} ${h.recovery}`} data-plan-save-options tabIndex={-1} role="alert">
+    <p>{saveError?.text ?? notice?.text}</p>
+    <div className={s.actionRow}>
+      {saveError?.kind === "conflict" && <button type="button" className={s.secondary} data-plan-save-as-new
+        disabled={!planner.canSaveAsNew} onClick={() => void planner.saveAsNew()}>Save as new run</button>}
+      {saved && saveError?.kind === "conflict"
+        ? <Link href={planHref(planner.source, {run:saved.id})} prefetch={false} target="_blank" rel="noopener noreferrer">
+          Open saved run<ArrowUpRight size={13}/>
+        </Link>
+        : <Link href="/planning/quests" prefetch={false} target="_blank" rel="noopener noreferrer">Check My Plans<ArrowUpRight size={13}/></Link>}
+    </div>
+  </div>;
+  if (invalid && draft.dirty) return <p className={s.rules}>Changes pending. Resolve the team issue to save.</p>;
+  if (saved?.shareToken) return <p className={s.rules}>Autosave is off while sharing. Saving updates the existing link.</p>;
+  if (needsSave) return <p className={s.rules}>Review your restored changes, then choose Save run to resume autosave.</p>;
+  return null;
 }
 
 function RunActions({ planner, onRuns, onShare }: { planner:Planner; onRuns:()=>void; onShare:()=>void }) {
-  const { source, saved, readOnly, canEdit, canShare, guide, draft } = planner;
+  const { source, saved, readOnly, canSwitch, canShare, guide, draft } = planner;
   const base = guide.scopeKey === "base" ? source.title : labelOf(guide);
   const suffix = / · (Run \d+)$/.exec(draft.title);
   const name = suffix && draft.title === base.slice(0, RUN_TITLE_MAX - suffix[0].length) + suffix[0]
@@ -184,14 +258,14 @@ function RunActions({ planner, onRuns, onShare }: { planner:Planner; onRuns:()=>
     </> : <>
       <button type="button" className={`${s.secondary} ${h.runMenu} ph-no-capture ph-mask`}
         aria-haspopup="dialog" aria-label={`My runs, ${name}${draft.dirty ? ", unsaved" : ""}`}
-        title="Manage runs" onClick={onRuns} disabled={!canEdit}>
+        title="Manage runs" onClick={onRuns} disabled={!canSwitch}>
         <FolderOpen size={18}/><span>{name || "Name your run"}</span>
-        {draft.dirty && <small>Unsaved</small>}
+        {draft.dirty && !planner.autosaving && <small className={saved && !saved.shareToken ? "sr-only" : undefined}>Unsaved</small>}
         <ChevronDown size={16}/>
       </button>
       {saved && <button type="button" className={`${s.secondary} ${h.share}`} data-shared={!!saved.shareToken}
         aria-haspopup="dialog" title={canShare ? "Share this run" : "Save your changes to share"} aria-label="Share this run"
-        disabled={!canShare} onClick={onShare}>
+        disabled={!canShare || !canSwitch} onClick={onShare}>
         {saved.shareToken ? <><Link2 size={16}/>Shared</> : <><Share2 size={16}/>Share</>}
       </button>}
       <SaveRunButton planner={planner}/>
@@ -200,12 +274,12 @@ function RunActions({ planner, onRuns, onShare }: { planner:Planner; onRuns:()=>
 }
 
 function RouteOptions({ planner, onObjectives }: { planner:Planner; onObjectives:()=>void }) {
-  const { guide, guides, readOnly, canEdit } = planner;
+  const { guide, guides, readOnly, canChangeObjective } = planner;
   const canChoose = !readOnly && guides.some(option => !option.hiddenFromPicker && option.scopeKey !== guide.scopeKey);
   const required = Object.keys(guide.rules.required ?? {}).length > 0;
   return <div className={h.options}>
     {canChoose ? <button type="button" className={`${s.secondary} ${h.objective}`}
-      aria-haspopup="dialog" onClick={onObjectives} disabled={!canEdit} aria-label={`Choose objective, ${guide.title}`}>
+      aria-haspopup="dialog" onClick={onObjectives} disabled={!canChangeObjective} aria-label={`Choose objective, ${guide.title}`}>
       <Target size={17}/>{labelOf(guide)}<ChevronDown size={16}/>
     </button> : guide.scopeKey !== "base" && <strong>{guide.title}</strong>}
     <GuideFacts guide={guide} planner={planner}/>
@@ -217,14 +291,14 @@ function RouteOptions({ planner, onObjectives }: { planner:Planner; onObjectives
 const introKey = "cerebro:explorer:plan-help-seen";
 
 export function RunHeader({ planner, onViewGuide }: { planner:Planner; onViewGuide:()=>void }) {
-  const { source, saved, readOnly, draft, guide, route, advice, guideVideo, variants } = planner;
+  const { source, saved, readOnly, guide, route, advice, guideVideo, variants } = planner;
   const [dialog, open] = useState<"runs" | "share" | "objectives" | null>(null);
   const close = () => open(null);
   const [expanded, setExpanded] = useState(false);
   const [intro, setIntro] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const detailsId = useId();
-  const firstPlan = !readOnly && !saved && !planner.runs.length && route.encounters.length > 0;
+  const firstPlan = !readOnly && !saved && !planner.recovery && !planner.runs.length && route.encounters.length > 0;
   useEffect(() => {
     if (!firstPlan) return;
     let active = true;
@@ -247,8 +321,11 @@ export function RunHeader({ planner, onViewGuide }: { planner:Planner; onViewGui
   const unknown = guide.championRequirement && !guide.championRequirement.resolved;
   const steps = !readOnly && route.encounters.length > 0 && <span>
     {alternative && "Tap a path to set your route. "}
-    {source.ref.kind === "tower" ? "Select a floor" : "Open a fight"}, pick a champion under <strong>Choose counter</strong>,
-    {" "}then <strong>{planner.profileId ? "Save run" : "Sign in to save"}</strong>.
+    {source.ref.kind === "tower" ? "Select a floor" : "Open a fight"} and pick a champion under <strong>Choose counter</strong>.
+    {" "}{!planner.profileId ? <strong>Sign in to save</strong>
+      : saved?.shareToken ? <>Choose <strong>Save run</strong> to update the shared link.</>
+      : !saved || planner.needsSave ? <>Choose <strong>Save run</strong> once. Later edits save automatically.</>
+      : "Edits to this private run save automatically."}
   </span>;
   const hasNotes = !!steps || hasSuggestions || notices.size > 0;
   const hasGuide = !!(advice || guideVideo);
@@ -264,11 +341,7 @@ export function RunHeader({ planner, onViewGuide }: { planner:Planner; onViewGui
         </button>}
         <RunActions planner={planner} onRuns={() => open("runs")} onShare={() => open("share")}/>
       </div>
-      {!readOnly && saved?.shareToken && draft.dirty && <p className={s.rules}>Saving updates the existing link.</p>}
-      {planner.notice?.recover && <p className={s.warning} role="alert">
-        {planner.notice.text}{" "}
-        <Link href="/planning/quests" prefetch={false} target="_blank" rel="noopener noreferrer">Check My Plans<ArrowUpRight size={13}/></Link>
-      </p>}
+      <SaveOptions planner={planner}/>
       {unknown && <p className={s.rules}>Some champion restrictions can’t be verified here. Check your team against the in-game rules.</p>}
       {intro && firstPlan && !expanded && <div className={h.hint}>
         {steps}

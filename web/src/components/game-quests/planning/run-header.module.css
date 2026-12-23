@@ -49,12 +49,32 @@
 .runMenu svg:last-child { margin-left:auto; color:var(--p-subtle); }
 .actions .share[data-shared=true] { border-color:#38748a; color:var(--p-aqua); }
 .actions .save { min-width:112px; }
-.save[data-saved=true] {
+.save[data-tone] { font-size:13px; }
+.save[data-tone]:disabled { opacity:1; }
+.save[data-tone=saved] {
   background:#0b302f;
   border-color:#2d665d;
   color:#90efca;
-  opacity:1;
 }
+.save:is([data-tone=saving],[data-tone=pending]) {
+  color:#b6dfec;
+  background:#10293d;
+  border-color:#315069;
+}
+.save[data-tone=warning] { color:var(--p-gold); background:#33291e; border-color:#6e5330; }
+.save[data-tone]:hover:not(:disabled) { background:#1b3b53; color:#e4edf7; }
+.actions .save[data-tone] { max-width:112px; line-height:1.2; text-wrap:balance; white-space:normal; }
+.actions .undo { padding-inline:9px; }
+.recovery {
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:4px 12px;
+  scroll-margin-top:calc(var(--site-header-height,64px) + 10px);
+}
+.recovery:focus-visible { outline:2px solid #8ceaf5; outline-offset:2px; }
+.recovery p { flex:1 1 270px; margin:0; }
+.recovery :is(button,a) { min-height:44px; }
 .sharedName { min-width:0; max-width:28vw; line-height:1.35; }
 .sharedName span { color:var(--p-subtle); gap:5px; font-size:12px; }
 .sharedName strong { display:block; font-size:14px; }
@@ -129,6 +149,9 @@
   .options { gap:6px 10px; }
   .options > button,.suggestions button { min-height:44px; }
 }
+@media (max-width:540px), (min-width:851px) and (max-width:990px) {
+  .actions:has(.undo) .runMenu small,.actions:has(.undo) .runMenu svg:first-child { display:none; }
+}
 @media (max-width:440px) {
   .heading h1 { font-size:clamp(19px,5.25vw,22px); }
   .toolbar { column-gap:6px; }
@@ -140,6 +163,8 @@
     gap:6px;
   }
   .actions .save { min-width:94px; }
+  .actions .save[data-tone] { max-width:94px; }
+  .actions .undo svg { display:none; }
   .actions .share svg { display:none; }
   .locked { font-size:12px; }
 }
@@ -147,6 +172,7 @@
   .reference > svg:first-child,.runMenu > svg:first-child { display:none; }
   .actions > :is(button,a) { gap:4px; padding-inline:7px; }
   .actions .save { min-width:86px; }
+  .actions .save[data-tone] { max-width:86px; }
   .runMenu small { font-size:11px; }
   .links > :is(button,a) { flex:1 0 auto; }
 }

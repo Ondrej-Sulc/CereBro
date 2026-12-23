@@ -7,15 +7,16 @@ import type { PlanGuide } from "@/lib/explorer-planning/guide-types";
 import { RouteError } from "@/lib/explorer-planning/route";
 import { isSoloRoute, routeEditConflict, routeEligibilityConflict } from "@/lib/explorer-planning/route-eligibility";
 import type { RouteChoices, RouteTarget } from "@/lib/explorer-planning/route-types";
-import type { ExplorerRun, RunPick, RunResult, RunSelection } from "@/lib/explorer-quest-runs/types";
+import type { ExplorerRun, RunPick, RunSelection } from "@/lib/explorer-quest-runs/types";
 import {
   activeTeam, applySuggestion, changeFight, newTitle, planHref, progressOf, resumeGuestDrafts, routeThrough,
   signInWithDraft, startDraft, swapConflict, type Draft,
 } from "./run-draft";
 import type { PlanScreenProps } from "./scene";
 import { useFightGuides } from "./use-fight-guides";
+import { useRunRecovery } from "./use-run-recovery";
+import { useAutosave, useRunWrites, type Notice } from "./use-run-writes";
 
-type Notice = { kind:"error" | "success" | "info"; text:string; recover?:boolean };
 export type Planner = ReturnType<typeof useRunPlanner>;
 
 export function useRunPlanner(props:PlanScreenProps) {
@@ -36,10 +37,11 @@ export function useRunPlanner(props:PlanScreenProps) {
   const [otherDrafts, setOtherDrafts] = useState(new Map<string, Draft>());
   const [inspected, setInspected] = useState<string | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
-  const [busy, setBusy] = useState(false);
-  const writing = useRef(false);
+  const [undoDraft,setUndoDraft] = useState<Draft | null>(null);
   const signingIn = useRef(false);
   const { guide, route, saved, focus, selections } = draft;
+  const { recovery, restoreRecovery, dismissRecovery, clearRecovery } = useRunRecovery(props,draft,otherDrafts);
+  const { write, writing, pauseAutosave, busy, autosaving, offline, saveError, needsSave } = useRunWrites(saved,setNotice);
   const fightGuides = useFightGuides(draft,props);
   const focused = route.encounters.find(fight => fight.id === focus);
   const team = activeTeam(draft), limit = effectiveTeamLimit(source, guide);
@@ -48,12 +50,19 @@ export function useRunPlanner(props:PlanScreenProps) {
   const pairedPrefight = solo || !!guide.unlimitedSwaps;
   const swapIssue = swapConflict(draft);
   const conflict = swapIssue ?? (readOnly ? null : routeEligibilityConflict(source,draft,champions));
-  const canEdit = !readOnly && !busy;
+  const canEdit = !readOnly && !busy && !recovery;
+  const canSwitch = canEdit && !autosaving;
   const unsaved = draft.dirty || [...otherDrafts.values()].some(entry => entry.dirty);
   // An owner can keep an unchanged old assignment while correcting other picks.
-  const canSave = canEdit && !tooMany && !swapIssue && (!saved || draft.dirty) && Boolean(draft.title.trim())
-    && !routeEditConflict(source,draft,champions);
-  const canShare = !!saved && canEdit && (!!saved.shareToken || (!draft.dirty && !tooMany)) && !guide.demo;
+  const invalid = tooMany || !!swapIssue || !draft.title.trim() || !!routeEditConflict(source,draft,champions);
+  const writable = canSwitch && !offline && !invalid;
+  const canSave = writable && (!saved || draft.dirty) && saveError?.kind !== "conflict";
+  const canSaveAsNew = writable && !!profileId && !!saved && draft.dirty && !!saveError;
+  const canShare = !!saved && canSwitch && !offline && (!!saved.shareToken || (!draft.dirty && !tooMany)) && !guide.demo;
+  // Publishing changes to an existing public link always takes an explicit save.
+  const automatic = canSave && !!profileId && !!saved && !saved.shareToken && !saveError && !needsSave;
+  const canChangeObjective = canSwitch && !automatic;
+  useAutosave(draft,automatic,() => save("automatic"));
 
   useEffect(() => {
     if (!unsaved || readOnly) return;
@@ -106,7 +115,7 @@ export function useRunPlanner(props:PlanScreenProps) {
   }
 
   function start(guide: PlanGuide, mode: "switch" | "empty" | "copy") {
-    if (!canEdit) return false;
+    if (!canSwitch || writing.current || (mode === "switch" && !canChangeObjective)) return false;
     if (mode === "empty" && draft.dirty && !window.confirm("Start a new run and discard the unsaved changes in this run?")) return false;
     const next = mode === "copy"
       ? { ...draft, title:newTitle(source, guide, runs), saved:null, dirty:true, createKey:undefined,
@@ -118,6 +127,8 @@ export function useRunPlanner(props:PlanScreenProps) {
       book.delete(guide.scopeKey);
       setOtherDrafts(book);
     }
+    if (mode === "empty") clearRecovery(draft);
+    setUndoDraft(null);
     setDraft(next); setInspected(null); address(next);
     setNotice(mode === "switch" && draft.dirty ? { kind:"info", text:"Your previous choices are kept in this tab. Switch objectives to return." } : null);
     return true;
@@ -137,7 +148,7 @@ export function useRunPlanner(props:PlanScreenProps) {
   }
 
   function target(target: RouteTarget) {
-    if (busy) return;
+    if (busy || recovery) return;
     const selected = "encounterId" in target ? source.encounters.find(fight => fight.id === target.encounterId) : undefined;
     const node = "node" in target ? target.node : "to" in target ? target.to : selected?.nodeId;
     if (!node || !Object.hasOwn(source.nodes, node)) return;
@@ -158,6 +169,7 @@ export function useRunPlanner(props:PlanScreenProps) {
         focus = next.route.encounters.find(fight => ids.has(fight.id));
       }
       const updated = { ...next, focus:focus?.id ?? next.focus };
+      if (changed) setUndoDraft(draft);
       setDraft(updated);
       setInspected(focus ? null : node);
       setNotice(changed ? { kind:"info", text:`Route updated · ${next.route.encounters.length} fights` } : null);
@@ -172,6 +184,7 @@ export function useRunPlanner(props:PlanScreenProps) {
     if (!canEdit) return;
     try {
       const next = applySuggestion(source, draft, choices);
+      if (next.route.nodes.join("|") !== route.nodes.join("|")) setUndoDraft(draft);
       setDraft(next); setInspected(null); address(next);
       setNotice({ kind:"info", text:"Suggested route applied. You can still change any optional branch." });
     } catch {
@@ -181,12 +194,16 @@ export function useRunPlanner(props:PlanScreenProps) {
 
   function updateFight(id: string, patch: Partial<RunSelection>) {
     if (!canEdit || !route.encounters.some(fight => fight.id === id)) return;
+    const previous = selections[id];
+    const replacing = ("counter" in patch && previous?.counter) || ("prefight" in patch && previous?.prefight);
+    setUndoDraft(replacing ? draft : null);
     setDraft(current => changeFight(current, id, patch, pairedPrefight)); setNotice(null);
   }
 
   function pick(kind: "counter" | "prefight" | "synergy", value: RunPick) {
     if (!canEdit) return;
     if (kind === "synergy") {
+      setUndoDraft(null);
       setDraft(current => ({
         ...current, dirty:true, synergyChampionIds:[...new Set([...current.synergyChampionIds, value.championId])],
         synergyStars: value.stars ? {...current.synergyStars,[value.championId]:value.stars} : current.synergyStars,
@@ -197,6 +214,7 @@ export function useRunPlanner(props:PlanScreenProps) {
 
   function removeSynergy(id: number) {
     if (!canEdit) return;
+    setUndoDraft(draft);
     setDraft(current => {
       const synergyStars = {...current.synergyStars};
       delete synergyStars[id];
@@ -207,37 +225,48 @@ export function useRunPlanner(props:PlanScreenProps) {
 
   function rename(title: string) {
     if (!canEdit) return;
+    setUndoDraft(null);
     setDraft(current => ({ ...current, dirty:true, title })); setNotice(null);
   }
 
-  function accept(run: ExplorerRun, preserveEdits:boolean) {
-    const next = preserveEdits ? { ...draft, saved:run }
-      : { ...draft, title:run.title, saved:run, copyOf:undefined, createKey:undefined, dirty:false };
-    setDraft(next);
+  function undo() {
+    if (!canEdit || !undoDraft) return;
+    // Restore only the editable fields. An intervening save may have advanced the revision.
+    const dirty = autosaving || undoDraft.dirty || undoDraft.saved !== saved;
+    const {route, focus, inactiveChoices, selections, synergyChampionIds, synergyStars} = undoDraft;
+    const next = {...draft,route,focus,inactiveChoices,selections,synergyChampionIds,synergyStars,dirty};
+    setUndoDraft(null);
+    if (!dirty) clearRecovery(draft);
+    setDraft(next); setInspected(null); setNotice(null); address(next);
+  }
+
+  function restore() {
+    const restored = restoreRecovery();
+    if (!restored) return;
+    if (restored.saved) pauseAutosave(restored.saved.id,"restored");
+    setUndoDraft(null);
+    setDraft(restored); setInspected(null); setNotice(null); address(restored);
+  }
+
+  function accept(run: ExplorerRun, mode:"manual" | "automatic" | "separate" | "share") {
+    clearRecovery(draft);
+    setDraft(current => {
+      // Rebase intervening edits onto the revision just acknowledged. Navigating
+      // to another fight while saving should neither get lost nor cause a write.
+      if (mode === "share" || (mode === "automatic" && current !== draft &&
+          (current.title !== draft.title || JSON.stringify(progressOf(current)) !== JSON.stringify(progressOf(draft))))) {
+        return {...current,saved:run};
+      }
+      return {...current,title:run.title,saved:run,copyOf:undefined,createKey:undefined,dirty:false};
+    });
     const {id,ref,sourceVersion,title,scopeKey,revision,updatedAt} = run;
     setRuns(previous => [{id,ref,sourceVersion,title,scopeKey,revision,updatedAt}, ...previous.filter(other => other.id !== id)]);
-    address(next);
+    if (mode !== "automatic") address({...draft,saved:run});
   }
 
-  async function write(request: () => Promise<RunResult>, success: string, preserveEdits=false) {
-    if (writing.current || !canEdit) return;
-    writing.current = true; setBusy(true); setNotice(null);
-    try {
-      const result = await request();
-      if (result.ok) {
-        accept(result.run,preserveEdits);
-        setNotice({ kind:"success", text:success });
-      } else setNotice({ kind:"error", text:result.error,
-        recover:["conflict","stale","unavailable"].includes(result.code) });
-    } catch {
-      setNotice({ kind:"error", text:"We couldn’t confirm the change. Check your saved runs before trying again.", recover:true });
-    } finally {
-      writing.current = false; setBusy(false);
-    }
-  }
-
-  async function save() {
-    if (!canSave) return;
+  async function save(mode:"manual" | "automatic" | "separate" = "manual") {
+    if (mode === "separate" ? !canSaveAsNew : !canSave) return;
+    if (mode === "automatic" && !automatic) return;
     if (!profileId) {
       try {
         const {callbackUrl, loginUrl} = signInWithDraft(source, draft, otherDrafts, fightGuides.advice);
@@ -252,28 +281,31 @@ export function useRunPlanner(props:PlanScreenProps) {
       }
       return;
     }
-    await write(() => {
-      const createKey = saved ? undefined : draft.createKey ?? window.crypto.randomUUID();
+    await write(mode,() => {
+      const updating = mode !== "separate" && saved;
+      const createKey = updating ? undefined : draft.createKey ?? window.crypto.randomUUID();
       if (createKey && !draft.createKey) setDraft(current => ({...current, createKey}));
       return saveExplorerRun({
         ...progressOf(draft), profileId, ref:source.ref, sourceVersion:source.version, title:draft.title.trim(),
-        scopeKey:guide.scopeKey, ...(saved ? { id:saved.id, revision:saved.revision }
-          : {createKey, ...(draft.copyOf && { copyOf:draft.copyOf })}),
+        scopeKey:guide.scopeKey, ...(updating ? { id:updating.id, revision:updating.revision }
+          : {createKey, ...(mode !== "separate" && draft.copyOf && { copyOf:draft.copyOf })}),
       });
-    }, "Run saved");
+    }, run => accept(run,mode), "Run saved");
   }
 
   async function share(shared: boolean) {
     if (!saved || !canShare || (shared && draft.dirty) || shared === !!saved.shareToken) return;
-    await write(() => setExplorerRunShared({ id:saved.id, revision:saved.revision, shared }),
-      shared ? "Read-only link created" : "Sharing stopped", true);
+    await write("share",() => setExplorerRunShared({ id:saved.id, revision:saved.revision, shared }),
+      run => accept(run,"share"), shared ? "Read-only link created" : "Sharing stopped");
   }
 
   return {
     ...fightGuides,
     source, guides, champions, runs, draft, route, guide, saved, focused, selections, resumeRun,
     team, limit, tooMany, solo, pairedPrefight, conflict, inspected, readOnly, profileId, canEdit, canSave, canShare, notice, busy,
-    start, rename, target, inspect, showFight, pick, updateFight, recommend, removeSynergy, save, share,
+    canSwitch, canChangeObjective, autosaving, offline, saveError, invalid, needsSave, canSaveAsNew, saveAsNew:() => save("separate"),
+    undo:undoDraft && canEdit ? undo : null, recovery, restoreRecovery:restore, dismissRecovery,
+    start, rename, target, inspect, showFight, pick, updateFight, recommend, removeSynergy, save:() => save(), share,
     previewRoute: (option:PlanGuide) => objectiveDraft(option).route,
     explainLocked: (text:string) => setNotice({kind:"error",text}),
     closeInspection: () => { setInspected(null); setNotice(null); },

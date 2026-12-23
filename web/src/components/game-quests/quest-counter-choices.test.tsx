@@ -50,6 +50,7 @@ beforeEach(() => {
 });
 afterEach(async () => {
   await act(async () => root.unmount());
+  window.sessionStorage.clear();
   document.body.replaceChildren();
   vi.resetAllMocks();
   vi.unstubAllGlobals();

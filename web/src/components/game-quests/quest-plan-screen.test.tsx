@@ -53,12 +53,14 @@ beforeAll(async () => {
   necro.guides.push(...await loadNecropolisChallenges(necro.source,db));
 });
 beforeEach(() => {
+  sessionStorage.clear();
   localStorage.removeItem("cerebro:explorer:plan-help-seen");
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT",true);
   vi.stubGlobal("ResizeObserver",class { observe() {} disconnect() {} unobserve() {} });
   window.history.replaceState(null,"","/quests/me_necropolis_quest?plan=1");
 });
 afterEach(async () => {
+  vi.useRealTimers();
   if (root) await act(async () => root?.unmount());
   root = undefined;
   document.body.innerHTML = "";
@@ -103,6 +105,193 @@ function record(input:SaveRunInput,id:string):ExplorerRun {
     shareToken:null, updatedAt:"2026-12-17T00:00:00.000Z",
   };
 }
+
+describe("private run autosave", () => {
+  const revive = '[aria-label="Add one revive"]';
+  const save = "header [data-plan-save]";
+  const wait = (ms = 1500) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+
+  beforeEach(() => {
+    vi.useFakeTimers({toFake:["setTimeout","clearTimeout"]});
+    actions.saveExplorerRun.mockImplementation(async (input:SaveRunInput) => ({
+      ok:true,run:{...record(input,input.id ?? "new"),revision:(input.revision ?? 0)+1},
+    }));
+  });
+
+  async function savedPlan() {
+    const props = await fixture("a05_ch01_q01");
+    const draft = startDraft(props.source,props.guides[0],[]);
+    const run = record({...progressOf(draft),title:"Test run",profileId:"profile",ref:props.source.ref,
+      sourceVersion:props.source.version,scopeKey:"base"},"mine");
+    return {...props,location:{run:run.id},workspace:{...props.workspace,run,runs:[run]}};
+  }
+
+  it("waits for the first explicit save, debounces edits, then serializes later changes with the accepted revision", async () => {
+    const props = await fixture("a05_ch01_q01");
+    await render(<PlanScreen {...props}/>);
+    const [first,second] = order();
+    await tap(revive);
+    await wait(3000);
+    expect(actions.saveExplorerRun).not.toHaveBeenCalled();
+    await tap(save);
+    expect(get(save).textContent).toBe("Saved");
+    let finish!: () => void;
+    actions.saveExplorerRun.mockImplementationOnce((input:SaveRunInput) => new Promise(resolve => {
+      finish = () => resolve({ok:true,run:{...record(input,"new"),revision:2}});
+    }));
+    await tap(revive);
+    await wait(1000);
+    await tap(revive);
+    await wait(1499);
+    expect(actions.saveExplorerRun).toHaveBeenCalledOnce();
+    await wait(1);
+    expect(actions.saveExplorerRun).toHaveBeenCalledTimes(2);
+    expect(actions.saveExplorerRun.mock.calls[1][0]).toMatchObject({
+      id:"new",revision:1,selections:{[first!]:{revivesUsed:3}},
+    });
+    expect(get(save).textContent).toBe("Saving…");
+    expect(get(save).hasAttribute("disabled")).toBe(true);
+    expect(get('[aria-label^="My runs"]').hasAttribute("disabled")).toBe(true);
+    expect(get('[aria-label="Share this run"]').hasAttribute("disabled")).toBe(true);
+    await tap('[aria-label="Next fight"]');
+    await tap(revive);
+    const address = location.href;
+    await wait(4000);
+    expect(actions.saveExplorerRun).toHaveBeenCalledTimes(2);
+    await act(async () => finish());
+    expect(location.href).toBe(address);
+    expect(get("[data-focused-fight]").getAttribute("data-focused-fight")).toBe(second);
+    expect(get(save).textContent).toBe("Pending");
+    await wait();
+    expect(actions.saveExplorerRun.mock.calls[2][0]).toMatchObject({
+      id:"new",revision:2,selections:{[first!]:{revivesUsed:3},[second!]:{revivesUsed:1}},
+    });
+    expect(get(save).textContent).toBe("Saved");
+    await tap(revive);
+    await tap(save);
+    await wait(4000);
+    expect(actions.saveExplorerRun).toHaveBeenCalledTimes(4);
+  });
+
+  it("keeps a conflict visible across edits and saves a separate private run without stale provenance", async () => {
+    const props = await savedPlan();
+    actions.saveExplorerRun.mockResolvedValueOnce({ok:false,code:"conflict",error:"Run changed elsewhere."});
+    await render(<PlanScreen {...props}/>);
+    await tap(revive);
+    await wait();
+    await tap(revive);
+    await wait(5000);
+    expect(get("header [role=alert]").textContent).toContain("Run changed elsewhere.");
+    expect(actions.saveExplorerRun).toHaveBeenCalledOnce();
+    expect(window.dispatchEvent(new Event("beforeunload",{cancelable:true}))).toBe(false);
+    await tap("[data-plan-save-as-new]");
+    const input = actions.saveExplorerRun.mock.calls[1][0];
+    expect(input).toMatchObject({createKey:expect.any(String),selections:{[order()[0]!]:{revivesUsed:2}}});
+    for (const field of ["copyOf","id","revision"]) expect(input).not.toHaveProperty(field);
+    expect(new URL(location.href).searchParams.get("run")).toBe("new");
+    expect(window.dispatchEvent(new Event("beforeunload",{cancelable:true}))).toBe(true);
+    expect(document.querySelector("[data-plan-save-as-new]")).toBeNull();
+  });
+
+  it("pauses offline, resumes on reconnect and requires explicit retries after failed writes", async () => {
+    const props = await savedPlan();
+    actions.saveExplorerRun.mockRejectedValueOnce(new Error("network"))
+      .mockResolvedValueOnce({ok:false,code:"invalid",error:"Check the team."});
+    await render(<PlanScreen {...props}/>);
+    await tap(revive);
+    await act(async () => { window.dispatchEvent(new Event("offline")); });
+    await wait(5000);
+    expect(actions.saveExplorerRun).not.toHaveBeenCalled();
+    expect(get(save).textContent).toContain("Offline");
+    await act(async () => { window.dispatchEvent(new Event("online")); });
+    await wait();
+    expect(get(save).textContent).toBe("Retry save");
+    await wait(5000);
+    expect(actions.saveExplorerRun).toHaveBeenCalledOnce();
+    await tap(save);
+    await tap(revive);
+    await wait(5000);
+    expect(actions.saveExplorerRun).toHaveBeenCalledTimes(2);
+    expect(get("header [role=alert]").textContent).toContain("Check the team.");
+    await tap(save);
+    expect(get(save).textContent).toBe("Saved");
+  });
+
+  it("requires a manual save for an owner with a public link and resumes privately after revocation", async () => {
+    const props = await savedPlan();
+    const run = props.workspace.run;
+    run.shareToken = "public";
+    actions.setExplorerRunShared.mockResolvedValueOnce({ok:true,run:{...run,shareToken:null,revision:2}});
+    await render(<PlanScreen {...props}/>);
+    await tap(revive);
+    await wait(5000);
+    expect(actions.saveExplorerRun).not.toHaveBeenCalled();
+    await tap('[aria-label="Share this run"]');
+    const revoke = [...document.querySelectorAll<HTMLButtonElement>("dialog button")].find(el => el.textContent === "Stop sharing")!;
+    await act(async () => revoke.click());
+    await wait();
+    expect(actions.saveExplorerRun).toHaveBeenCalledWith(expect.objectContaining({id:run.id,revision:2}));
+  });
+
+  it("cancels the timer on departure and waits for review of a restored draft", async () => {
+    const props = await savedPlan();
+    await render(<PlanScreen {...props}/>);
+    await tap(revive);
+    await act(async () => root!.render(<PlanScreen key="return" {...props}/>));
+    await wait(5000);
+    expect(get(revive).hasAttribute("disabled")).toBe(true);
+    await tap("[data-plan-restore]");
+    await wait(5000);
+    expect(actions.saveExplorerRun).not.toHaveBeenCalled();
+    expect(get("[data-focused-fight]").textContent).toContain("Revives1");
+    await tap(save);
+    expect(actions.saveExplorerRun).toHaveBeenCalledOnce();
+    await act(async () => root!.render(<PlanScreen key="fresh" {...props}/>));
+    expect(document.querySelector("[data-plan-restore]")).toBeNull();
+  });
+
+  it("finishes a pending route save before enabling a switch to another objective", async () => {
+    const {source,guides} = necro;
+    const draft = startDraft(source,guides[0],[],{path:"2"});
+    const run = record({...progressOf(draft),title:"Test run",profileId:"profile",ref:source.ref,
+      sourceVersion:source.version,scopeKey:"base"},"mine");
+    await render(<PlanScreen {...necro} workspace={{...necro.workspace,run,runs:[run]}} location={{run:run.id}}/>);
+    const objectives = '[aria-label^="Choose objective"]';
+    const branch = '[data-plan-edge="24,23>24,22"]';
+    const initial = order();
+    await tap(branch);
+    expect(get(objectives).hasAttribute("disabled")).toBe(true);
+    await tap("[data-plan-undo]");
+    expect(order()).toEqual(initial);
+    await wait();
+    expect(actions.saveExplorerRun).not.toHaveBeenCalled();
+    await tap(branch);
+    await wait();
+    expect(actions.saveExplorerRun).toHaveBeenCalledOnce();
+    expect(get(objectives).hasAttribute("disabled")).toBe(false);
+    await tap(objectives);
+    await tap('[data-objective="carinas-challengers"]');
+    await tap(revive);
+    await wait(3000);
+    expect(actions.saveExplorerRun).toHaveBeenCalledOnce();
+    expect(document.querySelector("[data-plan-undo]")).toBeNull();
+  });
+
+  it("undoes a removed counter even after autosave advanced the revision", async () => {
+    const props = await savedPlan();
+    const first = startDraft(props.source,props.guides[0],[]).focus!;
+    const counter = {championId:champion.id,stars:7};
+    props.workspace.run.selections[first] = {counter,prefight:null,revivesUsed:0};
+    await render(<PlanScreen {...props} location={{run:"mine",fight:first}}/>);
+    await tap('[aria-label="Remove counter"]');
+    await wait();
+    expect(actions.saveExplorerRun.mock.calls[0][0].selections).toEqual({});
+    await tap("[data-plan-undo]");
+    await wait();
+    expect(actions.saveExplorerRun.mock.calls[1][0]).toMatchObject({id:"mine",revision:2,selections:{[first]:{counter}}});
+    expect(document.querySelector("[data-plan-undo]")).toBeNull();
+  });
+});
 
 describe("planning on the actual Explorer map", () => {
   it("resumes an owned run once at the first missing counter on its saved route without making an edit", async () => {
