@@ -3,10 +3,13 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { revokeExplorerRunShare } from "@/app/actions/explorer-quest-runs";
-import { savedRunHref } from "@/lib/quest-plan-links";
-import { ArrowLeft, ArrowRight, LockKeyhole } from "lucide-react";
+import { explorerPlanHref, savedRunHref } from "@/lib/quest-plan-links";
+import { ArrowLeft, ArrowRight, ChevronDown, LockKeyhole } from "lucide-react";
 import { getMyExplorerRunSnapshot } from "@/lib/explorer-quest-runs/server";
 import type { RunPick, RunProgress } from "@/lib/explorer-quest-runs/types";
+import { compactRunTitle } from "@/lib/explorer-quest-runs/title";
+import { SavedFights } from "./saved-fights";
+import styles from "./saved.module.css";
 
 export const metadata: Metadata = {
     title: "Saved plan details - CereBro",
@@ -48,38 +51,43 @@ export default async function SavedPlanPage({ params, searchParams }: {
     searchParams?: Promise<{ sharing?: string | string[] }>;
 }) {
     const [{ id }, query] = await Promise.all([params, searchParams]);
-    const run = await getMyExplorerRunSnapshot(id);
+    const run = await getMyExplorerRunSnapshot(id, true);
     if (!run) notFound();
 
+    const { route } = run;
+    const href = route && explorerPlanHref(run.ref, { run: run.id });
+    const title = route ? compactRunTitle(run.title, route.title, new Set()) : run.title;
     const names = new Map(run.champions.map(champion => [champion.id, champion.name]));
-    const champion = (pick: RunPick | null) => {
-        if (!pick) return "None";
+    const champion = (pick: RunPick) => {
         const name = names.get(pick.championId) ?? `Champion #${pick.championId}`;
         return pick.stars === null ? name : `${name} · ${pick.stars}★`;
     };
-    const assignments = Object.entries(run.selections);
 
     return (
-        <div className="mx-auto max-w-4xl space-y-5 px-4 pb-14 pt-5 sm:px-6 sm:pt-8">
-            <Link href="/planning/quests" className="inline-flex min-h-10 items-center gap-2 rounded-md text-sm font-medium text-cyan-200 hover:text-white focus-visible:outline-2 focus-visible:outline-cyan-300">
-                <ArrowLeft aria-hidden="true" className="size-4" /> My Plans
-            </Link>
+        <div className={styles.page}>
             <header>
-                <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-cyan-200">
-                    <LockKeyhole className="size-4" aria-hidden="true" /> Private saved details
+                <div className={styles.navigation}>
+                    <Link href="/planning/quests"><ArrowLeft size={16} aria-hidden="true"/>My Plans</Link>
+                    {href && <Link className={styles.open} href={href} prefetch={false}>
+                        Open run <ArrowRight size={16} aria-hidden="true"/>
+                    </Link>}
+                </div>
+                <h1>{title}</h1>
+                {route && !title.includes(route.title) && <p className={styles.quest}>{route.title}</p>}
+                <p className={styles.meta}>
+                    <LockKeyhole size={13} aria-hidden="true"/>Read only · Last saved{" "}
+                    <time dateTime={run.updatedAt}>{date.format(new Date(run.updatedAt))}</time>
                 </p>
-                <h1 className="mt-2 break-words text-3xl font-semibold tracking-tight text-white">{run.title}</h1>
-                <p className={hint}>
-                    Last saved <time dateTime={run.updatedAt}>{date.format(new Date(run.updatedAt))}</time>
-                    {" · "}Revision {run.revision} · Read only
-                </p>
+                {!route && <p className={styles.notice}>
+                    Saved picks are shown without a verified route.
+                </p>}
             </header>
             {run.shareEnabled ? (
                 <section aria-labelledby="sharing" className={panel}>
                     <div className="flex flex-wrap items-center justify-between gap-4">
                         <div className="max-w-lg">
                             <h2 id="sharing" className={heading}>Sharing enabled</h2>
-                            <p className={hint}>Stop sharing to permanently disable existing links, even if the map returns.</p>
+                            <p className={hint}>If you stop sharing, existing links to this run will stop working permanently.</p>
                             {query?.sharing === "changed" && (
                                 <p role="alert" className="mt-2 text-sm text-amber-200">
                                     Sharing is still on. Review the latest saved details and try again.
@@ -98,56 +106,40 @@ export default async function SavedPlanPage({ params, searchParams }: {
                     Sharing is off. Existing links no longer open this run.
                 </p>
             ) : null}
-            <section className={panel}>
-                <h2 className={heading}>Route choices</h2>
-                <p className={hint}>These are the junctions and destinations saved with your run, even if the map has changed.</p>
-                {Object.keys(run.choices).length ? routeChoices(run.choices) : <p className={hint}>No active route choices saved.</p>}
-                {Object.keys(run.inactiveChoices).length > 0 && (
-                    <>
-                        <h3 className="mt-5 text-sm font-medium text-slate-300">Other saved branches</h3>
-                        {routeChoices(run.inactiveChoices)}
-                    </>
-                )}
-            </section>
-            <section className={panel}>
-                <h2 className={heading}>Fight assignments</h2>
-                {assignments.length ? (
-                    <>
-                        <p className={hint}>All saved encounter locations, including picks on other branches.</p>
-                        <ul className="mt-4 divide-y divide-slate-800">
-                            {assignments.map(([location, choice]) => (
-                                <li key={location} className="py-4 first:pt-0 last:pb-0">
-                                    <h3 className="break-all font-mono text-sm text-cyan-200">{location}</h3>
-                                    <dl className="mt-2 grid gap-2 text-sm sm:grid-cols-[1fr_1fr_auto] sm:gap-5">
-                                        {[
-                                            ["Counter", champion(choice.counter)],
-                                            ["Pre-fight", champion(choice.prefight)],
-                                            ["Revives", String(choice.revivesUsed)],
-                                        ].map(([label, value]) => (
-                                            <div key={label} className="grid min-w-0 grid-cols-[5.5rem_1fr] items-baseline gap-1 sm:block">
-                                                <dt className="text-xs text-slate-400">{label}</dt>
-                                                <dd className="break-words text-slate-100 sm:mt-1">{value}</dd>
-                                            </div>
-                                        ))}
-                                    </dl>
-                                </li>
-                            ))}
-                        </ul>
-                    </>
-                ) : <p className={hint}>No fight assignments saved.</p>}
-            </section>
-            <section className={panel}>
-                <h2 className={heading}>Synergy champions</h2>
-                {run.synergyChampionIds.length ? (
-                    <ul className="mt-3 flex flex-wrap gap-2 text-sm text-slate-100">
-                        {run.synergyChampionIds.map(championId => (
-                            <li key={championId} className="min-w-0 break-words rounded-xl border border-slate-700 px-3 py-2">
-                                {champion({ championId, stars: run.synergyStars?.[championId] ?? null })}
+            <SavedFights run={run}/>
+            <details className={styles.technical} data-technical>
+                <summary>Technical details <ChevronDown size={16} aria-hidden="true"/></summary>
+                <p className={hint}>Revision {run.revision}</p>
+                {Object.keys(run.choices).length > 0 && <>
+                    <h3>Route choices</h3>
+                    {routeChoices(run.choices)}
+                </>}
+                {Object.keys(run.inactiveChoices).length > 0 && <>
+                    <h3>Other saved branches</h3>
+                    {routeChoices(run.inactiveChoices)}
+                </>}
+                {Object.keys(run.selections).length > 0 && <>
+                    <h3>Fight assignments</h3>
+                    <ul className="divide-y divide-slate-800">
+                        {Object.entries(run.selections).map(([location, choice]) => (
+                            <li key={location} className="py-3">
+                                <code className="break-all text-cyan-200">{location}</code>
+                                <dl className="mt-1 grid grid-cols-[6rem_1fr] gap-1">
+                                    {choice.counter && <><dt>Counter</dt><dd>{champion(choice.counter)}</dd></>}
+                                    {choice.prefight && <><dt>Pre-fight</dt><dd>{champion(choice.prefight)}</dd></>}
+                                    {choice.revivesUsed > 0 && <><dt>Revives</dt><dd>{choice.revivesUsed}</dd></>}
+                                </dl>
                             </li>
                         ))}
                     </ul>
-                ) : <p className={hint}>No synergy champions saved.</p>}
-            </section>
+                </>}
+                {run.synergyChampionIds.length > 0 && <>
+                    <h3>Synergy champions</h3>
+                    <ul>{run.synergyChampionIds.map(championId => (
+                        <li key={championId}>{champion({ championId, stars: run.synergyStars?.[championId] ?? null })}</li>
+                    ))}</ul>
+                </>}
+            </details>
         </div>
     );
 }
