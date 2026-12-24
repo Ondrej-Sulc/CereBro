@@ -36,6 +36,7 @@ import type { ProfileRosterEntry } from "../types";
 import { CLASS_ICONS } from "../constants";
 import s from "./strongest-team.module.css";
 
+const TEAM_SIZE = 5;
 const fmt = (n: number) => n.toLocaleString("en-US");
 const name = (c: Candidate) => c.entry.champion.name;
 const label = (c: Candidate) => name(c) + " " + c.entry.stars + "★";
@@ -54,11 +55,11 @@ function Portrait({ c, large = false }: { c: Candidate; large?: boolean }) {
   );
 }
 
-function useTeams(pool: Candidate[], locked: number, size: number) {
-  const job = useMemo(() => ({ pool, locked, size }), [pool, locked, size]);
+function useTeams(pool: Candidate[], locked: number) {
+  const job = useMemo(() => ({ pool, locked }), [pool, locked]);
   const [finished, setFinished] = useState<{ job: typeof job; result: Result }>();
   useEffect(() => {
-    const iter = search(job.pool, job.locked, job.size);
+    const iter = search(job.pool, job.locked, TEAM_SIZE);
     let timer: number;
     function step() {
       const start = performance.now();
@@ -132,9 +133,8 @@ export default function StrongestTeam({
     () => candidates(roster, prestige, classRanks(totals, overrides, below), edits),
     [roster, prestige, totals, overrides, below, edits],
   );
-  const [size, setSize] = useCollectionState("teamSize", Math.max(2, Math.min(5, possible.length)));
-  const { pool, locked } = useMemo(() => shortlist(possible, picks, size), [possible, picks, size]);
-  const result = useTeams(pool, locked, size);
+  const { pool, locked } = useMemo(() => shortlist(possible, picks, TEAM_SIZE), [possible, picks]);
+  const result = useTeams(pool, locked);
   const index = selection && selection.result === result ? selection.index : 0;
   const best = result?.teams[0],
     team = result?.teams[index];
@@ -154,6 +154,9 @@ export default function StrongestTeam({
     else next[id] = mode;
     setPicks(next);
   }
+  function clearExclusions() {
+    setPicks(Object.fromEntries(Object.entries(picks).filter(([, mode]) => mode === "lock")));
+  }
   function changePI(id: string, value?: number) {
     const next = { ...edits };
     if (value) next[id] = value;
@@ -170,25 +173,15 @@ export default function StrongestTeam({
     possible.length;
   return (
     <section className={s.root} aria-label="Strongest team">
-      <div className={s.tools}>
-        <div className={s.size} role="group" aria-label="Team size">
-          <span>Team size</span>
-          {[2, 3, 4, 5].map((n) => (
-            <button key={n} aria-pressed={size === n} disabled={n < locked} onClick={() => setSize(n)}>
-              {n}
-            </button>
-          ))}
-        </div>
-        <div className={s.actions}>
-          <button onClick={openChampions}>
-            <SlidersHorizontal />
-            Champions{locked + excluded > 0 ? " · " + (locked + excluded) : ""}
-          </button>
-          <button onClick={() => setPanel("collectives")}>
-            <Layers3 />
-            Collectives{below ? " · Off" : count ? " · " + count : ""}
-          </button>
-        </div>
+      <div className={s.actions}>
+        <button onClick={openChampions}>
+          <SlidersHorizontal />
+          Champions{locked + excluded > 0 ? " · " + (locked + excluded) : ""}
+        </button>
+        <button onClick={() => setPanel("collectives")}>
+          <Layers3 />
+          Collectives{below ? " · Off" : count ? " · " + count : ""}
+        </button>
       </div>
       <div className={s.layout} aria-busy={!result}>
         {!result ? (
@@ -197,12 +190,15 @@ export default function StrongestTeam({
           </div>
         ) : !team || !best ? (
           <div className={s.empty}>
-            <h3>{possible.length < 2 ? "Add two rated champions" : "Choose a smaller team"}</h3>
+            <h3>
+              {pool.length} of {TEAM_SIZE} champions available
+            </h3>
             <p>
-              {pool.length} available for {size} spots. Team search supports 6★ and 7★ champions with a known
-              build.
+              {possible.length < TEAM_SIZE
+                ? "Add more 6★ or 7★ champions with a known build to your roster."
+                : "Include more champions to complete your team."}
             </p>
-            {excluded > 0 && <button onClick={() => setPicks({})}>Clear locks and exclusions</button>}
+            {excluded > 0 && <button onClick={clearExclusions}>Clear exclusions</button>}
           </div>
         ) : (
           <>
@@ -321,7 +317,7 @@ export default function StrongestTeam({
                   </span>
                   <strong>+{fmt(best.total - result.baseline.total)} PI</strong>
                   <p>
-                    Best lineup compared with the top {size} solo picks in this search, including their
+                    Best lineup compared with the top {TEAM_SIZE} solo picks in this search, including their
                     synergies and your locks.
                   </p>
                 </div>
@@ -394,7 +390,7 @@ export default function StrongestTeam({
               <div className={s.scroll} key={query}>
                 <div className={s.row}>
                   <small>
-                    {locked}/{size} locked · {excluded} excluded
+                    {locked}/{TEAM_SIZE} locked · {excluded} excluded
                   </small>
                   <button
                     onClick={() => {
@@ -417,7 +413,7 @@ export default function StrongestTeam({
                         <strong>{name(c)}</strong>
                         <small>
                           {c.entry.stars}★ R{c.entry.rank} · Sig {c.entry.sigLevel}
-                          {!out && !pool.includes(c) && locked < size && " · Lock to include"}
+                          {!out && !pool.includes(c) && locked < TEAM_SIZE && " · Lock to include"}
                         </small>
                       </div>
                       <SoloInput c={c} change={(v) => changePI(id, v)} key={c.solo + c.source} />
@@ -425,7 +421,7 @@ export default function StrongestTeam({
                         aria-pressed={held}
                         aria-label={"Lock " + label(c)}
                         title="Lock into team"
-                        disabled={!held && locked >= size}
+                        disabled={!held && locked >= TEAM_SIZE}
                         onClick={() => toggle(id, "lock")}
                       >
                         {held ? <LockKeyhole /> : <LockKeyholeOpen />}

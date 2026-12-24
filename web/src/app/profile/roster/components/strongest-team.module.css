@@ -51,8 +51,6 @@
   display: block;
   font-size: 12px;
 }
-.tools,
-.size,
 .actions,
 .headline,
 .hint,
@@ -71,7 +69,6 @@
   align-items: center;
   gap: 8px;
 }
-.tools,
 .headline,
 .hint,
 .row,
@@ -79,22 +76,15 @@
 .baseline {
   justify-content: space-between;
 }
-.tools {
+.actions {
   flex-wrap: wrap;
+  justify-content: flex-end;
   margin-bottom: 16px;
-  gap: 6px 16px;
-}
-.actions,
-.size {
   gap: 4px;
   color: #b9c9de;
   font-size: 13px;
   font-weight: 600;
 }
-.size span {
-  margin-right: 8px;
-}
-.size button,
 .actions button,
 .hint button,
 .sheet button {
@@ -102,21 +92,6 @@
   min-width: 40px;
   justify-content: center;
   border-radius: 8px;
-}
-.size button {
-  position: relative;
-  font-size: 15px;
-}
-.size button[aria-pressed="true"] {
-  color: white;
-  background: #202e50;
-}
-.size button[aria-pressed="true"]:after {
-  content: "";
-  position: absolute;
-  inset: auto 30% 0;
-  height: 2px;
-  background: #a5b4fc;
 }
 .actions button,
 .sheet .row button,
@@ -572,21 +547,10 @@
   }
 }
 @media (max-width: 560px) {
-  .tools {
-    margin-bottom: 6px;
-    gap: 4px;
-  }
-  .size,
   .actions {
-    width: 100%;
+    margin-bottom: 6px;
     gap: 0;
     justify-content: space-between;
-  }
-  .size span {
-    flex: 1;
-  }
-  .size button {
-    min-width: 44px;
   }
   .actions button {
     padding: 0;

@@ -5,13 +5,13 @@ import { it, expect, vi } from "vitest";
 import StrongestTeam from "./strongest-team";
 import type { ProfileRosterEntry } from "../types";
 
-it("updates a personal team, handles an empty pool and releases a manual rank", async () => {
+it("always requires five champions and keeps locks when clearing exclusions", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.useFakeTimers();
   const host = document.createElement("div");
   document.body.appendChild(host);
   const root = createRoot(host);
-  const roster = ["sentinel", "kingpin", "nova"].map((gameId, i) => ({
+  const roster = ["sentinel", "kingpin", "nova", "magik", "colossus"].map((gameId, i) => ({
     id: gameId,
     championId: i + 1,
     stars: 7,
@@ -22,7 +22,7 @@ it("updates a personal team, handles an empty pool and releases a manual rank", 
     champion: {
       gameId,
       name: gameId,
-      class: ["TECH", "SKILL", "COSMIC"][i],
+      class: ["TECH", "SKILL", "COSMIC", "MYSTIC", "MUTANT"][i],
       images: { full_primary: "/portrait.png" },
     },
   })) as ProfileRosterEntry[];
@@ -35,11 +35,20 @@ it("updates a personal team, handles an empty pool and releases a manual rank", 
   const button = (text: string) =>
     Array.from(document.querySelectorAll("button")).find((el) => el.textContent?.startsWith(text))!;
   try {
+    await act(async () => root.render(<StrongestTeam roster={roster.slice(0, 4)} prestige={{}} />));
+    await act(async () => {
+      vi.runOnlyPendingTimers();
+    });
+    expect(host.textContent).toContain("4 of 5 champions available");
+    expect(host.textContent).toContain("Add more 6★ or 7★ champions");
+    expect(host.textContent).not.toContain("Best lineup");
     await act(async () => root.render(<StrongestTeam roster={roster} prestige={{}} />));
     await act(async () => {
       vi.runOnlyPendingTimers();
     });
     expect(host.textContent).toContain("Best lineup");
+    expect(host.querySelector('[aria-label="Team size"]')).toBeNull();
+    expect(host.querySelectorAll('[aria-label^="Lock "]')).toHaveLength(5);
     await click(host.querySelector<HTMLButtonElement>('[aria-label^="Lock sentinel"]')!);
     expect(host.querySelector('[aria-label^="Unlock sentinel"]')).toBeTruthy();
     await click(button("Collectives"));
@@ -56,9 +65,10 @@ it("updates a personal team, handles an empty pool and releases a manual rank", 
     await click(button("Champions"));
     await click(document.querySelector<HTMLButtonElement>('[aria-label="Exclude nova 7★"]')!);
     await click(button("Done"));
-    expect(host.textContent).toContain("Choose a smaller team");
-    await click(button("2"));
+    expect(host.textContent).toContain("4 of 5 champions available");
+    await click(button("Clear exclusions"));
     expect(host.textContent).toContain("Best lineup");
+    expect(host.querySelector('[aria-label^="Unlock sentinel"]')).toBeTruthy();
   } finally {
     await act(async () => root.unmount());
     host.remove();
