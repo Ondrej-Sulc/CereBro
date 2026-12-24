@@ -31,14 +31,7 @@ import {
   type Ranks,
   type Ratings,
 } from "@/lib/strongest-team/model";
-import {
-  search,
-  shortlist,
-  limit,
-  type Picks,
-  type PickMode,
-  type Result,
-} from "@/lib/strongest-team/search";
+import { search, shortlist, type Picks, type PickMode, type Result } from "@/lib/strongest-team/search";
 import type { ProfileRosterEntry } from "../types";
 import { CLASS_ICONS } from "../constants";
 import s from "./strongest-team.module.css";
@@ -140,7 +133,7 @@ export default function StrongestTeam({
     [roster, prestige, totals, overrides, below, edits],
   );
   const [size, setSize] = useCollectionState("teamSize", Math.max(2, Math.min(5, possible.length)));
-  const { pool, locked } = useMemo(() => shortlist(possible, picks), [possible, picks]);
+  const { pool, locked } = useMemo(() => shortlist(possible, picks, size), [possible, picks, size]);
   const result = useTeams(pool, locked, size);
   const index = selection && selection.result === result ? selection.index : 0;
   const best = result?.teams[0],
@@ -295,7 +288,8 @@ export default function StrongestTeam({
             <aside className={s.compare}>
               <h3>Compare lineups</h3>
               <p>
-                {fmt(result.count)} teams checked · {result.poolSize} champions
+                {fmt(result.count)} possible {result.count === 1 ? "team" : "teams"} · {result.poolSize}{" "}
+                champions
               </p>
               {result.teams.map((t, i) => {
                 const incoming = t.members.filter((c) => !best.members.includes(c));
@@ -327,8 +321,8 @@ export default function StrongestTeam({
                   </span>
                   <strong>+{fmt(best.total - result.baseline.total)} PI</strong>
                   <p>
-                    Best lineup compared with your top {size} solo picks, including their synergies and your
-                    locks.
+                    Best lineup compared with the top {size} solo picks in this search, including their
+                    synergies and your locks.
                   </p>
                 </div>
               )}
@@ -341,9 +335,9 @@ export default function StrongestTeam({
           How estimates work <ChevronRight />
         </summary>
         <p>
-          We compare every team of {size} from up to {limit} of your highest solo PI 6★ and 7★ champions,
-          including locks. Lock a lower-rated champion to bring them into the search. Different rarities can
-          team up.
+          We start with your highest rank and one rank below, going lower if needed to fill the team. We count
+          6★ R5 alongside 7★ R1, or 7★ R2 if ascended. Lock any rated 6★ or 7★ to include them. Different
+          rarities can team up.
         </p>
         <p>
           Solo PI comes from your roster or a manual entry. When missing, we use prestige or base stats with
@@ -423,6 +417,7 @@ export default function StrongestTeam({
                         <strong>{name(c)}</strong>
                         <small>
                           {c.entry.stars}★ R{c.entry.rank} · Sig {c.entry.sigLevel}
+                          {!out && !pool.includes(c) && locked < size && " · Lock to include"}
                         </small>
                       </div>
                       <SoloInput c={c} change={(v) => changePI(id, v)} key={c.solo + c.source} />

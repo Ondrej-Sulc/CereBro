@@ -22,6 +22,82 @@ function solve(pool: Candidate[], size = 5, locked = 0) {
   return result.value;
 }
 describe("Strongest team", () => {
+  it("finds synergy partners outside the top 40 without including much lower ranks", () => {
+    const [filler] = candidates([row("sentinel", 50000)], {}, {}, {});
+    const others = Array.from({ length: 40 }, (_, i) => ({
+      ...filler,
+      tier: "filler" + i,
+      entry: { ...filler.entry, id: "filler" + i },
+    }));
+    const [low, magik, kushala] = candidates(
+      [row("kingpin", 60000, 2), row("magik", 49999), row("kushala", 49998, 3)],
+      {},
+      {},
+      {},
+    );
+    const { pool } = shortlist([low, ...others, magik, kushala], {}, 2);
+    expect(pool).toHaveLength(42);
+    const result = solve(pool, 2);
+    expect(result.teams[0].members).toEqual([magik, kushala]);
+    expect(result.baseline?.members).toEqual(others.slice(0, 2));
+  });
+  it("compares nearby rarities and expands through the entire rank required to fill the team", () => {
+    const heroes = candidates(
+      [
+        row("kingpin", 50000, 3),
+        row("nova", 48000, 5, 1, 6),
+        row("sentinel", 47000, 1),
+        row("magik", 46000, 5, 0, 6),
+        row("kushala", 30000, 2, 0, 6),
+      ],
+      {},
+      {},
+      {},
+    );
+    expect(shortlist(heroes, {}, 2).pool).toEqual(heroes.slice(0, 2));
+    expect(shortlist(heroes, {}, 3).pool).toEqual(heroes.slice(0, 4));
+    expect(shortlist(heroes, { kingpin7: "exclude" }, 2).pool).toEqual(heroes.slice(1, 4));
+    expect(shortlist(heroes, { kushala6: "lock" }, 3).pool).toEqual([heroes[4], heroes[0], heroes[1]]);
+    expect(shortlist(heroes, {}, 5).pool).toEqual(heroes);
+  });
+  it("returns the same top five as scoring every lineup, including locked picks and shared synergies", () => {
+    const names = [
+      "magik",
+      "sentinel",
+      "kushala",
+      "scarletwitch",
+      "cyclops_90s",
+      "colossus",
+      "gladiator",
+      "captainbritain",
+    ];
+    const heroes = candidates(
+      names.map((name, i) => row(name, 50000 - i * 95)),
+      {},
+      {},
+      {},
+    );
+    expect(heroes).toHaveLength(names.length);
+    for (const [size, locked] of [
+      [2, 0],
+      [3, 1],
+      [4, 2],
+      [5, 0],
+      [5, 4],
+      [5, 5],
+    ]) {
+      const lineups = [];
+      for (let mask = 0; mask < 2 ** heroes.length; mask++) {
+        const team = heroes.filter((_, i) => mask & (1 << i));
+        if (team.length !== size || team.slice(0, locked).some((c, i) => c !== heroes[i])) continue;
+        lineups.push(solve(team, size, size).teams[0].total);
+      }
+      const result = solve(heroes, size, locked);
+      expect(result.count).toBe(lineups.length);
+      expect(result.teams.map((t) => t.total)).toEqual(lineups.sort((a, b) => b - a).slice(0, 5));
+      expect(result.baseline?.members).toEqual(heroes.slice(0, size));
+    }
+  });
   it("uses only the highest owned copy and counts signature and ascension once", () => {
     const rows = [
       row("a", 0, 5),
