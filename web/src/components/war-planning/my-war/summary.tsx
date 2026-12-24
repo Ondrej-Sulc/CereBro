@@ -110,7 +110,7 @@ function WarSummary({ war }: { war: MyWar }) {
 }
 
 const shortcuts = [
-  { href: "/profile/roster", label: "My roster", hint: "Manage your champions", Icon: UsersRound, color: "text-sky-300" },
+  { href: "/champions?view=personal", label: "My roster", hint: "Manage your champions", Icon: UsersRound, color: "text-sky-300" },
   { href: "/war-videos", label: "War videos", hint: "Watch past matchups", Icon: Film, color: "text-violet-300" },
   { href: "/planning/quests", label: "Quest planner", hint: "Plan routes and counters", Icon: Map, color: "text-emerald-300" },
   { href: "/planning", label: "War planner", hint: "View alliance plans", Icon: Swords, color: "text-orange-300" },

@@ -1,11 +1,13 @@
 import { prisma } from "@/lib/prisma";
-import { getFromCache } from "@/lib/cache";
+import { clearCache, getFromCache } from "@/lib/cache";
 import { Champion } from "@/types/champion";
+import type { ProfileRosterEntry } from "@/app/profile/roster/types";
 import { attachResistances, getResistanceIndex } from "./champion-resistances";
 import { withChampionAscensionEligibility } from "../champion-ascension-payload";
 
 // Cache for 1 hour
 const CACHE_TTL = 3600;
+const CATALOG_KEY = "all-champions-full-total-v8";
 
 const ABILITY_SELECT = {
   id: true,
@@ -43,12 +45,13 @@ export function getCachedChampions() {
   return loadChampions(true);
 }
 
-export function getCachedAllChampions() {
+export function getCachedAllChampions(refresh = false) {
+  if (refresh) clearCache(CATALOG_KEY);
   return loadChampions(false);
 }
 
-async function loadChampions(playableOnly: boolean): Promise<Champion[]> {
-  const champions = await getFromCache("all-champions-full-total-v8", CACHE_TTL, async () => {
+async function loadChampions(playableOnly: boolean) {
+  const cached = getFromCache(CATALOG_KEY, CACHE_TTL, async () => {
     const champions = await prisma.champion.findMany({
       orderBy: { name: "asc" },
       select: {
@@ -91,7 +94,10 @@ async function loadChampions(playableOnly: boolean): Promise<Champion[]> {
     }
     return champions.map(withChampionAscensionEligibility);
   });
-  const resistanceIndex = await getResistanceIndex();
+  const [champions, resistanceIndex] = await Promise.all([cached, getResistanceIndex()]);
   const rows = playableOnly ? champions.filter(champion => champion.isPlayable) : champions;
-  return rows.map(champion => ({ ...champion, abilities: attachResistances(champion.abilities, resistanceIndex) })) as unknown as Champion[];
+  return rows.map(champion => ({
+    ...champion,
+    abilities: attachResistances(champion.abilities, resistanceIndex),
+  })) as unknown as (Champion & ProfileRosterEntry["champion"])[];
 }

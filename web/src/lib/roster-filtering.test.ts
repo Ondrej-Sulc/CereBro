@@ -24,6 +24,17 @@ const owned = (champion: Champion, stars = 6, rank = 4, ascensionLevel = 0) => (
 } as unknown as ProfileRosterEntry);
 
 describe("contextual roster facets", () => {
+  it("counts repeated sources once per rarity on opening the roster", () => {
+    const bleed = link("Bleed", { effectForm: "DEBUFF", effectDirection: "INFLICT" });
+    const hero = champion(1, { abilities: [bleed, { ...bleed, id: 2 }, link("Poison", { type: "IMMUNITY" })] });
+    const index = createRosterFilterIndex([owned(hero, 6), owned(hero, 7)], [hero]);
+    const initial = filterRosterWithFacets(index, defaults);
+    expect(initial.counts).toMatchObject({
+      abilities: { Bleed: 2 }, forms: { DEBUFF: 2 }, directions: { INFLICT: 2 }, immunities: { Poison: 2 },
+    });
+    expect(initial.counts).toEqual(filterRosterWithFacets(index, { ...defaults, includeResistances: false }).counts);
+  });
+
   it("defaults to playable identities and keeps NPC scope in every contextual facet", () => {
     const playable = { ...champion(1, { tags: ["Hero"] }), isPlayable: true };
     const npc = { ...champion(2, { class: "MYSTIC", tags: ["Boss"], obtainable: [] }), isPlayable: false };

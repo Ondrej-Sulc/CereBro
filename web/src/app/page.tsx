@@ -71,7 +71,7 @@ export default async function Home() {
               </div>
               <p className={styles.heroReassurance}>Free to use</p>
               <div className={styles.heroAccount}>
-                {!isSignedIn ? <form action={signInAction}><button type="submit"><LogIn aria-hidden="true" /> Sign in with Discord</button></form> : <Link href="/profile/roster">Open your roster <ChevronRight aria-hidden="true" /></Link>}
+                {!isSignedIn ? <form action={signInAction}><button type="submit"><LogIn aria-hidden="true" /> Sign in with Discord</button></form> : <Link href="/champions?view=personal">Open your roster <ChevronRight aria-hidden="true" /></Link>}
               </div>
               <nav aria-label="On this page" className={styles.heroNavigation}>
                 <Link href="#game-tools">Quests &amp; effects</Link><Link href="#web-platform">Alliance tools</Link><Link href="#setup">Get started</Link>

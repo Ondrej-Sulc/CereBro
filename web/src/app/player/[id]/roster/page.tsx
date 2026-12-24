@@ -2,13 +2,10 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { headers } from "next/headers";
 import { prisma } from "@/lib/prisma";
-import { getCachedAllChampions } from "@/lib/data/champions";
-import { attachResistances, getResistanceIndex } from "@/lib/data/champion-resistances";
-import { rosterKitOptions } from "@/lib/roster-kit-options";
+import { loadRosterCollection } from "@/lib/data/roster-collection";
 import { getUserPlayerWithAlliance } from "@/lib/auth-helpers";
 import { RosterView } from "@/app/profile/roster/roster-view";
-import { ChampionImages } from "@/types/champion";
-import { PrestigeInsightTab, ProfileRosterEntry } from "@/app/profile/roster/types";
+import type { PrestigeInsightTab } from "@/app/profile/roster/types";
 import { UploadSection } from "./upload-section";
 import { loadRosterPrestigeInsightSnapshot } from "@/lib/roster-recommendation-service";
 import { normalizeGlobalPrestigeListOptions } from "@/lib/global-prestige-list";
@@ -16,8 +13,6 @@ import { cache } from "react";
 import { getRosterScreenshotQuota } from "@cerebro/core/services/rosterScreenshotQuotaService";
 import { rosterQuotaSummary } from "@/lib/roster-quota-summary";
 import { canPlanAllianceWar } from "@/lib/alliance-permissions";
-import { withChampionAscensionEligibility, withChampionAscensionLimits } from "@/lib/champion-ascension-payload";
-import { normalizeRosterAscensionState } from "@cerebro/core/domain/roster-ascension-state";
 
 interface PlayerRosterPageProps {
     params: Promise<{ id: string }>;
@@ -86,65 +81,12 @@ export default async function PlayerRosterPage({ params, searchParams }: PlayerR
     // targetPlayerId is only set when viewing someone else's roster (for edit API calls)
     const targetPlayerId = currentUser?.id !== targetPlayer.id ? targetPlayer.id : undefined;
 
-    const [rosterEntries, allChampions, tags, abilityCategories, attackPreferences] = await Promise.all([
-        prisma.roster.findMany({
-            where: { playerId: targetPlayer.id },
-            include: {
-                champion: {
-                    include: {
-                        tags: { select: { id: true, name: true } },
-                        abilities: {
-                            include: {
-                                ability: {
-                                    select: {
-                                        name: true,
-                                        iconUrl: true,
-                                        gameGlossaryTermId: true,
-                                        description: true,
-                                        gameGlossaryTerm: { select: { raw: true } },
-                                        categories: { select: { name: true } },
-                                    },
-                                },
-                                synergyChampions: {
-                                    include: { champion: { select: { name: true, images: true } } },
-                                },
-                            },
-                        },
-                    },
-                },
-            },
-            orderBy: [{ stars: "desc" }, { rank: "desc" }],
-        }),
-        getCachedAllChampions(),
-        prisma.tag.findMany({ orderBy: { name: "asc" } }),
-        prisma.abilityCategory.findMany({ orderBy: { name: "asc" } }),
+    const [{ roster, allChampions, tags, abilityCategories, abilities, immunities }, attackPreferences] = await Promise.all([
+        loadRosterCollection({ id: targetPlayer.id, canManageAttackReservations }),
         targetPlayerId ? [] : prisma.playerAttackPreference.findMany({
             where: { playerId: targetPlayer.id }, select: { championId: true },
         }),
     ]);
-
-    const { abilities, immunities } = rosterKitOptions(allChampions.flatMap(champion => champion.abilities ?? []));
-    const resistanceIndex = await getResistanceIndex();
-
-    const typedRosterEntries: ProfileRosterEntry[] = rosterEntries.map(entry => ({
-        ...entry,
-        ...normalizeRosterAscensionState(entry),
-        reservedForAttack: canManageAttackReservations ? entry.reservedForAttack : false,
-        champion: {
-            ...withChampionAscensionEligibility(withChampionAscensionLimits(entry.champion)),
-            images: entry.champion.images as unknown as ChampionImages,
-            abilities: attachResistances(entry.champion.abilities, resistanceIndex).map(link => ({
-                ...link,
-                synergyChampions: link.synergyChampions.map(synergy => ({
-                    ...synergy,
-                    champion: {
-                        ...synergy.champion,
-                        images: synergy.champion.images as unknown as ChampionImages,
-                    },
-                })),
-            })),
-        },
-    }));
 
     const reqHeaders = await headers();
     const host = reqHeaders.get("host") ?? "localhost:3000";
@@ -155,7 +97,7 @@ export default async function PlayerRosterPage({ params, searchParams }: PlayerR
     const {
         options: insightOptions,
         insights: { prestigeMap, top30Average, top30Cutoff },
-    } = await loadRosterPrestigeInsightSnapshot(typedRosterEntries, {});
+    } = await loadRosterPrestigeInsightSnapshot(roster, {});
     const initialGlobalPrestigeOptions = normalizeGlobalPrestigeListOptions(resolvedSearchParams, {
         targetRank: insightOptions.targetRank,
     });
@@ -179,9 +121,9 @@ export default async function PlayerRosterPage({ params, searchParams }: PlayerR
         <div className="mx-auto max-w-[1440px] px-4 pb-12 pt-5 sm:px-6 sm:pt-7 lg:px-8">
             <RosterView
                 key={targetPlayer.id}
-                initialRoster={typedRosterEntries}
+                initialRoster={roster}
                 initialAttackPreferences={attackPreferences.map(preference => preference.championId)}
-                allChampions={allChampions.map(withChampionAscensionLimits)}
+                allChampions={allChampions}
                 player={targetPlayer}
                 profiles={[]}
                 top30Average={top30Average}

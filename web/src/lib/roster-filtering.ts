@@ -4,7 +4,7 @@ import type { Champion } from "@/types/champion";
 import type { ProfileRosterEntry } from "@/app/profile/roster/types";
 import { getObtainableStarLevels, isChampionObtainableAs } from "./champion-obtainable";
 import { getRosterAscensionLevel } from "./roster-ascension-filter";
-import { prepareRosterKit, matchesPreparedRosterKitFilters, type RosterKitFilters, type RosterKitLink } from "./roster-kit";
+import { prepareRosterKit, matchesPreparedRosterKitFilters, type PreparedRosterKit, type RosterKitFilters, type RosterKitLink } from "./roster-kit";
 import { matchesChampionScope, type ChampionScope } from "./champion-catalog-scope";
 import { matchesQuestGateChampionFilter, type QuestGateChampionFilter } from "./game-quests/gate-champion-filter";
 
@@ -38,8 +38,11 @@ export type FilterableRosterEntry = Pick<ProfileRosterEntry, "id" | "championId"
   };
 };
 
-function indexEntry<T extends FilterableRosterEntry>(entry: T, unownedRarities: readonly number[] = [], ascendableRarities = entry.champion.ascendableRarities) {
-  const kit = prepareRosterKit(entry.champion.abilities ?? [], entry.stars || undefined);
+function indexEntry<T extends FilterableRosterEntry>(
+  entry: T, unownedRarities: readonly number[] = [], ascendableRarities = entry.champion.ascendableRarities,
+  kits?: WeakMap<RosterKitLink[], PreparedRosterKit>,
+) {
+  const kit = prepareRosterKit(entry.champion.abilities ?? [], entry.stars || undefined, kits);
   return {
     entry, kit, unownedRarities, ascendableRarities: new Set(ascendableRarities ?? []),
     searchName: entry.champion.name.toLowerCase(),
@@ -53,7 +56,9 @@ function indexEntry<T extends FilterableRosterEntry>(entry: T, unownedRarities: 
 /** Stable data preparation stays independent of search, sort and selected filters. */
 export function createRosterFilterIndex(roster: ProfileRosterEntry[], champions: Champion[]): RosterFilterIndex<ProfileRosterEntry> {
   const catalog = new Map(champions.map(champion => [champion.id, champion]));
-  const owned = roster.map(entry => indexEntry(entry, [], entry.champion.ascendableRarities ?? catalog.get(entry.championId)?.ascendableRarities));
+  const kits = new WeakMap<RosterKitLink[], PreparedRosterKit>();
+  const owned = roster.map(entry => indexEntry(entry, [],
+    entry.champion.ascendableRarities ?? catalog.get(entry.championId)?.ascendableRarities, kits));
   const ownedIds = new Set(roster.map(entry => entry.championId));
   const ownedStars = new Set(roster.map(entry => `${entry.championId}:${entry.stars}`));
   const unowned = champions.map(champion => indexEntry({
@@ -61,7 +66,7 @@ export function createRosterFilterIndex(roster: ProfileRosterEntry[], champions:
     stars: 0, rank: 0, sigLevel: 0, isAwakened: false, isAscended: false, ascensionLevel: 0,
     reservedForAttack: false, powerRating: 0, createdAt: new Date(), updatedAt: new Date(),
     champion: champion as unknown as ProfileRosterEntry["champion"], isUnowned: true,
-  }, getObtainableStarLevels(champion).filter(rarity => !ownedStars.has(`${champion.id}:${rarity}`))));
+  }, getObtainableStarLevels(champion).filter(rarity => !ownedStars.has(`${champion.id}:${rarity}`)), champion.ascendableRarities, kits));
   return {
     base(stars: number[], showUnowned: boolean) {
       if (!showUnowned) return owned;
@@ -126,11 +131,16 @@ export function filterRosterWithFacets<T extends FilterableRosterEntry>(index: R
   };
   const search = filters.search.toLowerCase();
   const entries: T[] = [];
+  // With no kit constraints the index already contains every eligible option
+  // for this rarity. Avoid re-testing the full kit once per individual effect.
+  const allEffects = !filters.abilities.length && !filters.categories.length && !filters.immunities.length
+    && !filters.effectForms?.length && !filters.effectDirections?.length
+    && filters.includeResistances !== false && filters.minResistancePotency == null;
 
   for (const item of index.base(filters.stars, filters.showUnowned)) {
     const basic = matchesBasic(item, filters, search);
     const tags = matchesTags(item, filters);
-    const kit = matchesPreparedRosterKitFilters(item.kit, filters);
+    const kit = allEffects || matchesPreparedRosterKitFilters(item.kit, filters);
     if (basic && tags && kit) {
       entries.push(item.entry.isUnowned && filters.stars.length
         ? { ...item.entry, id: `${item.entry.id}-${filters.stars.join("-")}` }
@@ -147,6 +157,19 @@ export function filterRosterWithFacets<T extends FilterableRosterEntry>(index: R
     if (!basic) continue;
     if (kit && (filters.tagLogic === "OR" || tags)) for (const tag of item.tags) add("tags", tag);
     if (!tags) continue;
+
+    if (allEffects) {
+      for (const facet of ["abilities", "categories", "immunities"] as const) {
+        for (const value of item[facet]) add(facet, value);
+      }
+      for (const form of EFFECT_FORMS) {
+        if (item.kit.abilities.some(a => a.metadata.effectForm === form)) add("forms", form);
+      }
+      for (const direction of EFFECT_DIRECTIONS) {
+        if (item.kit.abilities.some(a => a.metadata.effectDirection === direction)) add("directions", direction);
+      }
+      continue;
+    }
 
     for (const [facet, logic] of [
       ["abilities", filters.abilityLogic ?? "AND"],
@@ -170,7 +193,8 @@ export function filterRosterWithFacets<T extends FilterableRosterEntry>(index: R
   for (const rarity of [7, 6, 5]) {
     const candidate = { ...filters, stars: [rarity] };
     for (const item of index.base([rarity], filters.showUnowned)) {
-      if (matchesBasic(item, candidate, search) && matchesTags(item, candidate) && matchesPreparedRosterKitFilters(item.kit, candidate)) add("stars", rarity);
+      if (matchesBasic(item, candidate, search) && matchesTags(item, candidate)
+        && (allEffects || matchesPreparedRosterKitFilters(item.kit, candidate))) add("stars", rarity);
     }
   }
   return { entries, counts };

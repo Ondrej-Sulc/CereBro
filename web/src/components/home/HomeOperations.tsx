@@ -21,7 +21,7 @@ export function HomeWarVisual() {
 }
 
 const tools = [
-  { title: "Roster & prestige", description: "Filter champions, plan rank-ups and signature stones, and inspect alliance rosters.", image: "/web-roster.png", width: 1761, height: 1037, icon: Users, href: "/profile/roster", label: "Open your roster", secondaryHref: "/alliance/roster", secondaryLabel: "Alliance roster" },
+  { title: "Roster & prestige", description: "Filter champions, plan rank-ups and signature stones, and inspect alliance rosters.", image: "/web-roster.png", width: 1761, height: 1037, icon: Users, href: "/champions?view=personal", label: "Open your roster", secondaryHref: "/alliance/roster", secondaryLabel: "Alliance roster" },
   { title: "Quest planning", description: "Save quest routes and choose roster counters that meet fight restrictions.", image: "/quest-planner.png", width: 1638, height: 1077, icon: Compass, href: "/planning/quests", label: "Open Quest Planner" },
   { title: "War video library", description: "Find recorded matchups or upload fights with their matchup details.", image: "/war-archive.png", width: 1280, height: 739, icon: Video, href: "/war-videos", label: "Browse war videos" },
 ];
