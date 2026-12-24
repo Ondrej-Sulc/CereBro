@@ -126,10 +126,9 @@ export function calculateRosterPrestigeInsights(
             ascensionLevel,
         });
     };
-    const globalRankCache = new Map<string, { rank: number; total: number } | null>();
+    // Global rankings are display-only. Compute them after sorting and limiting
+    // recommendations, since each lookup projects an entire rarity and rank.
     const getGlobalPrestigeRank = (championId: number, rarity: number, rank: number, sig: number) => {
-        const key = `${championId}:${rarity}:${rank}:${sig}`;
-        if (globalRankCache.has(key)) return globalRankCache.get(key) ?? null;
         const result = globalPrestigeRank({
             prestigeRows,
             prestigeProjector,
@@ -138,8 +137,7 @@ export function calculateRosterPrestigeInsights(
             rank,
             sig,
         });
-        globalRankCache.set(key, result);
-        return result;
+        return { globalPrestigeRank: result?.rank ?? null, globalPrestigeRankTotal: result?.total ?? null };
     };
 
     const rosterWithPrestige = roster.map(r => {
@@ -153,9 +151,19 @@ export function calculateRosterPrestigeInsights(
     });
 
     rosterWithPrestige.sort((a, b) => b.prestige - a.prestige);
-    const top30Average = averagePrestige(rosterWithPrestige.map(r => r.prestige));
-    const top30Cutoff = top30PrestigeCutoff(rosterWithPrestige.map(r => r.prestige));
-    const currentTop30Ids = new Set(rosterWithPrestige.slice(0, 30).map(r => r.id));
+    const top = rosterWithPrestige.slice(0, 30);
+    const sum = top.reduce((total, entry) => total + entry.prestige, 0);
+    const top30Average = Math.round(sum / top.length);
+    const top30Cutoff = top[top.length - 1].prestige;
+    const currentTop30Ids = new Set(top.map(r => r.id));
+    // Only one slot can change in a single-upgrade simulation. Keep the sum
+    // unrounded until the end and allow the 31st entry to take a vacated slot.
+    const accountGain = (id: string, projected: number) => {
+        const change = currentTop30Ids.has(id)
+            ? Math.max(projected, rosterWithPrestige[30]?.prestige ?? 0) - rosterPrestigeMap[id]
+            : Math.max(0, projected - top30Cutoff);
+        return Math.round((sum + change) / top.length) - top30Average;
+    };
 
     const candidates = roster.filter(r => {
         if (options.rankClassFilter.length > 0 && !options.rankClassFilter.includes(r.champion.class)) return false;
@@ -171,12 +179,7 @@ export function calculateRosterPrestigeInsights(
         if (nextPrestige === 0) return null;
 
         const currentPrestige = rosterPrestigeMap[c.id] || 0;
-        const simulatedPrestigeList = rosterWithPrestige.map(r =>
-            r.id === c.id ? nextPrestige : r.prestige
-        );
-        simulatedPrestigeList.sort((a, b) => b - a);
-
-        const delta = averagePrestige(simulatedPrestigeList) - top30Average;
+        const delta = accountGain(c.id, nextPrestige);
 
         return {
             championId: c.championId,
@@ -194,14 +197,14 @@ export function calculateRosterPrestigeInsights(
                 projectedPrestige: nextPrestige,
                 top30Cutoff,
             }),
-            globalPrestigeRank: getGlobalPrestigeRank(c.championId, c.stars, c.rank + 1, c.sigLevel || 0)?.rank ?? null,
-            globalPrestigeRankTotal: getGlobalPrestigeRank(c.championId, c.stars, c.rank + 1, c.sigLevel || 0)?.total ?? null,
+            sig: c.sigLevel || 0,
         };
     }).filter((r): r is NonNullable<typeof r> => r !== null && r.accountGain > 0);
 
     const recommendations = allRecommendations
         .sort((a, b) => b.accountGain - a.accountGain)
-        .slice(0, options.limit || 5);
+        .slice(0, options.limit || 5)
+        .map(({ sig, ...r }) => ({ ...r, ...getGlobalPrestigeRank(r.championId, r.stars, r.toRank, sig) }));
 
     const potentialRecommendations = roster.map(c => {
         if (options.rankClassFilter.length > 0 && !options.rankClassFilter.includes(c.champion.class)) return null;
@@ -217,12 +220,7 @@ export function calculateRosterPrestigeInsights(
         const currentPrestige = rosterPrestigeMap[c.id] || 0;
         if (targetPrestige <= currentPrestige) return null;
 
-        const simulatedPrestigeList = rosterWithPrestige.map(r =>
-            r.id === c.id ? targetPrestige : r.prestige
-        );
-        simulatedPrestigeList.sort((a, b) => b - a);
-
-        const delta = averagePrestige(simulatedPrestigeList) - top30Average;
+        const delta = accountGain(c.id, targetPrestige);
         if (delta <= 0) return null;
 
         return {
@@ -245,17 +243,16 @@ export function calculateRosterPrestigeInsights(
                 projectedPrestige: targetPrestige,
                 top30Cutoff,
             }),
-            globalPrestigeRank: getGlobalPrestigeRank(c.championId, c.stars, toRank, toSig)?.rank ?? null,
-            globalPrestigeRankTotal: getGlobalPrestigeRank(c.championId, c.stars, toRank, toSig)?.total ?? null,
         };
-    }).filter((r): r is RosterPrestigePotentialInsight => r !== null)
+    }).filter(r => r !== null)
         .sort((a, b) =>
             b.accountGain - a.accountGain ||
             b.targetPrestige - a.targetPrestige ||
             b.prestigeGain - a.prestigeGain ||
             a.championName.localeCompare(b.championName)
         )
-        .slice(0, options.limit || 5);
+        .slice(0, options.limit || 5)
+        .map(r => ({ ...r, ...getGlobalPrestigeRank(r.championId, r.stars, r.toRank, r.toSig) }));
 
     const sigCandidates = roster.filter(r => {
         if (options.sigClassFilter.length > 0 && !options.sigClassFilter.includes(r.champion.class)) return false;
@@ -318,8 +315,7 @@ export function calculateRosterPrestigeInsights(
             const original = rosterWithPrestige.find(r => r.id === id)!;
             const finalSig = (original.sigLevel || 0) + added;
             const finalPrestige = getCalculatedPrestige(original.championId, original.stars, original.rank, finalSig, original.ascensionLevel || 0);
-            const isolationList = rosterWithPrestige.map(r => r.id === id ? finalPrestige : r.prestige).sort((a, b) => b - a);
-            const delta = averagePrestige(isolationList) - top30Average;
+            const delta = accountGain(id, finalPrestige);
             const efficiency = delta / added;
 
             return {
@@ -340,8 +336,7 @@ export function calculateRosterPrestigeInsights(
                     projectedPrestige: finalPrestige,
                     top30Cutoff,
                 }),
-                globalPrestigeRank: getGlobalPrestigeRank(original.championId, original.stars, original.rank, finalSig)?.rank ?? null,
-                globalPrestigeRankTotal: getGlobalPrestigeRank(original.championId, original.stars, original.rank, finalSig)?.total ?? null,
+                ...getGlobalPrestigeRank(original.championId, original.stars, original.rank, finalSig),
             };
         }).sort((a, b) => b.accountGain - a.accountGain);
     } else {
@@ -352,12 +347,7 @@ export function calculateRosterPrestigeInsights(
 
             const currentPrestige = rosterPrestigeMap[c.id] || 0;
             const sigsNeeded = maxSig - (c.sigLevel || 0);
-            const simulatedPrestigeList = rosterWithPrestige.map(r =>
-                r.id === c.id ? nextPrestige : r.prestige
-            );
-            simulatedPrestigeList.sort((a, b) => b - a);
-
-            const delta = averagePrestige(simulatedPrestigeList) - top30Average;
+            const delta = accountGain(c.id, nextPrestige);
             const prestigeGain = nextPrestige - currentPrestige;
             const efficiency = sigsNeeded > 0 ? delta / sigsNeeded : 0;
 
@@ -379,12 +369,11 @@ export function calculateRosterPrestigeInsights(
                     projectedPrestige: nextPrestige,
                     top30Cutoff,
                 }),
-                globalPrestigeRank: getGlobalPrestigeRank(c.championId, c.stars, c.rank, maxSig)?.rank ?? null,
-                globalPrestigeRankTotal: getGlobalPrestigeRank(c.championId, c.stars, c.rank, maxSig)?.total ?? null,
             };
         }).filter((r): r is NonNullable<typeof r> => r !== null && r.accountGain > 0)
             .sort((a, b) => b.accountGain - a.accountGain)
-            .slice(0, options.limit || 5);
+            .slice(0, options.limit || 5)
+            .map(r => ({ ...r, ...getGlobalPrestigeRank(r.championId, r.stars, r.rank, r.toSig) }));
     }
 
     return {
@@ -415,17 +404,6 @@ function targetPotentialRank(
     if (entry.stars === 7) return Math.max(entry.rank, Math.min(options.targetRank, 6));
     if (entry.stars === 6 || entry.stars === 5) return Math.max(entry.rank, 5);
     return entry.rank;
-}
-
-function averagePrestige(values: number[]) {
-    const topValues = values.slice(0, 30);
-    if (!topValues.length) return 0;
-    return Math.round(topValues.reduce((sum, value) => sum + value, 0) / topValues.length);
-}
-
-function top30PrestigeCutoff(sortedPrestigeValues: number[]) {
-    if (!sortedPrestigeValues.length) return 0;
-    return sortedPrestigeValues[Math.min(29, sortedPrestigeValues.length - 1)] ?? 0;
 }
 
 function recommendationReason({

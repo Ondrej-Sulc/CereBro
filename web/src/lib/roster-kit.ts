@@ -42,20 +42,31 @@ export function matchesRosterKitFilters(entries: RosterKitLink[], filters: Roste
   return matchesPreparedRosterKitFilters(prepareRosterKit(entries, rarity), filters)
 }
 
-/** Project resistance targets and parse source metadata once, then reuse them across facet candidates. */
-export function prepareRosterKit(entries: RosterKitLink[], rarity?: number) {
-  const applicable = projectResistanceLinks(entries).filter(entry => isChampionKitSourceAvailableAtRarity(entry.source, rarity))
+function prepareSources(entries: RosterKitLink[]) {
+  const links = projectResistanceLinks(entries)
   return {
-    abilities: applicable.filter(entry => entry.type === "ABILITY").map(entry => ({
-      name: entry.ability.name, categories: entry.ability.categories.map(category => category.name), metadata: readAbilitySource(entry),
+    abilities: links.filter(entry => entry.type === "ABILITY").map(entry => ({
+      source: entry.source, name: entry.ability.name, categories: entry.ability.categories.map(category => category.name), metadata: readAbilitySource(entry),
     })),
-    protections: applicable.filter(entry => entry.type === "IMMUNITY" || entry.type === "RESISTANCE").map(entry => ({
-      name: entry.ability.name, type: entry.type, resistance: entry.resistance,
+    protections: links.filter(entry => entry.type === "IMMUNITY" || entry.type === "RESISTANCE").map(entry => ({
+      source: entry.source, name: entry.ability.name, type: entry.type, resistance: entry.resistance,
     })),
   }
 }
 
-export type PreparedRosterKit = ReturnType<typeof prepareRosterKit>
+export type PreparedRosterKit = ReturnType<typeof prepareSources>
+
+/** Project each shared kit once per index, then apply synergy requirements separately for each rarity. */
+export function prepareRosterKit(entries: RosterKitLink[], rarity?: number, cache?: WeakMap<RosterKitLink[], PreparedRosterKit>) {
+  let kit = cache?.get(entries)
+  if (!kit) {
+    kit = prepareSources(entries)
+    cache?.set(entries, kit)
+  }
+  if (!rarity) return kit
+  const available = ({ source }: { source: string | null }) => isChampionKitSourceAvailableAtRarity(source, rarity)
+  return { abilities: kit.abilities.filter(available), protections: kit.protections.filter(available) }
+}
 
 export function matchesPreparedRosterKitFilters(kit: PreparedRosterKit, filters: RosterKitFilters): boolean {
   const abilities = kit.abilities.filter(entry => matchesMetadata(entry.metadata, filters))

@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { cookies, headers } from "next/headers";
 import { auth } from "@/auth";
 import {
@@ -6,34 +7,24 @@ import {
   rosterOwnershipPreferenceCookie,
 } from "@/lib/collection-view";
 import { CollectionScreen } from "@/components/collections/collection-navigation";
-import { getCachedAllChampions } from "@/lib/data/champions";
-import {
-  attachResistances,
-  getResistanceIndex,
-} from "@/lib/data/champion-resistances";
-import { rosterKitOptions } from "@/lib/roster-kit-options";
+import { loadRosterCollection } from "@/lib/data/roster-collection";
 import { getUserPlayerWithAlliance, getUserProfiles } from "@/lib/auth-helpers";
 import { RosterView } from "../profile/roster/roster-view";
 import { Metadata } from "next";
 import { prisma } from "@/lib/prisma";
-import { Champion, ChampionImages } from "@/types/champion";
-import {
-  PrestigeInsightTab,
-  ProfileRosterEntry,
-} from "../profile/roster/types";
+import type { Champion } from "@/types/champion";
+import type { PrestigeInsightTab } from "../profile/roster/types";
 import { loadRosterPrestigeInsightSnapshot } from "@/lib/roster-recommendation-service";
 import { normalizeGlobalPrestigeListOptions } from "@/lib/global-prestige-list";
 import { createMcocPrestigeProjector } from "@/lib/mcoc-prestige";
 import { isChampionObtainableAs } from "@/lib/champion-obtainable";
-import { withChampionAscensionEligibility, withChampionAscensionLimits } from "@/lib/champion-ascension-payload";
-import { normalizeRosterAscensionState } from "@cerebro/core/domain/roster-ascension-state";
 
 export const metadata: Metadata = {
   title: "Champions | CereBro",
   description: "Manage and view your MCOC champions.",
 };
 
-export default async function RosterPage(props: {
+type RosterPageProps = {
   searchParams: Promise<{
     view?: string;
     targetRank?: string;
@@ -56,11 +47,42 @@ export default async function RosterPage(props: {
     globalSearch?: string;
     globalLimit?: string;
   }>;
-}) {
+};
+
+export default async function RosterPage(props: RosterPageProps) {
   const searchParams = await props.searchParams;
-  const player = await getUserPlayerWithAlliance();
-  const session = await auth();
-  const preferences = await cookies();
+  // Reset the loading boundary when switching collections on the same route.
+  // Filter and insight changes keep the current content on screen.
+  const personal = searchParams.view === "personal";
+  return (
+    <Suspense key={searchParams.view ?? "default"} fallback={<CollectionLoading personal={personal} />}>
+      <RosterContent searchParams={searchParams} />
+    </Suspense>
+  );
+}
+
+function CollectionLoading({ personal }: { personal: boolean }) {
+  return (
+    <div className="mx-auto max-w-[1440px] px-4 pt-5 sm:px-6 sm:pt-7 lg:px-8" role="status">
+      <div className="flex items-center gap-3 text-[28px] font-bold tracking-tight text-white sm:text-4xl">
+        {personal ? "My Roster" : "Champions"}
+        <span className="size-4 rounded-full border-2 border-violet-400 border-t-transparent motion-safe:animate-spin" aria-hidden="true" />
+      </div>
+      <p className="mt-2 text-sm text-slate-400">{personal ? "Loading your roster…" : "Loading champions…"}</p>
+      <div aria-hidden="true" className="mt-6 motion-safe:animate-pulse">
+        <div className="mb-5 h-11 rounded-lg bg-slate-800/60" />
+        <div className="grid grid-cols-4 gap-2 sm:grid-cols-6 lg:grid-cols-9">
+          {Array.from({ length: 18 }, (_, i) => (
+            <div key={i} className="aspect-[4/5] rounded-lg border border-slate-800/70 bg-slate-900" />
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+async function RosterContent({ searchParams }: { searchParams: Awaited<RosterPageProps["searchParams"]> }) {
+  const [player, preferences] = await Promise.all([getUserPlayerWithAlliance(), cookies()]);
   const view = resolveCollectionView(
     searchParams.view,
     preferences.get(collectionPreferenceCookie("champions"))?.value,
@@ -70,13 +92,13 @@ export default async function RosterPage(props: {
     section: "champions" as const,
     view,
     profileId: player?.id ?? "guest",
-    signedIn: !!session?.user,
+    signedIn: !!player || !!(await auth())?.user,
     canUsePersonal: !!player,
   };
 
   if (!player || view === "catalog") {
     const { allChampions, tags, abilityCategories, abilities, immunities } =
-      await loadChampionCatalogData();
+      await loadRosterCollection();
     const catalogPrestigeByChampionId =
       await loadPublicCatalogPrestigeByChampionId(allChampions);
     const initialGlobalPrestigeOptions = normalizeGlobalPrestigeListOptions(
@@ -124,69 +146,12 @@ export default async function RosterPage(props: {
     );
   }
 
-  const [profiles, rosterEntries, catalogData, attackPreferences] = await Promise.all([
+  const [profiles, catalogData, attackPreferences] = await Promise.all([
     getUserProfiles(),
-    prisma.roster.findMany({
-      where: { playerId: player.id },
-      include: {
-        champion: {
-          include: {
-            tags: { select: { id: true, name: true } },
-            abilities: {
-              include: {
-                ability: {
-                  select: {
-                    name: true,
-                    iconUrl: true,
-                    gameGlossaryTermId: true,
-                    description: true,
-                    gameGlossaryTerm: { select: { raw: true } },
-                    categories: { select: { name: true } },
-                  },
-                },
-                synergyChampions: {
-                  include: {
-                    champion: { select: { name: true, images: true } },
-                  },
-                },
-              },
-            },
-          },
-        },
-      },
-      orderBy: [{ stars: "desc" }, { rank: "desc" }],
-    }),
-    loadChampionCatalogData(),
+    loadRosterCollection({ id: player.id, canManageAttackReservations: true }),
     prisma.playerAttackPreference.findMany({ where: { playerId: player.id }, select: { championId: true } }),
   ]);
-  const { allChampions, tags, abilityCategories, abilities, immunities } =
-    catalogData;
-
-  // Safely map and type-cast the roster entries to ensure JsonValue fields match our local interfaces
-  const resistanceIndex = await getResistanceIndex();
-  const typedRosterEntries: ProfileRosterEntry[] = rosterEntries.map(
-    (entry) => ({
-      ...entry,
-      ...normalizeRosterAscensionState(entry),
-      champion: {
-        ...withChampionAscensionEligibility(withChampionAscensionLimits(entry.champion)),
-        images: entry.champion.images as unknown as ChampionImages,
-        abilities: attachResistances(
-          entry.champion.abilities,
-          resistanceIndex,
-        ).map((link) => ({
-          ...link,
-          synergyChampions: link.synergyChampions.map((synergy) => ({
-            ...synergy,
-            champion: {
-              ...synergy.champion,
-              images: synergy.champion.images as unknown as ChampionImages,
-            },
-          })),
-        })),
-      },
-    }),
-  );
+  const { roster, allChampions, tags, abilityCategories, abilities, immunities } = catalogData;
 
   const {
     options: insightOptions,
@@ -198,7 +163,7 @@ export default async function RosterPage(props: {
       top30Average,
       top30Cutoff,
     },
-  } = await loadRosterPrestigeInsightSnapshot(typedRosterEntries, searchParams);
+  } = await loadRosterPrestigeInsightSnapshot(roster, searchParams);
   const initialGlobalPrestigeOptions = normalizeGlobalPrestigeListOptions(
     searchParams,
     {
@@ -220,7 +185,7 @@ export default async function RosterPage(props: {
       <div className="mx-auto max-w-[1440px] px-4 pb-12 pt-5 sm:px-6 sm:pt-7 lg:px-8">
         <RosterView
           key={player.id}
-          initialRoster={typedRosterEntries}
+          initialRoster={roster}
           initialAttackPreferences={attackPreferences.map(preference => preference.championId)}
           allChampions={allChampions}
           player={player}
@@ -261,20 +226,6 @@ function normalizePrestigeInsightTab(
 ): PrestigeInsightTab {
   if (value === "rank" || value === "sig" || value === "global") return value;
   return "potential";
-}
-
-async function loadChampionCatalogData() {
-  const [championRows, tags, abilityCategories] = await Promise.all([
-    getCachedAllChampions(),
-    prisma.tag.findMany({ orderBy: { name: "asc" } }),
-    prisma.abilityCategory.findMany({ orderBy: { name: "asc" } }),
-  ]);
-  const allChampions = championRows.map(withChampionAscensionLimits);
-  const { abilities, immunities } = rosterKitOptions(
-    allChampions.flatMap((champion) => champion.abilities ?? []),
-  );
-
-  return { allChampions, tags, abilityCategories, abilities, immunities };
 }
 
 async function loadPublicCatalogPrestigeByChampionId(

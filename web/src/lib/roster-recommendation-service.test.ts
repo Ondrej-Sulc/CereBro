@@ -80,6 +80,27 @@ function sigPrestigeRows(championId: number, rank: number, prestigeBySig: Record
 }
 
 describe("Roster Prestige Insights", () => {
+  it("matches full sorting across the top 30 cutoff and ranks against hidden candidates", () => {
+    const roster = Array.from({ length: 42 }, (_, i) =>
+      rosterEntry({ id: String(i), championId: i, name: "Champion " + i, rank: 1 }));
+    // Use display-rounded PI values so the comparison isolates the top 30 calculation.
+    const values = roster.map((_, i) => 11000 - i * 30);
+    const upgrades = roster.map((_, i) => 11040 + i * 20);
+    const data = roster.flatMap((_, i) => [
+      ...prestigeRows(i, 1, values[i]), ...prestigeRows(i, 2, upgrades[i]),
+    ]);
+    const average = (list: number[]) =>
+      Math.round([...list].sort((a, b) => b - a).slice(0, 30).reduce((a, b) => a + b, 0) / 30);
+    const expected = values.map((_, i) => ({
+      championId: i,
+      accountGain: average(values.map((value, j) => i === j ? upgrades[i] : value)) - average(values),
+      globalPrestigeRank: roster.length - i,
+      globalPrestigeRankTotal: roster.length,
+    })).sort((a, b) => b.accountGain - a.accountGain);
+    const result = calculateRosterPrestigeInsights(roster, data, { ...defaultOptions, limit: 16 });
+    expect(result.recommendations).toMatchObject(expected.slice(0, 16));
+  });
+
   it("normalizes legacy owned ascension consistently before calculating insights", () => {
     const base = rosterEntry({ id: "legacy", championId: 1, name: "Alpha", rank: 4, stars: 7 });
     const result = calculateRosterPrestigeInsights([

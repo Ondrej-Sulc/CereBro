@@ -159,7 +159,7 @@ export default async function ProfilePage() {
                         title="Roster breakdown"
                         detail={roster.length ? roster.length.toLocaleString("en-US") + " builds" : undefined}
                         id="profile-roster-breakdown"
-                        action={<Link href="/profile/roster" className={cn(profileActionClass, "min-h-9 px-2.5 text-xs sm:min-h-10 sm:px-3.5 sm:text-sm")}><LayoutGrid className="size-4" aria-hidden="true" /> Full roster</Link>}
+                        action={<Link href="/champions?view=personal" className={cn(profileActionClass, "min-h-9 px-2.5 text-xs sm:min-h-10 sm:px-3.5 sm:text-sm")}><LayoutGrid className="size-4" aria-hidden="true" /> Full roster</Link>}
                     />
 
                     {roster.length === 0 ? (

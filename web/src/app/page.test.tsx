@@ -198,7 +198,7 @@ it("offers champion page lookup separately from acquisition sources", async () =
 
 it("retains planning, roster, bot, setup and supporter entry points and describes the full site in metadata", async () => {
   const document = await renderHome();
-  for (const destination of ["/planning/quests", "/planning", "/war-videos", "/profile/roster", "/alliance/roster", "/commands", "/support"]) {
+  for (const destination of ["/planning/quests", "/planning", "/war-videos", "/champions?view=personal", "/alliance/roster", "/commands", "/support"]) {
     expect(document.querySelector(`a[href="${destination}"]`), destination).not.toBeNull();
   }
   expect(document.querySelector("#discord-bot")).not.toBeNull();
@@ -232,7 +232,7 @@ it("prioritizes the active profile's briefing and keeps the planner and catalogs
   expect(document.querySelector("main h1")?.textContent).toBe("My War");
   expect(document.querySelector('main a[href="/planning/active/my-war"]')?.textContent).toContain("View my 1 fight");
   expect(Array.from(document.querySelectorAll('nav[aria-label="Quick links"] a'), a => a.getAttribute("href")))
-    .toEqual(["/profile/roster", "/war-videos", "/planning/quests", "/planning"]);
+    .toEqual(["/champions?view=personal", "/war-videos", "/planning/quests", "/planning"]);
   expect(document.querySelector("#explore")).not.toBeNull();
 });
 

@@ -287,7 +287,6 @@ export function RosterView({
 
   // Stabilize initial values to avoid unnecessary re-renders/effects
   const memoizedPrestigeMap = useDeepMemo(initialPrestigeMap);
-  const memoizedRoster = useDeepMemo(canonicalInitialRoster);
   const memoizedRankClassFilter = useDeepMemo(initialRankClassFilter);
   const memoizedSigClassFilter = useDeepMemo(initialSigClassFilter);
 
@@ -297,7 +296,9 @@ export function RosterView({
   const [sigSagaFilter, setSigSagaFilter] = useState<boolean>(initialSigSagaFilter);
 
   // Sync state with props (for back/forward navigation or server-side updates)
-  useEffect(() => { setRoster(memoizedRoster); }, [memoizedRoster]);
+  // The server snapshot is stable across local edits. Serializing it for a deep
+  // comparison would expand the shared champion kit once per owned rarity.
+  useEffect(() => { setRoster(canonicalInitialRoster); }, [canonicalInitialRoster]);
   useEffect(() => { setAttackPreferences(new Set(initialAttackPreferences)); }, [initialAttackPreferences]);
   useEffect(() => { setSigBudget(initialSigBudget); }, [initialSigBudget]);
   useEffect(() => { setLimit(initialLimit); }, [initialLimit]);

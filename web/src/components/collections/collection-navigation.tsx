@@ -2,6 +2,7 @@
 
 import {
   createContext,
+  startTransition,
   useContext,
   useEffect,
   useRef,
@@ -28,6 +29,7 @@ import styles from "./collection-navigation.module.css";
 const Memory = createContext<ReturnType<typeof createCollectionMemory> | null>(
   null,
 );
+const StartMenuNavigation = createContext(startTransition);
 type ScreenConfig = {
   section: CollectionSection;
   view: CollectionView;
@@ -48,7 +50,20 @@ export function CollectionMemoryProvider({
   children: ReactNode;
 }) {
   const [memory] = useState(createCollectionMemory);
-  return <Memory.Provider value={memory}>{children}</Memory.Provider>;
+  // The menu closes on click. Keep its transition indicator mounted outside it.
+  const [pending, navigate] = useTransition();
+  return (
+    <Memory.Provider value={memory}>
+      <StartMenuNavigation.Provider value={navigate}>
+        {children}
+        {pending && (
+          <div role="status" className="pointer-events-none fixed inset-x-0 top-0 z-[100] h-1 bg-violet-400 motion-safe:animate-pulse">
+            <span className="sr-only">Loading collection…</span>
+          </div>
+        )}
+      </StartMenuNavigation.Provider>
+    </Memory.Provider>
+  );
 }
 
 export function CollectionScreen({
@@ -232,7 +247,7 @@ function CollectionPageHeader({ screen }: { screen: CollectionScreenContext }) {
               <span className={styles.destinationIcon} aria-hidden="true">
                 {pending ? <Loader2 className={styles.loading} /> : <Icon />}
               </span>
-              <span>{labels[target]}</span>
+              <span aria-live="polite">{pending ? "Opening…" : labels[target]}</span>
               <ArrowRight className={styles.destinationArrow} aria-hidden="true" />
             </Link>
           </nav>
@@ -277,6 +292,7 @@ export function CollectionNavLink({
   canUsePersonal: boolean;
 }) {
   const router = useRouter();
+  const navigate = useContext(StartMenuNavigation);
   return (
     <Link
       {...props}
@@ -299,12 +315,8 @@ export function CollectionNavLink({
           .split("; ")
           .find((part) => part.startsWith(`${name}=`))
           ?.slice(name.length + 1);
-        router.push(
-          collectionHref(
-            section,
-            resolveCollectionView(undefined, remembered, canUsePersonal),
-          ),
-        );
+        const view = resolveCollectionView(undefined, remembered, canUsePersonal);
+        navigate(() => router.push(collectionHref(section, view)));
       }}
     >
       {children}
