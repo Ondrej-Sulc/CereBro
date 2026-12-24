@@ -12,7 +12,8 @@ import { championScopeHref, matchesChampionScope } from "@/lib/champion-catalog-
 import { useRouter } from "next/navigation";
 import { VirtuosoGrid } from "react-virtuoso";
 import { Champion } from "@/types/champion";
-import { TrendingUp, Grid3X3, Swords } from "lucide-react";
+import { TrendingUp, Grid3X3, Swords, Trophy } from "lucide-react";
+import dynamic from "next/dynamic";
 import { cn } from "@/lib/utils";
 import { Player, Alliance } from "@prisma/client";
 import { CollectionHeading, useCollectionState, useIsCollectionScreen, useRosterOwnershipPreference } from "@/components/collections/collection-navigation";
@@ -124,6 +125,12 @@ function compareRosterEntries(
   return nameTieBreak;
 }
 
+type RosterMode = "roster" | "prestige" | "team";
+const StrongestTeam = dynamic(() => import("./components/strongest-team"), {
+  ssr: false,
+  loading: () => <p role="status" className="py-8 text-center text-sm text-slate-400">Loading team ratings…</p>,
+});
+
 interface RosterViewProps {
   variant?: "roster" | "champions";
   initialRoster: ProfileRosterEntry[];
@@ -150,6 +157,7 @@ interface RosterViewProps {
   initialImmunities: ProtectionOption[];
   initialLimit: number;
   initialShowInsights?: boolean;
+  initialStrongestTeam?: boolean;
   initialShowUnowned?: boolean;
   initialInsightTab: PrestigeInsightTab;
   initialGlobalPrestigeOptions: GlobalPrestigeListOptions;
@@ -194,6 +202,7 @@ export function RosterView({
   initialRankSagaFilter, initialSigSagaFilter, initialSigAwakenedOnly,
   initialTags, initialAbilityCategories, initialAbilities, initialImmunities, initialLimit,
   initialShowInsights = false,
+  initialStrongestTeam = false,
   initialShowUnowned = true,
   initialInsightTab,
   initialGlobalPrestigeOptions,
@@ -230,7 +239,10 @@ export function RosterView({
   const playableChampions = useMemo(() => allChampions.filter(champion => matchesChampionScope(champion)), [allChampions]);
   const [editingItem, setEditingItem] = useState<ProfileRosterEntry | null>(null);
   const [quickItem, setQuickItem] = useState<ProfileRosterEntry | null>(null);
-  const [showInsights, setShowInsights] = useState(enablePrestigeInsights ? initialShowInsights : false);
+  const personalTeam = enablePrestigeInsights && !targetPlayerId && effectiveCanEdit && isCollectionScreen;
+  const initialMode: RosterMode = personalTeam && initialStrongestTeam ? "team" :
+    enablePrestigeInsights && initialShowInsights ? "prestige" : "roster";
+  const [mode, setMode] = useState<RosterMode>(initialMode);
   const [sigBudget, setSigBudget] = useState(initialSigBudget);
   const [sigAwakenedOnly, setSigAwakenedOnly] = useState(initialSigAwakenedOnly);
   const [limit, setLimit] = useState<number>(initialLimit || 5);
@@ -263,7 +275,7 @@ export function RosterView({
     setAscensionEligible(false); setChampionScope("playable");
     setAbilityCategoryFilter([]); setAbilityCategoryLogic("OR"); setAbilityFilter([]); setAbilityLogic("AND");
     setEffectForms([]); setEffectDirections([]); setImmunityFilter([]); setImmunityLogic("AND");
-    setIncludeResistances(true); setMinResistancePotency(null); setShowInsights(false);
+    setIncludeResistances(true); setMinResistancePotency(null); setMode("roster");
     // Guests requesting a personal view see catalog candidates plus the sign-in
     // prompt; the preserved personal URL retains its ownership choice after login.
     setQuestShowUnowned(unowned === undefined ? undefined : isChampionsCatalog || unowned);
@@ -294,7 +306,7 @@ export function RosterView({
   useEffect(() => { setRankUpSagaFilter(initialRankSagaFilter); }, [initialRankSagaFilter]);
   useEffect(() => { setSigSagaFilter(initialSigSagaFilter); }, [initialSigSagaFilter]);
   useEffect(() => { setSigAwakenedOnly(initialSigAwakenedOnly); }, [initialSigAwakenedOnly]);
-  useEffect(() => { setShowInsights(enablePrestigeInsights ? initialShowInsights : false); }, [enablePrestigeInsights, initialShowInsights]);
+  useEffect(() => { setMode(initialMode); }, [initialMode]);
 
   const currentParams = buildRosterQueryParams({
     simulationTargetRank, initialSigBudget, initialRankClassFilter, initialSigClassFilter, initialRankSagaFilter, initialSigSagaFilter, sigAwakenedOnly, limit: limit
@@ -701,11 +713,11 @@ export function RosterView({
       {enablePrestigeInsights && (
         <>
           <RosterModeSwitch
-            activeMode={showInsights ? "prestige" : "roster"}
-            onModeChange={(mode) => {
-              const nextShowInsights = mode === "prestige";
-              setShowInsights(nextShowInsights);
-              updateUrlParams({ insights: nextShowInsights ? "true" : null });
+            activeMode={mode}
+            showTeam={personalTeam}
+            onModeChange={(next) => {
+              setMode(next);
+              updateUrlParams({ insights: next === "team" ? "team" : next === "prestige" ? "true" : null });
             }}
             rosterCount={filteredRoster.length}
             prestigeCount={potentialRecommendations.length + recommendations.length + sigRecommendations.length}
@@ -713,7 +725,7 @@ export function RosterView({
           />
 
           <RosterInsights
-            showInsights={showInsights}
+            showInsights={mode === "prestige"}
             recommendations={recommendations} sigRecommendations={sigRecommendations}
             potentialRecommendations={potentialRecommendations}
             initialInsightTab={initialInsightTab}
@@ -736,7 +748,10 @@ export function RosterView({
         </>
       )}
 
-      {!showInsights && (
+      {personalTeam && mode === "team" && (
+        <StrongestTeam roster={roster} prestige={prestigeMap} />
+      )}
+      {mode === "roster" && (
         <>
           <RosterFilters
             flat={isCollectionScreen}
@@ -803,20 +818,22 @@ export function RosterView({
 
 function RosterModeSwitch({
   activeMode,
+  showTeam,
   onModeChange,
   rosterCount,
   prestigeCount,
   underline,
 }: {
-  activeMode: "roster" | "prestige";
-  onModeChange: (mode: "roster" | "prestige") => void;
+  activeMode: RosterMode;
+  showTeam: boolean;
+  onModeChange: (mode: RosterMode) => void;
   rosterCount: number;
   prestigeCount: number;
   underline: boolean;
 }) {
   return (
     <div role="group" aria-label="Roster section" className={underline
-      ? "flex items-center gap-5 border-b border-slate-800"
+      ? cn("flex items-stretch gap-5 border-b border-slate-800", showTeam && "max-sm:grid max-sm:grid-cols-3 max-sm:gap-1")
       : "grid w-full grid-cols-2 gap-0.5 rounded-xl border border-slate-800 bg-slate-900/60 p-1 sm:w-fit"}>
       <ModeSwitchPill
         active={activeMode === "roster"}
@@ -834,6 +851,14 @@ function RosterModeSwitch({
         underline={underline}
         onClick={() => onModeChange("prestige")}
       />
+      {showTeam && <ModeSwitchPill
+        active={activeMode === "team"}
+        icon={<Trophy className="size-4 shrink-0" aria-hidden="true" />}
+        title="Strongest team"
+        count={0}
+        underline={underline}
+        onClick={() => onModeChange("team")}
+      />}
     </div>
   );
 }
@@ -861,7 +886,7 @@ function ModeSwitchPill({
       className={cn(
         "flex min-h-10 min-w-0 items-center justify-center gap-1.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300 sm:gap-2 sm:text-sm",
         underline
-          ? cn("-mb-px border-b-2 px-0.5", active ? "border-indigo-400 text-indigo-200" : "border-transparent text-slate-400 hover:text-white")
+          ? cn("-mb-px border-b-2 px-0.5 max-sm:flex-col max-sm:gap-1 max-sm:py-2 max-sm:text-[11px]", active ? "border-indigo-400 text-indigo-200" : "border-transparent text-slate-400 hover:text-white")
           : cn("rounded-lg px-2 sm:px-3", active ? "bg-indigo-400/15 text-indigo-100" : "text-slate-300 hover:bg-slate-800 hover:text-white")
       )}
     >

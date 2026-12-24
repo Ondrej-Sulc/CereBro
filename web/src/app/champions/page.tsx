@@ -246,6 +246,7 @@ export default async function RosterPage(props: {
           initialLimit={insightOptions.limit ?? 5}
           initialShowUnowned={preferences.get(rosterOwnershipPreferenceCookie(player.id))?.value !== "false"}
           initialShowInsights={showInsights}
+          initialStrongestTeam={searchParams.insights === "team"}
           initialInsightTab={initialInsightTab}
           initialGlobalPrestigeOptions={initialGlobalPrestigeOptions}
           canManageAttackReservations={true}
