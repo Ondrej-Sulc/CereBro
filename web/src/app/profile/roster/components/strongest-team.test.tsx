@@ -7,6 +7,16 @@ import type { ProfileRosterEntry } from "../types";
 
 it("keeps lineup locks when adjusting, disabling and resetting collective ranks", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const saved = (enabled: boolean, tech?: number) =>
+    Response.json({ enabled, overrides: tech == null ? {} : { TECH: tech } });
+  const patch = vi.fn()
+    .mockResolvedValueOnce(saved(true, 17))
+    .mockResolvedValueOnce(saved(false, 17))
+    .mockResolvedValueOnce(saved(true, 17))
+    .mockRejectedValueOnce(new Error("offline"))
+    .mockResolvedValueOnce(saved(true));
+  vi.stubGlobal("fetch", patch);
+  const profile = { playerId: "owner", initialCollectives: { enabled: true, overrides: { TECH: 15 } } };
   vi.useFakeTimers();
   const host = document.createElement("div");
   document.body.appendChild(host);
@@ -35,14 +45,14 @@ it("keeps lineup locks when adjusting, disabling and resetting collective ranks"
   const button = (text: string) =>
     Array.from(document.querySelectorAll("button")).find((el) => el.textContent?.startsWith(text))!;
   try {
-    await act(async () => root.render(<StrongestTeam roster={roster.slice(0, 4)} prestige={{}} />));
+    await act(async () => root.render(<StrongestTeam {...profile} roster={roster.slice(0, 4)} prestige={{}} />));
     await act(async () => {
       vi.runOnlyPendingTimers();
     });
     expect(host.textContent).toContain("4 of 5 champions available");
     expect(host.textContent).toContain("Add more 6★ or 7★ champions");
     expect(host.textContent).not.toContain("Best lineup");
-    await act(async () => root.render(<StrongestTeam roster={roster} prestige={{}} />));
+    await act(async () => root.render(<StrongestTeam {...profile} roster={roster} prestige={{}} />));
     await act(async () => {
       vi.runOnlyPendingTimers();
     });
@@ -55,20 +65,30 @@ it("keeps lineup locks when adjusting, disabling and resetting collective ranks"
     await click(button("Class Collectives"));
     expect(document.querySelectorAll("select")).toHaveLength(6);
     const rank = document.querySelector<HTMLSelectElement>('[aria-label="Tech active rank"]')!;
-    expect(rank.value).toBe("");
+    expect(rank.value).toBe("15");
+    expect(patch).not.toHaveBeenCalled();
     await act(async () => {
       rank.value = "17";
       rank.dispatchEvent(new Event("change", { bubbles: true }));
     });
     expect(rank.value).toBe("17");
+    expect(JSON.parse(patch.mock.calls[0][1].body)).toEqual({
+      playerId: "owner", change: { className: "TECH", rank: 17 },
+    });
     const bonuses = document.querySelector<HTMLButtonElement>('[role="switch"]')!;
     await click(bonuses);
+    expect(JSON.parse(patch.mock.calls[1][1].body).change).toEqual({ enabled: false });
     expect(rank.disabled).toBe(true);
     expect(rank.value).toBe("0");
     await click(bonuses);
     expect(rank.disabled).toBe(false);
     expect(rank.value).toBe("17");
     await click(button("Reset"));
+    expect(rank.value).toBe("17");
+    expect(document.querySelector('[role="alert"]')?.textContent).toContain("Couldn’t save");
+    await click(button("Reset"));
+    expect(JSON.parse(patch.mock.calls[4][1].body).change).toEqual({ reset: true });
+    expect(document.querySelector('[role="alert"]')).toBeNull();
     expect(rank.value).toBe("");
     await click(button("Done"));
     expect(host.querySelector('[aria-label^="Unlock sentinel"]')).toBeTruthy();

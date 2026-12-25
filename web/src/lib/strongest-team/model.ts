@@ -1,7 +1,8 @@
-import type { ChampionClass } from "@prisma/client";
 import type { ProfileRosterEntry } from "@/app/profile/roster/types";
 import data from "./ratings.json";
 import schedule from "./collectives.json";
+import { classList, type Ranks } from "./settings";
+export { classList, type Ranks } from "./settings";
 
 type Tier = { stats: Record<number, number[]>; tags: string[] };
 type Rule = {
@@ -15,9 +16,7 @@ type Rule = {
 };
 const tiers: Record<string, Tier> = data.tiers;
 export const rules = data.rules as unknown as Rule[];
-export type Ranks = Partial<Record<ChampionClass, number>>;
 export type Ratings = Record<string, number>;
-export const classList = ["COSMIC", "TECH", "MUTANT", "SKILL", "SCIENCE", "MYSTIC"] as const;
 const observed: Record<number, number | null> = schedule.pointsToReach;
 const inferred: Ratings = schedule.inferred;
 const ownership: Ratings = schedule.ownership;
@@ -30,7 +29,7 @@ export function collectivePoints(rows: ProfileRosterEntry[]) {
     if (entry.isUnowned || entry.champion.isPlayable === false || !ownership[entry.stars]) continue;
     if ((best.get(entry.championId)?.stars ?? 0) < entry.stars) best.set(entry.championId, entry);
   }
-  const totals: Partial<Record<ChampionClass, number>> = {};
+  const totals: Ranks = {};
   for (const { stars, rank, champion, ascensionLevel, sigLevel } of best.values()) {
     const points = ownership[stars] + (rankBonus[stars]?.[rank - 1] ?? 0);
     const { signatureCap, pointsPerSignatureLevel, ascensionBonusFromZero } = schedule.sevenStar;

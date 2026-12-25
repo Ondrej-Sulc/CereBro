@@ -12,6 +12,7 @@ import { getUserPlayerWithAlliance, getUserProfiles } from "@/lib/auth-helpers";
 import { RosterView } from "../profile/roster/roster-view";
 import { Metadata } from "next";
 import { prisma } from "@/lib/prisma";
+import { readCollectives } from "@/lib/strongest-team/settings";
 import type { Champion } from "@/types/champion";
 import type { PrestigeInsightTab } from "../profile/roster/types";
 import { loadRosterPrestigeInsightSnapshot } from "@/lib/roster-recommendation-service";
@@ -146,10 +147,11 @@ async function RosterContent({ searchParams }: { searchParams: Awaited<RosterPag
     );
   }
 
-  const [profiles, catalogData, attackPreferences] = await Promise.all([
+  const [profiles, catalogData, attackPreferences, collectives] = await Promise.all([
     getUserProfiles(),
     loadRosterCollection({ id: player.id, canManageAttackReservations: true }),
     prisma.playerAttackPreference.findMany({ where: { playerId: player.id }, select: { championId: true } }),
+    prisma.playerCollectiveSettings.findUnique({ where: { playerId: player.id } }),
   ]);
   const { roster, allChampions, tags, abilityCategories, abilities, immunities } = catalogData;
 
@@ -187,6 +189,7 @@ async function RosterContent({ searchParams }: { searchParams: Awaited<RosterPag
           key={player.id}
           initialRoster={roster}
           initialAttackPreferences={attackPreferences.map(preference => preference.championId)}
+          initialCollectives={readCollectives(collectives)}
           allChampions={allChampions}
           player={player}
           profiles={profiles}
