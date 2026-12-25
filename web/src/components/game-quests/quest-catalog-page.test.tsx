@@ -151,3 +151,17 @@ it("labels Act 10 chapters before and after expansion and opens single chapters 
     expect(onlyChapter.querySelector("summary")?.textContent).toContain("Chapter 1");
   } finally { view.close(); }
 });
+
+it("shows the chapter title once and lists all four quests without pagination", async () => {
+  const host = document.createElement("div");
+  host.innerHTML = renderToStaticMarkup(await QuestExplorerPage({
+    searchParams: Promise.resolve({ act: "epilogue", chapter: "epilogue_ch01" }),
+  }));
+  const location = host.querySelector('nav[aria-label="Quest location"]')!;
+  expect(location.textContent).toContain("Chapter 1");
+  expect(location.textContent).not.toMatch(/Vengeance Assembled/i);
+  const title = [...host.querySelectorAll("h2")].find(h => h.textContent === "Vengeance Assembled")!;
+  expect(title.nextElementSibling?.textContent).toBe("4 quests");
+  expect(host.querySelectorAll("article h3")).toHaveLength(4);
+  expect(host.querySelector('nav[aria-label="Quest result pages"]')).toBeNull();
+});

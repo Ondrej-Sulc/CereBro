@@ -5,6 +5,7 @@ import { questCatalog, searchQuests } from "@cerebro/core/data/game-quests";
 import { permanentData } from "@cerebro/core/data/game-quests/permanent";
 import { getGroupMenuArtwork } from "@cerebro/core/data/game-quests/menu-art";
 import { storyActs, storyChapters } from "@cerebro/core/domain/game-quests/browse";
+import { displayName } from "@/lib/explorer-planning/route-title";
 import { catalogGuideLinks } from "@/lib/explorer-planning/catalog-guides";
 import { loadBossPortraits } from "@/lib/game-quests/champions";
 import { QuestArtworkCard } from "@/components/game-quests/quest-artwork-card";
@@ -52,12 +53,26 @@ export default async function QuestExplorerPage({searchParams}:{searchParams:Pro
     <QuestExplorerHeader quests={headerQuests} primaryArtwork={art} totalCount={questCatalog.length} mappedCount={questCatalog.filter(q=>q.coverage==="full-map").length}/>
     <nav aria-label="Quest categories" className={styles.categories}>{["","Story","Special"].map(c=><Link key={c} href={url({category:c,act:"",chapter:"",collection:"",page:""})} aria-current={category===c?"page":undefined}>{c||"All quests"}</Link>)}<Link href="/quests/towers">Towers</Link><Link href="/rewards">Find rewards</Link></nav>
     <form action="/quests" className={styles.search}><input type="hidden" name="category" value={category}/><input type="hidden" name="act" value={act}/><input type="hidden" name="chapter" value={chapter}/><input type="hidden" name="collection" value={collection}/><label>Find a quest<input type="search" name="q" aria-label="Search quests" defaultValue={query} placeholder="Search by quest or chapter"/></label><button>Search</button></form>
-    {(act||collection||chapter)&&<nav aria-label="Quest location" className={styles.breadcrumb}><Link href={url({act:"",chapter:"",collection:""})}>{collection?"Special quests":"Story"}</Link><span>/</span><Link href={url({chapter:""})}>{selectedAct?.label ?? permanentData.specialCollections[collection]}</Link>{selectedChapter&&!singleSpecial&&<><span>/</span><span>{selectedChapter.label}</span></>}</nav>}
+    {(act||collection||chapter)&&<nav aria-label="Quest location" className={styles.breadcrumb}><Link href={url({act:"",chapter:"",collection:""})}>{collection?"Special quests":"Story"}</Link><span>/</span><Link href={url({chapter:""})}>{displayName(selectedAct?.label ?? permanentData.specialCollections[collection] ?? "")}</Link>{selectedChapter&&!singleSpecial&&<><span>/</span><span>Chapter {selectedChapter.index}</span></>}</nav>}
     {showChapters ? <><div className={styles.sectionHeader}><h2>{selectedAct?.label ?? permanentData.specialCollections[collection]}</h2><span>{chapters.length} {chapters.length === 1 ? "chapter" : "chapters"}</span></div><QuestChapterPanorama guideLinks={guideLinks} chapters={chapters} href={id=>url({chapter:id,page:""})}/></> : showGroups ? <>
       {category!=="Special"&&<><div className={styles.sectionHeader}><h2>The Story</h2><span>Choose an act</span></div><div className={styles.artGrid}>{storyActs(questCatalog).map(a=><QuestArtworkCard portraits={portraits} guideLinks={guideLinks} key={a.id} actId={a.id} quests={a.quests} label={a.label} href={url({category:"Story",act:a.id,chapter:"",collection:"",page:""})}/>)}</div></>}
       {category!=="Story"&&<section className={styles.other}><div className={styles.sectionHeader}><h2>Special quests</h2><span>{special.length} recorded collections</span></div><div className={styles.artGrid}>{special.map(c=><QuestArtworkCard portraits={portraits} guideLinks={guideLinks} key={c.id} quests={c.quests} label={c.label} href={url({category:"Special",collection:c.id,act:"",chapter:"",page:""})}/>)}</div><p className={styles.scopeNote}>Explore the permanent collections recorded from normal quest selection. Availability and requirements in the game may differ.</p></section>}
       {!category&&<TowerDiscovery/>}
-    </> : <><div className={styles.sectionHeader}><h2>{(!singleSpecial?selectedChapter?.label:undefined) ?? permanentData.specialCollections[collection] ?? (category==="Special"?"Special quests":"Quest selection")}</h2><span>{results.length} quest {results.length===1?"variant":"variants"}</span></div><div className={styles.bossGrid}>{pageQuests.map(q=><QuestBossCard guideHref={questLinks?.get(q.id)} key={q.id} quest={q} portraits={images}/>)}</div>{!results.length&&<p className={styles.empty}>No permanent quests match this view. Monthly events and Daily quests are outside this explorer.</p>}<nav aria-label="Quest result pages" className={styles.pagination}>{page>1?<Link href={url({page:String(page-1)})}>Previous</Link>:<span/>}<span>Page {page} of {totalPages}</span>{page<totalPages?<Link href={url({page:String(page+1)})}>Next</Link>:<span/>}</nav></>}
+    </> : <>
+      <div className={`${styles.sectionHeader} ${styles.resultHeader}`}>
+        <h2>{displayName((!singleSpecial ? selectedChapter?.label : undefined) ?? permanentData.specialCollections[collection] ?? (category === "Special" ? "Special quests" : "Quest selection"))}</h2>
+        <span>{results.length} {results.length === 1 ? "quest" : "quests"}</span>
+      </div>
+      <div className={styles.bossGrid}>
+        {pageQuests.map(q => <QuestBossCard guideHref={questLinks?.get(q.id)} key={q.id} quest={q} portraits={images} />)}
+      </div>
+      {!results.length && <p className={styles.empty}>No permanent quests match this view. Monthly events and Daily quests are outside this explorer.</p>}
+      {totalPages > 1 && <nav aria-label="Quest result pages" className={styles.pagination}>
+        {page > 1 ? <Link href={url({page: String(page - 1)})}>Previous</Link> : <span />}
+        <span>Page {page} of {totalPages}</span>
+        {page < totalPages ? <Link href={url({page: String(page + 1)})}>Next</Link> : <span />}
+      </nav>}
+    </>}
     {(query||act||chapter||collection)&&<Link href="/quests" className={styles.reset}>Clear filters</Link>}
     {(selectedAct||collection)&&parentAct&&!query&&<>{selectedChapter?(parentHasRewards&&<Link className="mt-6 inline-block text-sm text-sky-300" href={`${url({chapter:""})}#act-rewards`}>View {questParentRewardTitle(parentQuests,"act")} →</Link>):<QuestParentRewards quests={parentQuests} kind="act" id={parentAct}/>} {(selectedChapter||singleSpecial)&&<QuestParentRewards quests={selectedChapter?.quests??chapters[0].quests} kind="chapter" id={selectedChapter?.id??chapters[0].id}/>}</>}
   </div>;

@@ -1,9 +1,9 @@
 "use client";
 
 import { Suspense, use, useState, type ReactNode } from "react";
-import Image from "next/image";
+import { QuestBossPortraits } from "./quest-boss-portraits";
 import Link from "next/link";
-import { ArrowRight, BookOpen, ChevronDown, ChevronRight, UserRound } from "lucide-react";
+import { ArrowRight, BookOpen, ChevronDown, ChevronRight } from "lucide-react";
 import styles from "./quest-collection.module.css";
 
 type Row = {
@@ -20,11 +20,7 @@ function QuestRow({ row }: { row: Row }) {
   return (
     <div className={styles.row}>
       <Link prefetch={false} href={`/quests/${encodeURIComponent(row.id)}`} className={styles.map}>
-        <span className={styles.faces} data-multiple={bosses.length > 1} aria-hidden="true">
-          {bosses.map((boss, i) => <span className={styles.face} key={i}>
-            {boss.src ? <Image src={boss.src} alt="" width={48} height={48} /> : <UserRound size={20} />}
-          </span>)}
-        </span>
+        <QuestBossPortraits bosses={bosses} />
         <span className={styles.text}>
           <strong>{title}</strong>
           <span className={styles.boss} title={bossNames}>

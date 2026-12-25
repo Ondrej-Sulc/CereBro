@@ -40,12 +40,8 @@ it("leads with the quest number and title, followed by an explicitly labelled bo
   expect(heading.compareDocumentPosition(bosses) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(bosses.textContent).toContain("Psylocke");
   expect(bosses.textContent).toContain("4★");
-  expect(bosses.querySelector("img")?.getAttribute("src")).toBe("/test/psylocke.png");
-  const marker = bosses.querySelector('[data-quest-boss-marker]')!;
-  expect(marker).not.toBeNull();
-  expect(marker.getAttribute('aria-hidden')).toBe('true');
-  expect(marker.querySelector('svg.lucide-flame')).not.toBeNull();
-  expect(marker.querySelector('svg.lucide-skull')).not.toBeNull();
+  expect(link.querySelector("img")?.getAttribute("src")).toBe("/test/psylocke.png");
+  expect(link.querySelector('[title="Psylocke · 4-star boss"]')?.closest('[aria-hidden="true"]')).not.toBeNull();
   expect(host.querySelectorAll("a")).toHaveLength(1);
 });
 
@@ -65,11 +61,11 @@ it("keeps every exact boss in a multi-boss Special quest, including native NPC p
   const rows = [...host.querySelectorAll('ul[aria-label="Bosses"] > li')];
   expect(rows).toHaveLength(preview.bosses.length);
   preview.bosses.forEach((boss, i) => {
-    expect(rows[i].textContent).toContain(boss.champion?.name ?? boss.name);
-    expect(rows[i].textContent).toContain(`${boss.rarity}★`);
+    const name = boss.champion?.name ?? boss.name;
+    expect(rows[i].textContent?.toLowerCase()).toContain(name.toLowerCase());
+    expect(host.querySelectorAll("[title]")[i].getAttribute("title")).toBe(`${name} · ${boss.rarity}-star boss`);
   });
-  expect(rows.every(row => row.querySelector("img"))).toBe(true);
-  expect(rows.every(row => row.querySelectorAll('[data-quest-boss-marker]').length===1)).toBe(true);
+  expect(host.querySelectorAll("img")).toHaveLength(preview.bosses.length);
   expect(host.querySelectorAll("a")).toHaveLength(1);
 });
 
@@ -77,7 +73,7 @@ it("shows an honest missing-boss message when the preview does not match this so
   const host = render({ ...story, sourceHash: "different-source" });
   expect(host.querySelector("ul")).toBeNull();
   expect(host.querySelector("img")).toBeNull();
-  expect(host.querySelector('[data-quest-boss-marker]')).toBeNull();
+  expect(host.querySelector("[title]")).toBeNull();
   expect(host.textContent).toContain("Boss information unavailable");
   expect(host.textContent).not.toContain("Psylocke");
 });
@@ -88,15 +84,16 @@ it("keeps the full boss identities available in a compact Act 10 roster", () => 
   const host = render(quest, {});
   const roster = host.querySelector('ul[aria-label="Bosses"]')!;
   expect(roster.children).toHaveLength(3);
+  expect(roster.textContent?.match(/7★/g)).toHaveLength(1);
   for (const [index, boss] of bosses.entries()) {
     const row = roster.children[index];
     const name = boss.champion?.name ?? boss.name;
-    expect(row.getAttribute("title")).toBe(`${name} · ${boss.rarity}-star boss`);
-    expect(row.textContent).toContain(name);
+    expect(host.querySelectorAll("[title]")[index].getAttribute("title")).toBe(`${name} · ${boss.rarity}-star boss`);
+    expect(row.textContent?.toLowerCase()).toContain(name.toLowerCase());
   }
   const single = render(findQuest("epilogue_ch02_q02")!, {});
   expect(single.querySelectorAll('ul[aria-label="Boss"] > li')).toHaveLength(1);
-  expect(single.textContent).toContain("IRON MAN (CERASTES)");
+  expect(single.textContent).toContain("Iron Man (Cerastes)");
 });
 
 it("retains variant difficulty and a clear summary-only label when applicable", () => {
