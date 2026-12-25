@@ -12,7 +12,7 @@ type Row = {
   guide?: string;
   bosses: { name: string; rarity: number; src: string | null }[];
 };
-export type QuestSection = { label: string; rows: Row[] };
+export type QuestSection = { chapterNumber?: number; label: string; rows: Row[] };
 
 function QuestRow({ row }: { row: Row }) {
   const { bosses, title, guide } = row;
@@ -43,12 +43,20 @@ function QuestRow({ row }: { row: Row }) {
 }
 
 function QuestRows({ sections }: { sections: Promise<QuestSection[]> }) {
-  return use(sections).map(({ label, rows }) => {
+  const groups = use(sections);
+  return groups.map(({ chapterNumber, label, rows }) => {
     const content = rows.map(row => <QuestRow key={row.id} row={row} />);
-    return label ? (
-      <details className={styles.chapter} key={label}>
-        <summary>{label}<ChevronDown size={16} aria-hidden="true" /></summary>
-        {content}
+    return chapterNumber !== undefined ? (
+      <details className={styles.chapter} key={chapterNumber} open={groups.length === 1}>
+        <summary>
+          <span className={styles.chapterTitle}>
+            <span className={styles.chapterNumber}>Chapter {chapterNumber}</span>
+            {label}
+          </span>
+          <span className={styles.chapterCount}>{rows.length} {rows.length === 1 ? "quest" : "quests"}</span>
+          <ChevronDown size={17} aria-hidden="true" />
+        </summary>
+        <div className={styles.chapterRows}>{content}</div>
       </details>
     ) : <div key="quests">{content}</div>;
   });

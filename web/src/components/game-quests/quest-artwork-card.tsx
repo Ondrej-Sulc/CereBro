@@ -21,15 +21,15 @@ type Props = {
 };
 
 // Project only the row data. The map catalog and guide definitions stay on the server.
-async function sections({ quests, actId, guideLinks, portraits }: Props): Promise<QuestSection[]> {
+async function sections({ quests, actId, guideLinks, portraits }: Props, chapters: ReturnType<typeof storyChapters>): Promise<QuestSection[]> {
   const [images, links] = await Promise.all([portraits, guideLinks]);
-  const chapters = storyChapters(quests, actId ?? quests[0]?.hierarchy[0]?.actId ?? "");
-  const groups = quests.length > 6 && chapters.length > 1 ? chapters : [{ label: "", quests }];
+  const groups = chapters.length ? chapters : [{ index: undefined, label: "", quests }];
   return groups.map(group => ({
+    chapterNumber: group.index,
     label: displayName(group.label),
     rows: group.quests.map(q => {
       const chapter = q.hierarchy[0]?.chapterName ?? "";
-      const act = !group.label && chapters.length > 1 && chapter.match(/^ACT \d+/i)?.[0];
+      const act = !group.index && chapter.match(/^ACT \d+/i)?.[0];
       const number = actId ? `${q.actIndex}.${q.chapterIndex}.${q.questIndex}` : act && displayName(act);
       const bosses = questCardBosses(q, images);
       return {
@@ -44,16 +44,22 @@ async function sections({ quests, actId, guideLinks, portraits }: Props): Promis
 
 export function QuestArtworkCard(props: Props) {
   const { quests, label, href, actId, guideLinks } = props;
+  const chapters = actId || quests.length > 6
+    ? storyChapters(quests, actId ?? quests[0]?.hierarchy[0]?.actId ?? "")
+    : [];
   const art = getGroupMenuArtwork(quests, actId ? { kind: "act", id: actId } : undefined) ?? getGroupArtwork(quests);
   return (
-    <QuestCollection href={href} label={label} sections={sections(props)}>
+    <QuestCollection href={href} label={label} sections={sections(props, chapters)}>
       {art && <span className={styles.art}>
         <Image src={art.url} alt="" fill sizes="(max-width: 700px) 57vw, 320px" />
       </span>}
       <span className={styles.copy}>
         <strong>{displayName(label)}</strong>
         <span className={styles.meta}>
-          <span>{quests.length} {quests.length === 1 ? "quest" : "quests"}</span>
+          <span>
+            {chapters.length > 0 && `${chapters.length} ${chapters.length === 1 ? "chapter" : "chapters"} · `}
+            {quests.length} {quests.length === 1 ? "quest" : "quests"}
+          </span>
           <QuestGuideBadge quests={quests} links={guideLinks} inline />
         </span>
       </span>

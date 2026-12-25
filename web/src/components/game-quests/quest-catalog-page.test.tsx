@@ -110,6 +110,7 @@ it("expands the Gauntlet and Crucible with separate guide and map targets", asyn
     await view.toggle("The Grandmaster's Gauntlet");
     expect(gauntlet.querySelector('a[href^="/quests/"]')).toBeNull();
     const crucible = await view.toggle("The Crucible");
+    expect(crucible.querySelector("details")).toBeNull();
     expect(crucible.querySelector(`a[href="${legendary}"]`)?.textContent).toContain("Act 8 · Legendary");
     expect(crucible.querySelector('a[href="/quests/me_crucible_ch01_q02"]')?.textContent).toContain("Act 7 · Legendary");
   } finally { view.close(); }
@@ -119,8 +120,34 @@ it("groups long Story acts by chapter and keeps numbered map links", async () =>
   const view = await browse("Story");
   try {
     const act = await view.toggle("Act 5");
+    expect(act.querySelector("summary")?.textContent).toContain("4 chapters · 24 quests");
     const chapters = act.querySelectorAll("details");
     expect(chapters).toHaveLength(4);
     expect(chapters[1].querySelector('a[href="/quests/a05_ch02_q01"]')?.textContent).toContain("5.2.1 · Weird Science");
+  } finally { view.close(); }
+});
+
+it("labels Act 10 chapters before and after expansion and opens single chapters directly", async () => {
+  const view = await browse("Story");
+  try {
+    const act = await view.toggle("Act 10");
+    expect(act.querySelector("summary")?.textContent).toContain("4 chapters · 16 quests");
+    const chapters = act.querySelectorAll("details");
+    expect(chapters).toHaveLength(4);
+    for (const [i, title] of ["Vengeance Assembled", "Broken Lines", "Vicious Variances", "Last Struggle"].entries()) {
+      const summary = chapters[i].querySelector("summary")!;
+      expect(summary.textContent).toContain(`Chapter ${i + 1}`);
+      expect(summary.textContent).toContain(title);
+      expect(summary.textContent).toContain("4 quests");
+      expect(chapters[i].open).toBe(false);
+      summary.click();
+      expect(chapters[i].open).toBe(true);
+      expect(chapters[i].querySelectorAll("a")).toHaveLength(4);
+    }
+    const first = await view.toggle("Act 1");
+    expect(first.querySelector("summary")?.textContent).toContain("1 chapter · 6 quests");
+    const onlyChapter = first.querySelector("details")!;
+    expect(onlyChapter.open).toBe(true);
+    expect(onlyChapter.querySelector("summary")?.textContent).toContain("Chapter 1");
   } finally { view.close(); }
 });
