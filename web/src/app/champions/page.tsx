@@ -215,6 +215,7 @@ async function RosterContent({ searchParams }: { searchParams: Awaited<RosterPag
           initialShowUnowned={preferences.get(rosterOwnershipPreferenceCookie(player.id))?.value !== "false"}
           initialShowInsights={showInsights}
           initialStrongestTeam={searchParams.insights === "team"}
+          initialCoverage={searchParams.insights === "coverage"}
           initialInsightTab={initialInsightTab}
           initialGlobalPrestigeOptions={initialGlobalPrestigeOptions}
           canManageAttackReservations={true}

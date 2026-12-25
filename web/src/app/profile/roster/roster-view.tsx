@@ -13,7 +13,7 @@ import { championScopeHref, matchesChampionScope } from "@/lib/champion-catalog-
 import { useRouter } from "next/navigation";
 import { VirtuosoGrid } from "react-virtuoso";
 import { Champion } from "@/types/champion";
-import { TrendingUp, Grid3X3, Swords, Trophy } from "lucide-react";
+import { TrendingUp, Grid3X3, Radar, Swords, Trophy } from "lucide-react";
 import dynamic from "next/dynamic";
 import { cn } from "@/lib/utils";
 import { Player, Alliance } from "@prisma/client";
@@ -126,7 +126,11 @@ function compareRosterEntries(
   return nameTieBreak;
 }
 
-type RosterMode = "roster" | "prestige" | "team";
+type RosterMode = "roster" | "prestige" | "team" | "coverage";
+const RosterCoverage = dynamic(() => import("./components/roster-coverage"), {
+  ssr: false,
+  loading: () => <p role="status" className="py-8 text-center text-sm text-slate-400">Checking roster coverage...</p>,
+});
 const StrongestTeam = dynamic(() => import("./components/strongest-team"), {
   ssr: false,
   loading: () => <p role="status" className="py-8 text-center text-sm text-slate-400">Loading team ratings…</p>,
@@ -159,6 +163,7 @@ interface RosterViewProps {
   initialLimit: number;
   initialShowInsights?: boolean;
   initialStrongestTeam?: boolean;
+  initialCoverage?: boolean;
   initialCollectives?: CollectiveSettings;
   initialShowUnowned?: boolean;
   initialInsightTab: PrestigeInsightTab;
@@ -205,6 +210,7 @@ export function RosterView({
   initialTags, initialAbilityCategories, initialAbilities, initialImmunities, initialLimit,
   initialShowInsights = false,
   initialStrongestTeam = false,
+  initialCoverage = false,
   initialCollectives,
   initialShowUnowned = true,
   initialInsightTab,
@@ -242,8 +248,9 @@ export function RosterView({
   const playableChampions = useMemo(() => allChampions.filter(champion => matchesChampionScope(champion)), [allChampions]);
   const [editingItem, setEditingItem] = useState<ProfileRosterEntry | null>(null);
   const [quickItem, setQuickItem] = useState<ProfileRosterEntry | null>(null);
-  const personalTeam = enablePrestigeInsights && !targetPlayerId && effectiveCanEdit && isCollectionScreen;
-  const initialMode: RosterMode = personalTeam && initialStrongestTeam ? "team" :
+  const personalTools = enablePrestigeInsights && !targetPlayerId && effectiveCanEdit && isCollectionScreen;
+  const initialMode: RosterMode = personalTools && initialCoverage ? "coverage" :
+    personalTools && initialStrongestTeam ? "team" :
     enablePrestigeInsights && initialShowInsights ? "prestige" : "roster";
   const [mode, setMode] = useState<RosterMode>(initialMode);
   const [sigBudget, setSigBudget] = useState(initialSigBudget);
@@ -718,10 +725,10 @@ export function RosterView({
         <>
           <RosterModeSwitch
             activeMode={mode}
-            showTeam={personalTeam}
+            showPersonalTools={personalTools}
             onModeChange={(next) => {
               setMode(next);
-              updateUrlParams({ insights: next === "team" ? "team" : next === "prestige" ? "true" : null });
+              updateUrlParams({ insights: next === "roster" ? null : next === "prestige" ? "true" : next });
             }}
             rosterCount={filteredRoster.length}
             prestigeCount={potentialRecommendations.length + recommendations.length + sigRecommendations.length}
@@ -752,8 +759,11 @@ export function RosterView({
         </>
       )}
 
-      {personalTeam && mode === "team" && player && (
+      {personalTools && mode === "team" && player && (
         <StrongestTeam roster={roster} prestige={prestigeMap} playerId={player.id} initialCollectives={initialCollectives} />
+      )}
+      {personalTools && mode === "coverage" && player && (
+        <RosterCoverage key={player.id} index={filterIndex} />
       )}
       {mode === "roster" && (
         <>
@@ -822,14 +832,14 @@ export function RosterView({
 
 function RosterModeSwitch({
   activeMode,
-  showTeam,
+  showPersonalTools,
   onModeChange,
   rosterCount,
   prestigeCount,
   underline,
 }: {
   activeMode: RosterMode;
-  showTeam: boolean;
+  showPersonalTools: boolean;
   onModeChange: (mode: RosterMode) => void;
   rosterCount: number;
   prestigeCount: number;
@@ -837,7 +847,7 @@ function RosterModeSwitch({
 }) {
   return (
     <div role="group" aria-label="Roster section" className={underline
-      ? cn("flex items-stretch gap-5 border-b border-slate-800", showTeam && "max-sm:grid max-sm:grid-cols-3 max-sm:gap-1")
+      ? cn("flex items-stretch gap-5 border-b border-slate-800", showPersonalTools && "max-sm:grid max-sm:grid-cols-4 max-sm:gap-1")
       : "grid w-full grid-cols-2 gap-0.5 rounded-xl border border-slate-800 bg-slate-900/60 p-1 sm:w-fit"}>
       <ModeSwitchPill
         active={activeMode === "roster"}
@@ -855,13 +865,21 @@ function RosterModeSwitch({
         underline={underline}
         onClick={() => onModeChange("prestige")}
       />
-      {showTeam && <ModeSwitchPill
+      {showPersonalTools && <ModeSwitchPill
         active={activeMode === "team"}
         icon={<Trophy className="size-4 shrink-0" aria-hidden="true" />}
         title="Strongest team"
         count={0}
         underline={underline}
         onClick={() => onModeChange("team")}
+      />}
+      {showPersonalTools && <ModeSwitchPill
+        active={activeMode === "coverage"}
+        icon={<Radar className="size-4 shrink-0" aria-hidden="true" />}
+        title="Coverage"
+        count={0}
+        underline={underline}
+        onClick={() => onModeChange("coverage")}
       />}
     </div>
   );
@@ -895,7 +913,7 @@ function ModeSwitchPill({
       )}
     >
       {icon}
-      <span>{title}</span>
+      <span className="max-sm:leading-tight">{title}</span>
       {!underline && count > 0 && <span aria-hidden="true" className="hidden rounded-md bg-slate-800/90 px-1.5 py-0.5 text-[11px] tabular-nums text-slate-300 sm:inline">{count.toLocaleString("en-US")}</span>}
     </button>
   );

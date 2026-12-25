@@ -1,3 +1,4 @@
+import { isSoloAttackSource } from "@/lib/solo-attack-source";
 import { readAbilitySource } from "@cerebro/core/domain/ability-source";
 import { formatGameText } from "@cerebro/core/domain/champion-ability-text/renderer";
 import { getFromCache } from "@/lib/cache";
@@ -13,15 +14,6 @@ const directions = { GAIN: "gain", INFLICT: "inflict", UNKNOWN: "unknown" } as c
 const stars = [1, 2, 3, 4, 5, 6, 7];
 type Application = { conditional: boolean; requiresAwakening: boolean; stars: Set<number> };
 type Group = { effect: RunEffect; categories: { name: string }[]; sources: Map<number, Application> };
-
-/** Match explicit role headings only. “Against a Defender” identifies the target. */
-function defenderOnly(condition: string) {
-  const heading = condition.replace(/^(?:signature(?:\s+ability)?|dupe|awakened)\s*[,;:–—-]\s*/i, "");
-  const defender = heading.match(/^(?:as\s+(?:(?:a|the)\s+)?defender|(?:when(?:ever)?|while)\s+defending|defender(?=[\s-]+only\b|:|$))\b/i);
-  if (!defender) return false;
-  const rest = heading.slice(defender[0].length).trimStart();
-  return !/^(?:and(?:\/or)?|or|\/|&|\+)\s*(?:(?:as|when|while)\s+)?(?:(?:an?|the)\s+)?attack(?:er|ing)\b/i.test(rest);
-}
 
 async function buildIndex(): Promise<RunEffectIndex> {
   const [links, resistances] = await Promise.all([
@@ -47,8 +39,7 @@ async function buildIndex(): Promise<RunEffectIndex> {
   for (const link of [...ordinary, ...projected]) {
     const metadata = readAbilitySource(link);
     const condition = formatGameText(metadata.condition).replaceAll("_", " ").trim();
-    // Older sources can contain a synergy requirement even without a partner row.
-    if (/\bsynerg(?:y|ies)\b/i.test(condition) || defenderOnly(condition)) continue;
+    if (!isSoloAttackSource(condition)) continue;
     const kind = kinds[link.type];
     const name = link.ability.name.trim();
     if (!name) continue;
