@@ -4,10 +4,12 @@ import { prisma } from "@/lib/prisma";
 import { rosterKitOptions } from "@/lib/roster-kit-options";
 import { getCachedAllChampions } from "./champions";
 
+type RosterPlayer = { id: string; canManageAttackReservations: boolean };
+
 // Only champion definitions are shared. Always read ownership and reservations
 // for the authorized player on this request.
-export async function loadRosterCollection(player?: { id: string; canManageAttackReservations: boolean }) {
-  const [entries, catalog, tags, abilityCategories] = await Promise.all([
+export async function loadRosterEntries(player?: RosterPlayer) {
+  const [entries, catalog] = await Promise.all([
     player
       ? prisma.roster.findMany({
           where: { playerId: player.id },
@@ -15,8 +17,6 @@ export async function loadRosterCollection(player?: { id: string; canManageAttac
         })
       : [],
     getCachedAllChampions(),
-    prisma.tag.findMany({ orderBy: { name: "asc" } }),
-    prisma.abilityCategory.findMany({ orderBy: { name: "asc" } }),
   ]);
 
   // A new champion can be added to a roster before the catalog TTL expires.
@@ -38,6 +38,15 @@ export async function loadRosterCollection(player?: { id: string; canManageAttac
       champion,
     };
   });
+  return { roster, allChampions };
+}
+
+export async function loadRosterCollection(player?: RosterPlayer) {
+  const [{ roster, allChampions }, tags, abilityCategories] = await Promise.all([
+    loadRosterEntries(player),
+    prisma.tag.findMany({ orderBy: { name: "asc" } }),
+    prisma.abilityCategory.findMany({ orderBy: { name: "asc" } }),
+  ]);
   const options = rosterKitOptions(allChampions.flatMap(c => c.abilities));
   return { roster, allChampions, tags, abilityCategories, ...options };
 }

@@ -763,7 +763,7 @@ export function RosterView({
         <StrongestTeam roster={roster} prestige={prestigeMap} playerId={player.id} initialCollectives={initialCollectives} />
       )}
       {personalTools && mode === "coverage" && player && (
-        <RosterCoverage key={player.id} index={filterIndex} />
+        <RosterCoverage key={player.id} playerId={player.id} index={filterIndex} />
       )}
       {mode === "roster" && (
         <>

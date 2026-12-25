@@ -1,28 +1,20 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import Image from "next/image";
+import { useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowUpRight, ChevronDown, CircleHelp, Search, X } from "lucide-react";
-import { EffectGlyph } from "@/components/effect-glyph";
+import { ArrowUpRight, ChevronDown, ChevronRight, ChevronsUp, CircleHelp, Search, Star, X } from "lucide-react";
 import { useCollectionState } from "@/components/collections/collection-navigation";
-import { getChampionImageUrlOrPlaceholder } from "@/lib/championHelper";
-import { getChampionClassColors } from "@/lib/championClassHelper";
 import { rosterChampionPageParams } from "@/lib/champion-page-state";
 import type { RosterFilterIndex } from "@/lib/roster-filtering";
-import { indexCoverage, inScope, rosterCoverage, type CoverageRow, type CoveragePick } from "@/lib/roster-coverage";
+import { indexCoverage, inScope, rosterCoverage, type CoverageRow, type CoveragePick, type CoverageScope } from "@/lib/roster-coverage";
 import type { ProfileRosterEntry } from "../types";
+import { Portrait, CheckIcon } from "./coverage-icons";
+import { CoverageIdeas } from "./coverage-ideas";
 import s from "./roster-coverage.module.css";
 
 const sections = { category: "Counters & utility", immunity: "Immunities", resistance: "Resistances", ability: "Abilities" };
 const filters = ["All", "Gaps", "One pick", "2+ picks"];
 const tier = (row: CoverageRow) => Math.min(row.matches.length + 1, 3);
-
-function Portrait({ entry, size }: { entry: ProfileRosterEntry; size: number }) {
-  return <Image alt="" src={getChampionImageUrlOrPlaceholder(entry.champion.images, "64")}
-    width={size} height={size} className={s.portrait} unoptimized
-    style={{ borderColor: getChampionClassColors(entry.champion.class).color }} />;
-}
 
 function Champions({ picks, title, category }: { picks: CoveragePick[]; title: string; category: boolean }) {
   const [limit, setLimit] = useState(5);
@@ -30,14 +22,15 @@ function Champions({ picks, title, category }: { picks: CoveragePick[]; title: s
   return (
     <div className={s.champions}>
       <h4>{title} · {picks.length}</h4>
-      {picks.slice(0, limit).map(({ entry, source, reason }) => {
+      {picks.slice(0, limit).map(({ entry, source, activation, reason }) => {
         const { champion } = entry;
         const params = rosterChampionPageParams(entry.isUnowned ? undefined : entry, "abilities");
         const content = <>
-          <Portrait entry={entry} size={34} />
+          <Portrait entry={entry} size={36} />
           <span className={s.identity}>
             <strong>{champion.name}</strong>
-            <span>{[!entry.isUnowned && `${entry.stars}★ R${entry.rank}`, category && source, reason].filter(Boolean).join(" · ")}</span>
+            <span>{[!entry.isUnowned && `${entry.stars}★ R${entry.rank}`, category && source,
+              !reason && activation !== "Base kit" && activation, reason].filter(Boolean).join(" · ")}</span>
           </span>
           {champion.slug && <ArrowUpRight size={15} aria-hidden="true" />}
         </>;
@@ -62,13 +55,10 @@ function CheckRow({ row }: { row: CoverageRow }) {
   return (
     <details className={s.row} onToggle={event => setOpen(event.currentTarget.open)}>
       <summary>
-        <span className={s.glyph}>
-          <EffectGlyph name={row.name} kind={row.kind} iconUrl={row.iconUrl} color={row.color}
-            size={category ? 21 : 29} variant={category ? "plain" : "badge"} />
-        </span>
+        <CheckIcon row={row} />
         <span className={s.name}>{category || row.kind === "immunity" ? row.name : row.label}</span>
         <span className={s.faces} aria-hidden="true">
-          {row.matches.slice(0, 3).map(p => <Portrait key={p.entry.id} entry={p.entry} size={26} />)}
+          {row.matches.slice(0, 3).map(p => <Portrait key={p.entry.id} entry={p.entry} size={27} />)}
         </span>
         <span className={s.count} data-tier={tier(row)}>
           {count || "Gap"}<span className="sr-only">{count ? count === 1 ? " champion" : " champions" : ""}</span>
@@ -85,19 +75,62 @@ function CheckRow({ row }: { row: CoverageRow }) {
   );
 }
 
-export default function RosterCoverage({ index }: { index: RosterFilterIndex<ProfileRosterEntry> }) {
+function ScopeControls({ scope, change }: { scope: CoverageScope; change: (next: CoverageScope) => void }) {
+  return <div className={s.scope}>
+    <label data-active={scope.stars > 1}>
+      <Star size={15} aria-hidden="true" />
+      {scope.stars === 1 ? "All rarities" : `${scope.stars}★${scope.stars < 7 ? "+" : " only"}`}
+      <ChevronDown size={15} aria-hidden="true" />
+      <select aria-label="Minimum rarity" value={scope.stars}
+        onChange={event => change({ ...scope, stars: Number(event.target.value) })}>
+        <option value="1">All rarities</option>
+        {[7, 6, 5, 4, 3, 2].map(n => <option key={n} value={n}>{n}★{n < 7 ? " and up" : " only"}</option>)}
+      </select>
+    </label>
+    <label data-active={scope.rank > 1}>
+      <ChevronsUp size={17} aria-hidden="true" />
+      {scope.rank === 1 ? "All ranks" : `Rank ${scope.rank}${scope.rank < 6 ? "+" : ""}`}
+      <ChevronDown size={15} aria-hidden="true" />
+      <select aria-label="Minimum rank" value={scope.rank}
+        onChange={event => change({ ...scope, rank: Number(event.target.value) })}>
+        <option value="1">All ranks</option>
+        {[2, 3, 4, 5, 6].map(n => <option key={n} value={n}>Rank {n}{n < 6 ? "+" : ""}</option>)}
+      </select>
+    </label>
+  </div>;
+}
+
+function CheckGroup({ title, rows }: { title: string; rows: CoverageRow[] }) {
+  const [limit, setLimit] = useState(16);
+  if (!rows.length) return null;
+  return <section className={s.section}>
+    <h3>{title}<span>{rows.length}</span></h3>
+    {rows.slice(0, limit).map(row => <CheckRow key={row.key} row={row} />)}
+    {rows.length > limit && <button type="button" className={s.more} onClick={() => setLimit(limit + 16)}>
+      More {title.toLowerCase()} <ChevronDown size={16} aria-hidden="true" />
+    </button>}
+  </section>;
+}
+
+const allBuilds = { stars: 1, rank: 1 };
+const elite = { stars: 7, rank: 3 };
+
+export default function RosterCoverage({ index, playerId }: { playerId: string; index: RosterFilterIndex<ProfileRosterEntry> }) {
   const catalog = useMemo(() => indexCoverage(index), [index]);
-  const [scope, setScope] = useCollectionState("coverageScope", { stars: 1, rank: 1 });
-  const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState(0);
-  const [limit, setLimit] = useState(24);
+  const [scope, setScope] = useCollectionState("coverageScope", allBuilds);
+  const [query, setQuery] = useCollectionState("coverageQuery", "");
+  const [filter, setFilter] = useCollectionState("coverageFilter", 0);
+  const input = useRef<HTMLInputElement>(null);
+  const searching = Boolean(query.trim());
   const rows = useMemo(() => rosterCoverage(catalog, scope, query), [catalog, scope, query]);
   const total = new Set(catalog.owned.filter(entry => inScope(entry, scope)).map(entry => entry.championId)).size;
   const counts = [rows.length, 0, 0, 0];
   for (const row of rows) counts[tier(row)]++;
   const filtered = filter ? rows.filter(row => tier(row) === filter) : rows;
-  const searching = Boolean(query.trim());
-  const reset = () => { setLimit(24); setFilter(0); };
+  const change = (next: CoverageScope) => { setScope(next); setFilter(0); };
+  const search = (value: string) => { setQuery(value); setFilter(0); };
+  const canNarrow = scope.rank <= elite.rank && (scope.rank < elite.rank || scope.stars < elite.stars)
+    && catalog.owned.some(entry => inScope(entry, elite));
 
   if (!catalog.owned.length) return <p className={s.empty}>Add champions to My Roster to see your coverage.</p>;
 
@@ -107,56 +140,58 @@ export default function RosterCoverage({ index }: { index: RosterFilterIndex<Pro
         <h2>Roster coverage</h2>
         <span>{total} {total === 1 ? "champion" : "champions"}</span>
       </div>
-      <div className={s.scope}>
-        <label>Rarity
-          <select value={scope.stars} onChange={event => { setScope({ ...scope, stars: Number(event.target.value) }); reset(); }}>
-            <option value="1">All rarities</option>
-            {[7, 6, 5, 4, 3, 2].map(n => <option key={n} value={n}>{n}★{n < 7 ? " and up" : " only"}</option>)}
-          </select>
-        </label>
-        <label>Rank
-          <select value={scope.rank} onChange={event => { setScope({ ...scope, rank: Number(event.target.value) }); reset(); }}>
-            <option value="1">All ranks</option>
-            {[2, 3, 4, 5, 6].map(n => <option key={n} value={n}>Rank {n}{n < 6 ? "+" : ""}</option>)}
-          </select>
-        </label>
+      <div className={s.tools}>
+        <ScopeControls scope={scope} change={change} />
+        <div className={s.search}>
+          <Search size={17} aria-hidden="true" />
+          <input ref={input} aria-label="Search effects and categories" placeholder="Search effects and categories"
+            value={query} onChange={event => search(event.target.value)} />
+          {query && <button aria-label="Clear search" type="button" onClick={() => { search(""); input.current?.focus(); }}><X size={17} /></button>}
+        </div>
       </div>
-      <div className={s.search}>
-        <Search size={18} aria-hidden="true" />
-        <input aria-label="Search effects and categories" placeholder="Search effects and categories"
-          value={query} onChange={event => { setQuery(event.target.value); reset(); }} />
-        {query && <button aria-label="Clear search" type="button" onClick={() => { setQuery(""); reset(); }}><X size={17} /></button>}
-      </div>
-      <div className={s.filters} role="group" aria-label="Filter by coverage">
-        {filters.map((label, i) => <button key={label} type="button" data-tier={i} aria-pressed={filter === i}
-          onClick={() => { setFilter(i); setLimit(24); }}>
-          <strong>{counts[i]}</strong>{label}
-        </button>)}
-      </div>
-      <div className={s.summary} role="status">
-        {searching ? `${filtered.length} matching ${filtered.length === 1 ? "check" : "checks"}` : "Key categories and common immunities"}
-      </div>
-      {!filtered.length && <div className={s.empty}>
-        {!rows.length ? "No effects found. Try a different name." : "No checks in this group."}
-        <button type="button" className={s.more} onClick={() => { setQuery(""); reset(); }}>Show overview</button>
+      {!total && <div className={s.empty} role="status">
+        No champions meet both filters.
+        <button type="button" className={s.more} onClick={() => change(allBuilds)}>Use all rarities and ranks</button>
       </div>}
-      {Object.entries(sections).map(([kind, title]) => {
-        const group = filtered.filter(row => row.kind === kind);
-        if (!group.length) return null;
-        return (
-          <section className={s.section} key={kind}>
-            <h3>{title}<span>{group.length}</span></h3>
-            {group.slice(0, limit).map(row => <CheckRow key={row.key} row={row} />)}
-            {group.length > limit && <button type="button" className={s.more} onClick={() => setLimit(limit + 24)}>
-              More {title.toLowerCase()} <ChevronDown size={16} aria-hidden="true" />
-            </button>}
-          </section>
-        );
-      })}
+      {!rows.length ? <div className={s.empty} role="status">
+        {searching ? "No effects found. Try a different name." : "No coverage data available."}
+        {searching && <button type="button" className={s.more} onClick={() => search("")}>Show overview</button>}
+      </div> : <>
+        <div className={s.report}>
+          <div className={s.score} role="status">
+            <strong>{rows.length - counts[1]}<span> / {rows.length}</span></strong>
+            <span>{searching ? `covered · ${rows.length} matching ${rows.length === 1 ? "check" : "checks"}` : "checks covered"}</span>
+          </div>
+          <div className={s.bar} aria-hidden="true">
+            {[1, 2, 3].map(n => counts[n] > 0 && <span key={n} data-tier={n} style={{ flex: counts[n] }} />)}
+          </div>
+          <div className={s.filters} role="group" aria-label="Filter by coverage">
+            {filters.map((label, i) => <button key={label} type="button" data-tier={i} aria-pressed={filter === i}
+              onClick={() => setFilter(filter === i ? 0 : i)}>
+              <strong>{counts[i]}</strong>{label}
+            </button>)}
+          </div>
+          {!searching && (counts[1] || counts[2] ?
+            <CoverageIdeas key={JSON.stringify([playerId, scope.stars, scope.rank])} playerId={playerId} scope={scope} />
+            : <div className={s.complete}>
+              <span>Every check has a backup.</span>
+              {canNarrow && <button type="button" onClick={() => change(elite)}>Try 7★ R3+ <ChevronRight size={15} /></button>}
+            </div>)}
+        </div>
+        {!filtered.length && <div className={s.empty} role="status">
+          {filter === 1 ? "No gaps in these checks." : "No checks in this group."}
+          <button type="button" className={s.more} onClick={() => setFilter(0)}>Show all checks</button>
+        </div>}
+        <div className={s.groups} key={JSON.stringify([query, filter, scope])}>
+          {Object.entries(sections).map(([kind, title]) =>
+            <CheckGroup key={kind} title={title} rows={filtered.filter(row => row.kind === kind)} />)}
+        </div>
+      </>}
       <details className={s.help}>
         <summary><CircleHelp size={15} aria-hidden="true" /> How coverage works</summary>
-        <p>Each champion counts once per check, using the highest rarity that meets both filters. Signature-only effects require an awakened copy. Synergies and identified defender-only sources are excluded.</p>
-        <p>A gap means no matching source is recorded. Some effects have fight conditions. Tap a champion to check their abilities. Search includes individual abilities, immunities and resistances.</p>
+        <p>The overview checks ability categories and common immunities. Search also finds individual abilities and resistances. A gap means no matching source is recorded for the selected builds.</p>
+        <p>Each champion counts once per check, using the highest eligible rarity. A backup is a second distinct champion. Signature-only effects require awakening. Synergies and identified defender-only sources are excluded. Fight conditions still apply.</p>
+        <p>Supporter upgrade ideas show which champions could meet your filters. Previews use the minimum qualifying rank and signature level 1 for a new awakening. They never change your roster.</p>
       </details>
     </section>
   );

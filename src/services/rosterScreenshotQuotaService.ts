@@ -112,6 +112,51 @@ export async function getAllianceSupportWindowMinor(
   return supportWindowMinor;
 }
 
+export async function getPersonalSupport(
+  prisma: PrismaClient | Prisma.TransactionClient,
+  actor: Pick<RosterScreenshotQuotaActor, "playerId" | "botUserId" | "discordId">,
+  now = new Date(),
+) {
+  const { start, end } = getCurrentServerLocalMonthBounds(now);
+  const supportActorFilter = supportActorWhere(actor);
+  const [personalSupportDonation, lifetimePersonalDonations] = await Promise.all([
+    supportActorFilter
+      ? prisma.supportDonation.findFirst({
+          where: {
+            status: "succeeded",
+            ...supportActorFilter,
+            AND: [{
+              OR: [
+                { createdAt: { gte: start, lt: end } },
+                {
+                  stripeSubscriptionId: { not: null },
+                  stripeSubscriptionStatus: { in: [...ACTIVE_SUPPORT_SUBSCRIPTION_STATUSES] },
+                },
+              ],
+            }],
+          },
+          select: { id: true },
+        })
+      : Promise.resolve(null),
+    supportActorFilter
+      ? prisma.supportDonation.aggregate({
+          where: {
+            status: "succeeded",
+            ...supportActorFilter,
+          },
+          _sum: { amountMinor: true },
+        })
+      : Promise.resolve({ _sum: { amountMinor: 0 } }),
+  ]);
+  const personalLifetimeMinor = lifetimePersonalDonations._sum.amountMinor ?? 0;
+  const reason = personalSupportDonation
+    ? "personal_supporter" as const
+    : personalLifetimeMinor >= PERSONAL_LIFETIME_UNLOCK_THRESHOLD_MINOR
+      ? "personal_lifetime_supporter" as const
+      : undefined;
+  return { reason, personalLifetimeMinor };
+}
+
 export async function getRosterScreenshotQuota(
   actor: RosterScreenshotQuotaActor,
   requested: number,
@@ -122,9 +167,8 @@ export async function getRosterScreenshotQuota(
   const { start, end } = getCurrentServerLocalMonthBounds(now);
   const allianceSupportWindowStart = getAllianceSupportUnlockWindowStart(now);
   const actorFilter = actorWhere(actor);
-  const supportActorFilter = supportActorWhere(actor);
 
-  const [usage, retry, personalSupportDonation, lifetimePersonalDonations, allianceCurrentMonthMinor] = await Promise.all([
+  const [usage, retry, personal, allianceCurrentMonthMinor] = await Promise.all([
     actorFilter
       ? prisma.rosterUploadEvent.aggregate({
           where: {
@@ -153,47 +197,16 @@ export async function getRosterScreenshotQuota(
           select: { id: true },
         })
       : Promise.resolve(null),
-    supportActorFilter
-      ? prisma.supportDonation.findFirst({
-          where: {
-            status: "succeeded",
-            ...supportActorFilter,
-            AND: [{
-              OR: [
-                { createdAt: { gte: start, lt: end } },
-                {
-                  stripeSubscriptionId: { not: null },
-                  stripeSubscriptionStatus: { in: [...ACTIVE_SUPPORT_SUBSCRIPTION_STATUSES] },
-                },
-              ],
-            }],
-          },
-          select: { id: true },
-        })
-      : Promise.resolve(null),
-    supportActorFilter
-      ? prisma.supportDonation.aggregate({
-          where: {
-            status: "succeeded",
-            ...supportActorFilter,
-          },
-          _sum: { amountMinor: true },
-        })
-      : Promise.resolve({ _sum: { amountMinor: 0 } }),
+    getPersonalSupport(prisma, actor, now),
     actor.allianceId
       ? getAllianceSupportWindowMinor(prisma, actor.allianceId, allianceSupportWindowStart, now)
       : Promise.resolve(0),
   ]);
 
   const used = Math.max(0, (usage._sum.fileCount ?? 0) - (retry ? 1 : 0));
-  const personalLifetimeMinor = lifetimePersonalDonations._sum.amountMinor ?? 0;
-  const unlimitedReason = personalSupportDonation
-    ? "personal_supporter"
-    : personalLifetimeMinor >= PERSONAL_LIFETIME_UNLOCK_THRESHOLD_MINOR
-      ? "personal_lifetime_supporter"
-    : allianceCurrentMonthMinor >= ALLIANCE_UNLOCK_THRESHOLD_MINOR
-      ? "alliance_unlocked"
-      : undefined;
+  const { personalLifetimeMinor } = personal;
+  const unlimitedReason = personal.reason ?? (allianceCurrentMonthMinor >= ALLIANCE_UNLOCK_THRESHOLD_MINOR
+    ? "alliance_unlocked" : undefined);
   const remaining = Math.max(FREE_SCREENSHOT_MONTHLY_LIMIT - used, 0);
   const allowed = !!unlimitedReason || used + requested <= FREE_SCREENSHOT_MONTHLY_LIMIT;
 

@@ -2,6 +2,7 @@ import type { ProfileRosterEntry } from "@/app/profile/roster/types";
 import { readAbilitySource, EFFECT_DIRECTION_LABELS } from "@cerebro/core/domain/ability-source";
 import { formatGameText } from "@cerebro/core/domain/champion-ability-text/renderer";
 import { getGameEffectColors, projectResistanceLinks, summarizeChampionKitSource } from "./champion-kit";
+import { getMaxRank } from "./championHelper";
 import { isSoloAttackSource } from "./solo-attack-source";
 import type { RosterFilterIndex } from "./roster-filtering";
 
@@ -11,8 +12,9 @@ const commonImmunities = new Set([
 ]);
 
 type Kind = "category" | "immunity" | "resistance" | "ability";
-type Source = { name: string; signature: boolean };
-type ChampionKit = { copies: ProfileRosterEntry[]; sources: Source[]; availableStars: readonly number[] };
+type Source = { name: string; activation: string; signature: boolean };
+type Builds = { copies: ProfileRosterEntry[]; availableStars: readonly number[] };
+type ChampionKit = Builds & { sources: Source[] };
 type Check = {
   key: string;
   kind: Kind;
@@ -25,22 +27,24 @@ type Check = {
 
 export type CoverageIndex = { checks: Check[]; owned: ProfileRosterEntry[] };
 export type CoverageScope = { stars: number; rank: number };
-export type CoveragePick = { entry: ProfileRosterEntry; source: string; reason?: string };
+export type CoveragePick = { entry: ProfileRosterEntry; source: string; activation?: string; reason?: string };
 export type CoverageRow = Omit<Check, "kits"> & { matches: CoveragePick[]; alternatives: CoveragePick[] };
 
-const byBuild = (a: ProfileRosterEntry, b: ProfileRosterEntry) =>
+export const byBuild = (a: ProfileRosterEntry, b: ProfileRosterEntry) =>
   b.stars - a.stars || b.rank - a.rank || b.sigLevel - a.sigLevel || a.champion.name.localeCompare(b.champion.name);
 
 // The roster and catalog share champion definitions. Project each kit just once,
 // retaining all owned copies until the rank and signature checks are applied.
 export function indexCoverage(index: RosterFilterIndex<ProfileRosterEntry>): CoverageIndex {
   const checks = new Map<string, Check>();
-  const champions = new Map<number, { copies: ProfileRosterEntry[]; availableStars: readonly number[] }>();
+  const champions = new Map<number, Builds>();
   const owned: ProfileRosterEntry[] = [];
-  for (const { entry, unownedRarities } of index.base([], true)) {
+  // Passing all rarities also includes obtainable copies of champions already owned.
+  for (const { entry, unownedRarities } of index.base([1, 2, 3, 4, 5, 6, 7], true)) {
     if (entry.champion.isPlayable === false) continue;
-    if (!entry.isUnowned) owned.push(entry);
-    const group = champions.get(entry.championId) ?? { copies: [], availableStars: unownedRarities };
+    const group: Builds = champions.get(entry.championId) ?? { copies: [], availableStars: [] };
+    if (entry.isUnowned) group.availableStars = unownedRarities;
+    else owned.push(entry);
     group.copies.push(entry);
     champions.set(entry.championId, group);
   }
@@ -55,7 +59,8 @@ export function indexCoverage(index: RosterFilterIndex<ProfileRosterEntry>): Cov
       if (!isSoloAttackSource(condition)) continue;
       const name = link.ability.name.trim();
       if (!name) continue;
-      const source = { name, signature: summarizeChampionKitSource(condition) === "Signature ability" };
+      const activation = summarizeChampionKitSource(condition);
+      const source = { name, activation, signature: activation === "Signature ability" };
       function add(kind: Kind, effect: string, label: string) {
         const key = kind + ":" + label;
         let kit = memberships.get(key);
@@ -90,23 +95,41 @@ export function inScope(entry: ProfileRosterEntry, scope: CoverageScope) {
   return entry.stars >= scope.stars && entry.rank >= scope.rank;
 }
 
+// Only suggest collecting another rarity when none of the owned copies can
+// reach the requested build. The roster index uses stars=0 for catalog entries.
+export function feasibleCopies(kit: ChampionKit, scope: CoverageScope, source: Source) {
+  const eligible = (stars: number) => stars >= scope.stars && getMaxRank(stars) >= scope.rank
+    && (!source.signature || stars > 1);
+  const owned = kit.copies.filter(copy => !copy.isUnowned && eligible(copy.stars));
+  if (owned.length) return owned;
+  const target = kit.copies.find(copy => copy.isUnowned);
+  const stars = Math.max(...kit.availableStars);
+  return target && eligible(stars) ? [{ ...target, stars }] : [];
+}
+
 function coverageRow({ kits, ...check }: Check, scope: CoverageScope): CoverageRow {
   const matches: CoveragePick[] = [];
   const alternatives: CoveragePick[] = [];
-  for (const { copies, availableStars, sources } of kits) {
+  for (const kit of kits) {
+    const { copies, sources } = kit;
     const source = sources.find(s => !s.signature) ?? sources[0];
     const unlocked = (entry: ProfileRosterEntry) => !source.signature || entry.isAwakened;
     const best = copies.find(entry => !entry.isUnowned && inScope(entry, scope) && unlocked(entry));
     if (best) {
-      matches.push({ entry: best, source: source.name });
+      matches.push({ entry: best, source: source.name, activation: source.activation });
       continue;
     }
-    const entry = copies.find(copy => inScope(copy, scope)) ?? copies[0];
-    if (entry.isUnowned && !availableStars.some(stars => stars >= scope.stars)) continue;
-    const reasons = entry.isUnowned ? ["Not owned"] :
-      entry.stars < scope.stars ? ["Below rarity"] : entry.rank < scope.rank ? ["Below rank"] : [];
+    const candidates = feasibleCopies(kit, scope, source);
+    const entry = candidates.find(copy => inScope(copy, scope))
+      ?? candidates.find(unlocked) ?? candidates[0] ?? copies[0];
+    if (entry.isUnowned && !candidates.length) continue;
+    const reasons = entry.isUnowned ? [`${entry.stars}★ not owned`] :
+      entry.stars < scope.stars ? ["Below rarity"] :
+      getMaxRank(entry.stars) < scope.rank ? ["Rank cap below filter"] :
+      entry.rank < scope.rank ? ["Raise to R" + scope.rank] : [];
+    if (!unlocked(entry) && entry.stars === 1) continue;
     if (!unlocked(entry)) reasons.push("Needs awakening");
-    alternatives.push({ entry, source: source.name, reason: reasons.join(" · ") });
+    alternatives.push({ entry, source: source.name, activation: source.activation, reason: reasons.join(" · ") });
   }
   const sort = (a: CoveragePick, b: CoveragePick) => byBuild(a.entry, b.entry);
   return { ...check, matches: matches.sort(sort), alternatives: alternatives.sort(sort) };

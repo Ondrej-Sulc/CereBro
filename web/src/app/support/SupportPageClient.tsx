@@ -277,8 +277,12 @@ export default function SupportPageClient({
               <div className="flex items-start gap-3 rounded-xl border border-slate-800 bg-slate-950/40 p-4">
                 <Sparkles className="w-5 h-5 text-indigo-400 mt-0.5" />
                 <div>
-                  <p className="text-white font-medium">Feature updates</p>
-                  <p className="text-sm text-slate-400">New tools and ongoing improvements.</p>
+                  <p className="text-white font-medium">Roster Coverage upgrade ideas</p>
+                  <p className="text-sm text-slate-400">
+                    Find the rank-ups, awakenings and new champions that fill the most gaps in My Roster.
+                    The overview stays free. Unlock personalized ideas with an active subscription,
+                    a personal donation this calendar month or €10 in lifetime personal donations.
+                  </p>
                 </div>
               </div>
               <div className="flex items-start gap-3 rounded-xl border border-slate-800 bg-slate-950/40 p-4">
