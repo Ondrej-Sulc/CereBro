@@ -47,7 +47,7 @@ of catalog metadata and 7.3 GB of artwork outside the checkout.
 
 All endpoints are read-only GETs; image routes also support HEAD.
 
-* `/api/game-artwork?q=&kind=&source=&category=&minWidth=&maxWidth=&minHeight=&maxHeight=&page=&pageSize=`
+* `/api/game-artwork?q=&kind=&background=&source=&category=&minWidth=&maxWidth=&minHeight=&maxHeight=&page=&pageSize=`
   returns `ArtworkSearch`: `{items,total,libraryTotal,page,pageSize,sources,categories}`.
   Cards are `{id,kind,name,width,height,format,transparent,aliasCount}`. Types in
   `contract.ts` are the authoritative DTOs. `aliasCount` on a filtered card counts
@@ -93,8 +93,12 @@ Range requests are not implemented; these bounded images return full 200 bodies.
 
 ## Interaction
 
-Search submits explicitly (Enter or Search/Apply). Advanced filters collapse;
-active filter count remains visible. `/assets?...&asset=[id]` recovers an inspector
+Search updates after a 320 ms pause. Enter applies the form immediately.
+Background filters use the original alpha channel (transparent means at least
+one pixel below full opacity). The filter works with both readers. Apply
+collapses the panel and leaves each active filter individually removable.
+Previous/next and the left/right keys step through the current page in the
+inspector, replacing its URL so one Back still returns to the gallery. `/assets?...&asset=[id]` recovers an inspector
 on reload, even when that asset is outside the current results. Radix modal
 focus trapping and Escape are used. Closing an opened card goes Back to its
 result URL and restores card focus; closing a recovered link removes only

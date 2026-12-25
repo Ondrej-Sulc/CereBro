@@ -25,7 +25,7 @@ export interface ArtworkSearch {
   families?: ArtworkFamily[]; discovery?: { status: "ready" | "unavailable"; coverage?: DiscoveryCoverage };
 }
 export interface ArtworkFilters {
-  q: string; kind: string; source: string; category: string;
+  q: string; background: "" | "transparent" | "opaque"; kind: string; source: string; category: string;
   family: string; evidence: string;
   minWidth: number; minHeight: number; maxWidth: number; maxHeight: number;
   page: number; pageSize: number;
@@ -38,7 +38,7 @@ export function assetId(value: string) {
   return value;
 }
 export function parseFilters(params: URLSearchParams): ArtworkFilters {
-  const allowed = new Set(["q", "kind", "source", "category", "family", "evidence", "minWidth", "minHeight", "maxWidth", "maxHeight", "page", "pageSize"]);
+  const allowed = new Set(["q", "background", "kind", "source", "category", "family", "evidence", "minWidth", "minHeight", "maxWidth", "maxHeight", "page", "pageSize"]);
   for (const key of params.keys()) {
     if (!allowed.has(key) || params.getAll(key).length !== 1) throw new ArtworkError(400, "Invalid search parameters.");
   }
@@ -60,7 +60,9 @@ export function parseFilters(params: URLSearchParams): ArtworkFilters {
   const family = text("family"), evidence = text("evidence");
   if (family && !["portraits","crystals","items","currencies","catalysts","combat","quests","backgrounds","interface","materials","unclassified"].includes(family)) throw new ArtworkError(400, "Invalid artwork family.");
   if (evidence && !["registry","native-id","hint"].includes(evidence)) throw new ArtworkError(400, "Invalid evidence filter.");
-  const result = { q, kind, family, evidence, source: text("source"), category: text("category"),
+  const background = params.get("background") ?? "";
+  if (background !== "" && background !== "transparent" && background !== "opaque") throw new ArtworkError(400, "Invalid background.");
+  const result: ArtworkFilters = { q, background, kind, family, evidence, source: text("source"), category: text("category"),
     minWidth: integer("minWidth", 0, 0, 32768), minHeight: integer("minHeight", 0, 0, 32768),
     maxWidth: integer("maxWidth", 32768, 1, 32768), maxHeight: integer("maxHeight", 32768, 1, 32768),
     page: integer("page", 1, 1, 100000), pageSize: integer("pageSize", 48, 1, 96) };

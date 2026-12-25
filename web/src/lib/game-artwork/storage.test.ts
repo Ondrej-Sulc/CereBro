@@ -145,7 +145,11 @@ describe("catalog adapter boundaries", () => {
     expect(library.search(parseFilters(new URLSearchParams("q=' OR 1=1 --"))).total).toBe(0);
     expect(library.detail(id).aliases).toHaveLength(2);
   });
-  it.each(["page=-1", "page=1.5", "pageSize=10000", "q=" + "x".repeat(161), "kind=sql", "source=../../", "minWidth=99&maxWidth=2", "page=1&page=2", "path=/secret"])("rejects malformed filters: %s", query => {
+  it("filters both alpha states without the discovery index", () => {
+    expect(library.search(parseFilters(new URLSearchParams("background=transparent"))).items.map(a => a.id)).toEqual([id]);
+    expect(library.search(parseFilters(new URLSearchParams("background=opaque"))).items.map(a => a.id)).toEqual([other]);
+  });
+  it.each(["background=light", "page=-1", "page=1.5", "pageSize=10000", "q=" + "x".repeat(161), "kind=sql", "source=../../", "minWidth=99&maxWidth=2", "page=1&page=2", "path=/secret"])("rejects malformed filters: %s", query => {
     expect(() => parseFilters(new URLSearchParams(query))).toThrow();
   });
   it("rejects IDs and unknown assets without path lookup", async () => {

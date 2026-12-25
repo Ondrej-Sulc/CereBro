@@ -128,3 +128,45 @@ describe("real catalog discovery retrieval",()=>{
     expect(a.items).toHaveLength(2);
   });
 });
+
+describe("player vocabulary on the frozen catalog", () => {
+  it.each([
+    ["Doom", "portrait_doctordoom.png"],
+    ["Doom portrait", "portrait_doctordoom.png"],
+    ["Dr Doom avatar", "portrait_doctordoom.png"],
+    ["Black Widow", "portrait_black_widow.png"],
+    ["Spider-Man", "portrait_spider_man.png"],
+    ["Iron Man", "portrait_iron_man.png"],
+    ["Stark Spidey", "portrait_spiderman_movie.png"],
+    ["CGR", "portrait_ghost_rider_cosmic.png"],
+    ["Pavitr", "portrait_spiderman_pavitr.png"],
+    ["Captain America", "portrait_captain_america.png"],
+    ["Units", "resource_currency_hard.png"],
+    ["science icon", "iconClassChemical"],
+    ["skill icon", "iconClassTrained"],
+  ])("returns the intended asset first for %s", (term, name) => {
+    expect(search(`q=${encodeURIComponent(term)}`).items[0]?.name).toBe(name);
+  });
+  it("isolates transparency filters in the page cache", () => {
+    const transparent = search("background=transparent");
+    const opaque = search("background=opaque");
+    expect(transparent.total + opaque.total).toBe(10049);
+    expect(transparent.items.every(item => item.transparent)).toBe(true);
+    expect(opaque.items.every(item => !item.transparent)).toBe(true);
+  });
+  it("keeps inferred labels distinct from evidence and native names", () => {
+    const widow = search("q=black+widow").items[0];
+    expect(widow.match).toEqual({ basis: "hint", label: "Black Widow" });
+    expect(discovery.detail(widow.id).identities).toEqual([]);
+    expect(search("q=class+icons").items.slice(0, 5).every(item => item.name.startsWith("iconClass"))).toBe(true);
+    expect(search("q=iso").items.slice(0, 5).map(item => item.displayName)).toEqual(
+      expect.arrayContaining([expect.stringContaining("ISO-8")]));
+    const wallpaper = search("q=wallpaper");
+    expect(wallpaper.total).toBeGreaterThan(0);
+    expect(wallpaper.items.every(asset => !asset.transparent && Math.min(asset.width, asset.height) >= 1024)).toBe(true);
+    expect(search("q=6+star+nexus").items[0].displayName).toBe("6-STAR NEXUS HERO CRYSTAL");
+    expect(search("q=crystals").items[0].match?.basis).toBe("registry");
+    expect(search("q=quest+map").items[0].name).toMatch(/^Tutorial_.*_Map\.png$/i);
+    expect(search("q=wallpaper&family=portraits").total).toBe(0);
+  });
+});

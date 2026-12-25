@@ -102,6 +102,7 @@ returns no claimed PNG identity.
 ## Search, ranking and DTO
 
 The original `q`, kind/source/path-category/dimension and page filters remain.
+Use `background=transparent` or `background=opaque` to filter by pixel alpha.
 Add `family=portraits|crystals|items|currencies|catalysts|combat|quests|backgrounds|interface|materials|unclassified`
 and `evidence=registry|native-id|hint`. Evidence `hint` includes only assets with no
 registry/native-ID link. All filters combine at asset level; source and path category
@@ -118,6 +119,13 @@ to match a hash prefix; ordinary short queries do not search hash fragments.
 Exact native game IDs have their own high-weight field. Short aliases remain token prefixes: `T5BC` does not match inside
 `DXT5|BC3`. Longer compact phrases recover spaced/packed native names. Empty
 punctuation is an empty result, not an operator or an implicit all-assets query.
+
+Whole words in one short label outrank partial prefixes, so Doom can find
+Doctor Doom ahead of Doombots. Search-only hints recognize native portrait
+filenames, prize art, class icons, Units and background art. These hints can
+provide the card title with a visible hint label. They add no identities to
+the projection and never change family membership. Native IDs and verified
+registry uses remain available in the inspector.
 
 Exact friendly labels rank first, then registry/native-ID phrase/prefix matches,
 native names, and low-ranked source-path matches. Full artwork roles get a small
@@ -151,7 +159,7 @@ The retrieval tests exercise the real frozen projection, including literal Docto
 Doom, anonymous Grandmaster Nexus, Tier 5 Basic Catalyst and Old Man Logan IDs;
 shared/tinted uses, no false Bleed mapping, Tower-vs-model separation, gacha prize
 separation, every ID across 105 pages, input hashes, stale sidecars and cache-key
-isolation. The 19 parent file/SQLite/stream regressions remain byte-identical.
+isolation. The storage tests also exercise both transparency modes without the sidecar.
 Local measured cold searches, warm paging, startup, browser evidence, preservation
 hashes and rebuild comparison are in `temp/game-artwork-page/discovery/`.
 
@@ -165,3 +173,21 @@ not a claim about multiworker production load. Provision memory and storage
 separately before deployment. The UI-component rule excludes Signature Ability
 Crystal artwork from Effects & node UI; this is covered by a literal asset-ID
 regression alongside the gacha-prize and Tower-model exclusions.
+
+## Search review and public release scope
+
+The December 25 local review compared the first five results of 45 example
+queries against the same frozen catalog. The revised set contained 164
+distinct assets. Seven previously empty searches returned results, including
+Units, CGR and class icons. Bleed still has no verified raster mapping. This
+sample checks retrieval and thumbnail relevance, not catalog completeness.
+The player-vocabulary tests pin representative results and the access tests
+cover the page and API.
+
+The full library remains admin-only. Hints, families and search ranking are
+discovery aids. They do not determine what can be published. For a curated
+release, choose reviewed asset IDs and apply that selection to search,
+counts, details, previews and original files, including direct requests and
+the fallback reader. Keep internal source paths and evidence private. Ship
+the private artwork reader before the web interface uses the new background
+filter, since older readers reject unknown parameters.

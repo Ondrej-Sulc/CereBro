@@ -58,6 +58,8 @@ export class LocalArtworkLibrary {
     const where = [active, "a.width>=?", "a.height>=?", "a.width<=?", "a.height<=?"];
     const values: (string | number)[] = [filters.minWidth, filters.minHeight, filters.maxWidth, filters.maxHeight];
     let sqlJoins = joins;
+    if (filters.background === "transparent") where.push("a.alpha_min < 255");
+    if (filters.background === "opaque") where.push("COALESCE(a.alpha_min, 255) = 255");
     if (filters.q) {
       // Literal FTS tokens, never user-supplied FTS syntax or SQL fragments.
       const tokens = filters.q.match(/[\p{L}\p{N}_]+/gu)?.slice(0, 24) ?? [];

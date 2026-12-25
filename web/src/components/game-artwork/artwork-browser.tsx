@@ -3,11 +3,11 @@
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import * as Dialog from "@radix-ui/react-dialog";
-import { ArrowDownToLine, ChevronLeft, ChevronRight, ImageIcon, Search, SlidersHorizontal, X } from "lucide-react";
+import { ArrowDownToLine, ChevronDown, ChevronLeft, ChevronRight, ImageIcon, Search, SlidersHorizontal, X } from "lucide-react";
 import type { ArtworkCard, ArtworkDetail, ArtworkSearch } from "@/lib/game-artwork/contract";
 import styles from "./artwork.module.css";
 
-const filterKeys = ["q", "family", "evidence", "kind", "source", "category", "minWidth", "minHeight", "maxWidth", "maxHeight", "page", "pageSize"];
+const filterKeys = ["q", "family", "evidence", "kind", "background", "source", "category", "minWidth", "minHeight", "maxWidth", "maxHeight", "page", "pageSize"];
 const basisLabels = { registry: "Registry use", "native-id": "Native ID", hint: "Usage hint", native: "Native alias" };
 const familyLabels: Record<string,string> = { portraits:"Champions & portraits",crystals:"Crystals & banners",items:"Items & rewards",currencies:"Currencies",catalysts:"Catalysts & ISO",combat:"Effects & node UI",quests:"Quest & Tower",backgrounds:"Backgrounds",interface:"UI elements",materials:"Textures & VFX",unclassified:"Unclassified" };
 function FacetSelect({ name, initialValue, options, emptyLabel }: { name: string; initialValue: string; options: string[]; emptyLabel: string }) {
@@ -57,27 +57,70 @@ export function ArtworkBrowser() {
   const loading = loadedRequest !== requestKey;
   const error = loading ? "" : requestError;
   const [advanced, setAdvanced] = useState(false);
+  const [resetKey, setResetKey] = useState(0);
   const opener = useRef<HTMLElement | null>(null);
   const selectionPushed = useRef(false);
   const searchInput = useRef<HTMLInputElement>(null);
   const resultsTitle = useRef<HTMLHeadingElement>(null);
   const focusResults = useRef(false);
-  const focusSearch = useRef(false);
   const familyRail = useRef<HTMLElement>(null);
   const selectedFamily = searchParams.get("family") ?? "";
   useEffect(() => {
     const rail=familyRail.current;
     const active=rail?.querySelector<HTMLElement>('button[aria-pressed="true"]');
-    if (rail && active && rail.scrollWidth>rail.clientWidth) rail.scrollLeft=Math.max(0,active.offsetLeft-rail.offsetLeft-8);
+    if (rail && active && rail.scrollWidth>rail.clientWidth && (active.offsetLeft < rail.scrollLeft || active.offsetLeft + active.offsetWidth > rail.scrollLeft + rail.clientWidth)) rail.scrollLeft=Math.max(0,active.offsetLeft-8);
   }, [selectedFamily, result?.families]);
-  function navigate(params: URLSearchParams, replace = false) {
-    const url = `/assets${params.size ? `?${params}` : ""}`;
-    window.history[replace ? "replaceState" : "pushState"](null, "", url);
-  }
-  function resetSearch() { focusSearch.current = true; setAdvanced(false); navigate(new URLSearchParams()); }
+  const searchTimer = useRef<number | undefined>(undefined);
+  const inSearch = useRef(false);
+  const appliedQuery = searchParams.get("q") ?? "";
+  const filterString = new URLSearchParams(queryString);
+  filterString.delete("q");
+  filterString.delete("page");
   useEffect(() => {
-    if (focusSearch.current) { searchInput.current?.focus(); focusSearch.current = false; }
-  }, [queryString]);
+    // The form stays mounted during live searches so typing keeps the caret.
+    if (searchInput.current && searchInput.current.value.trim() !== appliedQuery) {
+      searchInput.current.value = appliedQuery;
+    }
+    const cancel = () => {
+      window.clearTimeout(searchTimer.current);
+      inSearch.current = false;
+    };
+    window.addEventListener("popstate", cancel);
+    return () => window.removeEventListener("popstate", cancel);
+  }, [appliedQuery]);
+  useEffect(() => () => window.clearTimeout(searchTimer.current), []);
+  function navigate(params: URLSearchParams, replace = false) {
+    window.clearTimeout(searchTimer.current);
+    const url = `/assets${params.size ? `?${params}` : ""}`;
+    if (url !== window.location.pathname + window.location.search) {
+      window.history[replace ? "replaceState" : "pushState"](null, "", url);
+    }
+  }
+  function liveSearch(value: string) {
+    focusResults.current = false;
+    window.clearTimeout(searchTimer.current);
+    searchTimer.current = window.setTimeout(() => {
+      if (value === appliedQuery) return;
+      const params = new URLSearchParams(filterString);
+      if (value) params.set("q", value);
+      navigate(params, inSearch.current);
+      inSearch.current = true;
+    }, value ? 320 : 0);
+  }
+  function resetSearch() {
+    setAdvanced(false);
+    setResetKey(key => key + 1);
+    if (searchInput.current) searchInput.current.value = "";
+    navigate(new URLSearchParams());
+    searchInput.current?.focus();
+  }
+  function chooseFamily(id: string) {
+    const params = new URLSearchParams(filterString);
+    const text = searchInput.current?.value.trim();
+    if (text) params.set("q", text);
+    if (id) params.set("family", id); else params.delete("family");
+    navigate(params);
+  }
   useEffect(() => {
     const controller = new AbortController();
     readJson<ArtworkSearch>(`/api/game-artwork${queryString ? `?${queryString}` : ""}`, controller.signal).then(data => {
@@ -92,46 +135,135 @@ export function ArtworkBrowser() {
     }).catch(e => { if (!controller.signal.aborted) { setError(e.message); setLoadedRequest(`${queryString}|${retry}`); } });
     return () => controller.abort();
   }, [queryString, retry]);
-  const filtered = filterKeys.some(key => key !== "page" && searchParams.has(key));
-  const advancedCount = ["evidence", "source", "category", "minWidth", "minHeight", "maxWidth", "maxHeight"].filter(key => searchParams.get(key)).length;
+  const appliedFilters = [
+    ["background", "Background"], ["kind", "Kind"], ["evidence", "Evidence"], ["source", "Source"],
+    ["category", "Path"], ["minWidth", "Min width"], ["maxWidth", "Max width"],
+    ["minHeight", "Min height"], ["maxHeight", "Max height"],
+  ].filter(([key]) => searchParams.get(key));
+  const advancedCount = appliedFilters.length;
+  const filtered = !!appliedQuery || !!selectedFamily || advancedCount > 0;
+  const current = result?.items.findIndex(item => item.id === selected) ?? -1;
+  function step(offset: number) {
+    const next = result?.items[current + offset];
+    if (current < 0 || !next || loading) return;
+    const params = new URLSearchParams(searchParams.toString());
+    params.set("asset", next.id);
+    // Browsing variants should still take just one Back to reach the grid.
+    navigate(params, true);
+  }
   function closeInspector() {
     if (selectionPushed.current) { selectionPushed.current = false; window.history.back(); }
     else { const params = new URLSearchParams(searchParams.toString()); params.delete("asset"); navigate(params, true); }
   }
   return <div className={styles.library}>
-    <header className={styles.heading}><div><p className={styles.eyebrow}><ImageIcon size={15} /> GAME ARTWORK</p><h1>Asset library</h1><p className={styles.subtitle}>Find game art by friendly name, native alias or use. Inspect the original pixels.</p></div><span className={styles.countBadge}>{result ? result.libraryTotal.toLocaleString("en-US") : "—"} assets</span></header>
-    {result?.families && <nav ref={familyRail} className={styles.families} aria-label="Browse artwork families">
-      <button aria-pressed={!searchParams.get("family")} onClick={()=>{const params=new URLSearchParams(searchParams.toString());params.delete("family");params.delete("page");navigate(params);}}>All artwork <span>{result.libraryTotal.toLocaleString("en-US")}</span></button>
-      {result.families.map(family=><button key={family.id} aria-pressed={searchParams.get("family")===family.id} onClick={()=>{const params=new URLSearchParams(searchParams.toString());params.set("family",family.id);params.delete("page");focusResults.current=true;navigate(params);}}>{family.label} <span>{family.count.toLocaleString("en-US")}</span></button>)}
-    </nav>}
-    {result?.discovery?.status === "ready" && <details className={styles.coverage}><summary>About matches & coverage</summary><p>Distinct assets; families overlap. {result.discovery.coverage?.registry} registry-linked / {result.discovery.coverage?.nativeId} assets with native champion IDs / {result.discovery.coverage?.unclassified.toLocaleString("en-US")} unclassified. <span>Usage hints do not verify identity. Some effect icons are font glyphs with no verified PNG mapping.</span></p></details>}
-    {result?.discovery?.status === "unavailable" && <p className={styles.coverage}>Discovery metadata is unavailable. Native alias browsing remains available.</p>}
-    <form key={queryString} className={styles.searchForm} onSubmit={event => {
-      event.preventDefault(); const params = new URLSearchParams();
-      new FormData(event.currentTarget).forEach((value, key) => { if (String(value).trim()) params.set(key, String(value).trim()); });
-      focusResults.current = true; navigate(params);
+    <header className={styles.heading}>
+      <div><p className={styles.eyebrow}><ImageIcon size={15} /> GAME ARTWORK</p><h1>Asset Explorer</h1></div>
+      <span className={styles.countBadge}>{result ? result.libraryTotal.toLocaleString("en-US") : "—"} assets</span>
+    </header>
+    <form className={styles.searchForm} onSubmit={event => {
+      event.preventDefault();
+      const params = new URLSearchParams();
+      new FormData(event.currentTarget).forEach((value, key) => {
+        if (String(value).trim()) params.set(key, String(value).trim());
+      });
+      setAdvanced(false);
+      focusResults.current = false;
+      navigate(params);
+      resultsTitle.current?.focus();
     }}>
-      <input type="hidden" name="family" value={searchParams.get("family") ?? ""} />
-      <div className={styles.searchRow}><label className={styles.searchField}><Search size={19} /><span className={styles.srOnly}>Search names, identities and paths</span><input ref={searchInput} name="q" defaultValue={searchParams.get("q") ?? ""} maxLength={160} placeholder="Search champion, item or native name…" type="search" /></label><button type="submit" className={styles.primary}>Search</button></div>
-      <div className={styles.kindRow}><button type="button" className={styles.filterToggle} aria-expanded={advanced} aria-controls="artwork-filters" onClick={() => setAdvanced(v => !v)}><SlidersHorizontal size={17} /><span>Filters{advancedCount ? ` (${advancedCount})` : ""}</span></button><label>Kind<select name="kind" defaultValue={searchParams.get("kind") ?? ""}><option value="">All kinds</option><option value="texture">Texture</option><option value="sprite">Sprite</option><option value="loose">Loose image</option></select></label><span className={styles.searchHint}>Friendly names, native aliases and paths. One card per asset.</span>{(filtered || searchParams.has("page")) && <button type="button" className={styles.reset} onClick={resetSearch}>Reset all</button>}</div>
-      <div id="artwork-filters" hidden={!advanced}>
-        <div className={styles.advancedGrid}><label>Evidence<select name="evidence" defaultValue={searchParams.get("evidence") ?? ""}><option value="">Any evidence</option><option value="registry">Exact registry use</option><option value="native-id">Native champion ID</option><option value="hint">Hints / unclassified only</option></select></label><label>Source<FacetSelect name="source" initialValue={searchParams.get("source") ?? ""} options={result?.sources ?? []} emptyLabel="All sources" /></label><label>Path category<FacetSelect name="category" initialValue={searchParams.get("category") ?? ""} options={result?.categories ?? []} emptyLabel="All categories" /></label>
+      <input type="hidden" name="family" value={selectedFamily} />
+      {searchParams.has("pageSize") && <input type="hidden" name="pageSize" value={searchParams.get("pageSize") ?? ""} />}
+      <div className={styles.searchRow}>
+        <label className={styles.searchField}>
+          <Search size={18} />
+          <span className={styles.srOnly}>Search artwork by name, ID or path</span>
+          <input ref={searchInput} name="q" defaultValue={appliedQuery} maxLength={160} placeholder="Search game artwork…" type="search"
+            autoComplete="off" enterKeyHint="search" onFocus={() => { inSearch.current = false; }}
+            onCompositionStart={() => window.clearTimeout(searchTimer.current)}
+            onChange={event => { if (!(event.nativeEvent as InputEvent).isComposing) liveSearch(event.target.value.trim()); }}
+            onCompositionEnd={event => liveSearch(event.currentTarget.value.trim())} />
+        </label>
+        <button type="button" className={styles.filterToggle} aria-expanded={advanced} aria-controls="artwork-filters" onClick={() => { if (advanced) setResetKey(n => n + 1); setAdvanced(v => !v); }}>
+          <SlidersHorizontal size={17} /><span>Filters{advancedCount ? ` (${advancedCount})` : ""}</span>
+        </button>
+      </div>
+      <div id="artwork-filters" hidden={!advanced} key={resetKey + ":" + filterString.toString()}>
+        <div className={styles.advancedGrid}>
+          <label>Background<select name="background" defaultValue={searchParams.get("background") ?? ""}>
+            <option value="">Any background</option>
+            <option value="transparent">Transparent</option>
+            <option value="opaque">Opaque</option>
+          </select></label>
+          <label>Kind<select name="kind" defaultValue={searchParams.get("kind") ?? ""}><option value="">All kinds</option><option value="texture">Texture</option><option value="sprite">Sprite</option><option value="loose">Loose image</option></select></label>
+          <label>Evidence<select name="evidence" defaultValue={searchParams.get("evidence") ?? ""}><option value="">Any evidence</option><option value="registry">Exact registry use</option><option value="native-id">Native champion ID</option><option value="hint">Hints / unclassified only</option></select></label><label>Source<FacetSelect name="source" initialValue={searchParams.get("source") ?? ""} options={result?.sources ?? []} emptyLabel="All sources" /></label><label>Path category<FacetSelect name="category" initialValue={searchParams.get("category") ?? ""} options={result?.categories ?? []} emptyLabel="All categories" /></label>
           <fieldset><legend>Native width (px)</legend><div className={styles.range}>{["minWidth", "maxWidth"].map((key, i) => <label key={key}><span className={styles.srOnly}>{i ? "Maximum width" : "Minimum width"}</span><input name={key} type="number" min={i ? 1 : 0} max={32768} placeholder={i ? "Max" : "Min"} defaultValue={searchParams.get(key) ?? ""} /></label>)}</div></fieldset>
           <fieldset><legend>Native height (px)</legend><div className={styles.range}>{["minHeight", "maxHeight"].map((key, i) => <label key={key}><span className={styles.srOnly}>{i ? "Maximum height" : "Minimum height"}</span><input name={key} type="number" min={i ? 1 : 0} max={32768} placeholder={i ? "Max" : "Min"} defaultValue={searchParams.get(key) ?? ""} /></label>)}</div></fieldset></div>
-        <p className={styles.categoryNote}>Path categories preserve extractor provenance. Browse families add registry links and labelled usage hints. <button className={styles.inlineApply} type="submit">Apply filters →</button></p>
+        <div className={styles.filterActions}>
+          <button type="button" className={styles.reset} onClick={resetSearch}>Reset all</button>
+          <button className={styles.primary} type="submit">Apply filters</button>
+        </div>
       </div>
     </form>
+    {!advanced && advancedCount > 0 && <div className={styles.applied}>
+      {appliedFilters.map(([key, label]) => <button key={key} type="button" onClick={() => {
+        const params = new URLSearchParams(queryString);
+        const draft = searchInput.current?.value.trim();
+        if (draft) params.set("q", draft); else params.delete("q");
+        params.delete(key);
+        params.delete("page");
+        navigate(params);
+      }}><span className={styles.srOnly}>Remove </span>{label} · {searchParams.get(key)}<X size={14} /></button>)}
+    </div>}
+    {result?.families && <div className={styles.familyBar}><nav ref={familyRail} className={styles.families} aria-label="Browse artwork families">
+      <button aria-pressed={!selectedFamily} onClick={() => chooseFamily("")}>All art</button>
+      {result.families.map(family => <button key={family.id} aria-pressed={selectedFamily === family.id}
+        onClick={() => chooseFamily(selectedFamily === family.id ? "" : family.id)}>{family.label}</button>)}
+    </nav>
+      <label className={styles.familyMenu}>
+        <ChevronDown size={18} aria-hidden="true" />
+        <select value={selectedFamily} aria-label="All artwork categories" onChange={event => chooseFamily(event.target.value)}>
+          <option value="">All art</option>
+          {result.families.map(family => <option key={family.id} value={family.id}>{family.label}</option>)}
+        </select>
+      </label>
+    </div>}
+    {result?.discovery?.status === "unavailable" && <p className={styles.coverage}>Only native filenames and paths are available right now.</p>}
     <section aria-labelledby="artwork-results" aria-busy={loading}>
-      <div className={styles.resultsBar}><h2 id="artwork-results" tabIndex={-1} ref={resultsTitle}>{loading ? "Searching…" : error ? "Library unavailable" : `${selectedFamily ? `${familyLabels[selectedFamily]}: ` : ""}${result?.total.toLocaleString("en-US")} ${filtered ? result?.total === 1 ? "match" : "matches" : "assets"}`}</h2>{result && !error && <span>{result.total ? `${(result.page - 1) * result.pageSize + 1}–${Math.min(result.page * result.pageSize, result.total)}` : "0"} of {result.total.toLocaleString("en-US")}</span>}</div>
+      <div className={styles.resultsBar}>
+        <h2 id="artwork-results" tabIndex={-1} ref={resultsTitle}>
+          {loading ? "Searching…" : error ? "Library unavailable" : `${result?.total.toLocaleString("en-US")} ${result?.total === 1 ? "result" : "results"}`}
+          {selectedFamily && familyLabels[selectedFamily] && <span> · {familyLabels[selectedFamily]}</span>}
+        </h2>
+        {(filtered || searchParams.has("page")) && <button className={styles.reset} onClick={resetSearch}>Clear all</button>}
+      </div>
       <div className={styles.srOnly} role="status">{!loading && (error || `${result?.total} assets found. Page ${result?.page}.`)}</div>
-      {error ? <div className={styles.empty}><ImageIcon /><h3>Artwork is unavailable</h3><p>{error}</p><button onClick={() => setRetry(n => n + 1)}>Try again</button><button onClick={() => navigate(new URLSearchParams())}>Clear search</button></div> : !loading && result?.total === 0 ? <div className={styles.empty}><Search /><h3>No matching artwork</h3><p>Try a shorter native name or relax the source and dimension filters.</p><button className={styles.primary} onClick={resetSearch}>Reset all filters</button></div> :
-        <div className={styles.gallery} style={{ opacity: loading ? 0.5 : 1 }}>{result?.items.map(asset => <button key={asset.id} className={styles.card} onClick={event => {
+      {error ? <div className={styles.empty}><ImageIcon /><h3>Artwork is unavailable</h3><p>{error}</p><button onClick={() => setRetry(n => n + 1)}>Try again</button><button onClick={() => navigate(new URLSearchParams())}>Clear search</button></div> : !loading && result?.total === 0 ? <div className={styles.empty}><Search /><h3>No matching artwork</h3><p>Try a shorter name or search across all categories.</p><button className={styles.primary} onClick={resetSearch}>Start over</button>
+        {appliedQuery && (advancedCount || selectedFamily) && <button onClick={() => navigate(new URLSearchParams({ q: appliedQuery }))}>Keep “{appliedQuery}” and remove filters</button>}</div> :
+        <div className={styles.gallery} style={{ opacity: loading ? 0.5 : 1 }}>{result?.items.map(asset => <button key={asset.id} className={styles.card} disabled={loading} onClick={event => {
           opener.current = event.currentTarget; selectionPushed.current = true;
           const params = new URLSearchParams(searchParams.toString()); params.set("asset", asset.id); navigate(params);
-        }} aria-label={`Inspect ${asset.displayName || asset.name}, ${asset.width} by ${asset.height}, ${asset.kind}`}><span className={styles.thumbnail}><NativeImage id={asset.id} name={asset.name} /><span className={styles.kind}>{asset.kind === "loose" ? "image" : asset.kind}</span></span><span className={styles.cardInfo}><strong title={asset.displayName || asset.name}>{asset.displayName || asset.name}</strong>{asset.displayName && asset.displayName !== asset.name && <small className={styles.nativeName} title={asset.name}>{asset.name}</small>}<Facts asset={asset} /><MatchInfo asset={asset} /></span></button>)}</div>}
-      {result && result.total > 0 && !error && <nav className={styles.pagination} aria-label="Asset pages"><button disabled={loading || result.page === 1} onClick={() => { const params = new URLSearchParams(searchParams.toString()); params.set("page", String(result.page - 1)); focusResults.current = true; navigate(params); }}><ChevronLeft size={16} /> Previous</button><span>Page {result.page} of {Math.ceil(result.total / result.pageSize)}</span><button disabled={loading || result.page * result.pageSize >= result.total} onClick={() => { const params = new URLSearchParams(searchParams.toString()); params.set("page", String(result.page + 1)); focusResults.current = true; navigate(params); }} >Next <ChevronRight size={16} /></button></nav>}
+        }} aria-label={`Inspect ${asset.displayName || asset.name}, ${asset.width} by ${asset.height}, ${asset.kind}`}><span className={styles.thumbnail}><NativeImage id={asset.id} name={asset.name} /></span><span className={styles.cardInfo}><strong title={asset.displayName || asset.name}>{asset.displayName || asset.name}</strong><span className={styles.caption}>
+          {asset.width}×{asset.height} · {asset.format}
+          {/^portrait_/i.test(asset.name) ? " · Portrait" : /^GachaChasePrize_/i.test(asset.name) ? " · Prize art" : ""}
+          {asset.match?.basis === "hint" && <span> · Hint</span>}
+        </span></span></button>)}</div>}
+      {result && result.total > result.pageSize && !error && <nav className={styles.pagination} aria-label="Asset pages"><button disabled={loading || result.page === 1} onClick={() => { const params = new URLSearchParams(searchParams.toString()); params.set("page", String(result.page - 1)); focusResults.current = true; navigate(params); }}><ChevronLeft size={16} /> Previous</button><span>Page {result.page} of {Math.ceil(result.total / result.pageSize)}</span><button disabled={loading || result.page * result.pageSize >= result.total} onClick={() => { const params = new URLSearchParams(searchParams.toString()); params.set("page", String(result.page + 1)); focusResults.current = true; navigate(params); }} >Next <ChevronRight size={16} /></button></nav>}
     </section>
-    <Dialog.Root open={!!selected} onOpenChange={open => { if (!open) closeInspector(); }}><Dialog.Portal><Dialog.Overlay className={styles.overlay} /><Dialog.Content className={styles.inspector} onCloseAutoFocus={event => { event.preventDefault(); (opener.current?.isConnected ? opener.current : searchInput.current)?.focus(); }}>
+    {result?.discovery?.status === "ready" && <details className={styles.coverage}><summary>About matches & coverage</summary><p>Each image can appear in several categories. {result.discovery.coverage?.registry} registry-linked / {result.discovery.coverage?.nativeId} assets with native champion IDs / {result.discovery.coverage?.unclassified.toLocaleString("en-US")} unclassified. <span>A hint is a suggested label based on a filename or category. Some effect icons are font glyphs with no verified PNG mapping.</span></p></details>}
+    <Dialog.Root open={!!selected} onOpenChange={open => { if (!open) closeInspector(); }}><Dialog.Portal><Dialog.Overlay className={styles.overlay} /><Dialog.Content className={styles.inspector}
+      onKeyDown={event => {
+        if (event.altKey || event.metaKey || event.ctrlKey || event.target instanceof HTMLSelectElement) return;
+        if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+          event.preventDefault();
+          step(event.key === "ArrowLeft" ? -1 : 1);
+        }
+      }}
+      onCloseAutoFocus={event => { event.preventDefault(); (opener.current?.isConnected ? opener.current : searchInput.current)?.focus(); }}>
+      {current >= 0 && result && result.items.length > 1 && <div className={styles.steps} role="group" aria-label="Artwork on this page">
+        <button type="button" aria-label="Previous artwork" onClick={() => step(-1)} disabled={loading || current === 0}><ChevronLeft size={18} /></button>
+        <span aria-live="polite">{current + 1} / {result.items.length}</span>
+        <button type="button" aria-label="Next artwork" onClick={() => step(1)} disabled={loading || current === result.items.length - 1}><ChevronRight size={18} /></button>
+      </div>}
       <Dialog.Close className={styles.close} aria-label="Close inspector"><X size={21} /></Dialog.Close>
       {selected && <Inspector key={selected} id={selected} match={result?.items.find(item=>item.id===selected)?.match} />}
     </Dialog.Content></Dialog.Portal></Dialog.Root>
@@ -148,11 +280,11 @@ function Inspector({ id, match }: { id: string; match?: ArtworkCard["match"] }) 
     return () => controller.abort();
   }, [id]);
   return <>
-    <div className={styles.inspectorHeading}><p className={styles.eyebrow}>{asset?.kind === "loose" ? "LOOSE IMAGE" : asset?.kind.toUpperCase() || "ASSET"}</p><Dialog.Title>{match && ["registry","native-id"].includes(match.basis) ? match.label : asset?.displayName || asset?.name || (error ? "Asset unavailable" : "Loading asset…")}</Dialog.Title><Dialog.Description>{asset ? <Facts asset={asset} /> : error || "Reading catalog details…"}</Dialog.Description></div>
+    <div className={styles.inspectorHeading} aria-live="polite"><p className={styles.eyebrow}>{asset?.kind === "loose" ? "LOOSE IMAGE" : asset?.kind.toUpperCase() || "ASSET"}</p><Dialog.Title>{match && match.basis !== "native" ? match.label : asset?.displayName || asset?.name || (error ? "Asset unavailable" : "Loading asset…")}</Dialog.Title><Dialog.Description>{asset ? <Facts asset={asset} /> : error || "Reading catalog details…"}</Dialog.Description></div>
     {asset && <>{asset.displayName !== asset.name && <p className={styles.nativeName}>{asset.name}</p>}{match && <MatchInfo asset={{...asset,match}} />}<div className={styles.inspectorFamilies}>{asset.families?.map(f=><span key={f}>{familyLabels[f]}</span>)}</div><div className={styles.previewToolbar}><div role="group" aria-label="Preview background">{["checker", "light", "dark"].map(value => <button key={value} aria-pressed={background === value} onClick={() => setBackground(value)}>{value === "checker" ? "Checkerboard" : value === "light" ? "Light" : "Dark"}</button>)}</div><label>Zoom<select value={zoom} onChange={event => setZoom(event.target.value)}><option value="fit">Fit · no upscale</option><option value="100">100% · native</option><option value="200">200%</option></select></label></div>
       <div className={`${styles.previewStage} ${styles[background]}`}><div className={zoom === "fit" ? styles.fitCanvas : styles.zoomCanvas} style={zoom !== "fit" ? { width: asset.width * Number(zoom) / 100, minHeight: asset.height * Number(zoom) / 100 } : undefined}><NativeImage id={id} original name={asset.name} zoom={zoom === "fit" ? "fit" : "100"} /></div></div>
       <div className={styles.downloadRow}><p>{formatBytes(asset.bytes)} · {asset.kind === "loose" ? "Original encoding" : "Native decoded PNG"}</p><a href={`/api/game-artwork/${id}/original?download=1`} download className={styles.primary}><ArrowDownToLine size={16} />Download original</a></div>
-      <details className={styles.provenance}><summary>Discovery, source evidence & hashes <span>{asset.aliasCount} aliases</span></summary><p>Registry use links are exact byte/reference joins. Native IDs match canonical champion IDs; usage hints are lexical, not verified identities. {asset.aliasCount > asset.aliases.length ? `Showing the first ${asset.aliases.length} aliases.` : ""}</p>{asset.identities && asset.identities.length>0 && <div className={styles.identityEvidence}><h3>Identity & artwork-use evidence ({asset.identityCount})</h3>{asset.identities.map((identity,i)=><div key={i}><strong>{identity.label}</strong><p>{basisLabels[identity.basis]} / {identity.domain} / {identity.id}</p><p>{identity.note}</p><code>{identity.reference}</code><small>Artwork binding: {identity.source}<br />Name: {identity.labelSource || identity.source}</small></div>)}{(asset.identityCount ?? 0)>asset.identities.length && <p>Showing the first {asset.identities.length} links.</p>}</div>}{asset.hints && <p>Usage hints: {asset.hints.map(h=>`${familyLabels[h.family]} (${h.rule})`).join("; ")}</p>}<dl><dt>Asset ID</dt><dd>{asset.id}</dd><dt>RGBA pixel SHA-256</dt><dd>{asset.pixelSha256}</dd><dt>Original byte SHA-256</dt><dd>{asset.blobSha256}</dd></dl>{asset.aliases.map((alias, i) => <div className={styles.alias} key={`${alias.objectId}-${i}`}><strong>{alias.name}</strong><p>{alias.source} / {alias.sourcePath}</p><p>{alias.path}</p><small>{alias.category} · {alias.evidence}</small><dl><dt>Source SHA-256</dt><dd>{alias.sourceSha256}</dd></dl></div>)}</details>
+      <details className={styles.provenance}><summary>Discovery, source evidence & hashes <span>{asset.aliasCount} aliases</span></summary><p>Registry use links are exact byte/reference joins. Native IDs match champion IDs. Hints come from filenames and categories. {asset.aliasCount > asset.aliases.length ? `Showing the first ${asset.aliases.length} aliases.` : ""}</p>{asset.identities && asset.identities.length>0 && <div className={styles.identityEvidence}><h3>Identity & artwork-use evidence ({asset.identityCount})</h3>{asset.identities.map((identity,i)=><div key={i}><strong>{identity.label}</strong><p>{basisLabels[identity.basis]} / {identity.domain} / {identity.id}</p><p>{identity.note}</p><code>{identity.reference}</code><small>Artwork binding: {identity.source}<br />Name: {identity.labelSource || identity.source}</small></div>)}{(asset.identityCount ?? 0)>asset.identities.length && <p>Showing the first {asset.identities.length} links.</p>}</div>}{asset.hints && <p>Usage hints: {asset.hints.map(h=>`${familyLabels[h.family]} (${h.rule})`).join("; ")}</p>}<dl><dt>Asset ID</dt><dd>{asset.id}</dd><dt>RGBA pixel SHA-256</dt><dd>{asset.pixelSha256}</dd><dt>Original byte SHA-256</dt><dd>{asset.blobSha256}</dd></dl>{asset.aliases.map((alias, i) => <div className={styles.alias} key={`${alias.objectId}-${i}`}><strong>{alias.name}</strong><p>{alias.source} / {alias.sourcePath}</p><p>{alias.path}</p><small>{alias.category} · {alias.evidence}</small><dl><dt>Source SHA-256</dt><dd>{alias.sourceSha256}</dd></dl></div>)}</details>
     </>}
     {error && <p className={styles.inspectorError}>Close this inspector to continue browsing. A saved link may refer to an asset that is no longer available.</p>}
   </>;
