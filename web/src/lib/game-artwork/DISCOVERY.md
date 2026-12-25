@@ -184,10 +184,9 @@ sample checks retrieval and thumbnail relevance, not catalog completeness.
 The player-vocabulary tests pin representative results and the access tests
 cover the page and API.
 
-The full library remains admin-only. Hints, families and search ranking are
-discovery aids. They do not determine what can be published. For a curated
-release, choose reviewed asset IDs and apply that selection to search,
-counts, details, previews and original files, including direct requests and
-the fallback reader. Keep internal source paths and evidence private. Ship
-the private artwork reader before the web interface uses the new background
-filter, since older readers reject unknown parameters.
+The full library remains admin-only at `/assets/library`. The curated
+browser uses a separate fixed list of reviewed asset IDs for the gallery and
+image routes. Neither discovery ranking nor the fallback reader can add an
+ID to the curated list. See [the release switch and review process](./README.md).
+Ship the private artwork reader before enabling the admin background filter,
+since older readers reject unknown parameters.

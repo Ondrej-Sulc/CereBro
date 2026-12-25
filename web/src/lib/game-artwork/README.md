@@ -7,12 +7,38 @@ deployment sidecar prerequisite. The native FTS search described below remains
 the fallback when this optional projection is missing or mismatched. File serving,
 including the independently reviewed PNG-under-`.bin` handling, is preserved.
 
-The unreleased `/assets` page and all website artwork API requests require a
-linked Discord account with the global `BotUser.isBotAdmin` flag. The page
-redirects other visitors home. The API returns 403 before reading any artwork.
-Do not expose the separate artwork service on a public domain.
+## Curated catalog and release switch
 
-## Storage and runtime
+The website defaults to admin preview. Set the server-only website variable
+`GAME_ARTWORK_PUBLIC=1` to publish the curated view at `/assets`. Unset it
+to restore admin preview. Keep the artwork service private in both modes.
+`/assets/library` and every `/api/game-artwork` request always require a
+linked Discord account with the global `BotUser.isBotAdmin` flag.
+
+The website passes only the reviewed records in `curated.json` to the curated
+browser. Search, filters, counts, favorites and detail links operate locally on
+those records. The only image route for this view is
+`/api/asset-catalog/[id]/[variant]`. Every GET and HEAD request checks the
+same list before opening a file or contacting the private reader. Only PNG
+previews and originals are supported. An unknown ID never falls back to the
+internal catalog. Removing a record from the list removes its download, too.
+
+Review new IDs individually against the frozen library before adding them.
+Check the thumbnail, original, display name and intended category. Include
+only the ID, public title, family, dimensions and byte count. Keep materials,
+unreleased art, paths, alias metadata and extraction evidence out. The
+curated tests check public fields and the frozen projection. Verify files
+against the deployed snapshot before enabling access.
+
+The featured artwork uses three named thumbnails per collection. Suggested
+searches give way to popular catalog names after five successful opens from
+search over seven UTC days. The per-worker counters reset on restart. They
+store catalog names and counts only. Favorites live in the current browser
+and fall back to memory if storage is unavailable. The size selector applies
+to copying and downloading. Smaller PNGs keep the original proportions and
+transparency. Copy needs browser image clipboard support and a secure context.
+
+## Full library storage and runtime
 
 For a stateless website set **server-only** `GAME_ARTWORK_ORIGIN` to the private
 artwork service origin. Its HTTP listener only serves the read-only artwork
@@ -98,7 +124,7 @@ Background filters use the original alpha channel (transparent means at least
 one pixel below full opacity). The filter works with both readers. Apply
 collapses the panel and leaves each active filter individually removable.
 Previous/next and the left/right keys step through the current page in the
-inspector, replacing its URL so one Back still returns to the gallery. `/assets?...&asset=[id]` recovers an inspector
+inspector, replacing its URL so one Back still returns to the gallery. `/assets/library?...&asset=[id]` recovers an inspector
 on reload, even when that asset is outside the current results. Radix modal
 focus trapping and Escape are used. Closing an opened card goes Back to its
 result URL and restores card focus; closing a recovered link removes only

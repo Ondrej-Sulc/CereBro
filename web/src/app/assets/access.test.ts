@@ -1,5 +1,9 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import AssetsPage from "./page";
+import FullLibrary from "./library/page";
+import items from "@/lib/game-artwork/curated.json";
+import { GET as catalogImage, HEAD as catalogHead } from "@/app/api/asset-catalog/[id]/[variant]/route";
+
 import { GET as search } from "@/app/api/game-artwork/route";
 import { GET as detail } from "@/app/api/game-artwork/[id]/route";
 import { GET as file, HEAD as head } from "@/app/api/game-artwork/[id]/[variant]/route";
@@ -16,6 +20,7 @@ vi.mock("@/components/game-artwork/artwork-browser", () => ({ ArtworkBrowser: ()
 vi.mock("next/navigation", () => ({ redirect: (url: string) => { throw new Error("redirect " + url); } }));
 
 const id = "a".repeat(64);
+const baseUrl = "https://example.test/api/asset-catalog";
 function requests() {
   const base = "https://example.test/api/game-artwork";
   const params = Promise.resolve({ id });
@@ -32,7 +37,9 @@ function requests() {
 }
 
 describe("unreleased asset library", () => {
+  afterEach(() => { vi.unstubAllEnvs(); });
   beforeEach(() => {
+    vi.stubEnv("GAME_ARTWORK_PUBLIC", "0");
     vi.resetAllMocks();
     mocks.auth.mockResolvedValue({ user: { id: "web-user", isBotAdmin: true } });
     mocks.account.mockResolvedValue({ providerAccountId: "discord-user" });
@@ -47,6 +54,8 @@ describe("unreleased asset library", () => {
       if (kind === "missing bot user") mocks.owner.mockResolvedValue(null);
       if (kind === "delegated permissions") mocks.owner.mockResolvedValue({ isBotAdmin: false, permissions: ["MANAGE_SYSTEM"] });
       await expect(AssetsPage()).rejects.toThrow("redirect /");
+      await expect(FullLibrary()).rejects.toThrow("redirect /");
+      expect((await catalogImage(new Request(baseUrl), { params: Promise.resolve({ id: items[0].id, variant: "original" }) })).status).toBe(403);
       for (const response of await requests()) {
         expect(response.status).toBe(403);
         expect(response.headers.get("cache-control")).toBe("private, no-store");
@@ -55,6 +64,41 @@ describe("unreleased asset library", () => {
       expect(mocks.serve).not.toHaveBeenCalled();
     },
   );
+
+  it("publishes only the reviewed catalog, leaving every admin endpoint restricted", async () => {
+    vi.stubEnv("GAME_ARTWORK_PUBLIC", "1");
+    mocks.auth.mockResolvedValue(null);
+    expect(await AssetsPage()).toBeTruthy();
+    await expect(FullLibrary()).rejects.toThrow("redirect /");
+    for (const response of await requests()) expect(response.status).toBe(403);
+    for (const method of ["GET", "HEAD"]) {
+      for (const variant of ["preview", "original", "detail"]) {
+        for (const candidate of [id, "../x", items[0].id]) {
+          if (candidate === items[0].id && variant !== "detail") continue;
+          const handler = method === "HEAD" ? catalogHead : catalogImage;
+          const response = await handler(new Request(baseUrl + "?download=1", { method }), {
+            params: Promise.resolve({ id: candidate, variant }),
+          });
+          expect(response.status).toBe(404);
+        }
+      }
+    }
+    expect(mocks.serve).not.toHaveBeenCalled();
+    mocks.serve.mockImplementation(() => new Response(null, { headers: { "content-type": "image/png" } }));
+    const response = await catalogHead(new Request(baseUrl + "?download=1", { method: "HEAD" }), {
+      params: Promise.resolve({ id: items[0].id, variant: "original" }),
+    });
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-disposition")).toContain("attachment; filename=");
+    expect(response.headers.get("content-disposition")).not.toContain(items[0].id);
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
+    mocks.serve.mockImplementation(() => Response.json({ aliases: ["private"] }));
+    const invalid = await catalogImage(new Request(baseUrl), {
+      params: Promise.resolve({ id: items[0].id, variant: "preview" }),
+    });
+    expect(invalid.status).toBe(404);
+    expect(invalid.body).toBeNull();
+  });
 
   it("allows a verified global admin and rechecks every request after revocation", async () => {
     expect(await AssetsPage()).toBeTruthy();

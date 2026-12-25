@@ -103,3 +103,100 @@ it("switches categories from the phone menu and clears just the active backgroun
   await act(async () => clear!.click());
   expect(Object.fromEntries(new URLSearchParams(location.search))).toEqual({ q: "doom", family: "portraits" });
 });
+
+const curated = [
+  { id: "c".repeat(64), name: "Doctor Doom", family: "renders", width: 256, height: 256, bytes: 42 },
+  { id: "b".repeat(64), name: "Doctor Doom", family: "portraits", width: 256, height: 256, bytes: 55 },
+];
+
+it("browses curated collections and persists favorites without requesting the admin API", async () => {
+  localStorage.clear();
+  window.history.replaceState(null, "", "/assets");
+  await act(async () => root.render(<ArtworkBrowser items={curated} />));
+  expect(container.querySelector('[aria-label="Featured collections"]')).toBeTruthy();
+  expect(container.querySelector('[name="source"]')).toBeNull();
+  const favorite = container.querySelector<HTMLButtonElement>('[aria-label="Favorite Doctor Doom · Portraits"]')!;
+  await act(async () => favorite.click());
+  expect(favorite.getAttribute("aria-pressed")).toBe("true");
+  window.history.replaceState(null, "", "/assets?family=saved");
+  await act(async () => root.render(<ArtworkBrowser key="reopen" items={curated} />));
+  expect(container.querySelectorAll('button[aria-label^="Inspect"]')).toHaveLength(1);
+  expect(container.querySelector("img")?.getAttribute("src")).toBe("/api/asset-catalog/" + curated[1].id + "/preview");
+  await act(async () => container.querySelector<HTMLButtonElement>('button[aria-label^="Favorite "]')!.click());
+  expect(container.textContent).toContain("No favorites yet");
+  expect(fetch).not.toHaveBeenCalled();
+  localStorage.clear();
+});
+
+it("offers original and smaller PNGs, copy fallback and no internal evidence", async () => {
+  window.history.replaceState(null, "", "/assets?asset=" + curated[0].id);
+  await act(async () => root.render(<ArtworkBrowser items={curated} />));
+  const dialog = document.querySelector('[role="dialog"]')!;
+  expect(dialog.textContent).not.toContain("hashes");
+  expect(dialog.querySelector("a")?.getAttribute("href")).toBe("/api/asset-catalog/" + curated[0].id + "/original?download=1");
+  const sizes = dialog.querySelector<HTMLSelectElement>('[aria-label="PNG size"]')!;
+  expect([...sizes.options].map(option => option.value)).toEqual(["0", "128", "64"]);
+  const copy = [...dialog.querySelectorAll("button")].find(button => button.textContent?.includes("Copy image"))!;
+  vi.stubGlobal("ClipboardItem", undefined);
+  await act(async () => copy.click());
+  expect(dialog.textContent).toContain("Download the PNG instead");
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it("never falls back to private detail for an unlisted deep link", async () => {
+  window.history.replaceState(null, "", "/assets?asset=" + "a".repeat(64));
+  await act(async () => root.render(<ArtworkBrowser items={curated} />));
+  expect(document.querySelector('[role="dialog"]')?.textContent).toContain("Asset unavailable");
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it("uses curated popular names when available and sends no search text with the image", async () => {
+  window.history.replaceState(null, "", "/assets");
+  await act(async () => root.render(<ArtworkBrowser items={curated} popular={["Doctor Doom"]} />));
+  expect(container.textContent).toContain("Popular from search");
+  const shortcut = [...container.querySelectorAll("button")].find(button => button.textContent === "Doctor Doom")!;
+  await act(async () => shortcut.click());
+  expect(new URLSearchParams(location.search).get("q")).toBe("Doctor Doom");
+  window.history.replaceState(null, "", "/assets?q=doom&asset=" + curated[0].id);
+  await act(async () => root.render(<ArtworkBrowser items={curated} />));
+  expect(document.querySelector('[role="dialog"] img')?.getAttribute("src")).toBe(
+    "/api/asset-catalog/" + curated[0].id + "/original?fromSearch=1",
+  );
+});
+
+it("copies the original image as a PNG clipboard item", async () => {
+  window.history.replaceState(null, "", "/assets?asset=" + curated[0].id);
+  const write = vi.fn().mockResolvedValue(undefined);
+  const png = new Blob(["png"], { type: "image/png" });
+  vi.stubGlobal("navigator", Object.create(window.navigator, { clipboard: { value: { write } } }));
+  vi.stubGlobal("ClipboardItem", class { constructor(public data: Record<string, Promise<Blob>>) {} });
+  vi.stubGlobal("fetch", vi.fn(async () => ({
+    ok: true, headers: new Headers({ "content-type": "image/png" }), blob: async () => png,
+  })));
+  await act(async () => root.render(<ArtworkBrowser items={curated} />));
+  const dialog = document.querySelector('[role="dialog"]')!;
+  const copy = [...dialog.querySelectorAll("button")].find(button => button.textContent?.includes("Copy image"))!;
+  await act(async () => copy.click());
+  expect(await write.mock.calls[0][0][0].data["image/png"]).toBe(png);
+  expect(dialog.textContent).toContain("Image copied");
+});
+
+it("resizes to the selected long edge, keeps the aspect ratio and downloads a PNG", async () => {
+  const item = { ...curated[0], width: 256, height: 128 };
+  window.history.replaceState(null, "", "/assets?asset=" + item.id);
+  vi.stubGlobal("Image", class { decode() { return Promise.resolve(); } });
+  const drawImage = vi.fn();
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({ drawImage } as unknown as CanvasRenderingContext2D);
+  vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation(callback => callback(new Blob(["png"])));
+  let filename = "";
+  vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) { filename = this.download; });
+  vi.stubGlobal("URL", class extends URL { static createObjectURL() { return "blob:png"; } });
+  await act(async () => root.render(<ArtworkBrowser items={[item]} />));
+  const dialog = document.querySelector('[role="dialog"]')!;
+  const sizes = dialog.querySelector<HTMLSelectElement>('[aria-label="PNG size"]')!;
+  await act(async () => { sizes.value = "128"; sizes.dispatchEvent(new Event("change", { bubbles: true })); });
+  const save = [...dialog.querySelectorAll("button")].find(button => button.textContent?.includes("Download PNG"))!;
+  await act(async () => save.click());
+  expect(drawImage).toHaveBeenCalledWith(expect.anything(), 0, 0, 128, 64);
+  expect(filename).toBe("Doctor-Doom-renders-128x64.png");
+});
