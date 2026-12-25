@@ -6,18 +6,16 @@ import {
   ArrowRightLeft,
   Check,
   ChevronRight,
-  CircleOff,
+  ChevronDown,
   Crown,
   Layers3,
   Link2,
   LockKeyhole,
   LockKeyholeOpen,
   RotateCcw,
-  Search,
-  SlidersHorizontal,
   X,
 } from "lucide-react";
-import { Dialog, DialogContent, DialogTitle, DialogDescription, DialogClose } from "@/components/ui/dialog";
+import { Dialog, DialogTrigger, DialogContent, DialogTitle, DialogDescription, DialogClose } from "@/components/ui/dialog";
 import { useCollectionState } from "@/components/collections/collection-navigation";
 import { getChampionImageUrlOrPlaceholder } from "@/lib/championHelper";
 import { getChampionClassColors } from "@/lib/championClassHelper";
@@ -31,7 +29,7 @@ import {
   type Ranks,
   type Ratings,
 } from "@/lib/strongest-team/model";
-import { search, shortlist, type Picks, type PickMode, type Result } from "@/lib/strongest-team/search";
+import { search, shortlist, type Picks, type Result } from "@/lib/strongest-team/search";
 import type { ProfileRosterEntry } from "../types";
 import { CLASS_ICONS } from "../constants";
 import s from "./strongest-team.module.css";
@@ -78,41 +76,6 @@ function useTeams(pool: Candidate[], locked: number) {
   return finished?.job === job ? finished.result : null;
 }
 
-function SoloInput({ c, change }: { c: Candidate; change: (value?: number) => void }) {
-  const [value, setValue] = useState(String(c.solo));
-  const valid = value === "" || /^[1-9]\d{0,5}$/.test(value);
-  return (
-    <label className={s.inputLabel}>
-      <input
-        aria-label={label(c) + " solo PI"}
-        type="text"
-        inputMode="numeric"
-        maxLength={6}
-        value={value}
-        onFocus={(e) => e.target.select()}
-        onChange={(e) => setValue(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") e.currentTarget.blur();
-        }}
-        onBlur={() => {
-          if (!valid || (value === "" && c.source !== "entered")) setValue(String(c.solo));
-          else if (value !== String(c.solo)) change(value ? Number(value) : undefined);
-        }}
-        aria-invalid={!valid}
-      />
-      <small>
-        {!valid
-          ? "Invalid PI"
-          : c.source === "estimated"
-            ? "Est. PI"
-            : c.source === "entered"
-              ? "Manual PI"
-              : "Roster PI"}
-      </small>
-    </label>
-  );
-}
-
 export default function StrongestTeam({
   roster,
   prestige,
@@ -122,67 +85,129 @@ export default function StrongestTeam({
 }) {
   const [overrides, setOverrides] = useCollectionState<Ranks>("teamRanks", {});
   const [below, setBelow] = useCollectionState("teamLocked", false);
-  const [edits, setEdits] = useCollectionState<Ratings>("teamSolo", {});
-  const [picks, setPicks] = useCollectionState<Picks>("teamPicks", {});
-  const [panel, setPanel] = useState<"champions" | "collectives" | null>(null);
-  const [query, setQuery] = useState("");
-  const [shown, setShown] = useState(24);
+  const [picks, setPicks] = useCollectionState<Picks>("teamLocks", {});
   const [selection, setSelection] = useState<{ result: Result; index: number }>();
   const totals = useMemo(() => collectivePoints(roster), [roster]);
   const possible = useMemo(
-    () => candidates(roster, prestige, classRanks(totals, overrides, below), edits),
-    [roster, prestige, totals, overrides, below, edits],
+    () => candidates(roster, prestige, classRanks(totals, overrides, below), {}),
+    [roster, prestige, totals, overrides, below],
   );
   const { pool, locked } = useMemo(() => shortlist(possible, picks, TEAM_SIZE), [possible, picks]);
   const result = useTeams(pool, locked);
   const index = selection && selection.result === result ? selection.index : 0;
   const best = result?.teams[0],
     team = result?.teams[index];
-  const excluded = possible.filter((c) => picks[c.entry.id] === "exclude").length;
   const count = Object.keys(overrides).length;
-  const matches =
-    panel === "champions"
-      ? possible.filter((c) =>
-          (name(c) + " " + c.entry.champion.class + " " + c.entry.stars + "★")
-            .toLowerCase()
-            .includes(query.trim().toLowerCase()),
-        )
-      : [];
-  function toggle(id: string, mode: PickMode) {
+  function toggleLock(id: string) {
     const next = { ...picks };
-    if (next[id] === mode) delete next[id];
-    else next[id] = mode;
+    if (next[id]) delete next[id];
+    else next[id] = "lock";
     setPicks(next);
-  }
-  function clearExclusions() {
-    setPicks(Object.fromEntries(Object.entries(picks).filter(([, mode]) => mode === "lock")));
-  }
-  function changePI(id: string, value?: number) {
-    const next = { ...edits };
-    if (value) next[id] = value;
-    else delete next[id];
-    setEdits(next);
-  }
-  function openChampions() {
-    setQuery("");
-    setShown(24);
-    setPanel("champions");
   }
   const missing =
     roster.filter((r) => !r.isUnowned && r.champion.isPlayable !== false && r.stars >= 6).length -
     possible.length;
   return (
     <section className={s.root} aria-label="Strongest team">
-      <div className={s.actions}>
-        <button onClick={openChampions}>
-          <SlidersHorizontal />
-          Champions{locked + excluded > 0 ? " · " + (locked + excluded) : ""}
-        </button>
-        <button onClick={() => setPanel("collectives")}>
+      <Dialog>
+        <DialogTrigger className={s.settings}>
           <Layers3 />
-          Collectives{below ? " · Off" : count ? " · " + count : ""}
-        </button>
-      </div>
+          Class Collectives
+          <span>{below ? "Off" : count ? count + " custom" : "Auto"}</span>
+          <ChevronRight />
+        </DialogTrigger>
+        <DialogContent className={s.sheet}>
+          <div className={s.row}>
+            <DialogTitle>Class Collectives</DialogTitle>
+            {count > 0 && !below && (
+              <button className={s.reset} aria-label="Reset to auto" onClick={() => setOverrides({})}>
+                <RotateCcw />
+                Reset
+              </button>
+            )}
+            <DialogClose aria-label="Close">
+              <X />
+            </DialogClose>
+          </div>
+          <div className={s.scroll}>
+            <DialogDescription>
+              Ranks use your full roster. Tap a class to adjust its rank.
+            </DialogDescription>
+            <button
+              className={s.bonuses}
+              role="switch"
+              aria-checked={!below}
+              aria-label="Use class bonuses"
+              onClick={() => setBelow(!below)}
+            >
+              <span>
+                Use class bonuses
+                <small>Turn off if you’re below Cavalier.</small>
+              </span>
+              <span className={s.switchTrack} />
+            </button>
+            <div className={s.classes}>
+              {classList.map((cls) => {
+                const points = totals[cls] ?? 0;
+                const auto = estimateRank(points);
+                const title = cls[0] + cls.slice(1).toLowerCase();
+                const manual = overrides[cls];
+                const rank = below ? 0 : (manual ?? auto.rank);
+                return (
+                  <label
+                    key={cls}
+                    className={s.collective}
+                    data-custom={!below && manual != null}
+                    style={{ "--class": getChampionClassColors(cls).color } as CSSProperties}
+                  >
+                    <span className={s.className}>
+                      <Image src={CLASS_ICONS[cls]} width={24} height={24} alt="" />
+                      {title}
+                      <ChevronDown />
+                    </span>
+                    <span className={s.rank}>
+                      {rank ? "Rank " + rank : "Off"}
+                      {!below && <small>{manual != null ? "Custom" : auto.estimated ? "Est." : "Auto"}</small>}
+                    </span>
+                    <small>{fmt(points)} pts</small>
+                    <select
+                      aria-label={title + " active rank"}
+                      disabled={below}
+                      value={below ? "0" : (manual ?? "")}
+                      onChange={(e) => {
+                        const next = { ...overrides };
+                        if (e.target.value === "") delete next[cls];
+                        else next[cls] = Number(e.target.value);
+                        setOverrides(next);
+                      }}
+                    >
+                      <option value="">
+                        Auto · {auto.estimated ? "Ranks " + auto.min + "–" + auto.max : "Rank " + auto.rank}
+                      </option>
+                      <option value="0">Off</option>
+                      {Array.from({ length: 25 }, (_, i) => (
+                        <option value={i + 1} key={i}>
+                          Rank {i + 1}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                );
+              })}
+            </div>
+          </div>
+          <div className={s.bottom}>
+            <span aria-live="polite">
+              <small>Estimated team PI</small>
+              {!result ? "Comparing…" : best ? fmt(best.total) : "Too few champions"}
+            </span>
+            <DialogClose>
+              <Check />
+              Done
+            </DialogClose>
+          </div>
+        </DialogContent>
+      </Dialog>
       <div className={s.layout} aria-busy={!result}>
         {!result ? (
           <div className={s.empty} role="status">
@@ -193,12 +218,7 @@ export default function StrongestTeam({
             <h3>
               {pool.length} of {TEAM_SIZE} champions available
             </h3>
-            <p>
-              {possible.length < TEAM_SIZE
-                ? "Add more 6★ or 7★ champions with a known build to your roster."
-                : "Include more champions to complete your team."}
-            </p>
-            {excluded > 0 && <button onClick={clearExclusions}>Clear exclusions</button>}
+            <p>Add more 6★ or 7★ champions with a known build to your roster.</p>
           </div>
         ) : (
           <>
@@ -222,7 +242,7 @@ export default function StrongestTeam({
                     <button
                       key={c.tier}
                       style={tint(c)}
-                      onClick={() => toggle(c.entry.id, "lock")}
+                      onClick={() => toggleLock(c.entry.id)}
                       aria-pressed={held}
                       aria-label={
                         (held ? "Unlock " : "Lock ") + label(c) + ", " + fmt(c.solo + team.gains[i]) + " PI"
@@ -253,10 +273,10 @@ export default function StrongestTeam({
                   Tap a champion to {locked ? "lock or release" : "lock"} them.
                   {team.members.some((c) => c.source === "estimated") ? " ~ Estimated solo PI." : ""}
                 </span>
-                {locked + excluded > 0 && (
+                {locked > 0 && (
                   <button onClick={() => setPicks({})}>
                     <RotateCcw />
-                    Clear picks
+                    Clear locks
                   </button>
                 )}
               </div>
@@ -332,13 +352,15 @@ export default function StrongestTeam({
         </summary>
         <p>
           We start with your highest rank and one rank below, going lower if needed to fill the team. We count
-          6★ R5 alongside 7★ R1, or 7★ R2 if ascended. Lock any rated 6★ or 7★ to include them. Different
-          rarities can team up.
+          6★ R5 alongside 7★ R1, or 7★ R2 if ascended. Different rarities can team up.
         </p>
         <p>
-          Solo PI comes from your roster or a manual entry. When missing, we use prestige or base stats with
-          class bonuses. This can miss masteries, relics and other account bonuses. Use Champions to enter the
-          PI shown outside a team.
+          Solo PI comes from your roster. When missing, we use prestige or base stats with class bonuses.
+          This can miss masteries, relics and other account bonuses.
+        </p>
+        <p>
+          Automatic Class Collective ranks count only the highest rarity you own for each champion and
+          assume you claimed every upgrade. “Est.” marks a rank based on an estimated threshold.
         </p>
         <p>
           Synergy PI uses max-level stats for your rank, ascension and Class Collectives. Only synergies
@@ -347,172 +369,6 @@ export default function StrongestTeam({
         </p>
         {missing > 0 && <p>{missing} owned 6★ or 7★ entries lack rating data and were skipped.</p>}
       </details>
-
-      <Dialog
-        open={panel !== null}
-        onOpenChange={(open) => {
-          if (!open) setPanel(null);
-        }}
-      >
-        <DialogContent className={s.sheet}>
-          <div className={s.sheetHeader}>
-            <div className={s.row}>
-              <DialogTitle>{panel === "champions" ? "Choose champions" : "Class Collectives"}</DialogTitle>
-              <DialogClose aria-label="Close">
-                <X />
-              </DialogClose>
-            </div>
-            <DialogDescription className={s.explain}>
-              {panel === "champions"
-                ? "Lock a pick, exclude a champion or correct solo PI. Changes apply only to this team search."
-                : "Auto uses your full roster and assumes you claimed every upgrade. Choose the rank active in game to override it."}
-            </DialogDescription>
-          </div>
-          {panel === "champions" ? (
-            <>
-              <div className={s.search}>
-                <Search />
-                <input
-                  placeholder="Find a champion or class"
-                  aria-label="Search champions"
-                  value={query}
-                  onChange={(e) => {
-                    setQuery(e.target.value);
-                    setShown(24);
-                  }}
-                />
-                {query && (
-                  <button aria-label="Clear search" onClick={() => setQuery("")}>
-                    <X />
-                  </button>
-                )}
-              </div>
-              <div className={s.scroll} key={query}>
-                <div className={s.row}>
-                  <small>
-                    {locked}/{TEAM_SIZE} locked · {excluded} excluded
-                  </small>
-                  <button
-                    onClick={() => {
-                      setPicks({});
-                      setEdits({});
-                    }}
-                  >
-                    <RotateCcw />
-                    Reset picks & PI
-                  </button>
-                </div>
-                {matches.slice(0, shown).map((c) => {
-                  const id = c.entry.id,
-                    held = picks[id] === "lock",
-                    out = picks[id] === "exclude";
-                  return (
-                    <div key={id} className={s.option} data-out={out}>
-                      <Portrait c={c} />
-                      <div>
-                        <strong>{name(c)}</strong>
-                        <small>
-                          {c.entry.stars}★ R{c.entry.rank} · Sig {c.entry.sigLevel}
-                          {!out && !pool.includes(c) && locked < TEAM_SIZE && " · Lock to include"}
-                        </small>
-                      </div>
-                      <SoloInput c={c} change={(v) => changePI(id, v)} key={c.solo + c.source} />
-                      <button
-                        aria-pressed={held}
-                        aria-label={"Lock " + label(c)}
-                        title="Lock into team"
-                        disabled={!held && locked >= TEAM_SIZE}
-                        onClick={() => toggle(id, "lock")}
-                      >
-                        {held ? <LockKeyhole /> : <LockKeyholeOpen />}
-                      </button>
-                      <button
-                        aria-pressed={out}
-                        aria-label={"Exclude " + label(c)}
-                        title="Exclude from search"
-                        onClick={() => toggle(id, "exclude")}
-                      >
-                        <CircleOff />
-                      </button>
-                    </div>
-                  );
-                })}
-                {!matches.length && <p>No matching 6★ or 7★ champions.</p>}
-                {matches.length > shown && (
-                  <button className={s.more} onClick={() => setShown(shown + 24)}>
-                    Show more · {matches.length - shown} remaining
-                  </button>
-                )}
-              </div>
-            </>
-          ) : (
-            <>
-              <div className={s.row}>
-                <label>
-                  <input type="checkbox" checked={below} onChange={(e) => setBelow(e.target.checked)} /> Below
-                  Cavalier
-                </label>
-                <button disabled={!count} onClick={() => setOverrides({})}>
-                  <RotateCcw />
-                  Reset ranks
-                </button>
-              </div>
-              <div className={s.scroll}>
-                {classList.map((cls) => {
-                  const points = totals[cls] ?? 0;
-                  const auto = estimateRank(points);
-                  const title = cls[0] + cls.slice(1).toLowerCase();
-                  return (
-                    <div className={s.collective} key={cls}>
-                      <Image src={CLASS_ICONS[cls]} width={26} height={26} alt="" />
-                      <div>
-                        <strong>{title}</strong>
-                        <small>
-                          {fmt(points)} pts{auto.estimated ? " · R" + auto.min + "–" + auto.max : ""}
-                        </small>
-                      </div>
-                      <select
-                        aria-label={title + " active rank"}
-                        disabled={below}
-                        value={below ? "0" : (overrides[cls] ?? "")}
-                        onChange={(e) => {
-                          const next = { ...overrides };
-                          if (e.target.value === "") delete next[cls];
-                          else next[cls] = Number(e.target.value);
-                          setOverrides(next);
-                        }}
-                      >
-                        <option value="">
-                          Auto · {auto.estimated ? "~" : ""}R{auto.rank}
-                        </option>
-                        <option value="0">Off</option>
-                        {Array.from({ length: 25 }, (_, i) => (
-                          <option value={i + 1} key={i}>
-                            Rank {i + 1}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  );
-                })}
-                <p>
-                  ~ marks an inferred rank. Six thresholds are estimated. Only the highest owned rarity counts
-                  for each champion. Below Cavalier disables class bonuses.
-                </p>
-              </div>
-            </>
-          )}
-          <div className={s.bottom}>
-            <span aria-live="polite">
-              {!result ? "Comparing…" : best ? fmt(best.total) + " estimated PI" : "Too few champions"}
-            </span>
-            <DialogClose>
-              <Check />
-              Done
-            </DialogClose>
-          </div>
-        </DialogContent>
-      </Dialog>
     </section>
   );
 }

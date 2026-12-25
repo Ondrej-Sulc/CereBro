@@ -5,7 +5,7 @@ import { it, expect, vi } from "vitest";
 import StrongestTeam from "./strongest-team";
 import type { ProfileRosterEntry } from "../types";
 
-it("always requires five champions and keeps locks when clearing exclusions", async () => {
+it("keeps lineup locks when adjusting, disabling and resetting collective ranks", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.useFakeTimers();
   const host = document.createElement("div");
@@ -51,7 +51,9 @@ it("always requires five champions and keeps locks when clearing exclusions", as
     expect(host.querySelectorAll('[aria-label^="Lock "]')).toHaveLength(5);
     await click(host.querySelector<HTMLButtonElement>('[aria-label^="Lock sentinel"]')!);
     expect(host.querySelector('[aria-label^="Unlock sentinel"]')).toBeTruthy();
-    await click(button("Collectives"));
+    expect(host.textContent).not.toContain("Choose champions");
+    await click(button("Class Collectives"));
+    expect(document.querySelectorAll("select")).toHaveLength(6);
     const rank = document.querySelector<HTMLSelectElement>('[aria-label="Tech active rank"]')!;
     expect(rank.value).toBe("");
     await act(async () => {
@@ -59,16 +61,19 @@ it("always requires five champions and keeps locks when clearing exclusions", as
       rank.dispatchEvent(new Event("change", { bubbles: true }));
     });
     expect(rank.value).toBe("17");
-    await click(button("Reset ranks"));
+    const bonuses = document.querySelector<HTMLButtonElement>('[role="switch"]')!;
+    await click(bonuses);
+    expect(rank.disabled).toBe(true);
+    expect(rank.value).toBe("0");
+    await click(bonuses);
+    expect(rank.disabled).toBe(false);
+    expect(rank.value).toBe("17");
+    await click(button("Reset"));
     expect(rank.value).toBe("");
     await click(button("Done"));
-    await click(button("Champions"));
-    await click(document.querySelector<HTMLButtonElement>('[aria-label="Exclude nova 7★"]')!);
-    await click(button("Done"));
-    expect(host.textContent).toContain("4 of 5 champions available");
-    await click(button("Clear exclusions"));
-    expect(host.textContent).toContain("Best lineup");
     expect(host.querySelector('[aria-label^="Unlock sentinel"]')).toBeTruthy();
+    await click(button("Clear locks"));
+    expect(host.querySelectorAll('[aria-label^="Lock "]')).toHaveLength(5);
   } finally {
     await act(async () => root.unmount());
     host.remove();

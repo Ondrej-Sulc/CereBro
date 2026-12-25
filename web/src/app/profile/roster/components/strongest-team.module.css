@@ -51,7 +51,6 @@
   display: block;
   font-size: 12px;
 }
-.actions,
 .headline,
 .hint,
 .row,
@@ -59,11 +58,8 @@
 .baseline,
 .sectionTitle,
 .baseline span,
-.actions button,
 .hint button,
 .sheet button,
-.sheet label,
-.search,
 .about summary {
   display: flex;
   align-items: center;
@@ -76,16 +72,6 @@
 .baseline {
   justify-content: space-between;
 }
-.actions {
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  margin-bottom: 16px;
-  gap: 4px;
-  color: #b9c9de;
-  font-size: 13px;
-  font-weight: 600;
-}
-.actions button,
 .hint button,
 .sheet button {
   min-height: 40px;
@@ -93,23 +79,27 @@
   justify-content: center;
   border-radius: 8px;
 }
-.actions button,
 .sheet .row button,
 .hint button {
   padding-inline: 10px;
   color: var(--accent);
 }
-.actions button + button {
-  position: relative;
-  margin-left: 10px;
+.settings {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  margin: 0 0 10px auto;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--accent);
+  border-radius: 8px;
+  padding-inline: 8px;
 }
-.actions button + button:before {
-  content: "";
-  position: absolute;
-  height: 16px;
-  width: 1px;
-  background: var(--line);
-  left: -8px;
+.settings span {
+  color: var(--quiet);
+  font-weight: 500;
+  margin-left: 4px;
 }
 .layout {
   display: grid;
@@ -126,15 +116,9 @@
   padding: 56px 10px;
   color: var(--quiet);
 }
-.empty button {
-  margin-top: 16px;
-  color: var(--accent);
-}
 .root h3,
 .activation strong,
-.alternative strong,
-.option strong,
-.collective strong {
+.alternative strong {
   font-weight: 640;
   color: #edf4ff;
 }
@@ -294,9 +278,7 @@
   margin-top: 10px;
 }
 .activation,
-.alternative,
-.collective,
-.option {
+.alternative {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
@@ -304,17 +286,14 @@
   padding: 14px 0;
 }
 .activation + .activation,
-.alternative + .alternative,
-.option + .option,
-.collective + .collective {
+.alternative + .alternative {
   border-top: 1px solid var(--line);
 }
 .duo {
   display: flex;
 }
 .duo img,
-.swapIcon img,
-.option img {
+.swapIcon img {
   background: #15253d;
   object-fit: contain;
   width: 38px;
@@ -409,127 +388,134 @@
   border: 1px solid #2c405b;
   border-radius: 20px;
 }
-.sheet .row {
-  font-size: 13px;
-  font-weight: 600;
-  flex-wrap: wrap;
+.sheet .row,
+.sheet .bottom {
+  flex-shrink: 0;
 }
-.sheet .sheetHeader button {
-  padding: 0;
-  color: #cbdbef;
-}
-.sheet .explain {
-  margin-top: 5px;
-}
-.sheet .search {
-  border: 1px solid #364b67;
-  border-radius: 10px;
-  padding-left: 12px;
-  color: #9eb4d2;
-  background: #060d1b;
-}
-.search:focus-within,
-.inputLabel:focus-within input {
-  border-color: var(--accent);
-}
-.sheet .search input,
-.sheet .inputLabel input {
-  outline: none !important;
-  box-shadow: none;
-  background: transparent;
-  min-width: 0;
-  font: inherit;
-  color: white;
-}
-.sheet .search input {
-  width: 100%;
-  height: 44px;
-  font-size: 16px;
+.sheet .row button {
+  color: var(--quiet);
+  margin-right: -6px;
 }
 .sheet .scroll {
   overflow-y: auto;
   min-height: 0;
   overscroll-behavior: contain;
-  padding: 2px 3px;
+  padding: 3px;
 }
-.option {
-  grid-template-columns: 38px minmax(0, 1fr) 76px 40px 40px;
-  gap: 7px;
-  padding: 10px 0;
-}
-.option[data-out="true"] img,
-.option[data-out="true"] strong {
-  opacity: 0.55;
-}
-.option button {
-  color: #a5b6d2;
-}
-.option button[aria-pressed="true"] {
-  color: var(--mint);
-  background: #173942;
-}
-.option button:last-child[aria-pressed="true"] {
-  color: #ffaca8;
-  background: #471f2d;
-}
-.sheet .inputLabel {
-  display: block;
-  text-align: center;
-}
-.sheet .inputLabel input {
-  font-size: 15px;
+.sheet .bonuses {
   width: 100%;
-  height: 34px;
-  text-align: center;
-  border-radius: 7px;
-  background: #111f35;
-  border: 1px solid #283953;
+  justify-content: space-between;
+  text-align: left;
+  font-weight: 600;
+  margin: 16px 0;
 }
-.sheet .inputLabel input:focus {
-  border-color: #939fee;
+.switchTrack {
+  flex: none;
+  background: #394965;
+  border-radius: 16px;
+  width: 42px;
+  padding: 3px;
 }
-.sheet .inputLabel input[aria-invalid="true"] {
-  border-color: #e68888;
+.switchTrack:after {
+  content: "";
+  display: block;
+  background: white;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
 }
-.sheet .inputLabel small {
-  font-size: 10px;
-  margin-top: 3px;
+.bonuses[aria-checked="true"] .switchTrack {
+  background: var(--mint);
+}
+.bonuses[aria-checked="true"] .switchTrack:after {
+  background: #0a2330;
+  transform: translateX(18px);
+}
+.classes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.collective {
+  position: relative;
+  padding: 12px;
+  border: 1px solid #2a3952;
+  background: linear-gradient(120deg, color-mix(in srgb, var(--class) 14%, transparent), transparent 80%), #0f1b30;
+  border-radius: 14px;
+}
+.className, .rank {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 600;
+}
+.className svg {
+  margin-left: auto;
+  color: var(--quiet);
+}
+.rank {
+  font-size: 20px;
+  font-weight: 680;
+  letter-spacing: -0.035em;
+  margin-top: 9px;
+  flex-wrap: wrap;
+  gap: 2px 6px;
+}
+.rank small {
+  letter-spacing: normal;
+  font-size: 11px;
+}
+.collective[data-custom="true"] {
+  border-color: #68e0c394;
+}
+.collective[data-custom="true"] .rank small {
+  color: var(--mint);
+}
+.collective select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  font-size: 16px;
+  color-scheme: dark;
+}
+.collective:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.bonuses[aria-checked="false"] + .classes {
+  opacity: .58;
+}
+.sheet .row .reset {
+  margin-left: auto;
+  color: var(--accent);
+  font-weight: 600;
+  font-size: 13px;
+  padding: 0 4px;
+  gap: 4px;
 }
 .sheet .bottom {
   padding: 12px 0 max(14px, env(safe-area-inset-bottom));
   border-top: 1px solid var(--line);
-  font-size: 13px;
-  font-weight: 600;
+  font-size: 19px;
+  font-weight: 680;
 }
 .sheet .bottom button {
   background: #b4c3ff;
   color: #101939;
+  font-size: 14px;
   font-weight: 700;
   min-height: 44px;
-  padding: 0 18px;
-  border-radius: 22px;
-}
-.sheet .more {
-  color: var(--accent);
-  width: 100%;
-}
-.sheet select {
-  border: 1px solid #364b67;
-  background: #101d31;
-  color: #d9e3ff;
-  padding: 0 8px;
-  min-height: 42px;
-  border-radius: 9px;
-}
-.sheet input[type="checkbox"] {
-  width: 17px;
-  height: 17px;
-  accent-color: #b4c3ff;
+  padding: 0 24px;
+  border-radius: 12px;
 }
 @media (hover: hover) {
+  .collective:hover:not(:has(select:disabled)) {
+    border-color: var(--accent);
+  }
   .root button:hover:not(:disabled),
-  .sheet .row button:hover,
-  .sheet .option button:hover {
+  .sheet .row button:hover {
     background-color: #243356;
   }
   .lineup button:hover img {
@@ -547,17 +533,13 @@
   }
 }
 @media (max-width: 560px) {
-  .actions {
-    margin-bottom: 6px;
-    gap: 0;
-    justify-content: space-between;
-  }
-  .actions button {
+  .settings {
+    margin: -6px 0 2px;
+    width: 100%;
     padding: 0;
-    gap: 6px;
   }
-  .actions button + button:before {
-    display: none;
+  .settings span {
+    margin-left: auto;
   }
   .headline {
     padding: 8px 0 10px;
@@ -623,32 +605,20 @@
     transform: none;
     translate: none;
     border-radius: 20px 20px 0 0;
-    padding: 12px 12px 0;
+    padding: 12px 14px 0;
     gap: 8px;
     max-height: 94dvh;
   }
-  .option {
-    grid-template-columns: 32px minmax(0, 1fr) 68px 40px 40px;
-    gap: 3px;
-    font-size: 12px;
-  }
-  .option img {
-    width: 29px;
-    height: 29px;
-  }
-  .sheet .row button {
-    padding: 0;
-  }
-  .sheet .inputLabel input {
-    font-size: 16px;
-  }
 }
 @media (max-width: 360px) {
-  .option {
-    grid-template-columns: minmax(0, 1fr) 64px 40px 40px;
+  .sheet .row h2 {
+    font-size: 16px;
   }
-  .option img {
-    display: none;
+  .collective {
+    padding: 9px;
+  }
+  .rank {
+    font-size: 17px;
   }
   .lineup b,
   .build {
@@ -656,5 +626,26 @@
   }
   .headline h2 {
     font-size: 30px;
+  }
+}
+@media (max-height: 640px) {
+  .sheet.sheet {
+    padding-top: 6px;
+    gap: 4px;
+  }
+  .sheet .bonuses {
+    margin: 8px 0;
+  }
+  .classes {
+    gap: 6px;
+  }
+  .collective {
+    padding: 7px 9px;
+  }
+  .rank {
+    margin-top: 2px;
+  }
+  .sheet .bottom {
+    padding-block: 8px max(8px, env(safe-area-inset-bottom));
   }
 }
