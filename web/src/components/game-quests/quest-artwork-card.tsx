@@ -1,16 +1,63 @@
 import Image from "next/image";
-import { ArrowUpRight } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import { getGroupArtwork } from "@cerebro/core/data/game-quests/artwork";
 import { getGroupMenuArtwork } from "@cerebro/core/data/game-quests/menu-art";
 import type { QuestSummary } from "@cerebro/core/domain/game-quests";
-import styles from "./quest-catalog.module.css";
+import { questDifficulty, storyChapters } from "@cerebro/core/domain/game-quests/browse";
+import { displayName } from "@/lib/explorer-planning/route-title";
+import type { QuestPortrait } from "@/lib/game-quests/presentation";
+import { QuestGuideBadge } from "./quest-guide-badge";
+import { questCardBosses } from "./quest-card-bosses";
+import { QuestCollection, type QuestSection } from "./quest-collection";
+import styles from "./quest-collection.module.css";
 
-export function QuestArtworkCard({ quests, label, eyebrow, href, scope }: { quests: QuestSummary[]; label: string; eyebrow: string; href: string; scope?: { kind: "act" | "chapter"; id: string } }) {
-  const menu = getGroupMenuArtwork(quests, scope);
-  const art = menu ?? getGroupArtwork(quests);
-  const maps = quests.filter(q => q.coverage === "full-map").length;
-  return <a href={href} className={styles.artCard} data-menu-art={Boolean(menu)}>
-    <div className={styles.artImage}>{art && <Image src={art.url} alt="" fill sizes="(max-width:600px) 45vw, (max-width:1000px) 30vw, 230px" />}<div className={styles.imageShade}/><span className={styles.cardEyebrow}>{eyebrow}</span><ArrowUpRight size={17} className={styles.cardArrow}/></div>
-    <div className={styles.cardCopy}><h3>{label}</h3><p>{quests.length} {quests.length===1 ? "quest" : "quests"} <span>·</span> {maps ? `${maps} ${maps === 1 ? "layout" : "layouts"}` : "Summaries"}</p>{!menu && art && <small className={styles.terrainLabel}>Terrain preview</small>}</div>
-  </a>;
+type Props = {
+  quests: QuestSummary[];
+  label: string;
+  href: string;
+  actId?: string;
+  guideLinks: Promise<ReadonlyMap<string, string>>;
+  portraits: Promise<Record<string, QuestPortrait>>;
+};
+
+// Project only the row data. The map catalog and guide definitions stay on the server.
+async function sections({ quests, actId, guideLinks, portraits }: Props): Promise<QuestSection[]> {
+  const [images, links] = await Promise.all([portraits, guideLinks]);
+  const chapters = storyChapters(quests, actId ?? quests[0]?.hierarchy[0]?.actId ?? "");
+  const groups = quests.length > 6 && chapters.length > 1 ? chapters : [{ label: "", quests }];
+  return groups.map(group => ({
+    label: displayName(group.label),
+    rows: group.quests.map(q => {
+      const chapter = q.hierarchy[0]?.chapterName ?? "";
+      const act = !group.label && chapters.length > 1 && chapter.match(/^ACT \d+/i)?.[0];
+      const number = actId ? `${q.actIndex}.${q.chapterIndex}.${q.questIndex}` : act && displayName(act);
+      const bosses = questCardBosses(q, images);
+      return {
+        id: q.id,
+        title: [number, displayName(q.name), questDifficulty(q)].filter(Boolean).join(" · "),
+        guide: links.get(q.id),
+        bosses: bosses.map(b => ({ name: displayName(b.name), rarity: b.rarity, src: b.src })),
+      };
+    }),
+  }));
+}
+
+export function QuestArtworkCard(props: Props) {
+  const { quests, label, href, actId, guideLinks } = props;
+  const art = getGroupMenuArtwork(quests, actId ? { kind: "act", id: actId } : undefined) ?? getGroupArtwork(quests);
+  return (
+    <QuestCollection href={href} label={label} sections={sections(props)}>
+      {art && <span className={styles.art}>
+        <Image src={art.url} alt="" fill sizes="(max-width: 700px) 57vw, 320px" />
+      </span>}
+      <span className={styles.copy}>
+        <strong>{displayName(label)}</strong>
+        <span className={styles.meta}>
+          <span>{quests.length} {quests.length === 1 ? "quest" : "quests"}</span>
+          <QuestGuideBadge quests={quests} links={guideLinks} inline />
+        </span>
+      </span>
+      <span className={styles.toggle}><ChevronDown size={18} aria-hidden="true" /></span>
+    </QuestCollection>
+  );
 }

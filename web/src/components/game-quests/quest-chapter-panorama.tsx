@@ -4,11 +4,13 @@ import type { CSSProperties } from "react";
 import { ArrowRight } from "lucide-react";
 import { getGroupMenuArtwork } from "@cerebro/core/data/game-quests/menu-art";
 import type { QuestSummary } from "@cerebro/core/domain/game-quests";
+import { QuestGuideBadge } from "./quest-guide-badge";
 import styles from "./quest-catalog.module.css";
 
 type Chapter = { id: string; label: string; index: number; quests: QuestSummary[] };
 
-export function QuestChapterPanorama({ chapters, href }: {
+export function QuestChapterPanorama({ chapters, href, guideLinks }: {
+  guideLinks?: Promise<ReadonlyMap<string, string>>;
   chapters: Chapter[];
   href: (id: string) => string;
 }) {
@@ -29,6 +31,7 @@ export function QuestChapterPanorama({ chapters, href }: {
             <div className={styles.chapterScrim} aria-hidden="true" />
             <span className={styles.chapterNumber}><span className="sr-only">Chapter </span>{String(chapter.index).padStart(2, "0")}</span>
             <div className={styles.chapterCaption}>
+              <QuestGuideBadge quests={chapter.quests} links={guideLinks} />
               <h3>{chapter.label}</h3>
               <div className={styles.chapterMeta}>
                 <span>{chapter.quests.length} {chapter.quests.length === 1 ? "quest" : "quests"}</span>

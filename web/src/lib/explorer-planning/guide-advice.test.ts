@@ -5,12 +5,14 @@ import { classicSnapshotKey, decodeClassicSnapshot, encodeClassicSnapshot } from
 import {
   adviceDefinitionDigest, loadGuideAdvice, projectPublishedGuideAdvice, type AdviceBinding, type AdviceDefinition,
 } from "./guide-advice";
+import { catalogGuideLinks } from "./catalog-guides";
 import { guideHref } from "./guide-href";
 import { enforcedRules, validateGuidePick } from "./guide-rules";
 import { getLegacyBinding } from "./legacy-bindings";
 
 const entries = vi.hoisted(() => [] as AdviceBinding[]);
 vi.mock("./guide-advice-bindings", () => ({ reviewedGuideAdvice: entries }));
+vi.mock("./source", () => ({ loadPlanSource: async () => source }));
 
 const preset = { ...objective, scopeKey: "preset:challenge" };
 const guides = [guide, preset];
@@ -141,6 +143,22 @@ describe("dated Classic fight evidence", () => {
 
 describe("optional classic advice in Explorer", () => {
   beforeEach(() => { entries.length = 0; });
+
+  it("links only published, matching quest guides and rechecks them on each visit", async () => {
+    const { entry, quest, db, findMany, query } = setup();
+    entry.slug = "hero";
+    const quests = [{ id: "variant" }, { id: "other" }];
+    expect(await catalogGuideLinks(quests.slice(1), db)).toEqual(new Map());
+    expect(findMany).not.toHaveBeenCalled();
+    expect(await catalogGuideLinks(quests, db)).toEqual(new Map([["variant", "/quests/variant?plan=1&guide=hero"]]));
+    expect(findMany).toHaveBeenCalledTimes(1);
+    expect(query).not.toHaveBeenCalled();
+    quest.status = "DRAFT";
+    expect(await catalogGuideLinks(quests, db)).toEqual(new Map());
+    quest.status = "VISIBLE";
+    entry.definitionDigest = "outdated";
+    expect(await catalogGuideLinks(quests, db)).toEqual(new Map());
+  });
 
   it("uses one route probe for a whole map without contributions, even without authored advice", async () => {
     const { load, findMany, query } = setup();

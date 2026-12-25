@@ -1,5 +1,6 @@
 .card {
   display: flex;
+  flex-direction: column;
   min-width: 0;
   overflow: hidden;
   border: 1px solid #30485e;
@@ -73,3 +74,22 @@
   .title { font-size: 21px; }
 }
 @media (prefers-reduced-motion: reduce) { .card, .arrow { transition: none; } }
+
+.guideLink {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 10px 22px;
+  border-top: 1px solid #ffc76338;
+  background: #ffc7630d;
+  color: #ffd27b;
+  font-size: 13px;
+  font-weight: 600;
+}
+.guideLink svg:last-child { margin-left: auto; }
+.guideLink:hover, .guideLink:focus-visible { background: #ffc7631c; }
+.guideLink:focus-visible { outline: 2px solid #ffd27b; outline-offset: -3px; }
+@media (max-width: 600px) {
+  .guideLink { padding-inline: 18px; }
+}

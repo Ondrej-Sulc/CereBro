@@ -1,7 +1,7 @@
 import type { QuestSummary } from "@cerebro/core/domain/game-quests";
 import { questDifficulty } from "../../../../src/domain/game-quests/browse";
 
-function displayName(value: string) {
+export function displayName(value: string) {
   const text = value.trim();
   if (text !== text.toUpperCase()) return text;
   return text.toLowerCase().replace(/[a-z]+(?:'[a-z]+)?/g, (word, index: number) => {

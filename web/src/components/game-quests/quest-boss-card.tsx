@@ -1,16 +1,16 @@
 import Image from "next/image";
 import Link from "next/link";
 import type { CSSProperties } from "react";
-import { ArrowRight, Flame, Skull, UserRound } from "lucide-react";
-import { permanentData, getBossPreview } from "@cerebro/core/data/game-quests/permanent";
+import { ArrowRight, BookOpen, Flame, Skull, UserRound } from "lucide-react";
+import { questCardBosses } from "./quest-card-bosses";
 import type { QuestSummary } from "@cerebro/core/domain/game-quests";
 import { hierarchyLabel } from "@cerebro/core/domain/game-quests";
 import { questDifficulty } from "@cerebro/core/domain/game-quests/browse";
 import type { QuestPortrait } from "@/lib/game-quests/presentation";
 import styles from "./quest-boss-card.module.css";
 
-export function QuestBossCard({ quest:q, portraits }: { quest:QuestSummary; portraits:Record<string,QuestPortrait> }) {
-  const bosses=getBossPreview(q)?.bosses ?? [];
+export function QuestBossCard({ quest:q, portraits, guideHref }: { guideHref?:string; quest:QuestSummary; portraits:Record<string,QuestPortrait> }) {
+  const bosses=questCardBosses(q, portraits);
   const number=hierarchyLabel(q);
   const difficulty=questDifficulty(q);
   const bossLabel=bosses.length>1 ? "Bosses" : "Boss";
@@ -25,10 +25,8 @@ export function QuestBossCard({ quest:q, portraits }: { quest:QuestSummary; port
         {bosses.length ? <>
           <p className={styles.bossLabel}>{bosses.length > 1 ? `${bosses.length} bosses` : "Boss"}</p>
           <ul className={styles.bossList} data-boss-count={bosses.length} aria-label={bossLabel} role="list">{bosses.map((b,i)=>{
-            const portrait=b.champion ? portraits[b.gameId] : undefined;
-            const src=portrait?.imageUrl ?? (!b.champion ? permanentData.nativePortraits[b.gameId]?.url : null);
-            const name=portrait?.name ?? b.champion?.name ?? b.name;
-            return <li key={`${b.tierId}:${i}`} title={`${name} · ${b.rarity}-star boss`} style={{"--boss-color":portrait?.color ?? "#7891aa"} as CSSProperties}>
+            const { name, src } = b;
+            return <li key={`${b.tierId}:${i}`} title={`${name} · ${b.rarity}-star boss`} style={{"--boss-color":b.color} as CSSProperties}>
               <span className={styles.portraitFrame}>
                 <span className={styles.portrait}>{src ? <Image src={src} alt="" width={56} height={56} sizes="56px"/> : <UserRound size={24} aria-hidden="true"/>}</span>
                 <span className={styles.bossMarker} data-quest-boss-marker aria-hidden="true"><Flame className={styles.flame}/><Skull className={styles.skull}/></span>
@@ -40,5 +38,10 @@ export function QuestBossCard({ quest:q, portraits }: { quest:QuestSummary; port
         </> : <p className={styles.noBoss}>Boss information unavailable</p>}
       </div>
     </Link>
+    {guideHref && <Link prefetch={false} href={guideHref} className={styles.guideLink}
+      aria-label={`Open fight guide for ${q.name}`}>
+      <BookOpen size={16} aria-hidden="true" /> Open fight guide
+      <ArrowRight size={16} aria-hidden="true" />
+    </Link>}
   </article>;
 }
