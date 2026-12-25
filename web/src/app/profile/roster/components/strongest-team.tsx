@@ -26,9 +26,9 @@ import {
   collectivePoints,
   estimateRank,
   type Candidate,
-  type Ranks,
   type Ratings,
 } from "@/lib/strongest-team/model";
+import type { CollectiveChange, CollectiveSettings } from "@/lib/strongest-team/settings";
 import { search, shortlist, type Picks, type Result } from "@/lib/strongest-team/search";
 import type { ProfileRosterEntry } from "../types";
 import { CLASS_ICONS } from "../constants";
@@ -79,12 +79,42 @@ function useTeams(pool: Candidate[], locked: number) {
 export default function StrongestTeam({
   roster,
   prestige,
+  playerId,
+  initialCollectives = { enabled: true, overrides: {} },
 }: {
   roster: ProfileRosterEntry[];
   prestige: Ratings;
+  playerId: string;
+  initialCollectives?: CollectiveSettings;
 }) {
-  const [overrides, setOverrides] = useCollectionState<Ranks>("teamRanks", {});
-  const [below, setBelow] = useCollectionState("teamLocked", false);
+  const [settings, setSettings] = useCollectionState("teamCollectives", initialCollectives);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState("");
+  const { overrides } = settings;
+  const below = !settings.enabled;
+
+  async function saveCollectives(change: CollectiveChange) {
+    if (saving) return;
+    setSaving(true);
+    setSaveError("");
+    try {
+      const response = await fetch("/api/profile/roster/collectives", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ playerId, change }),
+      });
+      if (response.status === 409) {
+        setSaveError("Your active profile changed. Refresh before editing ranks.");
+        return;
+      }
+      if (!response.ok) throw new Error("Save failed");
+      setSettings(await response.json());
+    } catch {
+      setSaveError("Couldn’t save Class Collectives. Please try again.");
+    } finally {
+      setSaving(false);
+    }
+  }
   const [picks, setPicks] = useCollectionState<Picks>("teamLocks", {});
   const [selection, setSelection] = useState<{ result: Result; index: number }>();
   const totals = useMemo(() => collectivePoints(roster), [roster]);
@@ -120,7 +150,7 @@ export default function StrongestTeam({
           <div className={s.row}>
             <DialogTitle>Class Collectives</DialogTitle>
             {count > 0 && !below && (
-              <button className={s.reset} aria-label="Reset to auto" onClick={() => setOverrides({})}>
+              <button className={s.reset} aria-label="Reset to auto" disabled={saving} onClick={() => saveCollectives({ reset: true })}>
                 <RotateCcw />
                 Reset
               </button>
@@ -131,14 +161,15 @@ export default function StrongestTeam({
           </div>
           <div className={s.scroll}>
             <DialogDescription>
-              Ranks use your full roster. Tap a class to adjust its rank.
+              Tap a class to change its rank. Changes save to this profile.
             </DialogDescription>
             <button
               className={s.bonuses}
               role="switch"
               aria-checked={!below}
               aria-label="Use class bonuses"
-              onClick={() => setBelow(!below)}
+              disabled={saving}
+              onClick={() => saveCollectives({ enabled: below })}
             >
               <span>
                 Use class bonuses
@@ -172,14 +203,12 @@ export default function StrongestTeam({
                     <small>{fmt(points)} pts</small>
                     <select
                       aria-label={title + " active rank"}
-                      disabled={below}
+                      disabled={below || saving}
                       value={below ? "0" : (manual ?? "")}
-                      onChange={(e) => {
-                        const next = { ...overrides };
-                        if (e.target.value === "") delete next[cls];
-                        else next[cls] = Number(e.target.value);
-                        setOverrides(next);
-                      }}
+                      onChange={(e) => saveCollectives({
+                        className: cls,
+                        rank: e.target.value === "" ? null : Number(e.target.value),
+                      })}
                     >
                       <option value="">
                         Auto · {auto.estimated ? "Ranks " + auto.min + "–" + auto.max : "Rank " + auto.rank}
@@ -196,18 +225,20 @@ export default function StrongestTeam({
               })}
             </div>
           </div>
+          {saveError && <p className={s.saveError} role="alert">{saveError}</p>}
           <div className={s.bottom}>
             <span aria-live="polite">
               <small>Estimated team PI</small>
               {!result ? "Comparing…" : best ? fmt(best.total) : "Too few champions"}
             </span>
-            <DialogClose>
+            <DialogClose disabled={saving}>
               <Check />
-              Done
+              {saving ? "Saving…" : "Done"}
             </DialogClose>
           </div>
         </DialogContent>
       </Dialog>
+      {saveError && <p className={s.saveError}>{saveError}</p>}
       <div className={s.layout} aria-busy={!result}>
         {!result ? (
           <div className={s.empty} role="status">

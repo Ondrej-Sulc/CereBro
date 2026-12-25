@@ -3,6 +3,7 @@
 import { useState, useMemo, forwardRef, HTMLAttributes, useCallback, useEffect, useTransition, useRef, type ReactNode } from "react";
 import { ChampionClass } from "@prisma/client";
 import { useToast } from "@/hooks/use-toast";
+import type { CollectiveSettings } from "@/lib/strongest-team/settings";
 import { ascensionEligibilityHref } from "@/lib/roster-ascension-filter";
 import { useAscensionEligibilityFilter } from "@/hooks/use-ascension-eligibility-filter";
 import { useChampionScopeFilter } from "@/hooks/use-champion-scope-filter";
@@ -158,6 +159,7 @@ interface RosterViewProps {
   initialLimit: number;
   initialShowInsights?: boolean;
   initialStrongestTeam?: boolean;
+  initialCollectives?: CollectiveSettings;
   initialShowUnowned?: boolean;
   initialInsightTab: PrestigeInsightTab;
   initialGlobalPrestigeOptions: GlobalPrestigeListOptions;
@@ -203,6 +205,7 @@ export function RosterView({
   initialTags, initialAbilityCategories, initialAbilities, initialImmunities, initialLimit,
   initialShowInsights = false,
   initialStrongestTeam = false,
+  initialCollectives,
   initialShowUnowned = true,
   initialInsightTab,
   initialGlobalPrestigeOptions,
@@ -749,8 +752,8 @@ export function RosterView({
         </>
       )}
 
-      {personalTeam && mode === "team" && (
-        <StrongestTeam roster={roster} prestige={prestigeMap} />
+      {personalTeam && mode === "team" && player && (
+        <StrongestTeam roster={roster} prestige={prestigeMap} playerId={player.id} initialCollectives={initialCollectives} />
       )}
       {mode === "roster" && (
         <>

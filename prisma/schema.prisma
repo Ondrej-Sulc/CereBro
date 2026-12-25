@@ -489,6 +489,7 @@ model Player {
   createdQuestPlans  QuestPlan[]                 @relation("QuestCreator")
   roster             Roster[]
   attackPreferences  PlayerAttackPreference[]
+  collectiveSettings PlayerCollectiveSettings?
   relics             PlayerRelic[]
   uploadTokens       UploadToken[]
   encounterVideos    QuestEncounterVideo[]
@@ -673,6 +674,19 @@ model Roster {
   @@unique([playerId, championId, stars])
   @@index([playerId])
   @@index([championId])
+}
+
+// A null rank follows the roster. Zero explicitly disables that class.
+model PlayerCollectiveSettings {
+  playerId String @id
+  enabled  Boolean @default(true)
+  cosmic   Int?
+  tech     Int?
+  mutant   Int?
+  skill    Int?
+  science  Int?
+  mystic   Int?
+  player   Player @relation(fields: [playerId], references: [id], onDelete: Cascade)
 }
 
 model PlayerAttackPreference {
