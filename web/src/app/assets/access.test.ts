@@ -100,6 +100,22 @@ describe("unreleased asset library", () => {
     expect(invalid.body).toBeNull();
   });
 
+  it("serves JPEG originals with PNG previews and rejects swapped formats", async () => {
+    const jpeg = items.find(item => item.format === "JPEG")!;
+    const read = (variant: string, type: string) => {
+      mocks.serve.mockResolvedValueOnce(new Response(null, { headers: { "content-type": type } }));
+      return catalogImage(new Request(baseUrl + "?download=1"), {
+        params: Promise.resolve({ id: jpeg.id, variant }),
+      });
+    };
+    const download = await read("original", "image/jpeg");
+    expect(download.headers.get("content-disposition")).toMatch(/^attachment; filename=".*\.jpg"$/);
+    const preview = await read("preview", "image/png");
+    expect(preview.headers.get("content-disposition")).toMatch(/\.png"$/);
+    expect((await read("original", "image/png")).status).toBe(404);
+    expect((await read("preview", "image/jpeg")).status).toBe(404);
+  });
+
   it("allows a verified global admin and rechecks every request after revocation", async () => {
     expect(await AssetsPage()).toBeTruthy();
     for (const response of await requests()) {

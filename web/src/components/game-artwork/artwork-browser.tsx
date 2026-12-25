@@ -53,8 +53,8 @@ export function ArtworkBrowser({ items, admin, popular = [] }: { items?: Catalog
   const path = catalog ? "/assets" : "/assets/library";
   const searchParams = useSearchParams();
   const query = new URLSearchParams();
-  for (const key of filterKeys) {
-    if (catalog && ["evidence", "kind", "source", "category", "background", "pageSize"].includes(key)) continue;
+  for (const key of catalog ? [...filterKeys, "format"] : filterKeys) {
+    if (catalog && ["evidence", "kind", "source", "category", "pageSize"].includes(key)) continue;
     for (const value of searchParams.getAll(key)) query.append(key, value);
   }
   const queryString = query.toString();
@@ -151,7 +151,7 @@ export function ArtworkBrowser({ items, admin, popular = [] }: { items?: Catalog
     }
   }, [result, path, loading, error]);
   const appliedFilters = [
-    ["background", "Background"], ["kind", "Kind"], ["evidence", "Evidence"], ["source", "Source"],
+    ["background", "Background"], ["format", "Format"], ["kind", "Kind"], ["evidence", "Evidence"], ["source", "Source"],
     ["category", "Path"], ["minWidth", "Min width"], ["maxWidth", "Max width"],
     ["minHeight", "Min height"], ["maxHeight", "Max height"],
   ].filter(([key]) => query.get(key));
@@ -206,11 +206,16 @@ export function ArtworkBrowser({ items, admin, popular = [] }: { items?: Catalog
       </div>
       <div id="artwork-filters" hidden={!advanced} key={resetKey + ":" + filterString.toString()}>
         <div className={styles.advancedGrid}>
-          {!catalog && <><label>Background<select name="background" defaultValue={searchParams.get("background") ?? ""}>
+          <label>Background<select name="background" defaultValue={searchParams.get("background") ?? ""}>
             <option value="">Any background</option>
             <option value="transparent">Transparent</option>
             <option value="opaque">Opaque</option>
           </select></label>
+          {catalog ? <label>Format<select name="format" defaultValue={searchParams.get("format") ?? ""}>
+            <option value="">All formats</option>
+            <option value="PNG">PNG</option>
+            <option value="JPEG">JPEG</option>
+          </select></label> : <>
           <label>Kind<select name="kind" defaultValue={searchParams.get("kind") ?? ""}><option value="">All kinds</option><option value="texture">Texture</option><option value="sprite">Sprite</option><option value="loose">Loose image</option></select></label>
           <label>Evidence<select name="evidence" defaultValue={searchParams.get("evidence") ?? ""}><option value="">Any evidence</option><option value="registry">Exact registry use</option><option value="native-id">Native champion ID</option><option value="hint">Hints / unclassified only</option></select></label><label>Source<FacetSelect name="source" initialValue={searchParams.get("source") ?? ""} options={result?.sources ?? []} emptyLabel="All sources" /></label><label>Path category<FacetSelect name="category" initialValue={searchParams.get("category") ?? ""} options={result?.categories ?? []} emptyLabel="All categories" /></label></>}
           <fieldset><legend>Native width (px)</legend><div className={styles.range}>{["minWidth", "maxWidth"].map((key, i) => <label key={key}><span className={styles.srOnly}>{i ? "Maximum width" : "Minimum width"}</span><input name={key} type="number" min={i ? 1 : 0} max={32768} placeholder={i ? "Max" : "Min"} defaultValue={searchParams.get(key) ?? ""} /></label>)}</div></fieldset>
@@ -242,7 +247,7 @@ export function ArtworkBrowser({ items, admin, popular = [] }: { items?: Catalog
         <ChevronDown size={18} aria-hidden="true" />
         <select value={selectedFamily} aria-label="All artwork categories" onChange={event => chooseFamily(event.target.value)}>
           <option value="">All art</option>
-          {result.families.map(family => <option key={family.id} value={family.id}>{family.label}</option>)}
+          {result.families.map(family => <option key={family.id} value={family.id}>{family.label}{catalog && ` · ${family.count}`}</option>)}
         </select>
       </label>
     </div>}

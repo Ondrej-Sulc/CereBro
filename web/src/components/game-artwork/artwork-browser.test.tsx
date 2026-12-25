@@ -134,12 +134,12 @@ it("offers original and smaller PNGs, copy fallback and no internal evidence", a
   const dialog = document.querySelector('[role="dialog"]')!;
   expect(dialog.textContent).not.toContain("hashes");
   expect(dialog.querySelector("a")?.getAttribute("href")).toBe("/api/asset-catalog/" + curated[0].id + "/original?download=1");
-  const sizes = dialog.querySelector<HTMLSelectElement>('[aria-label="PNG size"]')!;
+  const sizes = dialog.querySelector<HTMLSelectElement>('[aria-label="Image size"]')!;
   expect([...sizes.options].map(option => option.value)).toEqual(["0", "128", "64"]);
   const copy = [...dialog.querySelectorAll("button")].find(button => button.textContent?.includes("Copy image"))!;
   vi.stubGlobal("ClipboardItem", undefined);
   await act(async () => copy.click());
-  expect(dialog.textContent).toContain("Download the PNG instead");
+  expect(dialog.textContent).toContain("Download the image instead");
   expect(fetch).not.toHaveBeenCalled();
 });
 
@@ -193,10 +193,31 @@ it("resizes to the selected long edge, keeps the aspect ratio and downloads a PN
   vi.stubGlobal("URL", class extends URL { static createObjectURL() { return "blob:png"; } });
   await act(async () => root.render(<ArtworkBrowser items={[item]} />));
   const dialog = document.querySelector('[role="dialog"]')!;
-  const sizes = dialog.querySelector<HTMLSelectElement>('[aria-label="PNG size"]')!;
+  const sizes = dialog.querySelector<HTMLSelectElement>('[aria-label="Image size"]')!;
   await act(async () => { sizes.value = "128"; sizes.dispatchEvent(new Event("change", { bubbles: true })); });
   const save = [...dialog.querySelectorAll("button")].find(button => button.textContent?.includes("Download PNG"))!;
   await act(async () => save.click());
   expect(drawImage).toHaveBeenCalledWith(expect.anything(), 0, 0, 128, 64);
   expect(filename).toBe("Doctor-Doom-renders-128x64.png");
+});
+
+it("offers the original JPEG and converts it to PNG for the clipboard", async () => {
+  const item = { ...curated[0], format: "JPEG", width: 2400, height: 1200 };
+  window.history.replaceState(null, "", "/assets?format=JPEG&background=opaque&asset=" + item.id);
+  const write = vi.fn().mockResolvedValue(undefined);
+  const png = new Blob(["png"], { type: "image/png" });
+  vi.stubGlobal("navigator", Object.create(window.navigator, { clipboard: { value: { write } } }));
+  vi.stubGlobal("ClipboardItem", class { constructor(public data: Record<string, Promise<Blob>>) {} });
+  vi.stubGlobal("Image", class { decode() { return Promise.resolve(); } });
+  const drawImage = vi.fn();
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({ drawImage } as unknown as CanvasRenderingContext2D);
+  vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation(callback => callback(png));
+  await act(async () => root.render(<ArtworkBrowser items={[item, curated[1]]} />));
+  expect(container.querySelectorAll('button[aria-label^="Inspect"]')).toHaveLength(1);
+  const dialog = document.querySelector('[role="dialog"]')!;
+  expect(dialog.querySelector("a")?.textContent).toContain("Download JPEG");
+  const copy = [...dialog.querySelectorAll("button")].find(button => button.textContent?.includes("Copy image"))!;
+  await act(async () => copy.click());
+  expect(drawImage).toHaveBeenCalledWith(expect.anything(), 0, 0, 2400, 1200);
+  expect(await write.mock.calls[0][0][0].data["image/png"]).toBe(png);
 });

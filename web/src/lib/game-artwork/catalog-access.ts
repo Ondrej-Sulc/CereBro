@@ -15,7 +15,8 @@ export async function serveCatalogImage(request: Request, id: string, variant: s
   const item = reviewed.get(id);
   if (!item || (variant !== "preview" && variant !== "original")) return new Response(null, { status: 404, headers });
   const response = await serveArtwork(request, item.id, variant);
-  if (response.status !== 304 && (!response.ok || response.headers.get("content-type") !== "image/png")) {
+  const jpeg = variant === "original" && item.format === "JPEG";
+  if (response.status !== 304 && (!response.ok || response.headers.get("content-type") !== (jpeg ? "image/jpeg" : "image/png"))) {
     await response.body?.cancel();
     return new Response(null, { status: response.ok ? 404 : response.status, headers });
   }
@@ -26,7 +27,7 @@ export async function serveCatalogImage(request: Request, id: string, variant: s
     popularArtwork.record(item.name);
   }
   const name = item.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/-$/, "");
-  response.headers.set("Content-Disposition", `${download ? "attachment" : "inline"}; filename="${name}-${item.family}.png"`);
+  response.headers.set("Content-Disposition", `${download ? "attachment" : "inline"}; filename="${name}-${item.family}.${jpeg ? "jpg" : "png"}"`);
   response.headers.set("Cache-Control", headers["Cache-Control"]);
   response.headers.append("Vary", "Cookie");
   return response;

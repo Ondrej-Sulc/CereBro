@@ -59,12 +59,15 @@ const features = [
   { family: "renders", names: ["Venom", "Doctor Doom", "Spider-Man (Miles Morales)"] },
   { family: "crystals", names: ["Mythic Nexus Crystal", "Grandmaster Nexus Crystal", "Gold and ISO-8 Crystal"] },
   { family: "portraits", names: ["Storm", "Hulk", "Black Cat"] },
+  { family: "backgrounds", names: ["Asgard"] },
+  { family: "relics", names: ["Venom · Relic", "Hulk · Relic", "Thor · Relic"] },
+  { family: "story", names: ["Act 9 Chapter 4 · Panel 2"] },
 ];
 
 export function Highlights({ catalog, browse, search, popular }: {
   catalog: Catalog; popular: string[]; browse: (family: string) => void; search: (term: string) => void;
 }) {
-  const suggestions = popular.length ? popular : ["Doctor Doom", "Spider-Man", "Nexus", "Units", "Revive"];
+  const suggestions = popular.length ? popular : ["Doctor Doom", "Spider-Man", "Wallpaper", "Nexus", "ISO-8"];
   const cards = [...catalog.byId.values()];
   return <>
     <div className={styles.shortcuts}>
@@ -114,8 +117,8 @@ export function CreatorTools({ card, tools }: { card: Card; tools: Tools }) {
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("");
   const longest = Math.max(card.width, card.height);
-  const sizes = [0, ...[512, 256, 128, 64].filter(n => n < longest)];
-  const dimensions = (n: number) => [card.width, card.height].map(v => Math.round(v * (n || longest) / longest));
+  const sizes = [0, ...[2048, 1024, 512, 256, 128, 64].filter(n => n < longest)];
+  const dimensions = (n: number) => [card.width, card.height].map(v => Math.max(1, Math.round(v * (n || longest) / longest)));
   const [width, height] = dimensions(size);
   const original = `/api/asset-catalog/${card.id}/original`;
   async function exportImage(copy: boolean) {
@@ -123,10 +126,10 @@ export function CreatorTools({ card, tools }: { card: Card; tools: Tools }) {
     setStatus("");
     try {
       if (copy && (!navigator.clipboard?.write || typeof ClipboardItem === "undefined")) {
-        setStatus("Image copying isn’t supported here. Download the PNG instead.");
+        setStatus("Image copying isn’t supported here. Download the image instead.");
         return;
       }
-      const blob = size ? resizedPng(original, width, height) : fetch(original).then(response => {
+      const blob = size > 0 || card.format === "JPEG" ? resizedPng(original, width, height) : fetch(original).then(response => {
         if (!response.ok || response.headers.get("content-type") !== "image/png") throw new Error();
         return response.blob();
       });
@@ -150,12 +153,12 @@ export function CreatorTools({ card, tools }: { card: Card; tools: Tools }) {
   return <>
     <div className={styles.exports}>
       <SaveButton tools={tools} card={card} />
-      <select aria-label="PNG size" disabled={busy} value={size} onChange={event => { setSize(Number(event.target.value)); setStatus(""); }}>
+      <select aria-label="Image size" disabled={busy} value={size} onChange={event => { setSize(Number(event.target.value)); setStatus(""); }}>
         {sizes.map(n => <option key={n} value={n}>{!n && "Original · "}{dimensions(n).join(" × ")}</option>)}
       </select>
       <button disabled={busy} onClick={() => exportImage(true)}>{status === "Image copied" ? <Check size={16}/> : <Copy size={16}/>} Copy image</button>
       {size ? <button className={styles.primary} disabled={busy} onClick={() => exportImage(false)}><ArrowDownToLine size={16}/>Download PNG</button>
-        : <a className={styles.primary} href={original + "?download=1"} download><ArrowDownToLine size={16}/>Download PNG</a>}
+        : <a className={styles.primary} href={original + "?download=1"} download><ArrowDownToLine size={16}/>Download {card.format}</a>}
     </div>
     <p role="status" className={styles.toolStatus}>{status || (tools.temporary ? "Favorites are temporary on this device." : "Favorites are saved in this browser.")}</p>
   </>;

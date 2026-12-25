@@ -19,23 +19,25 @@ The website passes only the reviewed records in `curated.json` to the curated
 browser. Search, filters, counts, favorites and detail links operate locally on
 those records. The only image route for this view is
 `/api/asset-catalog/[id]/[variant]`. Every GET and HEAD request checks the
-same list before opening a file or contacting the private reader. Only PNG
-previews and originals are supported. An unknown ID never falls back to the
+same list before opening a file or contacting the private reader. Previews are PNG. Originals must match
+the PNG or JPEG format declared by the catalog. An unknown ID never falls back to the
 internal catalog. Removing a record from the list removes its download, too.
 
 Review new IDs individually against the frozen library before adding them.
 Check the thumbnail, original, display name and intended category. Include
-only the ID, public title, family, dimensions and byte count. Keep materials,
+only the ID, public title, family, dimensions, byte count and image metadata.
+The default is a transparent PNG. Set `format` to `"JPEG"` for opaque JPEGs
+and `transparent` to `false` for opaque PNGs. Keep materials,
 unreleased art, paths, alias metadata and extraction evidence out. The
 curated tests check public fields and the frozen projection. Verify files
 against the deployed snapshot before enabling access.
 
-The featured artwork uses three named thumbnails per collection. Suggested
+Featured collections use named thumbnails from the catalog. Suggested
 searches give way to popular catalog names after five successful opens from
 search over seven UTC days. The per-worker counters reset on restart. They
 store catalog names and counts only. Favorites live in the current browser
-and fall back to memory if storage is unavailable. The size selector applies
-to copying and downloading. Smaller PNGs keep the original proportions and
+and fall back to memory if storage is unavailable. Original downloads preserve the source encoding.
+Clipboard copies use PNG, including for JPEG sources. Smaller PNGs keep the original proportions and
 transparency. Copy needs browser image clipboard support and a secure context.
 
 ## Full library storage and runtime

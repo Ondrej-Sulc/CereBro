@@ -7,17 +7,21 @@ import items from "./curated.json";
 const catalog = prepareCatalog(items);
 const search = (query: string, saved: string[] = []) => catalog.search(query, saved);
 
-it("uses unique, explicitly reviewed PNGs with only public fields", () => {
+it("uses unique, explicitly reviewed images with only public fields", () => {
   const projection = JSON.parse(readFileSync("web/src/lib/game-artwork/generated/discovery-v1.json", "utf8"));
   const reference = new Map(projection.assets.map((item: { id: string }) => [item.id, item]));
   expect(catalog.byId.size).toBe(items.length);
   for (const item of items) {
-    expect(Object.keys(item).sort()).toEqual(["bytes", "family", "height", "id", "name", "width"]);
+    const card = catalog.byId.get(item.id)!;
+    expect(Object.keys(item).sort()).toEqual([
+      "bytes", "family", ...(card.format === "JPEG" ? ["format"] : []), "height", "id", "name",
+      ...(card.format === "PNG" && !card.transparent ? ["transparent"] : []), "width",
+    ]);
     expect(item.id).toMatch(/^[a-f0-9]{64}$/);
-    expect(item.name).not.toMatch(/\.png|assetbundle|[a-f0-9]{32}/i);
+    expect(item.name).not.toMatch(/\.(png|jpe?g)|assetbundle|[a-f0-9]{32}/i);
     expect(Object.hasOwn(collections, item.family)).toBe(true);
     expect(reference.get(item.id)).toMatchObject({
-      width: item.width, height: item.height, format: "PNG", transparent: true,
+      width: item.width, height: item.height, format: card.format, transparent: card.transparent,
     });
   }
   expect(search("family=materials").total).toBe(0);
@@ -30,9 +34,23 @@ it("finds portraits separately from renders and understands common player terms"
   expect(search("q=spiderman+miles&family=portraits").total).toBe(1);
   expect(search("q=oml&family=renders").items[0].name).toBe("Old Man Logan");
   expect(search("q=t4a").items[0].name).toBe("Tier 4 Alpha Catalyst");
-  expect(search("q=iso8").items[0].name).toBe("Gold and ISO-8 Crystal");
+  expect(search("q=iso8&family=crystals").items.map(card => card.name)).toContain("Gold and ISO-8 Crystal");
   expect(search("q=units").items[0].name).toBe("Units");
   expect(search("family=portraits&minWidth=300").total).toBe(0);
+});
+
+it("filters by original format and background, including opaque PNGs", () => {
+  const count = (query: string) => search(query).total;
+  expect(count("format=JPEG")).toBeGreaterThan(0);
+  expect(count("format=PNG&background=opaque")).toBeGreaterThan(0);
+  expect(count("format=JPEG&background=transparent")).toBe(0);
+  expect(count("background=transparent") + count("background=opaque")).toBe(items.length);
+  expect(count("format=JPEG") + count("format=PNG")).toBe(items.length);
+  expect(search("q=wallpaper&format=JPEG&minWidth=1920").items).toContainEqual(
+    expect.objectContaining({ name: "Phoenix Inferno", family: "backgrounds", transparent: false }),
+  );
+  expect(count("family=videos&q=bastion")).toBeGreaterThan(0);
+  expect(count("family=relics&q=venom")).toBeGreaterThan(0);
 });
 
 it("restricts favorites, counts, and all pages to the reviewed catalog", () => {
