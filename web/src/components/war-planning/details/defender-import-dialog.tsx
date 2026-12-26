@@ -1,5 +1,7 @@
 "use client";
 
+import { ScreenshotScanner } from "@/components/screenshot-scanner";
+
 import { useEffect, useRef, useState, type ClipboardEvent } from "react";
 import { useRouter } from "next/navigation";
 import { AlertCircle, Check, ChevronDown, Gift, ImagePlus, ImageUp, Images, Loader2, ScanLine, ScanSearch } from "lucide-react";
@@ -244,7 +246,12 @@ export function DefenderImportDialog({ warId, battlegroup, accessMode, champions
         {error && <p className="mx-4 mb-3 rounded-md border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-200 sm:mx-6" role="alert">{error}</p>}
         {!preview || !rows.length ? (
           <div className="min-h-0 overflow-y-auto px-4 pb-5 sm:px-6">
-            {preview ? (
+            {busy === "scan" ? (
+              <div className="mb-5 space-y-3">
+                <ScreenshotScanner kind="defenders" source={files[0]} />
+                <p className="text-center text-sm text-slate-300" role="status">Reading node numbers and comparing portraits…</p>
+              </div>
+            ) : preview ? (
               <div role="status" className="mb-5 flex items-start gap-3 rounded-xl border border-amber-400/25 bg-amber-400/[.06] p-4">
                 <ScanSearch aria-hidden="true" className="mt-0.5 size-6 shrink-0 text-amber-300" />
                 <div>
@@ -271,16 +278,11 @@ export function DefenderImportDialog({ warId, battlegroup, accessMode, champions
                 }}
               >
                 <div className="grid size-12 place-items-center rounded-2xl bg-indigo-400/15 text-indigo-200">
-                  {busy === "scan" ? <Loader2 aria-hidden="true" className="size-6 animate-spin" />
-                    : files.length ? <Check aria-hidden="true" className="size-6" /> : <ImagePlus aria-hidden="true" className="size-6" />}
+                  {files.length ? <Check aria-hidden="true" className="size-6" /> : <ImagePlus aria-hidden="true" className="size-6" />}
                 </div>
                 <div>
                   <p className="font-semibold">{files.length ? `${fileCount} added` : "Add war map screenshots"}</p>
-                  {busy === "scan" ? (
-                    <p className="mt-1 text-sm text-slate-400" role="status">Reading node numbers and comparing portraits…</p>
-                  ) : (
-                    <p className="mt-1 text-xs text-slate-400">Landscape PNG, JPEG or WebP · Up to {WAR_DEFENSE_SCREENSHOT_LIMIT} images</p>
-                  )}
+                  <p className="mt-1 text-xs text-slate-400">Landscape PNG, JPEG or WebP · Up to {WAR_DEFENSE_SCREENSHOT_LIMIT} images</p>
                 </div>
                 <Button type="button" variant={files.length ? "outline" : "default"}
                   className={files.length ? "border-slate-700 bg-slate-900" : "bg-indigo-600 text-white hover:bg-indigo-500"}

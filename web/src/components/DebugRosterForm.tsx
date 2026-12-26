@@ -1,5 +1,7 @@
 "use client";
 
+import { ScreenshotScanner } from "@/components/screenshot-scanner";
+
 import { useState, useEffect, useCallback, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -269,6 +271,7 @@ export function DebugRosterForm({ shared = [] }: { shared?: DiagnosticSummary[] 
             </div>
           </form>
 
+          {loading && <ScreenshotScanner kind="roster" source={queue.find(item => "file" in item)?.file} />}
           {statusMessage && (
             <p role="status" className="text-center text-slate-400 mt-4">{statusMessage}</p>
           )}

@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import * as Dialog from "@radix-ui/react-dialog";
 import { Label } from "@/components/ui/label";
 import {
     Select,
@@ -12,10 +12,9 @@ import {
     SelectTrigger,
     SelectValue,
 } from "@/components/ui/select";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Loader2, Upload, X, ImagePlus, Cpu } from "lucide-react";
+import { ChevronDown, ImagePlus, Images, Infinity as InfinityIcon, Languages, LayoutGrid, ScanLine, Swords, X } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { motion, AnimatePresence } from "framer-motion";
+import { ScreenshotScanner } from "./screenshot-scanner";
 import Image from "next/image";
 import { Progress } from "@/components/ui/progress";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -50,7 +49,7 @@ export interface RosterScreenshotQuotaSummary {
 
 interface RosterUpdateFormProps {
     targetPlayerId?: string;
-    /** When true, strips the outer Card/max-w wrapper for embedding inside another container */
+    /** Use tighter spacing for embeds in a player roster. */
     compact?: boolean;
     quota?: RosterScreenshotQuotaSummary | null;
 }
@@ -104,6 +103,7 @@ export function RosterUpdateForm({ targetPlayerId, compact = false, quota: initi
         return issue ? [`Image ${index + 1}: ${issue}`] : [];
     });
 
+    const [previewIndex, setPreviewIndex] = useState(0);
     const [uploadProgress, setUploadProgress] = useState(0);
     const [statusMessage, setStatusMessage] = useState("");
     const previewUrlsRef = useRef<string[]>([]);
@@ -163,12 +163,13 @@ export function RosterUpdateForm({ targetPlayerId, compact = false, quota: initi
         setResult(null);
         setFiles(prev => prev.filter((_, i) => i !== index));
         URL.revokeObjectURL(previews[index]);
+        previewUrlsRef.current.splice(index, 1);
         setPreviews(prev => prev.filter((_, i) => i !== index));
     };
 
     const clearFiles = () => {
         previews.forEach(url => URL.revokeObjectURL(url));
-        previewUrlsRef.current = [];
+        previewUrlsRef.current.length = 0;
         setFiles([]);
         setPreviews([]);
         setImageIssues({});
@@ -178,6 +179,7 @@ export function RosterUpdateForm({ targetPlayerId, compact = false, quota: initi
         if (!quota) return;
         setResult(null);
         previews.slice(quota.remaining).forEach(url => URL.revokeObjectURL(url));
+        previewUrlsRef.current.splice(quota.remaining);
         setPreviews(previews.slice(0, quota.remaining));
         setFiles(files.slice(0, quota.remaining));
     };
@@ -189,48 +191,28 @@ export function RosterUpdateForm({ targetPlayerId, compact = false, quota: initi
         }
     };
 
-    const compressImage = (file: File): Promise<Blob> => {
+    // Reuse the local preview URL instead of allocating a second base64 copy.
+    const compressImage = (source: string): Promise<Blob> => {
         return new Promise((resolve, reject) => {
             const img = document.createElement("img");
-            const reader = new FileReader();
-            reader.onload = (e) => {
-                img.onload = () => {
-                    const canvas = document.createElement("canvas");
-                    let width = img.width;
-                    let height = img.height;
-
-                    // Max dimension 2560px (good balance for OCR)
-                    const MAX_DIMENSION = 2560;
-                    if (width > height) {
-                        if (width > MAX_DIMENSION) {
-                            height *= MAX_DIMENSION / width;
-                            width = MAX_DIMENSION;
-                        }
-                    } else {
-                        if (height > MAX_DIMENSION) {
-                            width *= MAX_DIMENSION / height;
-                            height = MAX_DIMENSION;
-                        }
-                    }
-
-                    canvas.width = width;
-                    canvas.height = height;
-                    const ctx = canvas.getContext("2d");
-                    if (!ctx) {
-                        reject(new Error("Could not get canvas context"));
-                        return;
-                    }
-                    ctx.drawImage(img, 0, 0, width, height);
-                    canvas.toBlob((blob) => {
-                        if (blob) resolve(blob);
-                        else reject(new Error("Compression failed"));
-                    }, "image/jpeg", 0.85); // 0.85 quality JPEG
-                };
-                img.onerror = () => reject(new Error(ROSTER_IMAGE_UNREADABLE));
-                img.src = e.target?.result as string;
+            img.onload = () => {
+                const canvas = document.createElement("canvas");
+                const scale = Math.min(1, 2560 / Math.max(img.width, img.height));
+                canvas.width = img.width * scale;
+                canvas.height = img.height * scale;
+                const ctx = canvas.getContext("2d");
+                if (!ctx) {
+                    reject(new Error("Could not get canvas context"));
+                    return;
+                }
+                ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+                canvas.toBlob(blob => {
+                    if (blob) resolve(blob);
+                    else reject(new Error("Compression failed"));
+                }, "image/jpeg", 0.85);
             };
-            reader.onerror = () => reject(new Error(ROSTER_IMAGE_UNREADABLE));
-            reader.readAsDataURL(file);
+            img.onerror = () => reject(new Error(ROSTER_IMAGE_UNREADABLE));
+            img.src = source;
         });
     };
 
@@ -238,6 +220,7 @@ export function RosterUpdateForm({ targetPlayerId, compact = false, quota: initi
         e.preventDefault();
         if (files.length === 0 || overLimit || issues.length || loading) return;
 
+        setPreviewIndex(0);
         setLoading(true);
         setResult(null);
         setUploadProgress(0);
@@ -268,19 +251,20 @@ export function RosterUpdateForm({ targetPlayerId, compact = false, quota: initi
         try {
             // Compress/Convert all images
             for (let i = 0; i < files.length; i++) {
-                setStatusMessage(`Processing image ${i + 1} of ${files.length}...`);
-                const compressedBlob = await compressImage(files[i]);
+                setPreviewIndex(i);
+                setStatusMessage(`Preparing screenshot ${i + 1} of ${files.length}...`);
+                const compressedBlob = await compressImage(previews[i]);
                 formData.append("images", compressedBlob, files[i].name.replace(/\.[^/.]+$/, "") + ".jpg");
             }
 
-            setStatusMessage("Uploading...");
+            setStatusMessage("Uploading screenshots…");
 
             const response = await axios.post<RosterUpdateResponse>("/api/profile/roster/update", formData, {
                 onUploadProgress: (progressEvent) => {
                     const percentCompleted = Math.round((progressEvent.loaded * 100) / (progressEvent.total || 1));
                     setUploadProgress(percentCompleted);
                     if (percentCompleted === 100) {
-                        setStatusMessage("Analyzing roster... (this may take a moment)");
+                        setStatusMessage("Matching champions and reading their stats…");
                     }
                 },
             });
@@ -342,353 +326,235 @@ export function RosterUpdateForm({ targetPlayerId, compact = false, quota: initi
     };
 
     const quotaStatus = quota && !overLimit ? (
-        <Alert className="border-sky-900/50 bg-sky-950/20 text-sky-100">
-            <AlertTitle>
-                {quota.unlimitedReason ? "Screenshot Uploads Unlocked" : "Monthly Screenshot Limit"}
-            </AlertTitle>
-            <AlertDescription>
+        <details className="group border-t border-slate-800 text-sm text-slate-400">
+            <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 pt-2 [&::-webkit-details-marker]:hidden">
                 {quota.unlimitedReason ? (
-                    <p className="mt-1 text-sm text-sky-200/80">
-                        {quota.unlimitedReason === "alliance_unlocked"
-                            ? "Your alliance has unlocked roster screenshot uploads from support in the last 30 days."
-                            : quota.unlimitedReason === "personal_lifetime_supporter"
-                                ? "Your lifetime support unlocks roster screenshot uploads."
-                                : "Your supporter status unlocks roster screenshot uploads."}
-                    </p>
+                    <><InfinityIcon aria-hidden size={19} className="text-teal-300" /> Unlimited screenshots</>
                 ) : (
-                    <div className="mt-1 space-y-1 text-sm text-sky-200/80">
-                        <p>
-                            You have used {quota.used}/{quota.limit} screenshots this month, with {quota.remaining} remaining.
-                        </p>
-                        <p>
-                            Resets{quota.resetAt && <> on <LocalDate value={quota.resetAt} /></>}.
-                            {quota.checkoutPreviewOnly ? " Live screenshot checkout is disabled on beta." : (
-                                <>
-                                    {" "}
-                                    <Link href={quota.supportUrl} target="_blank" rel="noopener noreferrer" className="font-semibold underline underline-offset-4">
-                                        Support CereBro
-                                    </Link>
-                                    {" "}A contribution unlocks uploads this month. €10 in lifetime support unlocks them permanently. Alliance members can also share the €25 support goal.
-                                </>
-                            )}
-                        </p>
-                    </div>
+                    <><Images aria-hidden size={16} /> {quota.remaining} of {quota.limit} free screenshots left this month</>
                 )}
-            </AlertDescription>
-        </Alert>
+                <ChevronDown aria-hidden size={16} className="ml-auto shrink-0 group-open:rotate-180" />
+            </summary>
+            {quota.unlimitedReason ? (
+                <p className="pb-2">
+                    {quota.unlimitedReason === "alliance_unlocked"
+                        ? "Your alliance has unlocked roster screenshot uploads from support in the last 30 days."
+                        : quota.unlimitedReason === "personal_lifetime_supporter"
+                            ? "Your lifetime support unlocks roster screenshot uploads."
+                            : "Your supporter status unlocks roster screenshot uploads."}
+                </p>
+            ) : (
+                <div className="space-y-1 pb-2">
+                    <p>You’ve used {quota.used} of {quota.limit} free screenshots.
+                        {quota.resetAt && <> Resets on <LocalDate value={quota.resetAt} />.</>}
+                    </p>
+                    <p>
+                        {quota.checkoutPreviewOnly ? "Live screenshot checkout is disabled on beta." : (
+                            <>
+                                A contribution unlocks uploads this month. €10 in lifetime support unlocks them permanently. Alliance members can also share the €25 support goal.{" "}
+                                <Link href={quota.supportUrl} target="_blank" rel="noopener noreferrer" className="font-semibold text-sky-300 underline underline-offset-4">
+                                    View support options
+                                </Link>
+                            </>
+                        )}
+                    </p>
+                </div>
+            )}
+        </details>
     ) : null;
 
-    const formContent = (
-                    <form onSubmit={handleSubmit} className="space-y-6">
-                        {quotaStatus}
-
-                        <Tabs
-                            value={mode}
-                            onValueChange={(v) => {
-                                if (v === 'stats-view' || v === 'grid-view') {
-                                    setMode(v);
-                                }
-                            }}
-                            className="w-full"
-                        >
-                            <TabsList className="grid w-full grid-cols-1 sm:grid-cols-2 gap-1 sm:gap-0 bg-slate-950 p-1 border border-slate-800 rounded-lg h-auto">
-                                <TabsTrigger
-                                    value="stats-view"
-                                    className="data-[state=active]:bg-sky-600 data-[state=active]:text-white data-[state=active]:shadow-lg data-[state=active]:shadow-sky-900/20 py-2.5 transition-all duration-300 text-sm sm:text-base whitespace-normal h-auto"
-                                >
-                                    Battlegrounds View (Battle Deck)
-                                </TabsTrigger>
-                                <TabsTrigger
-                                    value="grid-view"
-                                    className="data-[state=active]:bg-sky-600 data-[state=active]:text-white data-[state=active]:shadow-lg data-[state=active]:shadow-sky-900/20 py-2.5 transition-all duration-300 text-sm sm:text-base whitespace-normal h-auto"
-                                >
-                                    Champions View (My Champions)
-                                </TabsTrigger>
-                            </TabsList>
-
-                            <div className="bg-slate-950/30 rounded-b-lg border-x border-b border-slate-800/50 p-4 space-y-4">
-                                <TabsContent value="stats-view" className="space-y-4 mt-0">
-                                    <div className="bg-sky-950/20 border border-sky-900/30 rounded-md p-3">
-                                        <p className="text-sm text-sky-200/80">
-                                            <strong>Recommended:</strong> Go to Battlegrounds → Deck → Clear Deck (so no champions are greyed out).
-                                            Take screenshots of the grid showing clearly the stats and profile pictures of each champion.
-                                            Everything is detected automatically!
-                                        </p>
-                                    </div>
-                                </TabsContent>
-
-                                <TabsContent value="grid-view" className="space-y-4 mt-0">
-                                    <div className="bg-slate-900/50 rounded-md p-3 mb-4">
-                                        <p className="text-sm text-slate-400">
-                                            Use this for standard &quot;My Champions&quot; screen. Since you can only see champion names and rating in this view,
-                                            you must manually specify the Star Level and Rank for all champions in the screenshots and submit each rank separately. It will detect if champion is awakened, but you have to specify sig level manually if you want it to be added to the roster. This method is more time consuming, but can be used as a fallback if the Battlegrounds view doesn&apos;t work for some reason.
-                                        </p>
-                                    </div>
-                                    <div className="flex flex-col sm:flex-row gap-4">
-                                        <div className="flex-1 space-y-2">
-                                            <Label htmlFor="stars">Star Level</Label>
-                                            <Select value={stars} onValueChange={setStars}>
-                                                <SelectTrigger id="stars" className="bg-slate-900 border-slate-700">
-                                                    <SelectValue placeholder="Select Stars" />
-                                                </SelectTrigger>
-                                                <SelectContent>
-                                                    {[1, 2, 3, 4, 5, 6, 7].map((s) => (
-                                                        <SelectItem key={s} value={String(s)}>{s}-Star</SelectItem>
-                                                    ))}
-                                                </SelectContent>
-                                            </Select>
-                                        </div>
-                                        <div className="flex-1 space-y-2">
-                                            <Label htmlFor="rank">Rank</Label>
-                                            <Select value={rank} onValueChange={setRank}>
-                                                <SelectTrigger id="rank" className="bg-slate-900 border-slate-700">
-                                                    <SelectValue placeholder="Select Rank" />
-                                                </SelectTrigger>
-                                                <SelectContent>
-                                                    {[1, 2, 3, 4, 5, 6].map((r) => (
-                                                        <SelectItem key={r} value={String(r)}>Rank {r}</SelectItem>
-                                                    ))}
-                                                </SelectContent>
-                                            </Select>
-                                        </div>
-                                        <div className="flex items-center space-x-2 pt-8 sm:pt-0">
-                                            <RosterAscensionControl value={{ isAscended, ascensionLevel: Number(ascensionLevel) }} onChange={state => { setIsAscended(state.isAscended); setAscensionLevel(String(state.ascensionLevel)); }} />
-                                        </div>
-                                    </div>
-                                </TabsContent>
-                            </div>
-                        </Tabs>
-
-                        {/* Dropzone & Preview Area */}
-                        <div className="space-y-4">
-                            <div className="flex items-center justify-between">
-                                <Label>Screenshots</Label>
-                                <span className="text-[10px] uppercase tracking-wider text-amber-500/80 font-bold bg-amber-500/10 px-2 py-0.5 rounded border border-amber-500/20">
-                                    English Language Only
-                                </span>
-                            </div>
-
-                            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                                {/* Upload Button/Dropzone */}
-                                <label
-                                    htmlFor="dropzone-file"
-                                    className="col-span-2 md:col-span-2 flex flex-col items-center justify-center w-full h-48 border-2 border-slate-700 border-dashed rounded-lg cursor-pointer bg-slate-950/30 hover:bg-slate-900/50 hover:border-sky-500/50 transition-all group"
-                                >
-                                    <div className="flex flex-col items-center justify-center pt-5 pb-6 text-center px-4">
-                                        <Upload className="w-10 h-10 mb-3 text-slate-500 group-hover:text-sky-400 transition-colors" />
-                                        <p className="mb-2 text-sm text-slate-400">
-                                            <span className="font-semibold text-sky-400">Click to upload</span> or paste (Ctrl+V)
-                                        </p>
-                                        <p className="text-xs text-slate-500">Supported formats: PNG, JPG, WebP</p>
-                                    </div>
-                                    <Input
-                                        id="dropzone-file"
-                                        type="file"
-                                        className="hidden"
-                                        multiple
-                                        accept="image/png,image/jpeg,image/webp"
-                                        onChange={handleFileChange}
-                                    />
-                                </label>
-
-                                {/* Image Previews */}
-                                <AnimatePresence>
-                                    {previews.slice(0, 11).map((src, index) => (
-                                        <motion.div
-                                            key={src}
-                                            initial={{ opacity: 0, scale: 0.8 }}
-                                            animate={{ opacity: 1, scale: 1 }}
-                                            exit={{ opacity: 0, scale: 0.5 }}
-                                            className="relative aspect-video rounded-lg overflow-hidden border border-slate-700 group"
-                                        >
-                                            <Image src={src} alt={`Preview ${index + 1}`} fill className="object-cover"
-                                                onLoad={event => {
-                                                    const issue = inspectPreview(event.currentTarget);
-                                                    if (issue) setImageIssues(old => ({ ...old, [src]: issue }));
-                                                }}
-                                                onError={() => setImageIssues(old => ({ ...old, [src]: ROSTER_IMAGE_UNREADABLE }))}
-                                            />
-                                            <button
-                                                type="button"
-                                                aria-label={`Remove screenshot ${index + 1}`}
-                                                onClick={() => removeFile(index)}
-                                                className="absolute top-1 right-1 p-1 bg-black/60 hover:bg-red-500/80 rounded-full text-white md:opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-all"
-                                            >
-                                                <X className="w-4 h-4" />
-                                            </button>
-                                        </motion.div>
-                                    ))}
-                                    {previews.length > 11 && (
-                                        <div className="relative aspect-video rounded-lg overflow-hidden border border-slate-700 border-dashed bg-slate-900/50 flex flex-col items-center justify-center text-slate-500">
-                                            <span className="text-xl font-bold">+{previews.length - 11}</span>
-                                            <span className="text-xs">more images</span>
-                                        </div>
-                                    )}
-                                </AnimatePresence>
-                            </div>
-
-                            {files.length > 0 && (
-                                <p className="text-sm text-slate-400 text-right">
-                                    {files.length} image{files.length !== 1 ? 's' : ''} selected
-                                </p>
-                            )}
-                        </div>
-
-                        {(issues.length > 0 || result?.emptyImport) && (
-                            <Alert className="border-amber-800/60 bg-amber-950/20 text-amber-100">
-                                <AlertTitle>{issues.length ? "Check your screenshots" : result?.manualCount ? "No automatic matches" : "No champions imported"}</AlertTitle>
-                                <AlertDescription className="space-y-2 pt-1">
-                                    <ul className="list-disc space-y-1 pl-4">
-                                        {(issues.length ? issues : result?.errors ?? []).map((issue, i) => <li key={i}>{issue}</li>)}
-                                    </ul>
-                                    {issues.length ? (
-                                        <p>Remove the affected images before uploading. No allowance has been used for this selection.</p>
-                                    ) : quota && !quota.unlimitedReason && (
-                                        <p>One screenshot is credited back after the first empty import each month. You have {quota.remaining} free {quota.remaining === 1 ? "screenshot" : "screenshots"} left.</p>
-                                    )}
-                                    <div className="flex flex-wrap gap-2">
-                                        {result?.emptyImport && !issues.length && overLimit && quota.remaining > 0 && (
-                                            <Button type="button" variant="outline" onClick={reduceBatch}>
-                                                {quota.remaining === 1 ? "Keep first image only" : `Keep first ${quota.remaining} images only`}
-                                            </Button>
-                                        )}
-                                        <Button type="button" variant="outline" onClick={() => { clearFiles(); setResult(null); }}>
-                                            Clear selection
-                                        </Button>
-                                    </div>
-                                </AlertDescription>
-                            </Alert>
-                        )}
-                        {overLimit && !issues.length && !result?.emptyImport && (
-                            <RosterScreenshotLimit
-                                quota={quota}
-                                requested={files.length}
-                                targetPlayerId={targetPlayerId}
-                                onReduce={reduceBatch}
-                                onRefresh={updateQuota}
-                            />
-                        )}
-                        {quota?.unlimitedReason && latest?.checkout && files.length > 0 && !issues.length && !result?.emptyImport && (
-                            <p role="status" className="text-sm text-emerald-300">
-                                Uploads unlocked. Your screenshots are ready to process.
-                            </p>
-                        )}
-
-                        <div className="flex flex-wrap justify-end gap-3 pt-4">
-                            <Button type="button" variant="ghost" onClick={() => router.push('/profile')}>
-                                Cancel
-                            </Button>
-                            <Button type="submit" className="bg-gradient-to-r from-sky-500 to-indigo-600 hover:from-sky-400 hover:to-indigo-500 text-white shadow-lg shadow-sky-500/20 border-0 min-w-[160px]" disabled={loading || files.length === 0 || !!overLimit || !!issues.length}>
-                                {loading ? (
-                                    <div className="flex items-center">
-                                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                                        Processing...
-                                    </div>
-                                ) : (
-                                    "Upload & Process"
-                                )}
-                            </Button>
-                        </div>
-                    </form>
-    );
-
+    const tabStyle = "min-h-11 h-auto min-w-0 gap-2 rounded-lg px-1 text-[13px] text-slate-400 shadow-none transition-colors hover:text-white data-[state=active]:bg-[#193653] data-[state=active]:text-sky-100 data-[state=active]:shadow-none sm:text-sm";
     return (
-        <div className={compact ? "space-y-6" : "max-w-4xl mx-auto space-y-8"}>
-            {compact ? formContent : (
-                <Card className="border-slate-800 bg-slate-900/50">
-                    <CardHeader>
-                        <CardTitle className="text-2xl flex items-center gap-2">
-                            <ImagePlus className="w-6 h-6 text-sky-400" />
-                            Upload Roster Screenshots
-                        </CardTitle>
-                    </CardHeader>
-                    <CardContent>{formContent}</CardContent>
-                </Card>
-            )}
-
-            {/* Processing Animation / Results */}
-            <AnimatePresence>
-                {loading && (
-                    <motion.div
-                        initial={{ opacity: 0, y: 20 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={{ opacity: 0 }}
-                        className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-black/80 backdrop-blur-sm p-4"
-                    >
-                        <div className="relative w-28 h-28 mb-8">
-                            {/* Base Glow */}
-                            <div className="absolute inset-0 bg-sky-500/20 blur-2xl rounded-full" />
-
-                            {/* Outer Ring 1 */}
-                            <motion.div
-                                className="absolute inset-0 border-2 border-sky-500/30 rounded-full border-t-sky-400"
-                                animate={{ rotate: 360 }}
-                                transition={{ duration: 2, repeat: Infinity, ease: "linear" }}
-                            />
-
-                            {/* Outer Ring 2 (Counter) */}
-                            <motion.div
-                                className="absolute inset-2 border-2 border-indigo-500/30 rounded-full border-b-indigo-400"
-                                animate={{ rotate: -360 }}
-                                transition={{ duration: 3, repeat: Infinity, ease: "linear" }}
-                            />
-
-                            {/* Center Tech */}
-                            <div className="absolute inset-0 flex items-center justify-center">
-                                <motion.div
-                                    animate={{ scale: [1, 1.1, 1], opacity: [0.8, 1, 0.8] }}
-                                    transition={{ duration: 2, repeat: Infinity }}
-                                    className="bg-slate-900 rounded-full p-4 border border-sky-500/50 shadow-[0_0_15px_rgba(14,165,233,0.3)]"
-                                >
-                                    <Cpu className="w-8 h-8 text-sky-400" />
-                                </motion.div>
+        <div className={compact ? "space-y-4" : "space-y-5"}>
+            <form onSubmit={handleSubmit} className="space-y-4" aria-busy={loading}>
+                <Tabs value={mode} onValueChange={value => {
+                    if (value === "stats-view" || value === "grid-view") setMode(value);
+                }}>
+                    <p className="mb-2 text-sm font-medium text-slate-300">Screenshot source</p>
+                    <TabsList aria-label="Screenshot source" className="grid h-auto w-full grid-cols-2 gap-1 rounded-xl border border-slate-800 bg-slate-950/70 p-1">
+                        <TabsTrigger value="stats-view" className={tabStyle}>
+                            <Swords size={16} aria-hidden className="hidden min-[380px]:block" /> Battlegrounds
+                        </TabsTrigger>
+                        <TabsTrigger value="grid-view" className={tabStyle}>
+                            <LayoutGrid size={16} aria-hidden className="hidden min-[380px]:block" /> My Champions
+                        </TabsTrigger>
+                    </TabsList>
+                    <TabsContent value="stats-view" className="mt-3 text-sm leading-relaxed text-slate-300">
+                        Open <strong>Battle Deck</strong> and tap <strong>Clear Deck</strong> so every champion is visible. Capture the full grid with stats.
+                    </TabsContent>
+                    <TabsContent value="grid-view" className="mt-3 space-y-3">
+                        <p className="text-sm leading-relaxed text-slate-300">Use the same stars, rank and ascension for every champion in a batch. We detect awakening. Edit signature levels afterward.</p>
+                        <div className="grid grid-cols-3 gap-2 sm:gap-3 [&_button]:px-2">
+                            <div className="space-y-1">
+                                <Label htmlFor="stars">Stars</Label>
+                                <Select value={stars} onValueChange={setStars}>
+                                    <SelectTrigger id="stars" className="h-11 border-slate-700 bg-slate-900">
+                                        <SelectValue />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        {[1, 2, 3, 4, 5, 6, 7].map(s => (
+                                            <SelectItem key={s} value={String(s)}>{s}-Star</SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
+                            </div>
+                            <div className="space-y-1">
+                                <Label htmlFor="rank">Rank</Label>
+                                <Select value={rank} onValueChange={setRank}>
+                                    <SelectTrigger id="rank" className="h-11 border-slate-700 bg-slate-900">
+                                        <SelectValue />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        {[1, 2, 3, 4, 5, 6].map(r => (
+                                            <SelectItem key={r} value={String(r)}>Rank {r}</SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
+                            </div>
+                            <div className="min-w-0 [&>div]:space-y-1 [&_label]:text-sm [&_label]:font-medium [&_label]:normal-case [&_label]:tracking-normal [&_label]:text-slate-100 [&_input]:h-11 [&_p]:sr-only">
+                                <RosterAscensionControl value={{ isAscended, ascensionLevel: Number(ascensionLevel) }} onChange={state => { setIsAscended(state.isAscended); setAscensionLevel(String(state.ascensionLevel)); }} />
                             </div>
                         </div>
-                        <h3 className="text-2xl font-bold text-white mb-2 text-center">{statusMessage}</h3>
+                    </TabsContent>
+                </Tabs>
 
-                        {/* Progress Bar */}
-                        <div className="w-full max-w-sm mt-4">
-                            <Progress value={uploadProgress} className="h-2" />
-                            <p className="text-slate-400 text-sm text-center mt-2">{uploadProgress}%</p>
-                        </div>
-
-                    </motion.div>
+                <div className="space-y-3">
+                    <div className="flex items-center gap-2 text-sm text-slate-400">
+                        <Languages size={16} aria-hidden className="shrink-0 text-sky-300" />
+                        <span>Set the game language to <strong className="text-slate-200">English</strong>.</span>
+                    </div>
+                    <label className={`relative flex cursor-pointer flex-col items-center gap-2 rounded-xl border border-dashed border-sky-400/45 bg-sky-400/[.05] px-2 text-center hover:bg-sky-400/10 focus-within:ring-2 focus-within:ring-sky-300 ${files.length ? "py-1" : "py-5"}`}>
+                        <span className={`inline-flex min-h-11 items-center gap-2 rounded-lg px-4 text-sm font-bold ${files.length ? "text-sky-200" : "bg-sky-300 text-slate-950"}`}>
+                            <ImagePlus size={18} aria-hidden /> {files.length ? "Add screenshots" : "Choose screenshots"}
+                        </span>
+                        {!files.length && <span className="text-xs text-slate-400">PNG, JPG or WebP<span className="hidden sm:inline"> · Drop files or paste from your clipboard</span></span>}
+                        <input type="file" className="absolute inset-0 h-full w-full cursor-pointer opacity-0" multiple
+                            accept="image/png,image/jpeg,image/webp" disabled={loading} onChange={handleFileChange} />
+                    </label>
+                    {files.length > 0 && (
+                        <>
+                            <div className="flex items-center justify-between text-sm text-slate-300">
+                                <span aria-live="polite">{files.length} image{files.length !== 1 ? "s" : ""} selected</span>
+                                {!issues.length && !result?.emptyImport && (
+                                    <button type="button" className="min-h-10 text-sky-300" disabled={loading} onClick={() => { clearFiles(); setResult(null); }}>Clear all</button>
+                                )}
+                            </div>
+                            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                                {previews.map((src, index) => (
+                                    <div key={src} className="relative aspect-video overflow-hidden rounded-lg border border-slate-700 bg-slate-950">
+                                        <Image src={src} alt={`Preview ${index + 1}`} fill loading="lazy" className="object-contain"
+                                            onLoad={event => {
+                                                const issue = inspectPreview(event.currentTarget);
+                                                if (issue) setImageIssues(old => ({ ...old, [src]: issue }));
+                                            }}
+                                            onError={() => setImageIssues(old => ({ ...old, [src]: ROSTER_IMAGE_UNREADABLE }))}
+                                        />
+                                        <button type="button" disabled={loading} aria-label={`Remove screenshot ${index + 1}`}
+                                            onClick={() => removeFile(index)}
+                                            className="absolute right-0 top-0 grid size-11 place-items-center text-white">
+                                            <X className="size-7 rounded-full bg-slate-950/90 p-1.5" />
+                                        </button>
+                                    </div>
+                                ))}
+                            </div>
+                        </>
+                    )}
+                </div>
+                {(issues.length > 0 || result?.emptyImport) && (
+                    <Alert className="border-amber-800/60 bg-amber-950/20 text-amber-100">
+                        <AlertTitle>{issues.length ? "Check your screenshots" : result?.manualCount ? "No automatic matches" : "No champions imported"}</AlertTitle>
+                        <AlertDescription className="space-y-2 pt-1">
+                            <ul className="list-disc space-y-1 pl-4">
+                                {(issues.length ? issues : result?.errors ?? []).map((issue, i) => <li key={i}>{issue}</li>)}
+                            </ul>
+                            {issues.length ? (
+                                <p>Remove the affected images before uploading. No allowance has been used for this selection.</p>
+                            ) : quota && !quota.unlimitedReason && (
+                                <p>One screenshot is credited back after the first empty import each month. You have {quota.remaining} free {quota.remaining === 1 ? "screenshot" : "screenshots"} left.</p>
+                            )}
+                            <div className="flex flex-wrap gap-2">
+                                {result?.emptyImport && !issues.length && overLimit && quota.remaining > 0 && (
+                                    <Button type="button" variant="outline" onClick={reduceBatch}>
+                                        {quota.remaining === 1 ? "Keep first image only" : `Keep first ${quota.remaining} images only`}
+                                    </Button>
+                                )}
+                                <Button type="button" variant="outline" onClick={() => { clearFiles(); setResult(null); }}>
+                                    Clear selection
+                                </Button>
+                            </div>
+                        </AlertDescription>
+                    </Alert>
+                )}
+                {overLimit && !issues.length && !result?.emptyImport && (
+                    <RosterScreenshotLimit
+                        quota={quota}
+                        requested={files.length}
+                        targetPlayerId={targetPlayerId}
+                        onReduce={reduceBatch}
+                        onRefresh={updateQuota}
+                    />
+                )}
+                {quota?.unlimitedReason && latest?.checkout && files.length > 0 && !issues.length && !result?.emptyImport && (
+                    <p role="status" className="text-sm text-emerald-300">
+                        Uploads unlocked. Your screenshots are ready to process.
+                    </p>
                 )}
 
-                {result && (!result.emptyImport || result.review || result.manualCount || result.diagnostics?.length) && (
-                    <motion.div
-                        initial={{ opacity: 0, y: 50 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        className="space-y-6"
-                    >
-                        {(result.success > 0 || result.review || !!result.manualCount) && (
-                            <RosterImportResult
-                                result={result}
-                                rosterHref={targetPlayerId ? `/player/${targetPlayerId}/roster` : "/profile/roster"}
-                                onChange={next => setResult(previous => previous === result ? next : previous)}
-                            />
-                        )}
-                        {!!result.diagnostics?.length && <ShareRosterDiagnostic
-                            key={result.diagnostics[0].offer.uploadId}
-                            candidates={result.diagnostics}
-                            onDismiss={() => setResult(previous => previous?.diagnostics === result.diagnostics && previous
-                                ? { ...previous, diagnostics: undefined } : previous)}
-                        />}
-                        {!result.emptyImport && result.errors.length > 0 && (
-                            <Alert className="border-amber-900 bg-amber-950/20 text-amber-200">
-                                <AlertTitle>{result.success ? "Some updates couldn’t be saved" : "Upload unsuccessful"}</AlertTitle>
-                                <AlertDescription>
-                                    <ul className="list-disc pl-4 space-y-1 mt-2 text-sm">
-                                        {result.errors.map((err, i) => (
-                                            <li key={i}>{err}</li>
-                                        ))}
-                                    </ul>
-                                </AlertDescription>
-                            </Alert>
-                        )}
-                    </motion.div>
+
+                {files.length > 0 && (
+                    <div className="flex items-center justify-between gap-2">
+                        <Button type="button" variant="ghost" className="h-11 px-2 text-slate-400" onClick={() => router.push("/profile")}>Cancel</Button>
+                        <Button type="submit" className="h-11 rounded-lg bg-sky-300 font-bold text-slate-950 hover:bg-sky-200"
+                            disabled={loading || !!overLimit || !!issues.length}>
+                            Upload &amp; Process
+                        </Button>
+                    </div>
                 )}
-            </AnimatePresence>
+                {quotaStatus}
+            </form>
+
+            <Dialog.Root open={loading}>
+                <Dialog.Portal>
+                    <Dialog.Overlay className="fixed inset-0 z-50 bg-slate-950/85" />
+                    <Dialog.Content className="fixed left-1/2 top-1/2 z-50 w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 space-y-4 rounded-2xl border border-slate-700 bg-[#0b1425] p-5 text-slate-100">
+                        <Dialog.Title className="flex items-center gap-2 text-lg font-semibold">
+                            <ScanLine className="text-sky-300" size={20} /> Updating roster
+                        </Dialog.Title>
+                        <ScreenshotScanner kind="roster" source={previews[previewIndex]} />
+                        <Dialog.Description role="status" className="text-sm text-slate-300">{statusMessage}</Dialog.Description>
+                        {uploadProgress > 0 && uploadProgress < 100 && <Progress aria-label="Uploading screenshots" value={uploadProgress} className="h-1" />}
+                    </Dialog.Content>
+                </Dialog.Portal>
+            </Dialog.Root>
+            {result && (!result.emptyImport || result.review || result.manualCount || result.diagnostics?.length) && (
+                <div className="space-y-6">
+                    {(result.success > 0 || result.review || !!result.manualCount) && (
+                        <RosterImportResult
+                            result={result}
+                            rosterHref={targetPlayerId ? `/player/${targetPlayerId}/roster` : "/profile/roster"}
+                            onChange={next => setResult(previous => previous === result ? next : previous)}
+                        />
+                    )}
+                    {!!result.diagnostics?.length && <ShareRosterDiagnostic
+                        key={result.diagnostics[0].offer.uploadId}
+                        candidates={result.diagnostics}
+                        onDismiss={() => setResult(previous => previous?.diagnostics === result.diagnostics && previous
+                            ? { ...previous, diagnostics: undefined } : previous)}
+                    />}
+                    {!result.emptyImport && result.errors.length > 0 && (
+                        <Alert className="border-amber-900 bg-amber-950/20 text-amber-200">
+                            <AlertTitle>{result.success ? "Some updates couldn’t be saved" : "Upload unsuccessful"}</AlertTitle>
+                            <AlertDescription>
+                                <ul className="list-disc pl-4 space-y-1 mt-2 text-sm">
+                                    {result.errors.map((err, i) => (
+                                        <li key={i}>{err}</li>
+                                    ))}
+                                </ul>
+                            </AlertDescription>
+                        </Alert>
+                    )}
+                </div>
+            )}
         </div>
     );
 }
