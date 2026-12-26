@@ -4,7 +4,15 @@ The 26 December 2026 snapshot uses [Kabam’s Academy Mastery Builder](https://p
 
 The builder has 20 Offense, 16 Defense and 19 Proficiencies nodes. Its data key for Proficiencies is `utility`. Each name uses title case. Coordinates are zero-based, relative to the upper left of each tree. The highest contiguous level starting at 1 supplies the rank cap. An explicit rank of zero means uninvested. Omitted nodes remain unknown.
 
-The catalog supports recording ranks. It does not validate prerequisite paths, currency costs or a profile’s point budget. The builder’s coordinates need calibration against the game before use for screenshot recognition.
+The catalog supports recording ranks. It does not validate prerequisite paths, currency costs or a profile’s point budget.
+
+## Screenshot import
+
+Personal monthly and lifetime supporters can review up to three full landscape screenshots, one per tree. The server processes each file in memory. It identifies the selected blue tab, scales the catalog grid to the game screen and checks each visible rank against its expected cap. A readable zero is a value. Locked and unreadable nodes are skipped. The player can correct or skip detected ranks before applying them to the draft. Only saving the preset writes the changes.
+
+The reader targets the current widescreen layout with aspect ratios from 1.6 to 2.6. Cropped screens, older interfaces and other layouts may fail recognition. The reader requires at least two legible ranks per screenshot. Manual editing is available for every tree.
+
+During calibration, all 60 visible rank labels agreed with manual inspection across seven images from [three mastery trees](https://forums.playcontestofchampions.com/en/discussion/390912/help-mastery-setup), [another Offense build](https://forums.playcontestofchampions.com/en/discussion/387714/mastery-set-up-help) and [three more trees](https://forums.playcontestofchampions.com/en/discussion/411549/masteries). This is a calibration check, not an accuracy estimate for other devices. The automated tests use synthetic images.
 
 ## Refresh checks
 
