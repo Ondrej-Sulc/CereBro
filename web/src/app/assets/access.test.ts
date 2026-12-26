@@ -48,6 +48,11 @@ describe("unreleased asset library", () => {
     mocks.serve.mockImplementation(() => new Response(null, { headers: { "Cache-Control": "public" } }));
   });
 
+  it("preserves old admin searches and selected artwork in the main explorer", async () => {
+    const searchParams = Promise.resolve({ family: "portraits", q: "Dr Doom", page: "3", asset: id });
+    await expect(FullLibrary({ searchParams })).rejects.toThrow(`redirect /assets?usage=portraits&q=Dr+Doom&page=3&asset=${id}`);
+  });
+
   it.each(["guest", "no linked account", "delegated permissions", "missing bot user"])(
     "blocks the page and all data routes before reading storage for %s", async kind => {
       if (kind === "guest") mocks.auth.mockResolvedValue(null);

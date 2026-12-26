@@ -2,10 +2,11 @@
 import { useMemo, useState, useSyncExternalStore } from "react";
 import { ArrowDownToLine, ArrowUpRight, Check, Copy, Heart } from "lucide-react";
 import { collections, type prepareCatalog } from "@/lib/game-artwork/curated";
+import type { ArtworkCard } from "@/lib/game-artwork/contract";
 import styles from "./artwork.module.css";
 
 type Catalog = ReturnType<typeof prepareCatalog>;
-type Card = NonNullable<ReturnType<Catalog["byId"]["get"]>>;
+type Card = ArtworkCard & { family?: string };
 const storageKey = "cerebro:artwork:v1";
 const changed = "cerebro:artwork-changed";
 const empty: string[] = [];
@@ -33,8 +34,8 @@ function preferences(raw: string | null | undefined) {
   } catch { return empty; }
 }
 
-export function useCatalogTools(catalog?: Catalog) {
-  const raw = useSyncExternalStore(subscribe, catalog ? snapshot : () => "", () => undefined);
+export function useCatalogTools(catalog: Catalog, admin = false) {
+  const raw = useSyncExternalStore(subscribe, snapshot, () => undefined);
   const [session, setSession] = useState<typeof empty>();
   const prefs = useMemo(() => session ?? preferences(raw), [session, raw]);
   const temporary = raw === null || !!session;
@@ -46,9 +47,9 @@ export function useCatalogTools(catalog?: Catalog) {
       window.dispatchEvent(new Event(changed));
     } catch { setSession(next); }
   }
-  const saved = useMemo(() => prefs.filter(id => catalog?.byId.has(id)), [prefs, catalog]);
+  const saved = useMemo(() => prefs.filter(id => catalog.byId.has(id) || (admin && /^[a-f0-9]{64}$/.test(id))), [prefs, catalog, admin]);
   function toggle(id: string) {
-    if (catalog?.byId.has(id)) update(saved.includes(id) ? saved.filter(x => x !== id) : [id, ...saved]);
+    update(prefs.includes(id) ? prefs.filter(x => x !== id) : [id, ...prefs]);
   }
   return { saved, toggle, temporary, ready };
 }
@@ -93,7 +94,7 @@ export function Highlights({ catalog, browse, search, popular }: {
 export function SaveButton({ card, tools }: { card: Card; tools: Tools }) {
   const saved = tools.saved.includes(card.id);
   return <button type="button" className={styles.save} aria-pressed={saved}
-    aria-label={`Favorite ${card.name} · ${collections[card.family]}`} onClick={() => tools.toggle(card.id)}>
+    aria-label={`Favorite ${card.displayName || card.name} · ${card.family ? collections[card.family] : card.kind}`} onClick={() => tools.toggle(card.id)}>
     <Heart size={17} fill={saved ? "currentColor" : "none"} />
   </button>;
 }
@@ -120,7 +121,7 @@ export function CreatorTools({ card, tools }: { card: Card; tools: Tools }) {
   const sizes = [0, ...[2048, 1024, 512, 256, 128, 64].filter(n => n < longest)];
   const dimensions = (n: number) => [card.width, card.height].map(v => Math.max(1, Math.round(v * (n || longest) / longest)));
   const [width, height] = dimensions(size);
-  const original = `/api/asset-catalog/${card.id}/original`;
+  const original = `/api/${card.family ? "asset-catalog" : "game-artwork"}/${card.id}/original`;
   async function exportImage(copy: boolean) {
     setBusy(true);
     setStatus("");
@@ -142,7 +143,7 @@ export function CreatorTools({ card, tools }: { card: Card; tools: Tools }) {
       } else {
         const link = document.createElement("a");
         link.href = URL.createObjectURL(await blob);
-        link.download = `${card.name.replace(/[^a-z0-9]+/gi, "-").replace(/-$/, "")}-${card.family}-${width}x${height}.png`;
+        link.download = `${card.name.replace(/[^a-z0-9]+/gi, "-").replace(/-$/, "")}-${card.family ?? card.kind}-${width}x${height}.png`;
         link.click();
         window.setTimeout(() => URL.revokeObjectURL(link.href), 30000);
       }

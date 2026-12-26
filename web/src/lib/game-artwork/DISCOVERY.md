@@ -184,8 +184,8 @@ sample checks retrieval and thumbnail relevance, not catalog completeness.
 The player-vocabulary tests pin representative results and the access tests
 cover the page and API.
 
-The full library remains admin-only at `/assets/library`. The curated
-browser uses a separate fixed list of reviewed asset IDs for the gallery and
+The full library remains admin-only within `/assets`. The same explorer for
+public visitors uses a fixed list of reviewed asset IDs for the gallery and
 image routes. Neither discovery ranking nor the fallback reader can add an
 ID to the curated list. See [the release switch and review process](./README.md).
 Ship the private artwork reader before enabling the admin background filter,

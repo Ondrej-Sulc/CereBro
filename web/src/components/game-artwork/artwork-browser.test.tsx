@@ -17,7 +17,7 @@ beforeEach(() => {
 afterEach(async () => { await act(async () => root.unmount()); container.remove(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 it("retains cold saved-URL source/category selections when their options arrive and Search is submitted", async () => {
-  await act(async () => root.render(<ArtworkBrowser />));
+  await act(async () => root.render(<ArtworkBrowser items={curated} admin />));
   await act(async () => resolveSearch(Response.json({ items: [], total: 0, libraryTotal: 10049, page: 1, pageSize: 48,
     sources: ["image-cache", "installed"], categories: ["portrait", "unclassified"] })));
   expect(container.querySelector<HTMLSelectElement>('[name="source"]')?.value).toBe("installed");
@@ -34,7 +34,7 @@ it("opens the inspector with a linked accessible description and no missing-desc
   vi.stubGlobal("fetch", vi.fn(async (url: string) => Response.json(url === "/api/game-artwork" || url.startsWith("/api/game-artwork?")
     ? { items: [asset], total: 1, libraryTotal: 10049, page: 1, pageSize: 48, sources: [], categories: [] }
     : { ...asset, bytes: 2650, pixelSha256: "b".repeat(64), blobSha256: "c".repeat(64), aliases: [] })));
-  await act(async () => root.render(<ArtworkBrowser />));
+  await act(async () => root.render(<ArtworkBrowser items={curated} admin />));
   const dialog = document.querySelector('[role="dialog"]')!;
   const description = document.getElementById(dialog.getAttribute("aria-describedby")!);
   expect(description?.textContent).toContain("40");
@@ -45,7 +45,7 @@ it("debounces live search, retains filters and replaces intermediate queries", a
   vi.useFakeTimers();
   try {
     window.history.replaceState(null, "", "/assets?family=portraits&page=2&pageSize=8");
-    await act(async () => root.render(<ArtworkBrowser />));
+    await act(async () => root.render(<ArtworkBrowser items={curated} admin />));
     const input = container.querySelector<HTMLInputElement>('[name="q"]')!;
     const type = (text: string) => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, text);
@@ -56,7 +56,7 @@ it("debounces live search, retains filters and replaces intermediate queries", a
     expect(window.location.search).toContain("page=2");
     await act(async () => { type("doom"); vi.advanceTimersByTime(350); });
     expect(Object.fromEntries(new URLSearchParams(location.search))).toEqual({ family: "portraits", pageSize: "8", q: "doom" });
-    await act(async () => root.render(<ArtworkBrowser />));
+    await act(async () => root.render(<ArtworkBrowser items={curated} admin />));
     expect(container.querySelector('[name="q"]')).toBe(input);
     await act(async () => { type("doom portrait"); vi.advanceTimersByTime(350); });
     expect(window.history.length).toBe(historySize + 1);
@@ -71,11 +71,11 @@ it("steps through artwork without pushing another inspector history entry", asyn
   vi.stubGlobal("fetch", vi.fn(async (url: string) => Response.json(url.startsWith("/api/game-artwork?")
     ? { items, total: 2, libraryTotal: 10049, page: 1, pageSize: 48, sources: [], categories: [] }
     : { ...items.find(item => url.endsWith(item.id)), bytes: 42, aliases: [] })));
-  await act(async () => root.render(<ArtworkBrowser />));
+  await act(async () => root.render(<ArtworkBrowser items={curated} admin />));
   const historySize = window.history.length;
   const next = () => document.querySelector<HTMLButtonElement>('[aria-label="Next artwork"]')!;
   await act(async () => next().click());
-  await act(async () => root.render(<ArtworkBrowser />));
+  await act(async () => root.render(<ArtworkBrowser items={curated} admin />));
   expect(next().disabled).toBe(true);
   expect(location.search).toBe(`?q=star&asset=${items[1].id}`);
   await act(async () => {
@@ -87,7 +87,7 @@ it("steps through artwork without pushing another inspector history entry", asyn
 
 it("switches categories from the phone menu and clears just the active background filter", async () => {
   window.history.replaceState(null, "", "/assets?q=doom&background=transparent&page=2");
-  await act(async () => root.render(<ArtworkBrowser />));
+  await act(async () => root.render(<ArtworkBrowser items={curated} admin />));
   await act(async () => resolveSearch(Response.json({
     items: [], total: 0, page: 2, libraryTotal: 10049, pageSize: 48, sources: [], categories: [],
     families: [{ id: "portraits", label: "Champions & portraits", count: 4 }],
@@ -98,7 +98,7 @@ it("switches categories from the phone menu and clears just the active backgroun
     menu.dispatchEvent(new Event("change", { bubbles: true }));
   });
   expect(Object.fromEntries(new URLSearchParams(location.search))).toEqual({ q: "doom", family: "portraits", background: "transparent" });
-  await act(async () => root.render(<ArtworkBrowser />));
+  await act(async () => root.render(<ArtworkBrowser items={curated} admin />));
   const clear = [...container.querySelectorAll("button")].find(button => button.textContent?.includes("Remove Background"));
   await act(async () => clear!.click());
   expect(Object.fromEntries(new URLSearchParams(location.search))).toEqual({ q: "doom", family: "portraits" });
@@ -313,4 +313,47 @@ it("swipes through fitted art without hijacking scroll, zoom, or history", async
   await swipe(-100, 0);
   expect(location.search).toBe(url(0));
   expect(window.history.length).toBe(historySize);
+});
+
+it("shares the gallery, favorites and export controls across reviewed and admin-only images", async () => {
+  localStorage.clear();
+  const extra = { id: "e".repeat(64), name: "unlisted", displayName: "Doom aura", kind: "texture",
+    width: 128, height: 128, format: "PNG", transparent: true, aliasCount: 1 };
+  const page = { items: [curated[0], extra], total: 2, libraryTotal: 10049, page: 1, pageSize: 48, sources: [], categories: [] };
+  const request = vi.fn(async (url: string) => {
+    if (url === "/api/game-artwork/" + extra.id) return Response.json({ ...extra, bytes: 42, aliases: [] });
+    if (url === "/api/game-artwork?ids=" + extra.id) return Response.json({ ...page, items: [extra], total: 1 });
+    return Response.json(page);
+  });
+  vi.stubGlobal("fetch", request);
+  const browse = async (query: string, admin = true) => {
+    window.history.replaceState(null, "", "/assets" + query);
+    await act(async () => root.render(<ArtworkBrowser items={curated} admin={admin} />));
+  };
+  await browse("");
+  expect(container.querySelector('a[href="/assets/library"]')).toBeNull();
+  expect(container.querySelector('[aria-label="Featured collections"]')).toBeTruthy();
+  expect(container.querySelectorAll('[data-shape="icon"]')).toHaveLength(2);
+  expect(container.querySelector('img[src="/api/game-artwork/' + extra.id + '/preview"]')).toBeTruthy();
+  expect(container.querySelector('img[src="/api/asset-catalog/' + curated[0].id + '/preview"]')).toBeTruthy();
+  for (const button of container.querySelectorAll<HTMLButtonElement>('button[aria-label^="Favorite "]')) {
+    await act(async () => button.click());
+  }
+  await browse("?family=saved");
+  expect(request.mock.calls.some(([url]) => url === "/api/game-artwork?ids=" + extra.id)).toBe(true);
+  expect(container.querySelectorAll('[aria-label^="Inspect "]')).toHaveLength(2);
+  await browse("?family=saved&asset=" + extra.id);
+  expect(document.querySelector('[role="dialog"] a[download]')?.getAttribute("href")).toBe("/api/game-artwork/" + extra.id + "/original?download=1");
+  request.mockClear();
+  await browse("?family=saved&asset=" + extra.id, false);
+  expect(document.querySelector('[role="dialog"] a[download]')).toBeNull();
+  expect(request).not.toHaveBeenCalled();
+  await browse("?family=portraits&format=PNG&usage=combat");
+  expect(request.mock.calls.at(-1)?.[0]).toBe("/api/game-artwork?format=PNG&collection=portraits&family=combat");
+  request.mockClear();
+  await browse("?family=saved", false);
+  expect(container.querySelectorAll('[aria-label^="Inspect "]')).toHaveLength(1);
+  expect(container.textContent).not.toContain("Doom aura");
+  expect(request).not.toHaveBeenCalled();
+  localStorage.clear();
 });

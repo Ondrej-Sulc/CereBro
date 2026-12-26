@@ -12,11 +12,16 @@ including the independently reviewed PNG-under-`.bin` handling, is preserved.
 The website defaults to admin preview. Set the server-only website variable
 `GAME_ARTWORK_PUBLIC=1` to publish the curated view at `/assets`. Unset it
 to restore admin preview. Keep the artwork service private in both modes.
-`/assets/library` and every `/api/game-artwork` request always require a
+Admins browse the full index in the same gallery at `/assets`. The legacy
+`/assets/library` URL redirects there, mapping its family filter to usage.
+The redirect and every `/api/game-artwork` request always require a
 linked Discord account with the global `BotUser.isBotAdmin` flag.
 
-The website passes only the reviewed records in `curated.json` to the curated
-browser. Search, filters, counts, favorites and detail links operate locally on
+Admin searches use paginated private results with reviewed names where available.
+Favorites store IDs only. Private favorites are resolved through the admin API
+in batches of up to 48 when the Favorites tab opens.
+
+For public visitors the website passes only the reviewed records in `curated.json`. Search, filters, counts, favorites and detail links operate locally on
 those records. The only image route for this view is
 `/api/asset-catalog/[id]/[variant]`. Every GET and HEAD request checks the
 same list before opening a file or contacting the private reader. Previews are PNG. Originals must match
@@ -25,7 +30,7 @@ internal catalog. Removing a record from the list removes its download, too.
 
 Creator assets are a separate opt-in collection at `/assets?family=creator`.
 Give each reviewed piece the family `creator` and a `part` from `creatorParts`.
-Keep these out of main catalog searches and popular search suggestions.
+Keep these out of public main catalog searches and popular search suggestions.
 Saved favorites and direct links work across both collections. The same
 access check applies to both, including when a user knows the asset ID.
 
@@ -132,7 +137,7 @@ Background filters use the original alpha channel (transparent means at least
 one pixel below full opacity). The filter works with both readers. Apply
 collapses the panel and leaves each active filter individually removable.
 Previous/next and the left/right keys step through the current page in the
-inspector, replacing its URL so one Back still returns to the gallery. `/assets/library?...&asset=[id]` recovers an inspector
+inspector, replacing its URL so one Back still returns to the gallery. `/assets?...&asset=[id]` recovers an inspector
 on reload, even when that asset is outside the current results. Radix modal
 focus trapping and Escape are used. Closing an opened card goes Back to its
 result URL and restores card focus; closing a recovered link removes only

@@ -1,3 +1,5 @@
+import reviewed from "./curated.json";
+import { collections } from "./curated";
 // Server-only: this additive offline projection never enters a client bundle.
 // Family membership (including UI-component rules) is versioned in the generator,
 // separately from query ranking.
@@ -81,7 +83,9 @@ export class ArtworkDiscovery {
   private readonly results = new Map<string,SearchHit[]>();
   constructor(private readonly projection: Projection) {
     if (projection.version !== 1 || !Array.isArray(projection.assets) || new Set(projection.assets.map(a=>a.id)).size !== projection.assets.length || projection.assets.length > 100000) throw new Error("Unsupported discovery projection");
+    const reviewedById = new Map(reviewed.map(item => [item.id, item]));
     this.records = projection.assets.map(asset => {
+      const item = reviewedById.get(asset.id);
       const fields = [
         ...asset.identities.map(identity => field([identity.label,identity.id,...friendlyAliases(identity)].join(" "),(identity.basis === "registry" ? 110 : 100)+(identity.role === "full" ? 3 : 0),identity.label,identity.basis)),
         ...asset.identities.map(identity => field(identity.id,110,identity.label,identity.basis)),
@@ -93,7 +97,8 @@ export class ArtworkDiscovery {
       // Exact display labels get a separate field so variants/aliases do not
       // dilute an exact friendly-name match into an alphabetical tie.
       for (const identity of asset.identities) fields.push(field(identity.label,125+(identity.role === "full" ? 3 : 0),identity.label,identity.basis));
-      return { asset, fields, combined: fields.map(f=>f.normal).join(" ") };
+      if (item) fields.push(field(item.name + " " + collections[item.family], 75, item.name, "native"));
+      return { asset, collection: item?.family, fields, combined: fields.map(f=>f.normal).join(" ") };
     });
     this.byId = new Map(this.records.map(record=>[record.asset.id,record.asset]));
   }
@@ -114,11 +119,15 @@ export class ArtworkDiscovery {
     const hashPrefix = /^[a-f0-9]{8,64}$/u.test(query);
     const tokens = [...new Set(query.split(" ").filter(Boolean))].slice(0,24);
     const patterns = tokens.map(token=>new RegExp(`(?:^| )${token}`,"u"));
-    const cacheKey=JSON.stringify([query,!!filters.q,filters.background,filters.kind,filters.family,filters.evidence,filters.source,filters.category,filters.minWidth,filters.maxWidth,filters.minHeight,filters.maxHeight]);
+    const cacheKey=JSON.stringify([query,!!filters.q,filters.collection,filters.format,filters.ids,filters.background,filters.kind,filters.family,filters.evidence,filters.source,filters.category,filters.minWidth,filters.maxWidth,filters.minHeight,filters.maxHeight]);
     const cached=this.results.get(cacheKey);
     if(cached){this.results.delete(cacheKey);this.results.set(cacheKey,cached);return this.page(cached,filters);}
     const found: SearchHit[] = [];
-    for (const { asset, fields, combined } of this.records) {
+    const selection = filters.ids && new Set(filters.ids);
+    for (const { asset, collection, fields, combined } of this.records) {
+      if (selection && !selection.has(asset.id)) continue;
+      if (filters.collection && collection !== filters.collection) continue;
+      if (filters.format && asset.format !== filters.format) continue;
       if (filters.kind && asset.kind !== filters.kind || filters.family && !asset.families.includes(filters.family)) continue;
       if (filters.background && asset.transparent !== (filters.background === "transparent")) continue;
       if (asset.width < filters.minWidth || asset.height < filters.minHeight || asset.width > filters.maxWidth || asset.height > filters.maxHeight) continue;

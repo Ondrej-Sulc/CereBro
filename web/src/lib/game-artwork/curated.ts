@@ -52,7 +52,7 @@ export function prepareCatalog(items: CatalogItem[]) {
   const collator = new Intl.Collator("en", { numeric: true });
   cards.sort((a, b) => collator.compare(a.name, b.name));
   const byId = new Map(cards.map(({ card }) => [card.id, card]));
-  function search(query: string, saved: string[]): ArtworkSearch {
+  function search(query: string, saved: string[], extra: ArtworkCard[] = []): ArtworkSearch {
     const params = new URLSearchParams(query);
     const raw = params.get("q")?.trim() || "";
     const q = normalize(raw);
@@ -64,7 +64,13 @@ export function prepareCatalog(items: CatalogItem[]) {
     const background = params.get("background");
     const format = params.get("format");
     const favorites = new Set(saved);
-    const filtered = cards.filter(({ card, text, packed }) => {
+    const privateCards = extra.map(card => {
+      const name = normalize(card.displayName || card.name);
+      const text = normalize([name, card.name, card.kind, ...(card.families ?? [])].join(" "));
+      return { card: { ...card, family: undefined, part: undefined }, name, text, packed: name.replaceAll(" ", "") };
+    });
+    const candidates = family === "saved" && extra.length ? [...cards, ...privateCards] : cards;
+    const filtered = candidates.filter(({ card, text, packed }) => {
       // Modular pieces are opt-in. Favorites can mix both collections.
       if (!family && card.family === "creator") return false;
       if (part && card.part !== part) return false;
@@ -75,6 +81,7 @@ export function prepareCatalog(items: CatalogItem[]) {
       return card.width >= minWidth && card.height >= minHeight && card.width <= maxWidth && card.height <= maxHeight;
     });
     const priority = (name: string) => name === q ? 2 : name.startsWith(q) ? 1 : 0;
+    if (extra.length) filtered.sort((a, b) => collator.compare(a.name, b.name));
     if (q) filtered.sort((a, b) => priority(b.name) - priority(a.name));
     const pageSize = 48;
     const page = Math.max(1, Math.min(Math.ceil(filtered.length / pageSize), Math.floor(Number(params.get("page"))) || 1));
@@ -84,5 +91,5 @@ export function prepareCatalog(items: CatalogItem[]) {
       families: [{ id: "saved", label: "Favorites", count: saved.filter(id => byId.has(id)).length }, ...families],
     };
   }
-  return { byId, search };
+  return { byId, search, families };
 }

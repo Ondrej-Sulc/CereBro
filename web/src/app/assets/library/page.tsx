@@ -1,11 +1,16 @@
-import type { Metadata } from "next";
-import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { isUserBotAdmin } from "@/lib/auth-helpers";
-import { ArtworkBrowser } from "@/components/game-artwork/artwork-browser";
+
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Asset Explorer | CereBro", robots: { index: false, follow: false } };
-export default async function AssetsPage() {
+
+// Keep bookmarked searches and open inspectors in the unified explorer.
+export default async function LegacyLibrary({ searchParams }: {
+  searchParams?: Promise<Record<string, string | string[] | undefined>>;
+} = {}) {
   if (!await isUserBotAdmin()) redirect("/");
-  return <Suspense fallback={<p className="p-8">Loading Asset Explorer…</p>}><ArtworkBrowser /></Suspense>;
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(await searchParams ?? {})) {
+    if (typeof value === "string" && value) params.set(key === "family" ? "usage" : key, value);
+  }
+  redirect(params.size ? `/assets?${params}` : "/assets");
 }

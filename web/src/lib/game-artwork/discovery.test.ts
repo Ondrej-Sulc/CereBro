@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { ArtworkDiscovery, loadArtworkDiscovery, normalizeArtworkQuery } from "./discovery";
+import reviewed from "./curated.json";
 import { parseFilters } from "./contract";
 
 const directory = path.resolve("web/src/lib/game-artwork");
@@ -14,6 +15,17 @@ const nexus = "16be59b8e077f0a83594d561deb1eb2907d8f3d470d3f41b12d23c89f35e5482"
 const catalyst = "9a53610e7bcd4575381494868477e1f7900bb9271008e2618e3e131b8a104ca9";
 
 describe("real catalog discovery retrieval",()=>{
+  it("filters all artwork by reviewed category, format or selected IDs before paging", () => {
+    const portraits = reviewed.filter(item => item.family === "portraits");
+    expect(search("collection=portraits").total).toBe(portraits.length);
+    expect(search("collection=portraits&format=JPEG").total).toBe(0);
+    expect(search("format=JPEG").total).toBeGreaterThan(0);
+    expect(search("ids=" + doom).items.map(item => item.id)).toEqual([doom]);
+    expect(search("ids=" + catalyst).items.map(item => item.id)).toEqual([catalyst]);
+    expect(() => search("ids=bad")).toThrow();
+    expect(() => search("ids=" + Array(49).fill(doom).join(","))).toThrow();
+    expect(() => search("format=GIF")).toThrow();
+  });
   it("normalizes packed ISO-8 names without Isophyne or short-hash noise",()=>{
     const packed=search("q=iso8&family=crystals&evidence=registry");
     expect(packed.total).toBeGreaterThan(0);

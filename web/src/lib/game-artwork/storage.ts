@@ -1,3 +1,4 @@
+import reviewed from "./curated.json";
 // Server-only adapter. Never import this module from a client component.
 import { realpathSync } from "node:fs";
 import { open, realpath } from "node:fs/promises";
@@ -58,6 +59,12 @@ export class LocalArtworkLibrary {
     const where = [active, "a.width>=?", "a.height>=?", "a.width<=?", "a.height<=?"];
     const values: (string | number)[] = [filters.minWidth, filters.minHeight, filters.maxWidth, filters.maxHeight];
     let sqlJoins = joins;
+    const collectionIds = filters.collection && reviewed.filter(item => item.family === filters.collection).map(item => item.id);
+    for (const ids of [filters.ids, collectionIds]) {
+      if (!ids) continue;
+      where.push("a.id IN (SELECT value FROM json_each(?))");
+      values.push(JSON.stringify(ids));
+    }
     if (filters.background === "transparent") where.push("a.alpha_min < 255");
     if (filters.background === "opaque") where.push("COALESCE(a.alpha_min, 255) = 255");
     if (filters.q) {
@@ -70,7 +77,7 @@ export class LocalArtworkLibrary {
         values.push(tokens.map(token => `"${token}"*`).join(" AND "));
       }
     }
-    for (const [column, value] of [["a.kind", filters.kind], ["s.root", filters.source], ["l.category", filters.category]]) {
+    for (const [column, value] of [["a.format", filters.format], ["a.kind", filters.kind], ["s.root", filters.source], ["l.category", filters.category]]) {
       if (value) { where.push(`${column}=?`); values.push(value); }
     }
     const base = `${sqlJoins} WHERE ${where.join(" AND ")}`;
