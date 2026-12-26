@@ -17,7 +17,7 @@ type CoveragePlan = {
 // Compare one build at a time. Never combine a low-star awakened copy with a
 // higher-star rank, or give credit for another copy of an existing counter.
 export function coveragePlans(index: CoverageIndex, overview: CoverageRow[], scope: CoverageScope) {
-  const relevant = new Map(overview.filter(row => row.matches.length < 2).map(row => [row.key, row]));
+  const relevant = new Map(overview.filter(row => row.relevance === "core" && row.matches.length < 2).map(row => [row.key, row]));
   const plans = new Map<string, CoveragePlan>();
   for (const check of index.checks) {
     const row = relevant.get(check.key);

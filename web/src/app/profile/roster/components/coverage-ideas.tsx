@@ -104,7 +104,7 @@ function Suggestions({ plans, scope }: { plans: Plans; scope: CoverageScope }) {
         </div>}
       </div>
       <div className={s.results} key={active}>
-        <p>Ranked by gaps filled, then backups added.</p>
+        <p>Ranked by core gaps filled, then backups added. Situational checks don’t count.</p>
         <PlanList plans={plans[active]} />
       </div>
     </DialogContent>

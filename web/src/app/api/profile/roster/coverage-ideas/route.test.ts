@@ -22,7 +22,13 @@ beforeEach(() => {
       ability: { name: "Bleed", categories: [] } }] };
   entries.mockResolvedValue({
     roster: [{ id: "copy", championId: 1, playerId: "one", stars: 7, rank: 2, sigLevel: 0, champion }],
-    allChampions: [champion],
+    allChampions: [champion, ...Array.from({ length: 10 }, (_, i) => ({
+      ...champion, id: i + 2, name: "Threat " + i,
+      abilities: [
+        { ...champion.abilities[0], type: "ABILITY", source: "Inflict" },
+        ...(i < 4 ? champion.abilities : []),
+      ],
+    }))],
   });
 });
 
@@ -53,7 +59,8 @@ it.each(["monthly", "lifetime"])("sends only the scoped plan for %s supporters",
   expect(entries).toHaveBeenCalledWith({ id: "one", canManageAttackReservations: false });
   expect(body).toMatchObject({ access: "unlocked", plans: { owned: [
     { targetRank: 3, gaps: 1, changes: [{ before: 0, source: "Bleed" }] },
-  ], targets: [] } });
+  ] } });
+  expect(body.plans.targets).toHaveLength(4);
   const [plan] = body.plans.owned;
   expect(plan.entry).not.toHaveProperty("playerId");
   expect(plan.entry.champion).not.toHaveProperty("abilities");

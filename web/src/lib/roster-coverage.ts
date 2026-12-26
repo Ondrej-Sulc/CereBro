@@ -6,7 +6,11 @@ import { getMaxRank } from "./championHelper";
 import { isSoloAttackSource } from "./solo-attack-source";
 import type { RosterFilterIndex } from "./roster-filtering";
 
-const commonImmunities = new Set([
+// Catalog breadth is a proxy for relevance, not a measure of encounter frequency.
+// Apply it to the existing general-purpose shortlist, not every effect in the game.
+export const minCoveragePicks = 5;
+export const minInflicters = 10;
+const overviewImmunities = new Set([
   "Bleed", "Poison", "Shock", "Incinerate", "Coldsnap", "Frostbite", "Rupture",
   "Degeneration", "Stun", "Armor Break", "Nullify", "Stagger", "Fate Seal", "Slow",
 ]);
@@ -22,13 +26,19 @@ type Check = {
   label: string;
   iconUrl?: string | null;
   color?: string;
+  inflicters?: number;
   kits: ChampionKit[];
 };
 
 export type CoverageIndex = { checks: Check[]; owned: ProfileRosterEntry[] };
 export type CoverageScope = { stars: number; rank: number };
 export type CoveragePick = { entry: ProfileRosterEntry; source: string; activation?: string; reason?: string };
-export type CoverageRow = Omit<Check, "kits"> & { matches: CoveragePick[]; alternatives: CoveragePick[] };
+export type CoverageRow = Omit<Check, "kits"> & {
+  matches: CoveragePick[];
+  alternatives: CoveragePick[];
+  eligible: number;
+  relevance: "core" | "situational" | "lookup";
+};
 
 export const byBuild = (a: ProfileRosterEntry, b: ProfileRosterEntry) =>
   b.stars - a.stars || b.rank - a.rank || b.sigLevel - a.sigLevel || a.champion.name.localeCompare(b.champion.name);
@@ -37,6 +47,7 @@ export const byBuild = (a: ProfileRosterEntry, b: ProfileRosterEntry) =>
 // retaining all owned copies until the rank and signature checks are applied.
 export function indexCoverage(index: RosterFilterIndex<ProfileRosterEntry>): CoverageIndex {
   const checks = new Map<string, Check>();
+  const threats = new Map<string, Set<number>>();
   const champions = new Map<number, Builds>();
   const owned: ProfileRosterEntry[] = [];
   // Passing all rarities also includes obtainable copies of champions already owned.
@@ -56,9 +67,15 @@ export function indexCoverage(index: RosterFilterIndex<ProfileRosterEntry>): Cov
       if (link.synergyChampions?.length) continue;
       const metadata = readAbilitySource(link);
       const condition = formatGameText(metadata.condition).replaceAll("_", " ").trim();
-      if (!isSoloAttackSource(condition)) continue;
       const name = link.ability.name.trim();
       if (!name) continue;
+      // Defender-only effects can be threats even though they are not solo attack counters.
+      if (link.type === "ABILITY" && metadata.effectDirection === "INFLICT" && !/\bsynerg(?:y|ies)\b/i.test(condition)) {
+        const ids = threats.get(name) ?? new Set<number>();
+        ids.add(first.championId);
+        threats.set(name, ids);
+      }
+      if (!isSoloAttackSource(condition)) continue;
       const activation = summarizeChampionKitSource(condition);
       const source = { name, activation, signature: activation === "Signature ability" };
       function add(kind: Kind, effect: string, label: string) {
@@ -88,6 +105,9 @@ export function indexCoverage(index: RosterFilterIndex<ProfileRosterEntry>): Cov
       }
     }
   }
+  for (const check of checks.values()) {
+    if (check.kind === "immunity") check.inflicters = threats.get(check.name)?.size ?? 0;
+  }
   return { checks: [...checks.values()], owned };
 }
 
@@ -110,16 +130,19 @@ export function feasibleCopies(kit: ChampionKit, scope: CoverageScope, source: S
 function coverageRow({ kits, ...check }: Check, scope: CoverageScope): CoverageRow {
   const matches: CoveragePick[] = [];
   const alternatives: CoveragePick[] = [];
+  let eligible = 0;
   for (const kit of kits) {
     const { copies, sources } = kit;
     const source = sources.find(s => !s.signature) ?? sources[0];
     const unlocked = (entry: ProfileRosterEntry) => !source.signature || entry.isAwakened;
     const best = copies.find(entry => !entry.isUnowned && inScope(entry, scope) && unlocked(entry));
     if (best) {
+      eligible++;
       matches.push({ entry: best, source: source.name, activation: source.activation });
       continue;
     }
     const candidates = feasibleCopies(kit, scope, source);
+    if (candidates.length) eligible++;
     const entry = candidates.find(copy => inScope(copy, scope))
       ?? candidates.find(unlocked) ?? candidates[0] ?? copies[0];
     if (entry.isUnowned && !candidates.length) continue;
@@ -132,7 +155,10 @@ function coverageRow({ kits, ...check }: Check, scope: CoverageScope): CoverageR
     alternatives.push({ entry, source: source.name, activation: source.activation, reason: reasons.join(" · ") });
   }
   const sort = (a: CoveragePick, b: CoveragePick) => byBuild(a.entry, b.entry);
-  return { ...check, matches: matches.sort(sort), alternatives: alternatives.sort(sort) };
+  const core = eligible >= minCoveragePicks && (check.kind === "category" ||
+    (check.kind === "immunity" && overviewImmunities.has(check.name) && (check.inflicters ?? 0) >= minInflicters));
+  const relevance = check.kind === "ability" || check.kind === "resistance" ? "lookup" : core ? "core" : "situational";
+  return { ...check, eligible, relevance, matches: matches.sort(sort), alternatives: alternatives.sort(sort) };
 }
 
 function normalizeSearch(value: string) {
@@ -143,20 +169,23 @@ function normalizeSearch(value: string) {
     .replace(/\bauto block\b/g, "autoblock");
 }
 
-export function rosterCoverage(index: CoverageIndex, scope: CoverageScope, search: string) {
+export function rosterCoverage(index: CoverageIndex, scope: CoverageScope, search: string, view: "core" | "situational" = "core") {
   const query = normalizeSearch(search);
   const terms = query.split(/\s+/).filter(Boolean);
   return index.checks.filter(check => {
-    if (!terms.length) return check.kind === "category" || (check.kind === "immunity" && commonImmunities.has(check.name));
+    if (!terms.length) return check.kind === "category" || (check.kind === "immunity"
+      && (view === "situational" || overviewImmunities.has(check.name)));
     const text = normalizeSearch(check.label + " " + check.kind);
     return terms.every(term => text.includes(term));
   }).map(check => coverageRow(check, scope))
+    .filter(row => query || row.relevance === view)
     .sort((a, b) => {
       if (query) {
         const exact = (row: CoverageRow) => normalizeSearch(row.name) === query || normalizeSearch(row.label) === query;
         const priority = Number(exact(b)) - Number(exact(a));
         if (priority) return priority;
       }
-      return a.matches.length - b.matches.length || a.label.localeCompare(b.label);
+      if (!query && view === "situational") return a.label.localeCompare(b.label);
+      return a.matches.length - b.matches.length || (b.inflicters ?? 0) - (a.inflicters ?? 0) || a.label.localeCompare(b.label);
     });
 }

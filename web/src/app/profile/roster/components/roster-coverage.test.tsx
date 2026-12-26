@@ -36,8 +36,89 @@ const hero = champion(1, "Alpha", [
   { ...effect("Damage Reduction"), resistances: [{ effect: { name: "Poison" }, mechanism: "POTENCY", percent: 100 }] },
 ]);
 const other = champion(2, "Beta", [effect("Poison", "IMMUNITY"), bleed], ["6"]);
-const index = createRosterFilterIndex([copy(hero, 7, 2), copy(hero, 6, 4, true)], [hero, other]);
+// Keep the build tests on core checks. Each extra counter supplies just one check.
+const counters = Array.from({ length: 4 }, (_, i) => [
+  champion(10 + i, "Shield " + i, [bleed]),
+  champion(20 + i, "Antidote " + i, [effect("Poison", "IMMUNITY")], ["6"]),
+  champion(30 + i, "Tracker " + i, [effect("True Sense", "ABILITY", "", [category])]),
+]).flat();
+const threats = Array.from({ length: 10 }, (_, i) => champion(50 + i, "Threat " + i,
+  ["Bleed", "Poison"].map(name => effect(name, "ABILITY", "Inflict, As a Defender"))));
+const catalogChampions = [hero, other, ...counters, ...threats];
+const index = createRosterFilterIndex([copy(hero, 7, 2), copy(hero, 6, 4, true)], catalogChampions);
 const data = indexCoverage(index);
+
+it("keeps a unique counter out of the score and plans even for a widely inflicted effect", () => {
+  const solo = champion(90, "Specialist", [bleed, bleed, effect("Unique", "ABILITY", "", ["Rare utility"])]);
+  const catalog = indexCoverage(createRosterFilterIndex([copy(solo, 6, 1), copy(solo, 7, 1)], [solo, ...threats]));
+  const scope = { stars: 6, rank: 3 };
+  expect(rosterCoverage(catalog, scope, "")).toEqual([]);
+  const side = rosterCoverage(catalog, scope, "", "situational");
+  expect(side.map(row => [row.name, row.eligible])).toEqual([["Bleed", 1], ["Rare utility", 1]]);
+  const search = rosterCoverage(catalog, scope, "bleed immune");
+  expect(search[0]).toMatchObject({ matches: [], relevance: "situational", eligible: 1, inflicters: 10 });
+  expect(search[0].alternatives[0].entry.champion.name).toBe("Specialist");
+  expect(coveragePlans(catalog, search, scope)).toEqual({ owned: [], targets: [] });
+  expect(coveragePlans(catalog, side, scope)).toEqual({ owned: [], targets: [] });
+});
+
+it("counts distinct recorded inflicters, including defenders, independently of roster filters", () => {
+  const noisy = champion(91, "Noise", [
+    effect("Bleed", "ABILITY", "Gain"), effect("Bleed"), effect("Bleed", "ABILITY", "Synergy: Team — Inflict"),
+    { ...effect("Bleed", "ABILITY", "Inflict"), synergyChampions: [{ champion: { name: "Team" } }] },
+  ]);
+  const attack = { ...effect("Bleed"), effectDirection: "INFLICT" };
+  const ninth = champion(92, "Ninth", [attack, attack, effect("Bleed", "ABILITY", "Inflict")], ["5", "6"]);
+  const pool = [hero, ...counters, ...threats.slice(0, 8), noisy, ninth, { ...threats[9], isPlayable: false }];
+  const catalog = indexCoverage(createRosterFilterIndex([copy(ninth, 5, 1), copy(ninth, 6, 1)], pool));
+  const seven = { stars: 7, rank: 3 };
+  expect(rosterCoverage(catalog, seven, "Bleed immunity")[0]).toMatchObject({
+    relevance: "situational", eligible: 5, inflicters: 9,
+  });
+  expect(rosterCoverage(data, seven, "").find(row => row.name === "Bleed")).toMatchObject({
+    relevance: "core", eligible: 5, inflicters: 10,
+  });
+  // A single owned counter is still worth backing up if other builds are possible.
+  expect(rosterCoverage(data, all, "").find(row => row.name === "Bleed")).toMatchObject({
+    relevance: "core", eligible: 6, matches: [expect.anything()],
+  });
+});
+
+it("recomputes eligibility when rarity or rank excludes otherwise obtainable counters", () => {
+  const catalog = indexCoverage(createRosterFilterIndex([copy(hero, 7, 1)], [hero, other, ...counters.slice(0, 9), ...threats]));
+  expect(rosterCoverage(catalog, all, "").find(row => row.name === "Bleed")?.eligible).toBe(5);
+  for (const scope of [{ stars: 7, rank: 1 }, { stars: 1, rank: 6 }]) {
+    expect(rosterCoverage(catalog, scope, "").some(row => row.name === "Bleed")).toBe(false);
+    expect(rosterCoverage(catalog, scope, "bleed immune")[0].eligible).toBe(4);
+  }
+});
+
+it("lets players inspect niche checks without a gap warning or an upgrade request", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  const request = vi.fn();
+  vi.stubGlobal("fetch", request);
+  try {
+    const roster = createRosterFilterIndex([copy(hero, 7, 2)], [hero, other]);
+    await act(async () => root.render(<RosterCoverage playerId="one" index={roster} />));
+    const focus = [...host.querySelectorAll("button")].find(button => button.textContent === "Situational")!;
+    await act(async () => focus.click());
+    expect(host.textContent).toContain("Only 1 eligible champion");
+    expect(host.textContent).not.toContain("Gap");
+    expect(host.textContent).not.toContain("checks covered");
+    const poison = [...host.querySelectorAll("summary")].find(row => row.textContent?.includes("Poison"))!;
+    await act(async () => {
+      poison.click();
+      await new Promise(resolve => setTimeout(resolve, 0));
+    });
+    expect(host.textContent).toContain("Beta");
+    expect(request).not.toHaveBeenCalled();
+  } finally {
+    await act(async () => root.unmount());
+    vi.unstubAllGlobals();
+  }
+});
 
 it("counts a champion once and checks rank and awakening on the same copy", () => {
   const overview = rosterCoverage(data, all, "");
@@ -53,7 +134,7 @@ it("counts a champion once and checks rank and awakening on the same copy", () =
 it("keeps resistance distinct and excludes locked, defender and synergy sources from counts", () => {
   const rows = rosterCoverage(data, all, "poison");
   expect(rows.map(row => [row.kind, row.matches.length])).toEqual([["immunity", 0], ["resistance", 1]]);
-  expect(rows[0].alternatives.map(p => p.entry.champion.name)).toEqual(["Beta"]);
+  expect(rows[0].alternatives.map(p => p.entry.champion.name)).toEqual(["Antidote 0", "Antidote 1", "Antidote 2", "Antidote 3", "Beta"]);
   expect(rosterCoverage(data, { stars: 7, rank: 1 }, "Poison immunity")[0].alternatives).toHaveLength(0);
   expect(rosterCoverage(data, all, "Damage Reduction")).toHaveLength(0);
   expect(rosterCoverage(data, all, "Shock")).toHaveLength(0);
@@ -78,7 +159,7 @@ it("counts alternate native sources, never NPCs or unowned copies", () => {
     effect("True Sense", "ABILITY", "Special 2", [category]),
   ]);
   const npc = { ...other, isPlayable: false };
-  const filter = createRosterFilterIndex([copy(extra, 7, 1), copy(npc, 7, 3)], [hero, extra, npc]);
+  const filter = createRosterFilterIndex([copy(extra, 7, 1), copy(npc, 7, 3)], [hero, extra, npc, ...counters, ...threats]);
   const overview = rosterCoverage(indexCoverage(filter), all, "");
   expect(overview.find(row => row.name === category)?.matches.map(p => p.source)).toEqual(["True Sense"]);
   expect(overview.find(row => row.name === "Bleed")?.matches).toHaveLength(0);
@@ -103,7 +184,7 @@ it("filters gaps, opens champion abilities and searches beyond the overview", as
       host.querySelector("summary")!.click();
       await new Promise(resolve => setTimeout(resolve, 0));
     });
-    expect(host.querySelector("details a")?.getAttribute("href")).toBe("/champions/beta?tab=abilities");
+    expect(host.querySelector('details a[href="/champions/beta?tab=abilities"]')).toBeTruthy();
     const input = host.querySelector("input")!;
     await act(async () => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "poison");
@@ -122,7 +203,8 @@ it("filters gaps, opens champion abilities and searches beyond the overview", as
 it("compares achievable upgrades on one copy and counts each new check once", () => {
   const scope = { stars: 7, rank: 3 };
   const plans = coveragePlans(data, rosterCoverage(data, scope, ""), scope);
-  expect(plans.targets).toHaveLength(0);
+  expect(plans.targets).toHaveLength(8);
+  expect(plans.targets.every(plan => plan.gaps === 1 && plan.entry.stars === 7)).toBe(true);
   expect(plans.owned).toHaveLength(1);
   expect(plans.owned[0]).toMatchObject({ targetRank: 3, gaps: 2, entry: { stars: 7, rank: 2, isAwakened: false } });
   expect(plans.owned[0].changes.map(c => [c.source, c.needsAwakening])).toEqual([["Bleed", false], ["Vigilance", true]]);
@@ -136,7 +218,7 @@ it("compares achievable upgrades on one copy and counts each new check once", ()
 it("distinguishes backups from gaps and skips impossible ranks for owned and missing champions", () => {
   const plans = coveragePlans(data, rosterCoverage(data, all, ""), all);
   expect(plans.owned).toHaveLength(0);
-  expect(plans.targets).toHaveLength(1);
+  expect(plans.targets).toHaveLength(13);
   expect(plans.targets[0]).toMatchObject({ entry: { stars: 6 }, gaps: 1, targetRank: 1 });
   expect(plans.targets[0].changes.map(c => c.before)).toEqual([1, 0]);
   const sixOnly = { ...hero, obtainable: ["6"] };
@@ -144,23 +226,26 @@ it("distinguishes backups from gaps and skips impossible ranks for owned and mis
   const scope = { stars: 1, rank: 6 };
   const overview = rosterCoverage(limited, scope, "");
   expect(coveragePlans(limited, overview, scope)).toEqual({ owned: [], targets: [] });
-  expect(overview.find(row => row.name === "Poison")?.alternatives).toHaveLength(0);
+  expect(overview).toHaveLength(0);
+  expect(rosterCoverage(limited, scope, "Poison")[0].alternatives).toHaveLength(0);
 });
 
 it("only suggests collecting a higher rarity if no owned copy can qualify", () => {
-  const lower = indexCoverage(createRosterFilterIndex([copy(hero, 6, 4, true)], [hero, other]));
+  const lower = indexCoverage(createRosterFilterIndex([copy(hero, 6, 4, true)], catalogChampions));
   const scope = { stars: 7, rank: 3 };
   const rows = rosterCoverage(lower, scope, "");
   const plans = coveragePlans(lower, rows, scope);
   expect(plans.owned).toEqual([]);
-  expect(plans.targets).toHaveLength(1);
+  expect(plans.targets.filter(plan => plan.gaps === 2)).toHaveLength(1);
   expect(plans.targets[0]).toMatchObject({ entry: { stars: 7 }, targetRank: 3, gaps: 2 });
   expect(rows.find(r => r.name === category)?.alternatives[0].reason).toBe("7★ not owned · Needs awakening");
-  expect(coveragePlans(lower, rosterCoverage(lower, all, ""), all).targets.map(p => p.entry.champion.name)).toEqual(["Beta"]);
+  const names = coveragePlans(lower, rosterCoverage(lower, all, ""), all).targets.map(p => p.entry.champion.name);
+  expect(names).toContain("Beta");
+  expect(names).not.toContain("Alpha");
 });
 
 it("prefers fewer upgrades when two copies cover the same checks", () => {
-  const builds = indexCoverage(createRosterFilterIndex([copy(hero, 7, 1), copy(hero, 6, 2, true)], [hero]));
+  const builds = indexCoverage(createRosterFilterIndex([copy(hero, 7, 1), copy(hero, 6, 2, true)], catalogChampions));
   const scope = { stars: 6, rank: 3 };
   const plans = coveragePlans(builds, rosterCoverage(builds, scope, ""), scope);
   expect(plans.owned.map(p => p.entry.id)).toEqual(["1-6"]);
@@ -171,7 +256,7 @@ it("shows the proposed changes and separates owned upgrades from collection targ
   const host = document.createElement("div");
   document.body.appendChild(host);
   const root = createRoot(host);
-  const roster = createRosterFilterIndex([copy(hero, 7, 2)], [hero, other]);
+  const roster = createRosterFilterIndex([copy(hero, 7, 2)], catalogChampions);
   const catalog = indexCoverage(roster);
   vi.stubGlobal("fetch", vi.fn(async (url: string) => {
     const params = new URL(url, "http://localhost").searchParams;
