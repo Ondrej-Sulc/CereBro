@@ -200,6 +200,7 @@
 .stepper select { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; }
 .details p { color: #b6c6dc; font-size: 14px; margin: 4px 180px 0 56px; line-height: 1.55; }
 .details strong { color: #ced9eb; font-weight: 600; }
+.details .requirement { color: #ffca7e; font-size: 13px; font-weight: 550; }
 @media (min-width: 660px) {
   .trees button { display: flex; gap: 8px; }
   .trees button small { font-size: 14px; }

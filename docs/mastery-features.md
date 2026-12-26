@@ -22,7 +22,7 @@ Test with a small hand-checked set of nodes first. Use a labeled sample build to
 
 ## Local export evidence, 26 December 2026
 
-The offline exports describe the data structure. The later [public builder data](https://playcontestofchampions.com/wp-json/kabam/v1/masteries?lang=en) supplied the missing rank limits and includes cost and prerequisite fields. The manual editor uses the limits. Costs and prerequisites still need comparison with in-game examples.
+The offline exports describe the data structure. The later [public builder data](https://playcontestofchampions.com/wp-json/kabam/v1/masteries?lang=en) supplied the missing rank limits and includes cost and prerequisite fields. The manual editor uses the limits and checks the paths, spending thresholds and player-selected point budget described in the [catalog](mastery-catalog.md). Currency costs still need comparison with in-game examples.
 
 - The December 11 export’s `metadata-attributed/Fuse.Runtime.dll` defines `EB.Sparx.SkillTreeNode.levels`. Each `SkillTreeNodeLevel` carries `nodeId`, `nodeLevel`, `reqLevel`, `reqNodes`, `reqClassSpend`, `unlockCost` and `cost`. The separate `SkillTree` and `LoadoutSchema` types track respec and activation costs. Its `protobuf-schema.json` contains six related enums and no matching node-level record type.
 - The English `masteries` file under `temp/crystal-openings/words` has 170 strings, including 68 HUD labels. In the archived `game-only/sources/bcg-*.bin`, all 132 records matching `masteries`, `willpower` or `double_edge` fall in buff, HUD, hero-stat or ability-panel fields per `champions/parse_bcg.py`. I found no populated skill-tree table in the exports reviewed. Existing quest tests cover the `sp` reward and map exploration.

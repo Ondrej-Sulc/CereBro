@@ -5,6 +5,7 @@ import { ChevronDown, ImageIcon, Minus, Plus, Search, Shield, Sparkles, Swords, 
 import { MASTERIES, type Mastery } from "@/lib/masteries/catalog";
 import { masteryEffect } from "@/lib/masteries/effects";
 import { MASTERY_PATHS } from "@/lib/masteries/paths";
+import { masteryRequirement } from "@/lib/masteries/validation";
 import type { MasteryPreset } from "@/lib/masteries/types";
 import controls from "./mastery-controls.module.css";
 import styles from "./mastery-tree.module.css";
@@ -37,7 +38,9 @@ function Token({ node, rank }: { node: Mastery; rank?: number }) {
   </span>;
 }
 
-function RankEditor({ node, rank, scanned, set }: {
+function RankEditor({ node, rank, scanned, set, rankRef, requirement }: {
+  rankRef?: Props["rankRef"];
+  requirement?: string;
   node: Mastery;
   rank: number | undefined;
   scanned?: number;
@@ -53,7 +56,7 @@ function RankEditor({ node, rank, scanned, set }: {
         <button aria-label={"Decrease " + name} disabled={!rank} onClick={() => set((rank ?? 1) - 1)}><Minus size={16} /></button>
         <label>
           <span aria-hidden="true">{reviewing && rank == null ? "Skip" : <>{rank ?? "—"} <small>/ {maxRank}</small></>}</span><ChevronDown size={13} />
-          <select aria-label={reviewing ? "Import " + name : name + " rank"} value={rank ?? ""}
+          <select ref={rankRef} aria-label={reviewing ? "Import " + name : name + " rank"} value={rank ?? ""}
             onChange={event => set(event.target.value === "" ? undefined : Number(event.target.value))}>
             <option value="">{reviewing ? "Skip" : "Unknown"}</option>
             {Array.from({ length: maxRank + 1 }, (_, i) => <option key={i} value={i}>{i} / {maxRank}</option>)}
@@ -64,6 +67,7 @@ function RankEditor({ node, rank, scanned, set }: {
         </button>
       </div>
     </div>
+    {requirement && <p className={styles.requirement}>{requirement}</p>}
     {reviewing ? <div className={styles.scanInfo}>
       <span aria-live="polite">{rank == null && "Skipped · "}Scanned {scanned}/{maxRank}</span>
       {rank !== scanned && <button onClick={() => set(scanned)}>Restore</button>}
@@ -75,6 +79,7 @@ function RankEditor({ node, rank, scanned, set }: {
 }
 
 type Props = {
+  rankRef?: React.RefObject<HTMLSelectElement | null>;
   selected: Mastery;
   select: (node: Mastery) => void;
   ranks: MasteryPreset["ranks"];
@@ -122,7 +127,7 @@ function MasteryLinks({ tree, ranks }: { tree: Mastery["tree"]; ranks: Props["ra
   </svg>;
 }
 
-export function MasteryTree({ selected, select, ranks, setRank, review }: Props) {
+export function MasteryTree({ selected, select, ranks, setRank, review, rankRef }: Props) {
   const [zoom, setZoom] = useState(false);
   const [query, setQuery] = useState("");
   const search = useRef<HTMLDivElement>(null);
@@ -250,6 +255,7 @@ export function MasteryTree({ selected, select, ranks, setRank, review }: Props)
         </div>
       </div>
     </div>
-    <RankEditor node={selected} rank={ranks[selected.id]} scanned={review?.scanned[selected.id]} set={value => setRank(selected.id, value)} />
+    <RankEditor node={selected} rank={ranks[selected.id]} scanned={review?.scanned[selected.id]} set={value => setRank(selected.id, value)}
+      rankRef={rankRef} requirement={review ? undefined : masteryRequirement(selected.id, ranks)} />
   </section>;
 }

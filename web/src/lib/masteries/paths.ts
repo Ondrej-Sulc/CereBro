@@ -44,7 +44,7 @@ export const MASTERY_PATHS: Record<Mastery["tree"], readonly (readonly [string, 
   ],
 };
 
-const parentById = new Map(Object.values(MASTERY_PATHS).flat().map(([from, to]) => [to, from]));
+export const parentById: ReadonlyMap<string, string> = new Map(Object.values(MASTERY_PATHS).flat().map(([from, to]) => [to, from]));
 
 type Ranks = MasteryPreset["ranks"];
 export type MasteryDraft = {

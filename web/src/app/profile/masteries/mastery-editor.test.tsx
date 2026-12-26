@@ -25,6 +25,7 @@ beforeEach(() => {
 
 afterEach(async () => {
   await act(async () => root.unmount());
+  localStorage.clear();
   container.remove();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -262,7 +263,7 @@ it("shows the game tree, live point totals and effects without spending points o
   await edit("Vitality rank", "1");
   await click("Proficiencies");
   expect(container.querySelectorAll("line[data-active]")).toHaveLength(7);
-  expect(container.querySelector('[role="status"]')?.textContent).toContain("13 points");
+  expect(container.querySelector('[role="status"]')?.textContent).toContain("13 / 61");
   expect(fetch).not.toHaveBeenCalled();
 });
 
@@ -360,6 +361,57 @@ it("imports into an empty slot without carrying over the original setup", async 
   expect(fetch).not.toHaveBeenCalled();
   await click("Import reviewed");
   expect(button("Use for defense").getAttribute("aria-checked")).toBe("true");
+});
+
+it("previews a tree threshold and checks the whole allocation without blocking a draft save", async () => {
+  await render([]);
+  await click("Assassin · Unknown");
+  expect(container.textContent).toContain("Spend 15 more points in earlier Offense");
+  expect(button("Point budget, 0 of 61 points, 61 left")).toBeDefined();
+  await click("Increase Assassin");
+  await click("Point budget, 3 of 61 points, 58 left, 1 warning");
+  const dialog = document.querySelector('[role="dialog"]')!;
+  expect(dialog.textContent).toContain("Despair needs 15 points");
+  expect(dialog.textContent).toContain("3 of 55 ranks recorded");
+  await act(async () => dialog.querySelector<HTMLButtonElement>("button[data-tree=Offense]")!.click());
+  expect(field("Despair rank").value).toBe("1");
+  expect(button("Save setup").disabled).toBe(false);
+  await click("Undo path allocation");
+  expect(button("Point budget, 0 of 61 points, 61 left")).toBeDefined();
+});
+
+it("opens a missing prerequisite from a partial import and clears its warning after correction", async () => {
+  await render([{ ...preset, ranks: { strength: 1, "greater-strength": 1 } }]);
+  await click("Import reviewed");
+  await click("Point budget, 4 of 61 points, 57 left, 1 warning");
+  const jump = document.querySelector<HTMLButtonElement>('[role="dialog"] button[data-tree=Offense]')!;
+  expect(jump.textContent).toContain("Add a point to Strength before Greater Strength");
+  await act(async () => jump.click());
+  await click("Increase Strength");
+  expect(button("Point budget, 5 of 61 points, 56 left")).toBeDefined();
+});
+
+it("remembers a budget across setups only for the current profile and shows a signed overage", async () => {
+  await render([{ ...preset, ranks: { strength: 4 } }]);
+  await click("Point budget, 4 of 61 points, 57 left");
+  const limit = document.querySelector<HTMLSelectElement>('[aria-label="Available points"]')!;
+  await act(async () => {
+    limit.value = "3";
+    limit.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  expect(document.body.textContent).toContain("Refund 1 point to fit your budget.");
+  await act(async () => document.querySelector<HTMLButtonElement>('[aria-label="Close point budget"]')!.click());
+  expect(button("Point budget, 4 of 3 points, 1 over, 1 warning")).toBeDefined();
+  expect(button("Save setup").disabled).toBe(true);
+  await click("Decrease Strength");
+  expect(button("Point budget, 3 of 3 points, 0 left")).toBeDefined();
+  await click("Setup 2");
+  expect(button("Point budget, 0 of 3 points, 3 left")).toBeDefined();
+  await render([], "other");
+  expect(button("Point budget, 0 of 61 points, 61 left")).toBeDefined();
+  await render([]);
+  expect(button("Point budget, 0 of 3 points, 3 left")).toBeDefined();
+  expect(fetch).not.toHaveBeenCalled();
 });
 
 it("allocates a full path from the stepper, supports undo and saves all added points", async () => {

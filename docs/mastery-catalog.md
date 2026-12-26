@@ -4,7 +4,9 @@ The 26 December 2026 snapshot uses [Kabam’s Academy Mastery Builder](https://p
 
 The builder has 20 Offense, 16 Defense and 19 Proficiencies nodes. Its data key for Proficiencies is `utility`. Each name uses title case. Coordinates are zero-based, relative to the upper left of each tree. The highest contiguous level starting at 1 supplies the rank cap. An explicit rank of zero means uninvested. Omitted nodes remain unknown.
 
-The catalog supports recording ranks. It does not validate prerequisite paths, currency costs or a profile’s point budget.
+The editor checks the recorded ranks against the builder’s prerequisite paths and first-rank tree spending requirements. Extended Fury requires 4 Offense points. The later Offense and Defense branches require 15 points in their respective trees. The Proficiencies specialization branches require 11 points. Only reachable earlier branches contribute to an unlock. Points behind the same threshold cannot unlock one another.
+
+The point budget defaults to 61 based on the observed screenshots. Players can set a lower budget for all three setups of a profile in this browser. Unknown ranks contribute no points. The editor checks the merged draft after an import, flags missing prerequisites and overspending, and lets players save unfinished plans. It does not check the account’s level, unlocks or currency costs.
 
 ## Profile setups
 

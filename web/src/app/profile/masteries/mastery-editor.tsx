@@ -13,6 +13,7 @@ import { editMasteryRank, type MasteryDraft } from "@/lib/masteries/paths";
 import type { MasteryPreset } from "@/lib/masteries/types";
 import type { ImportContext } from "./mastery-import";
 import { MasteryTree, trees } from "./mastery-tree";
+import { MasteryBudget } from "./mastery-budget";
 import styles from "./mastery-editor.module.css";
 
 type Ranks = MasteryPreset["ranks"];
@@ -173,6 +174,7 @@ function ProfileEditor({ playerId, playerName, initialPresets, renderImport }: P
   const undo = removal ?? allocation;
   const undoLabel = removal ? "Undo path removal" : "Undo path allocation";
   const undoButton = useRef<HTMLButtonElement>(null);
+  const rankRef = useRef<HTMLSelectElement>(null);
   const [node, setNode] = useState(MASTERIES[0]);
   const [compareId, setCompareId] = useState("");
   const [pending, setPending] = useState(false);
@@ -184,7 +186,6 @@ function ProfileEditor({ playerId, playerName, initialPresets, renderImport }: P
   const defense = presets.find(preset => preset.isDefense);
   const freeSlot = slots.find(n => !presets.some(preset => preset.slot === n));
   const compare = presets.find(preset => preset.id === compareId);
-  const recorded = MASTERIES.filter(node => ranks[node.id] != null).length;
   const dirty = name !== (saved?.name ?? defaultName(slot)) || isDefense !== !!saved?.isDefense ||
     MASTERIES.some(node => ranks[node.id] !== saved?.ranks[node.id]);
   useWarnBeforeLeaving(dirty);
@@ -370,15 +371,17 @@ function ProfileEditor({ playerId, playerName, initialPresets, renderImport }: P
 
       {compare
         ? <Comparison presets={presets} onCompare={setCompareId} base={compare} target={{ name: (name.trim() || defaultName(slot)) + (dirty ? " (draft)" : ""), ranks }} close={() => setCompareId("")} />
-        : <MasteryTree key={slot} selected={node} select={setNode} ranks={ranks} setRank={setRank} />}
+        : <MasteryTree key={slot} rankRef={rankRef} selected={node} select={setNode} ranks={ranks} setRank={setRank} />}
 
       <footer className={styles.saveBar}>
-        <div role="status">
-          <strong>{total} {total === 1 ? "point" : "points"} <small>· {recorded}/{MASTERIES.length} recorded</small></strong>
-          <p>{pending ? "Updating…" : removal ? removal.refunded + " points refunded" : allocation
+        <MasteryBudget playerId={playerId} ranks={ranks} rankRef={rankRef} onSelect={target => {
+          setCompareId("");
+          setNode(target);
+        }}>
+          {pending ? "Updating…" : removal ? removal.refunded + " points refunded" : allocation
             ? allocation.added + (allocation.added === 1 ? " prerequisite added" : " prerequisites added")
-            : dirty ? "Unsaved changes" : updated ? "Saved " + updated : "Save at any time"}</p>
-        </div>
+            : dirty ? "Unsaved changes" : updated ? "Saved " + updated : "Save at any time"}
+        </MasteryBudget>
         {undo && <button ref={undoButton} className={styles.undo} title={undoLabel} aria-label={undoLabel}
           onClick={() => setDraft({ ranks: undo.before })}><Undo2 size={17} /> Undo</button>}
         <button className={controls.primary} disabled={!dirty} onClick={() => persist()}><Check size={17} /> Save setup</button>
