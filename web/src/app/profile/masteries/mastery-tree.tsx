@@ -10,6 +10,7 @@ import type { MasteryPreset } from "@/lib/masteries/types";
 import { rankChange, symbols } from "./mastery-import-comparison";
 import controls from "./mastery-controls.module.css";
 import styles from "./mastery-tree.module.css";
+import tokens from "@/components/masteries/mastery-token.module.css";
 
 export const trees = [
   { name: "Offense", Icon: Swords },
@@ -34,7 +35,7 @@ function Token({ node, rank }: { node: Mastery; rank?: number }) {
       { transform: "scale(1)" },
     ], { duration: 340, easing: "ease-out" });
   }, [rank]);
-  return <span ref={token} aria-hidden="true" className={styles.token} data-frame={node.frame}>
+  return <span ref={token} aria-hidden="true" className={styles.token + " " + tokens.token} data-frame={node.frame}>
     <span style={{ maskImage: "url(/masteries/" + node.id + ".svg)" }} />
   </span>;
 }

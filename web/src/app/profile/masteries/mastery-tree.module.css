@@ -129,37 +129,6 @@
   .node:enabled:hover { z-index: 1; }
   .node:enabled:hover::before { border-color: #e7f2ff; }
 }
-.token {
-  --rim: #8ec378;
-  --base: #436a36;
-  --shape: polygon(23% 0,77% 0,100% 23%,100% 77%,77% 100%,23% 100%,0 77%,0 23%);
-  flex: none;
-  width: var(--size, 44px);
-  aspect-ratio: 1;
-  position: relative;
-  display: grid;
-  place-items: center;
-  clip-path: var(--shape);
-  background: linear-gradient(150deg,#fff, var(--rim) 25%,var(--base) 57%,var(--rim));
-}
-.token[data-frame=bronze] {
-  --rim: #ffbc79;
-  --base: #915028;
-  --shape: polygon(25% 0,75% 0,80% 10%,95% 15%,91% 30%,100% 50%,91% 70%,95% 85%,80% 90%,75% 100%,25% 100%,20% 90%,5% 85%,9% 70%,0 50%,9% 30%,5% 15%,20% 10%);
-}
-.token[data-frame=silver] {
-  --rim: #a7e4ff;
-  --base: #39688b;
-  --shape: polygon(50% 0,60% 10%,75% 5%,81% 18%,95% 25%,90% 40%,100% 50%,90% 60%,95% 75%,81% 82%,75% 95%,60% 90%,50% 100%,40% 90%,25% 95%,19% 82%,5% 75%,10% 60%,0 50%,10% 40%,5% 25%,19% 18%,25% 5%,40% 10%);
-}
-.token::before {
-  content: "";
-  position: absolute;
-  inset: 5%;
-  clip-path: var(--shape);
-  background: radial-gradient(ellipse at top, var(--base), color-mix(in srgb, var(--base) 50%, #060b18) 68%, #030715);
-}
-.token span { width: 62%; height: 62%; mask: center / contain no-repeat; background: #fff; }
 .node[data-state=unknown] .token { filter: saturate(.42) brightness(.78); }
 .node[data-state=zero] .token { filter: saturate(.65) brightness(.87); }
 .node[data-state=max] { filter: drop-shadow(0 0 4px #56e8868c); }

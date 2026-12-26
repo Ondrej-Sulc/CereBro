@@ -1,0 +1,111 @@
+.feature {
+  --pad: clamp(24px, 3.2vw, 42px);
+  display: grid;
+  grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr);
+  grid-template-rows: 1.45fr 1fr;
+  gap: 20px var(--pad);
+  margin-bottom: 24px;
+  padding: 22px 22px 22px var(--pad);
+  border: 1px solid #33465e;
+  border-radius: 20px;
+  background: radial-gradient(ellipse at 2% 5%, #19314d80, transparent 62%), #0b1425;
+}
+.heading { align-self: end; }
+.heading h2 {
+  margin: 12px 0;
+  color: #f5f8ff;
+  font-size: clamp(30px, 3.4vw, 45px);
+  line-height: 1.12;
+  font-weight: 700;
+  letter-spacing: -.03em;
+}
+.heading p { max-width: 460px; font-size: 15px; line-height: 1.65; color: #c1cde0; }
+.actions { display: flex; flex-direction: column; align-items: flex-start; gap: 16px; }
+.actions a { min-height: 44px; }
+.actions p { display: flex; align-items: flex-start; gap: 8px; color: #acbbd4; font-size: 13px; line-height: 1.5; }
+.actions svg { flex: none; }
+.actions p svg { color: #c4b5fd; margin-top: 1px; }
+.preview {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  position: relative;
+  isolation: isolate;
+  border: 1px solid #584254;
+  border-radius: 14px;
+  background: radial-gradient(ellipse at 2% 95%, #ac42234d, transparent 65%),
+    radial-gradient(ellipse at 92% 10%, #ae40285c, transparent 64%), #090e1e;
+}
+.preview::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: #e55c33;
+  mask: url(/masteries-bg.svg) center / cover;
+  opacity: .38;
+  border-radius: inherit;
+}
+.caption, .result { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 14px 18px; }
+.caption { color: #e0cad0; font-size: 12px; }
+.caption span { display: flex; align-items: center; gap: 6px; color: #ffb595; font-size: 14px; font-weight: 600; }
+.tree { position: relative; container-type: inline-size; min-height: 180px; }
+.links { width: 100%; height: 100%; position: absolute; inset: 0; stroke: #797187; stroke-width: 2; }
+.links [data-active=true] { stroke: #9af4ff; stroke-width: 3; filter: drop-shadow(0 0 3px #16cfff); }
+@media (prefers-reduced-motion: no-preference) {
+  .links [data-active=true] { stroke-dasharray: 100; animation: connect .2s ease-out backwards; }
+  @keyframes connect { from { stroke-dashoffset: 100; } to { stroke-dashoffset: 0; } }
+}
+.tree button {
+  --size: clamp(34px, 10cqw, 56px);
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: calc(var(--size) + 10px);
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  border-radius: 28%;
+  cursor: pointer;
+  transition: filter .2s, background-color .2s;
+}
+.tree button[data-active=false]:not(:hover, :focus-visible) { filter: grayscale(.65) brightness(.77); }
+.tree button[aria-pressed=true] {
+  background: #ffab7030;
+  box-shadow: inset 0 0 0 2px #ffae83, 0 0 20px #ff8e4e6b;
+}
+.tree button:hover { filter: brightness(1.25); }
+.tree button:focus-visible { z-index: 1; }
+.result {
+  background: #0a1325e8;
+  border-radius: 0 0 14px 14px;
+  border-top: 1px solid #584254;
+  color: #aab9cf;
+  font-size: 13px;
+}
+.result strong { font-size: 15px; font-weight: 650; color: #f5f8ff; }
+.result p { color: #cddeef; margin-top: 2px; }
+.result > span { flex: none; font-weight: 600; font-variant-numeric: tabular-nums; color: #8be5ff; }
+@media (max-width: 819px) {
+  .feature { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; padding: 22px; margin-bottom: 16px; }
+  .heading p { max-width: none; font-size: 14px; }
+  .preview { grid-column: auto; grid-row: auto; }
+  .actions { flex-direction: row; align-items: center; }
+}
+@media (max-width: 559px) {
+  .feature { gap: 16px; padding: 20px 16px; }
+  .actions { flex-direction: column; gap: 12px; }
+  .actions a { width: 100%; }
+  .actions p { font-size: 12px; }
+  .preview { margin-inline: -6px; }
+  .caption, .result { padding: 12px; flex-wrap: wrap; }
+  .tree { min-height: 144px; }
+  .result { align-items: flex-start; gap: 4px; }
+  .result > div { flex: 1; }
+  .result > span { padding-top: 2px; }
+}
+@media (max-width: 365px) {
+  .caption { font-size: 11px; }
+  .caption span { font-size: 12px; }
+  .caption svg { display: none; }
+}

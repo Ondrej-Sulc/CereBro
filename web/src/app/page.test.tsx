@@ -81,6 +81,8 @@ it.each([
   expect(hero.querySelector("a")?.textContent).toContain(canPlan ? "Open War Planner" : "Set up your alliance");
   const exploreAction = [...hero.querySelectorAll("a")].find(link => link.textContent?.trim() === "Explore game tools");
   expect(exploreAction?.getAttribute("href")).toBe("#explore");
+  expect(hero.querySelector('a[href="#masteries"]')?.textContent?.trim()).toBe("Masteries");
+  expect(document.querySelectorAll('#masteries a[href="/profile/masteries"]')).toHaveLength(1);
   expect(hero.querySelector('a[href^="https://discord.com/oauth2/authorize"]')).toBeNull();
   expect(document.body.textContent).toContain("Kit overview");
   expect(document.body.textContent).toContain("How to obtain");
@@ -108,14 +110,15 @@ it("places live community counters directly below the hero and preserves exact c
   expect([...updated.querySelectorAll('section[aria-labelledby="community-stats-title"] dd')].map(counter => counter.textContent)).toEqual(["0", "9,999", "10K+", "999K+"]);
 });
 
-it("orders catalogs, quest and effect tools, and alliance tools, with rewards within the quest card", async () => {
+it("orders catalogs, quest and effect tools, masteries, and alliance tools, with rewards within the quest card", async () => {
   const document = await renderHome();
   const tools = document.querySelector("#game-tools");
   expect(tools?.getAttribute("aria-labelledby")).toBe("game-tools-title");
   expect(document.querySelector("#explore")?.nextElementSibling?.id).toBe("game-tools");
-  expect(tools?.nextElementSibling?.id).toBe("web-platform");
+  expect(tools?.nextElementSibling?.id).toBe("masteries");
+  expect(document.querySelector("#masteries")?.nextElementSibling?.id).toBe("web-platform");
   expect([...document.querySelectorAll('nav[aria-label="On this page"] a')].map(link => link.getAttribute("href")))
-    .toEqual(["#game-tools", "#web-platform", "#setup"]);
+    .toEqual(["#game-tools", "#masteries", "#web-platform", "#setup"]);
   expect([...tools!.querySelectorAll("h3")].map(heading => heading.textContent)).toEqual([
     "Quest Explorer", "Effect Glossary",
   ]);
@@ -130,6 +133,22 @@ it("orders catalogs, quest and effect tools, and alliance tools, with rewards wi
   expect(tools!.textContent).toMatch(/Act 10.*Towers/);
   expect(document.querySelector('main a[href="/nodes"], main a[href="/assets"]')).toBeNull();
   expect(metadata.description).toMatch(/quest maps.*effects.*rewards/i);
+});
+
+it("introduces free mastery setups and supporter screenshot imports with one link to the editor", async () => {
+  const document = await renderHome();
+  const section = document.querySelector('main section#masteries[aria-labelledby="masteries-title"]');
+  expect(section?.querySelector("h2#masteries-title")?.textContent).toBe("Masteries");
+  expect(section?.textContent).toMatch(/free/i);
+  expect(section?.textContent).toMatch(/compare/i);
+  expect(section?.textContent).toMatch(/supporter/i);
+  expect(section?.textContent).toMatch(/screenshot/i);
+  expect(document.querySelectorAll('main a[href="/profile/masteries"]')).toHaveLength(1);
+  expect(section?.querySelector('a[href="/profile/masteries"]')?.textContent?.trim().length).toBeGreaterThan(5);
+
+  const preview = section?.querySelector('[role="group"][aria-label="Offense mastery preview"]');
+  expect(preview?.querySelectorAll('button[aria-pressed="true"]')).toHaveLength(1);
+  expect(preview?.querySelectorAll('button[aria-pressed="false"]')).toHaveLength(7);
 });
 
 it("uses functional headings and keeps the catalog usable when featured champions are unavailable", async () => {
@@ -218,7 +237,7 @@ it("retains planning, roster, bot, setup and supporter entry points and describe
   expect(document.body.textContent).not.toContain("within 24 hours");
 });
 
-it("prioritizes the active profile's briefing and keeps the planner and catalogs reachable", async () => {
+it("prioritizes the active profile's briefing and keeps the planner, catalogs and masteries reachable", async () => {
   boundary.auth.mockResolvedValue({ user: { id: "user-1" } });
   boundary.player.mockResolvedValue({ id: "p", ingameName: "Sol", allianceId: "a", permissions: [] });
   boundary.plan.mockResolvedValueOnce({
@@ -234,6 +253,7 @@ it("prioritizes the active profile's briefing and keeps the planner and catalogs
   expect(Array.from(document.querySelectorAll('nav[aria-label="Quick links"] a'), a => a.getAttribute("href")))
     .toEqual(["/champions?view=personal", "/war-videos", "/planning/quests", "/planning"]);
   expect(document.querySelector("#explore")).not.toBeNull();
+  expect(document.querySelector('#masteries a[href="/profile/masteries"]')).not.toBeNull();
 });
 
 it("summarizes each champion's published attacks, prefights and extras on Home", async () => {
