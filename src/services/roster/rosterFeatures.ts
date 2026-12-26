@@ -320,9 +320,10 @@ export class RosterFeatureService {
     h: number
   ): { level: number; digit: string; score: number } | undefined {
     const lowerThresholdLevel = this.readCenteredAscensionDigit(rawImage, imgW, left, top, w, h, 155);
-    // The higher threshold can separate a 2 from the rim even when the lower threshold finds a stem.
-    const centeredLevel = lowerThresholdLevel === 2
-      ? 2
+    // A brighter mask can separate a numeral from the rim. Keep a complete
+    // glyph if we already have one, since a brighter mask can also break it.
+    const centeredLevel = lowerThresholdLevel && lowerThresholdLevel > 1
+      ? lowerThresholdLevel
       : this.readCenteredAscensionDigit(rawImage, imgW, left, top, w, h, 170) ?? lowerThresholdLevel;
     if (centeredLevel) {
       return { level: centeredLevel, digit: String(centeredLevel), score: 1 };
@@ -385,7 +386,7 @@ export class RosterFeatureService {
     w: number,
     h: number,
     greenThreshold: number,
-  ): 1 | 2 | undefined {
+  ): number | undefined {
     // At phone resolution, JPEG tint can put most of the numeral outside the white mask.
     // Isolate the lit numeral in the dark center before measuring strokes on the gold badge.
     const mask = Array.from({ length: h }, (_, y) => Array.from({ length: w }, (_, x) =>
@@ -402,34 +403,51 @@ export class RosterFeatureService {
         width <= Math.ceil(w * 0.35) && height >= Math.max(4, Math.round(h * 0.19)) &&
         height <= Math.ceil(h * 0.55) && distanceToCenter(component) <= 0.36;
     });
-    if (candidates.some(component => this.hasAscensionLevelTwoStrokes(component))) return 2;
+    candidates.sort((a, b) => distanceToCenter(a) - distanceToCenter(b));
+    for (const component of candidates) {
+      const level = this.readAscensionStrokes(component);
+      if (level) return level;
+    }
 
-    const [closest] = candidates.sort((a, b) => distanceToCenter(a) - distanceToCenter(b));
+    const [closest] = candidates;
     if (!closest) return undefined;
     const width = closest.maxX - closest.minX + 1;
     const height = closest.maxY - closest.minY + 1;
     return width <= Math.max(2, Math.floor(height * 0.55)) ? 1 : undefined;
   }
 
-  private hasAscensionLevelTwoStrokes({ points, minX, maxX, minY, maxY }: DigitComponent): boolean {
+  private readAscensionStrokes({ points, minX, maxX, minY, maxY }: DigitComponent): number | undefined {
     const width = maxX - minX + 1;
     const height = maxY - minY + 1;
-    if (width < 4 || height < 5) return false;
+    if (width < 4 || height < 5 || width > height * 1.1) return undefined;
 
-    // The 2 has horizontal strokes at both ends and shifts from right to left between them.
-    // Requiring both features helps rule out the rim and other digits.
-    const rowWidths = Array<number>(height).fill(0);
-    for (const [, y] of points) rowWidths[y - minY]++;
-    const minimumStrokeWidth = Math.ceil(width * 0.6);
-    const hasTopStroke = rowWidths.slice(0, Math.ceil(height * 0.30)).some(count => count >= minimumStrokeWidth);
-    const hasBottomStroke = rowWidths.slice(Math.floor(height * 0.70)).some(count => count >= minimumStrokeWidth);
-    if (!hasTopStroke || !hasBottomStroke) return false;
+    // At phone resolution, a single row can be all that distinguishes a 2
+    // from a 3. Check the sides of each half before counting horizontal bars.
+    const rows = Array.from({ length: height }, () => [] as number[]);
+    for (const [x, y] of points) rows[y - minY].push((x - minX + 0.5) / width);
+    const bar = (row: number[]) => row.length >= width * 0.55;
+    const right = (row: number[]) => Math.min(...row) >= 0.4 && Math.max(...row) >= 0.65;
+    const left = (row: number[]) => Math.max(...row) <= 0.6 && Math.min(...row) <= 0.35;
+    const upper = rows.slice(Math.floor(height * 0.2), Math.floor(height * 0.46));
+    const lower = rows.slice(Math.ceil(height * 0.54), Math.ceil(height * 0.8));
+    const foot = rows.slice(Math.floor(height * 0.8));
+    const middle = rows.slice(Math.floor(height * 0.4), Math.ceil(height * 0.8));
+    if (rows.slice(Math.round(height * 0.8)).every(right) &&
+      middle.some(row => row.length >= width * 0.8)) return 4;
 
-    const upper = points.filter(([, y]) => y - minY >= Math.floor(height * 0.20) && y - minY < Math.round(height * 0.50));
-    const lower = points.filter(([, y]) => y - minY >= Math.ceil(height * 0.55) && y - minY < Math.ceil(height * 0.80));
-    if (!upper.length || !lower.length) return false;
-    const meanX = (points: DigitComponent['points']) => points.reduce((sum, [x]) => sum + x, 0) / points.length;
-    return meanX(upper) - meanX(lower) >= width * 0.19;
+    // A 6 can have a curved top instead of a bar. Its loop has two
+    // separated strokes beneath a solid middle section.
+    const loop = lower.some(row => Math.min(...row) < 0.35 && Math.max(...row) > 0.65 &&
+      !row.some(x => x > 0.4 && x < 0.6));
+    if (upper.some(left) && middle.some(bar) && loop && !lower.some(right)) return 6;
+
+    if (!rows.slice(0, Math.ceil(height * 0.3)).some(bar) || !foot.some(bar)) return undefined;
+    if (upper.some(right)) {
+      if (lower.some(left)) return 2;
+      if (lower.some(right)) return 3;
+    }
+    if (upper.some(left) && lower.some(right)) return 5;
+    return undefined;
   }
 
   private hasAscensionLevelOneStem(rawImage: Buffer, imgW: number, left: number, top: number, w: number, h: number): boolean {
@@ -660,6 +678,15 @@ export class RosterFeatureService {
         "00011",
         "00011",
         "11110",
+      ],
+      6: [
+        "01110",
+        "11000",
+        "11000",
+        "11110",
+        "11001",
+        "11001",
+        "01110",
       ],
     };
 
