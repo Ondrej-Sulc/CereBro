@@ -31,7 +31,7 @@ export function HomeMasteries() {
           <Link className={home.primaryLink} href="/profile/masteries" prefetch={false}>
             Open My Masteries <ArrowRight aria-hidden="true" />
           </Link>
-          <p><ScanLine size={17} aria-hidden="true" /> Personal supporters can import setups from screenshots.</p>
+          <p><ScanLine size={17} aria-hidden="true" /> An active personal subscription unlocks screenshot imports.</p>
         </div>
       </div>
     </section>

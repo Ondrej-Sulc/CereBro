@@ -135,13 +135,13 @@ it("orders catalogs, quest and effect tools, masteries, and alliance tools, with
   expect(metadata.description).toMatch(/quest maps.*effects.*rewards/i);
 });
 
-it("introduces free mastery setups and supporter screenshot imports with one link to the editor", async () => {
+it("introduces free mastery setups and subscriber screenshot imports with one link to the editor", async () => {
   const document = await renderHome();
   const section = document.querySelector('main section#masteries[aria-labelledby="masteries-title"]');
   expect(section?.querySelector("h2#masteries-title")?.textContent).toBe("Masteries");
   expect(section?.textContent).toMatch(/free/i);
   expect(section?.textContent).toMatch(/compare/i);
-  expect(section?.textContent).toMatch(/supporter/i);
+  expect(section?.textContent).toMatch(/active personal subscription/i);
   expect(section?.textContent).toMatch(/screenshot/i);
   expect(document.querySelectorAll('main a[href="/profile/masteries"]')).toHaveLength(1);
   expect(section?.querySelector('a[href="/profile/masteries"]')?.textContent?.trim().length).toBeGreaterThan(5);

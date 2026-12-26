@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { getUserPlayerWithAlliance } from "@/lib/auth-helpers";
 import { listMasteryPresets } from "@/lib/masteries/storage";
-import { getPersonalSupport } from "@cerebro/core/services/rosterScreenshotQuotaService";
+import { getMasteryImportAccess } from "@cerebro/core/services/rosterScreenshotQuotaService";
 import { prisma } from "@/lib/prisma";
 import { MasteryWorkspace } from "./mastery-workspace";
 
@@ -16,9 +16,9 @@ export const metadata: Metadata = {
 export default async function MasteriesPage() {
   const player = await getUserPlayerWithAlliance();
   if (!player) redirect("/api/auth/discord-login?redirectTo=/profile/masteries");
-  const [presets, support] = await Promise.all([
+  const [presets, access] = await Promise.all([
     listMasteryPresets(player.id),
-    getPersonalSupport(prisma, { playerId: player.id, botUserId: player.botUserId, discordId: player.discordId }),
+    getMasteryImportAccess(prisma, { playerId: player.id, botUserId: player.botUserId, discordId: player.discordId }),
   ]);
   return (
     <div className="mx-auto max-w-[1080px] px-3 pb-6 sm:px-6 lg:px-8">
@@ -26,7 +26,7 @@ export default async function MasteriesPage() {
         <ArrowLeft size={16} aria-hidden="true" /> My profile
       </Link>
       <MasteryWorkspace key={player.id} playerId={player.id} playerName={player.ingameName}
-        initialPresets={presets} unlocked={!!support.reason} />
+        initialPresets={presets} access={access} />
     </div>
   );
 }

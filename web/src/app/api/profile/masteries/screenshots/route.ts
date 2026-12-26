@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import sharp from "sharp";
-import { getPersonalSupport } from "@cerebro/core/services/rosterScreenshotQuotaService";
+import { getMasteryImportAccess } from "@cerebro/core/services/rosterScreenshotQuotaService";
 import { getUserPlayerWithAlliance } from "@/lib/auth-helpers";
 import { isSameRequestOrigin, readBoundedBody } from "@/lib/bounded-request";
 import { readMasteryScreenshot } from "@/lib/masteries/screenshot";
@@ -23,11 +23,11 @@ export const POST = withRouteContext(async (request: NextRequest) => {
   if (!isSameRequestOrigin(request)) return json({ error: "Invalid request origin." }, 403);
   const contentType = request.headers.get("content-type") ?? "";
   if (!contentType.startsWith("multipart/form-data;")) return json({ error: "Screenshot upload required." }, 415);
-  const support = await getPersonalSupport(prisma, {
+  const access = await getMasteryImportAccess(prisma, {
     playerId: player.id, botUserId: player.botUserId, discordId: player.discordId,
   });
-  if (support.reason !== "personal_supporter" && support.reason !== "personal_lifetime_supporter") {
-    return json({ error: "Screenshot import requires personal supporter access." }, 403);
+  if (access.kind !== "subscription" && access.kind !== "grace") {
+    return json({ error: "Screenshot import requires an active personal subscription. Refresh to see plans." }, 403);
   }
 
   let form: FormData;

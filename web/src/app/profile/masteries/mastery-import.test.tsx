@@ -3,6 +3,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { MasteryImport, type ImportContext } from "./mastery-import";
+import type { MasteryImportAccess } from "@cerebro/core/services/rosterScreenshotQuotaService";
 
 let root: Root;
 let host: HTMLDivElement;
@@ -31,8 +32,8 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-async function render(unlocked = true, playerId = "active", context: Partial<ImportContext> = {}) {
-  await act(async () => root.render(<MasteryImport playerId={playerId} unlocked={unlocked} slot={1} presets={[]} apply={apply} {...context} />));
+async function render(access: MasteryImportAccess = { kind: "subscription" }, playerId = "active", context: Partial<ImportContext> = {}) {
+  await act(async () => root.render(<MasteryImport playerId={playerId} access={access} slot={1} presets={[]} apply={apply} {...context} />));
 }
 function expectPreviewsReleased(count: number) {
   expect(URL.createObjectURL).toHaveBeenCalledTimes(count);
@@ -57,9 +58,10 @@ async function set(name: string, value: string) {
 }
 
 it("previews the feature for locked players without allowing uploads or changes", async () => {
-  await render(false);
-  await press("Import screenshots · Personal supporter");
+  await render({ kind: "locked" });
+  await press("Import screenshots · Subscription required");
   const preview = document.querySelector('[role="dialog"]')!;
+  expect(preview.textContent).toContain("active personal subscription");
   expect(preview.textContent).toContain("Offense example");
   expect(preview.textContent).toContain("edit, save and compare setups for free");
   expect(preview.querySelector('a[href="/support"]')).not.toBeNull();
@@ -71,8 +73,17 @@ it("previews the feature for locked players without allowing uploads or changes"
   expect(apply).not.toHaveBeenCalled();
 });
 
+it("shows the last included day only to previous supporters without a subscription", async () => {
+  await render({ kind: "grace", expiresAt: "2027-03-26T23:00:00.000Z" });
+  await press("Import screenshots");
+  expect(document.body.textContent).toContain("through March 26, 2027");
+  expect(document.querySelector('input[type="file"]')).not.toBeNull();
+  await render();
+  expect(document.body.textContent).not.toContain("March 26, 2027");
+});
+
 it("compares selected ranks with the destination draft, falling back to saved ranks only for untouched setups", async () => {
-  await render(true, "active", {
+  await render({ kind: "subscription" }, "active", {
     drafts: {
       1: { name: "Local quest", draft: { ranks: { strength: 0, pierce: 2, courage: 3 } } },
       3: { name: "Empty", draft: { ranks: {} } },
@@ -257,11 +268,11 @@ it.each(["close", "switch", "loss of access"])("aborts pending scans on %s and i
   vi.mocked(fetch).mockReturnValueOnce(new Promise(done => { resolve = done; }));
   await upload(file, file);
   if (mode === "close") await press("Cancel scan");
-  else if (mode === "loss of access") await render(false);
-  else await render(true, "second");
+  else if (mode === "loss of access") await render({ kind: "locked" });
+  else await render({ kind: "subscription" }, "second");
   expect(vi.mocked(fetch).mock.calls[0][1]?.signal?.aborted).toBe(true);
   expectPreviewsReleased(1);
-  await press(mode === "loss of access" ? "Import screenshots · Personal supporter" : "Import screenshots");
+  await press(mode === "loss of access" ? "Import screenshots · Subscription required" : "Import screenshots");
   await act(async () => resolve(scan()));
   expect(fetch).toHaveBeenCalledOnce();
   if (mode === "loss of access") expect(document.querySelector('input[type="file"]')).toBeNull();

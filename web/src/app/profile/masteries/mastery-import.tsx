@@ -8,6 +8,7 @@ import { MasteryTree } from "./mastery-tree";
 import { rankChange, symbols } from "./mastery-import-comparison";
 import { MASTERIES, type Mastery } from "@/lib/masteries/catalog";
 import type { MasteryPreset } from "@/lib/masteries/types";
+import type { MasteryImportAccess } from "@cerebro/core/services/rosterScreenshotQuotaService";
 import controls from "./mastery-controls.module.css";
 import styles from "./mastery-import.module.css";
 
@@ -18,7 +19,7 @@ export type ImportContext = {
   drafts?: Partial<Record<number, { name: string; draft: Pick<MasteryPreset, "ranks"> }>>;
   apply: (ranks: Ranks, destination: number, defense?: boolean) => boolean;
 };
-type Props = ImportContext & { playerId: string; unlocked: boolean };
+type Props = ImportContext & { playerId: string; access: MasteryImportAccess };
 type Detection = { slot?: number; isDefense?: boolean };
 type Review = { tree: Mastery["tree"]; nodes: Mastery[]; preview: string; tabPoints?: number };
 type ScanProgress = { index: number; total: number; preview: string; trees: Mastery["tree"][] };
@@ -46,7 +47,7 @@ function ScanPreview({ index, total, preview, trees }: ScanProgress) {
 
 function ImportPreview() {
   return <Dialog.Root>
-    <Dialog.Trigger className={controls.control} aria-label="Import screenshots · Personal supporter" title="Preview screenshot import">
+    <Dialog.Trigger className={controls.control} aria-label="Import screenshots · Subscription required" title="Preview screenshot import">
       <LockKeyhole size={16} /><span>Import<span className={styles.fullLabel}> screenshots</span></span>
     </Dialog.Trigger>
     <Dialog.Portal>
@@ -58,7 +59,7 @@ function ImportPreview() {
         </header>
         <div className={styles.body}>
           <Dialog.Description>
-            Personal supporters can scan up to three screenshots from one setup. CereBro reads the ranks, setup number and AW defense setting.
+            An active personal subscription lets you scan up to three screenshots per setup. CereBro reads the ranks, setup number and AW defense setting.
           </Dialog.Description>
           <table className={styles.example}>
             <thead><tr><th>Offense example</th><th>Draft</th><th>Scan</th></tr></thead>
@@ -73,7 +74,7 @@ function ImportPreview() {
         </div>
         <footer className={styles.footer}>
           <Dialog.Close className={controls.control}>Keep editing</Dialog.Close>
-          <Link className={controls.primary} href="/support" prefetch={false}>Support CereBro</Link>
+          <Link className={controls.primary} href="/support" prefetch={false}>View plans</Link>
         </footer>
       </Dialog.Content>
     </Dialog.Portal>
@@ -94,12 +95,12 @@ function RankSummary({ before, ranks }: { before: Ranks; ranks: Ranks }) {
   </ul>;
 }
 
-export function MasteryImport({ unlocked, ...context }: Props) {
-  if (!unlocked) return <ImportPreview />;
-  return <Importer key={context.playerId} {...context} />;
+export function MasteryImport({ access, ...context }: Props) {
+  if (access.kind === "locked") return <ImportPreview />;
+  return <Importer key={context.playerId} access={access} {...context} />;
 }
 
-function Importer({ playerId, slot, presets, drafts, apply }: Omit<Props, "unlocked">) {
+function Importer({ playerId, slot, presets, drafts, apply, access }: Props) {
   const [open, setOpen] = useState(false);
   const [progress, setProgress] = useState<ScanProgress>();
   const [reviews, setReviews] = useState<Review[]>([]);
@@ -303,6 +304,11 @@ function Importer({ playerId, slot, presets, drafts, apply }: Omit<Props, "unloc
             {issues.map(issue => <li key={issue}>{issue}</li>)}
           </ul>}
           {!reviews.length && !progress && <>
+            {access.kind === "grace" && <p className={styles.caption}>
+              Thanks for supporting CereBro! Your imports are included through {new Date(Date.parse(access.expiresAt) - 1)
+                .toLocaleDateString("en-US", { dateStyle: "long", timeZone: "Europe/Prague" })} (Prague time).
+              {" "}After that, you’ll need an <Link className="underline" href="/support" prefetch={false}>active subscription</Link>.
+            </p>}
             <button type="button" className={styles.pick} onClick={() => input.current?.click()}>
               <ImagePlus size={27} /> Choose screenshots
               <small>PNG, JPEG or WebP · 8 MB each</small>

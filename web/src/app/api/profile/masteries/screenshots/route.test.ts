@@ -7,7 +7,7 @@ const mocks = vi.hoisted(() => ({ player: vi.fn(), support: vi.fn(), scan: vi.fn
 vi.mock("@/lib/auth-helpers", () => ({ getUserPlayerWithAlliance: mocks.player }));
 vi.mock("@/lib/prisma", () => ({ prisma: {} }));
 vi.mock("@/lib/with-request-context", () => ({ withRouteContext: (handler: unknown) => handler }));
-vi.mock("@cerebro/core/services/rosterScreenshotQuotaService", () => ({ getPersonalSupport: mocks.support }));
+vi.mock("@cerebro/core/services/rosterScreenshotQuotaService", () => ({ getMasteryImportAccess: mocks.support }));
 vi.mock("@/lib/masteries/screenshot", () => ({ readMasteryScreenshot: mocks.scan }));
 
 const preview = { tree: "Defense", ranks: { vitality: 0, willpower: 2 } };
@@ -25,7 +25,7 @@ function upload(bytes: Uint8Array, playerId = "active", modify?: (form: FormData
 beforeEach(() => {
   vi.resetAllMocks();
   mocks.player.mockResolvedValue({ id: "active", botUserId: "owner", discordId: "discord" });
-  mocks.support.mockResolvedValue({ reason: "personal_supporter" });
+  mocks.support.mockResolvedValue({ kind: "subscription" });
   mocks.scan.mockResolvedValue(preview);
 });
 
@@ -37,10 +37,10 @@ it("requires a signed-in profile and same origin, then checks personal access be
   expect((await POST(request)).status).toBe(403);
   expect(mocks.support).not.toHaveBeenCalled();
   request.headers.set("origin", "https://example.com");
-  for (const reason of [undefined, "alliance_unlocked"]) {
-    mocks.support.mockResolvedValueOnce({ reason });
-    expect((await POST(request)).status).toBe(403);
-  }
+  mocks.support.mockResolvedValueOnce({ kind: "locked" });
+  const locked = await POST(request);
+  expect(locked.status).toBe(403);
+  expect(await locked.text()).toContain("active personal subscription");
   expect(mocks.support).toHaveBeenCalledWith({}, { playerId: "active", botUserId: "owner", discordId: "discord" });
   expect(request.bodyUsed).toBe(false);
   expect(mocks.scan).not.toHaveBeenCalled();
@@ -84,8 +84,8 @@ it("checks actual image type, pixel bounds and orientation before scanning", asy
   expect(mocks.scan).not.toHaveBeenCalled();
 });
 
-it("returns only an uncached review preview for both types of personal supporter", async () => {
-  mocks.support.mockResolvedValueOnce({ reason: "personal_lifetime_supporter" });
+it("returns only an uncached review preview during grace and for subscribers", async () => {
+  mocks.support.mockResolvedValueOnce({ kind: "grace", expiresAt: "2027-03-26T23:00:00.000Z" });
   for (const bytes of [
     await image().png().toBuffer(), await image().webp().toBuffer(),
     await image(500, 1000).withMetadata({ orientation: 6 }).jpeg().toBuffer(),

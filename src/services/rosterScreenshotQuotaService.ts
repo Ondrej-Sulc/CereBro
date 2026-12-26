@@ -157,6 +157,42 @@ export async function getPersonalSupport(
   return { reason, personalLifetimeMinor };
 }
 
+// A fixed cohort and deadline keep later one-time donations from renewing access.
+const masterySupportCutoff = new Date("2026-12-26T15:48:00+01:00");
+const masteryGraceEnd = new Date("2027-03-27T00:00:00+01:00");
+
+export type MasteryImportAccess =
+  | { kind: "subscription" }
+  | { kind: "grace"; expiresAt: string }
+  | { kind: "locked" };
+
+export async function getMasteryImportAccess(
+  prisma: PrismaClient | Prisma.TransactionClient,
+  actor: Pick<RosterScreenshotQuotaActor, "playerId" | "botUserId" | "discordId">,
+  now = new Date(),
+): Promise<MasteryImportAccess> {
+  const identity = supportActorWhere(actor);
+  if (!identity) return { kind: "locked" };
+  const personal = { ...identity, status: "succeeded" };
+  const subscription = await prisma.supportDonation.findFirst({
+    where: {
+      ...personal,
+      stripeSubscriptionId: { not: null },
+      stripeSubscriptionStatus: { in: ["active"] },
+    },
+    select: { id: true },
+  });
+  if (subscription) return { kind: "subscription" };
+  if (now < masteryGraceEnd) {
+    const supporter = await prisma.supportDonation.findFirst({
+      where: { ...personal, createdAt: { lt: masterySupportCutoff } },
+      select: { id: true },
+    });
+    if (supporter) return { kind: "grace", expiresAt: masteryGraceEnd.toISOString() };
+  }
+  return { kind: "locked" };
+}
+
 export async function getRosterScreenshotQuota(
   actor: RosterScreenshotQuotaActor,
   requested: number,
