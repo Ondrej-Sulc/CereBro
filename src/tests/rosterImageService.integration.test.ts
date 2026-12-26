@@ -1,5 +1,6 @@
 
 import { rosterImageService } from '../services/rosterImageService.js';
+import { getGoogleVisionService } from '../services/googleVisionService.js';
 import fs from 'fs/promises';
 import path from 'path';
 import expectations from './fixtures/roster-expectations.json';
@@ -43,6 +44,22 @@ describe('RosterImageService Integration Tests', () => {
       console.warn(`Test images directory not found at ${TEST_IMAGES_DIR}. Skipping integration tests.`);
     }
   });
+
+  test.each([-10, 10])('recognizes portraits when OCR boxes drift by %i px', async shift => {
+    const filename = 'Screenshot_20260127-141531.png';
+    const buffer = await fs.readFile(path.join(TEST_IMAGES_DIR, filename));
+    const vision = await getGoogleVisionService();
+    const detections = await vision.detectText(buffer);
+    // The first detection describes the whole screenshot.
+    for (const detection of detections.slice(1)) {
+      for (const vertex of detection.boundingPoly.vertices) {
+        if (vertex.x !== undefined) vertex.x += shift;
+      }
+    }
+
+    const { grid } = await rosterImageService.processBGView(buffer, { detections });
+    expect(grid.map(cell => cell.championName ?? null)).toEqual(expectations[filename].map(card => card.name));
+  }, 30000);
 
   const testFiles = Object.keys(expectations);
 

@@ -1,6 +1,6 @@
 import sharp from 'sharp';
 import { getGoogleVisionService } from './googleVisionService.js';
-import { RosterLayoutService } from './roster/rosterLayout.js';
+import { alignCardFrames, RosterLayoutService } from './roster/rosterLayout.js';
 import { RosterFeatureService } from './roster/rosterFeatures.js';
 import { RosterChampionService } from './roster/rosterChampion.js';
 import { RosterDebugService } from './roster/rosterDebug.js';
@@ -68,6 +68,8 @@ export class RosterImageService {
     };
 
     const t3 = performance.now(); // Image Decode done
+
+    alignCardFrames(grid, rawImage, info);
 
     // 2. Process Cells concurrently (Class & Stars)
     // We do this first to gather all detected classes for bulk champion fetching

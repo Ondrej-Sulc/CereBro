@@ -3,7 +3,39 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import expectations from '../../tests/fixtures/roster-expectations.json';
 import { describe, expect, it } from 'vitest';
-import { RosterLayoutService } from './rosterLayout.js';
+import { alignCardFrames, RosterLayoutService } from './rosterLayout.js';
+
+describe('Battlegrounds card alignment', () => {
+  const image = { width: 320, height: 300 };
+  const cell = (x: number) => ({
+    bounds: { x, y: 20, width: 200, height: 250 },
+    piBounds: { x: x + 40, y: 232, width: 90, height: 22 },
+    powerRating: 45000,
+  });
+
+  function frame(left: number, right: number, brightness = 180) {
+    const data = Buffer.alloc(image.width * image.height * 4);
+    for (let y = 40; y < 260; y++) {
+      data.fill(brightness, (y * image.width + left) * 4, (y * image.width + right) * 4);
+    }
+    return data;
+  }
+
+  it.each([-20, -5, 5, 20])('recovers a %ipx offset without rewriting OCR data', offset => {
+    const card = cell(60 + offset);
+    const original = structuredClone(card);
+    alignCardFrames([card], frame(58, 258), image);
+    expect(card).toEqual({ ...original, bounds: { ...original.bounds, x: 60 } });
+  });
+
+  it('keeps the estimate for jitter, weak contrast, a single edge or incompatible spacing', () => {
+    for (const data of [frame(58, 258), frame(47, 247, 25), frame(47, 320), frame(47, 260)]) {
+      const card = cell(61);
+      alignCardFrames([card], data, image);
+      expect(card).toEqual(cell(61));
+    }
+  });
+});
 
 function detection(description: string, x: number, y: number, width: number, height = 23) {
   return {

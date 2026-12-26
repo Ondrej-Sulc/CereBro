@@ -18,6 +18,68 @@ interface RatingPosition {
   bounds: NonNullable<GridCell['piBounds']>;
 }
 
+// A rating's OCR box can include part of the class icon and shift the entire
+// column. Look for both bright frame edges before moving any portrait crop.
+export function alignCardFrames(grid: GridCell[], rgba: Buffer, image: { width: number; height: number }): void {
+  for (const { bounds } of grid) {
+    const { x, y, width, height } = bounds;
+    if (width < 32 || width > image.width || y < 0 || y + height > image.height) continue;
+
+    // Sample the straight sides, avoiding rounded corners and the top badge.
+    const rows = Array.from({ length: 17 }, (_, i) =>
+      Math.round(y + height * (0.26 + 0.042 * i)) * image.width * 4);
+    const brightness = (column: number) => {
+      let sum = 0;
+      for (const row of rows) {
+        const offset = row + column * 4;
+        sum += rgba[offset] + rgba[offset + 1] + rgba[offset + 2];
+      }
+      return sum / (rows.length * 3);
+    };
+
+    // Only scan narrow strips around the predicted borders. An isolated
+    // high-contrast feature (portrait, lettering, adjacent card) isn't enough.
+    const edges = (center: number, direction: 1 | -1) => {
+      // Compare three pixels on each side so single-pixel highlights in the
+      // bevel and antialiased edges don't displace the outside border.
+      const start = Math.max(3, Math.ceil(center - width * 0.135));
+      const end = Math.min(image.width - 3, Math.floor(center + width * 0.135));
+      const candidates: { column: number; contrast: number }[] = [];
+      if (end < start) return candidates;
+      const profile = Array.from({ length: end - start + 6 }, (_, i) => brightness(start - 3 + i));
+      for (let column = start; column <= end; column++) {
+        const i = column - start + 3;
+        const before = profile[i - 3] + profile[i - 2] + profile[i - 1];
+        const after = profile[i] + profile[i + 1] + profile[i + 2];
+        const contrast = (after - before) * direction / 3;
+        if (contrast >= 40) candidates.push({ column, contrast });
+      }
+      return candidates;
+    };
+
+    const left = edges(x, 1);
+    if (!left.length) continue;
+    const right = edges(x + width, -1);
+    let bestScore = 0;
+    let aligned = x;
+    for (const a of left) {
+      for (const b of right) {
+        if (Math.abs(b.column - a.column - width) > width * 0.03) continue;
+        const score = a.contrast + b.contrast;
+        if (score <= bestScore) continue;
+        bestScore = score;
+        // The feature crop ratios are calibrated slightly inside the frame.
+        aligned = (a.column + b.column - width) / 2 + width * 0.01;
+      }
+    }
+
+    // Leave ordinary OCR jitter alone. Keep the original text boxes and stats.
+    if (Math.abs(aligned - x) >= width * 0.017 && aligned >= 0 && aligned + width <= image.width) {
+      bounds.x = aligned;
+    }
+  }
+}
+
 export class RosterLayoutService {
   public async estimateGridFromBG(detections: OCRDetection[], imageBuffer: Buffer): Promise<{
     grid: GridCell[],
