@@ -1,5 +1,7 @@
 import SupportPageClient from "./SupportPageClient";
 import { auth } from "@/auth";
+import { getUserPlayerWithAlliance } from "@/lib/auth-helpers";
+import { getAllianceScreenshotUnlockStatus } from "@/lib/support-status";
 import { prisma } from "@/lib/prisma";
 import { getMonthlyTargetMinor, getCurrentMonthCoveredMinor } from "@/lib/support-config";
 import { listTopSupporters } from "@/lib/support-donations";
@@ -13,11 +15,22 @@ import {
   SCREENSHOT_GRACE_END,
 } from "@cerebro/core/services/rosterScreenshotQuotaService";
 
+async function getAllianceProgress() {
+  const player = await getUserPlayerWithAlliance();
+  if (!player?.alliance || !player.allianceId) return null;
+  const { currentMonthMinor, thresholdMinor } = await getAllianceScreenshotUnlockStatus(player.allianceId);
+  return {
+    id: player.allianceId,
+    name: player.alliance.name,
+    fundedMinor: Math.min(currentMonthMinor, thresholdMinor),
+  };
+}
+
 export default async function SupportPage() {
   const session = await auth();
   const discordId = session?.user?.discordId ?? null;
 
-  const [stripeCustomerDonations, targetMinor, coveredMinor, topSupporters] = await Promise.all([
+  const [stripeCustomerDonations, targetMinor, coveredMinor, topSupporters, alliance] = await Promise.all([
     discordId
       ? prisma.supportDonation.findMany({
           where: { discordId, stripeCustomerId: { not: null } },
@@ -36,6 +49,7 @@ export default async function SupportPage() {
     getMonthlyTargetMinor(),
     getCurrentMonthCoveredMinor(),
     listTopSupporters(3),
+    session?.user?.id ? getAllianceProgress() : null,
   ]);
 
   const stripeCustomerDonation = stripeCustomerDonations?.[0] ?? null;
@@ -92,6 +106,7 @@ export default async function SupportPage() {
       coverageLifetimeMinor={PERSONAL_LIFETIME_UNLOCK_THRESHOLD_MINOR}
       gracePeriod={gracePeriod}
       allianceScreenshotUnlock={{
+        alliance,
         thresholdMinor: ALLIANCE_UNLOCK_THRESHOLD_MINOR,
         windowDays: ALLIANCE_SUPPORT_UNLOCK_WINDOW_DAYS,
       }}

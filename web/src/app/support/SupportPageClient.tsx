@@ -2,7 +2,9 @@
 
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { Heart, Users, Sparkles, Info, LogIn, Settings, Crown, Trophy, Award, ChevronDown, Lock, ArrowRight } from "lucide-react";
+import { ScanLine, Network, ChartNoAxesColumnIncreasing, Users, LogIn, Settings, Crown, Trophy, Award, ChevronDown, ChevronRight, Lock, ArrowRight } from "lucide-react";
+import { SupporterCrest } from "./components/SupporterCrest";
+import { allianceSupportPath } from "@/lib/alliance-support-path";
 import PageBackground from "@/components/PageBackground";
 import { signInAction } from "@/app/actions/auth";
 import { FundingBar } from "./components/FundingBar";
@@ -71,7 +73,11 @@ export default function SupportPageClient({
   freeScreenshotLimit: number;
   coverageLifetimeMinor: number;
   gracePeriod: { cutoff: string; through: string } | null;
-  allianceScreenshotUnlock: { thresholdMinor: number; windowDays: number };
+  allianceScreenshotUnlock: {
+    thresholdMinor: number;
+    windowDays: number;
+    alliance: { id: string; name: string; fundedMinor: number } | null;
+  };
 }) {
   const [mode, setMode] = useState<Mode>("subscription");
   const [selectedTier, setSelectedTier] = useState<number>(10);
@@ -85,7 +91,9 @@ export default function SupportPageClient({
   const isSubscriber = isLoggedIn && !!stripeCustomerId && subscriptionTierMinor !== null;
 
   const allianceGoal = formatThreshold(allianceScreenshotUnlock.thresholdMinor);
-  const { windowDays } = allianceScreenshotUnlock;
+  const { windowDays, alliance, thresholdMinor } = allianceScreenshotUnlock;
+  const active = isSubscriber && subscriptionStatus === "active";
+  const canContribute = !isSubscriber || showGiveMore;
 
   const formattedOneTimePreview = useMemo(() => {
     const parsed = parseAmount(amount);
@@ -95,21 +103,12 @@ export default function SupportPageClient({
 
   // Minor units of the currently selected amount for the funding bar preview
   const previewMinor = useMemo(() => {
-    if (!targetMinor) return 0;
+    if (!targetMinor || !canContribute) return 0;
     if (mode === "subscription") return selectedTier * 100;
     const parsed = parseAmount(amount);
-    if (parsed === null || parsed < MIN_DONATION_AMOUNT) return 0;
+    if (parsed === null || parsed < MIN_DONATION_AMOUNT || parsed > MAX_DONATION_AMOUNT) return 0;
     return Math.round(parsed * 100);
-  }, [mode, selectedTier, amount, targetMinor]);
-
-  // Percentage of monthly costs the selected amount covers
-  const impactPct = useMemo(() => {
-    if (!targetMinor) return null;
-    if (mode === "subscription") return Math.round((selectedTier * 100 / targetMinor) * 100);
-    const parsed = parseAmount(amount);
-    if (!parsed || parsed < MIN_DONATION_AMOUNT) return null;
-    return Math.round((parsed * 100 / targetMinor) * 100);
-  }, [mode, selectedTier, amount, targetMinor]);
+  }, [mode, selectedTier, amount, targetMinor, canContribute]);
 
   useEffect(() => {
     let isMounted = true;
@@ -235,561 +234,247 @@ export default function SupportPageClient({
     }
   }
 
-  const oneTimeBenefits = (
-    <>
-      One-time donations count toward your alliance goal and unlock personal Coverage ideas
-      for the rest of this calendar month. Reach {formatThreshold(coverageLifetimeMinor)} in total personal
-      contributions for lifetime access to ideas.{" "}
-      <strong className="text-white">A one-time donation does not lift your personal screenshot limit or unlock Masteries imports.</strong>
-    </>
+  const benefits = [
+    {
+      Icon: ScanLine, color: "text-cyan-300 bg-cyan-400/10", href: "/profile/update",
+      title: "Unlimited roster & relic scans",
+      description: active ? "Scan on the web or Discord." : `Free accounts get ${freeScreenshotLimit} scans a month across web and Discord.`,
+    },
+    {
+      Icon: Network, color: "text-violet-300 bg-violet-400/10", href: "/profile/masteries",
+      title: "Mastery screenshot imports",
+      description: active ? "Import all three trees into a setup." : "Manual editing and saving are free.",
+    },
+    {
+      Icon: ChartNoAxesColumnIncreasing, color: "text-emerald-300 bg-emerald-400/10", href: "/champions?view=personal&insights=coverage",
+      title: "Personal upgrade ideas",
+      description: active ? "Fill gaps in your roster coverage." : "See who to rank up beyond the free Coverage overview.",
+    },
+  ];
+
+  const billing = (
+    <button type="button" onClick={handleManageSubscription} disabled={isOpeningPortal}
+      className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-sky-200 hover:text-white disabled:opacity-60">
+      <Settings size={16} aria-hidden="true" />{isOpeningPortal ? "Opening portal…" : "Manage subscription"}
+    </button>
   );
 
-  const submitLabel = isSubmitting
-    ? "Redirecting to Stripe..."
-    : mode === "subscription"
-      ? `Subscribe — ${formatCurrency(selectedTier)}/mo`
-      : `Donate Once${formattedOneTimePreview ? ` — ${formattedOneTimePreview}` : ""}`;
+  const checkout = (
+    <div className="space-y-4">
+      {!isSubscriber && (
+        <div className="flex items-center border-b border-slate-700/70" role="group" aria-label="Payment frequency">
+          {(["subscription", "payment"] as const).map(option => (
+            <button type="button" key={option} aria-pressed={mode === option} onClick={() => handleModeSwitch(option)}
+              className="-mb-px min-h-11 flex-1 border-b-2 border-transparent pb-2 text-sm font-semibold text-slate-400 hover:text-white aria-pressed:border-cyan-300 aria-pressed:text-cyan-200">
+              {option === "subscription" ? "Monthly" : "One-time"}
+            </button>
+          ))}
+        </div>
+      )}
+      <p className="text-sm leading-relaxed text-slate-300" aria-live="polite">
+        {mode === "subscription" ? "All monthly amounts unlock the same benefits and count toward your alliance goal." : <>
+          One-time donations count toward your alliance goal and unlock personal Coverage ideas for the rest of this month.
+          {" "}{formatThreshold(coverageLifetimeMinor)} in total contributions unlocks those ideas for life.
+          {" "}<strong className="font-medium text-white">Personal screenshot access requires a subscription.</strong>
+        </>}
+      </p>
+      {!isLoggedIn && (
+        <form action={signInAction} className="border-l-2 border-amber-300/50 pl-3 text-sm text-slate-300">
+          Sign in to link your support to your account and alliance. Guest payments won’t unlock benefits.
+          <button type="submit" className="flex min-h-11 items-center gap-2 font-semibold text-amber-200 hover:text-white">
+            <LogIn size={16} aria-hidden="true" /> Sign in with Discord
+          </button>
+        </form>
+      )}
+      <form onSubmit={handleSubmit} className="space-y-3">
+        <fieldset>
+          <legend className="mb-2 text-sm font-semibold text-white">{mode === "subscription" ? "Monthly amount" : "Donation amount"}</legend>
+          <div className={mode === "subscription" ? "grid grid-cols-4 gap-2" : "grid grid-cols-5 gap-1.5"}>
+            {(mode === "subscription" ? SUBSCRIPTION_TIERS : SUGGESTED_AMOUNTS).map(value => (
+              <button key={value} type="button"
+                aria-pressed={(mode === "subscription" ? selectedTier : parseAmount(amount)) === value}
+                aria-label={mode === "subscription" ? `${formatCurrency(value)} per month` : `Donate ${formatCurrency(value)}`}
+                onClick={() => {
+                  if (mode === "subscription") setSelectedTier(value);
+                  else setAmount(String(value));
+                  setError(null);
+                }}
+                className="min-h-11 rounded-lg border border-slate-700 bg-slate-950/40 text-sm font-semibold tabular-nums text-slate-200 hover:border-slate-500 aria-pressed:border-cyan-300 aria-pressed:bg-cyan-400/10 aria-pressed:text-cyan-200">
+                {formatCurrency(value)}
+              </button>
+            ))}
+          </div>
+        </fieldset>
+        {mode === "payment" && (
+          <label className="flex min-h-11 items-center gap-3 rounded-lg border border-slate-700 bg-slate-950/50 px-3 focus-within:border-sky-300">
+            <span className="text-sm text-slate-400">EUR</span>
+            <input id="donation-amount" aria-label="Donation amount in euros" name="amount" inputMode="decimal" autoComplete="off"
+              value={amount} onChange={(event) => { setAmount(event.target.value); setError(null); }}
+              className="min-w-0 flex-1 bg-transparent py-2 text-white focus:outline-none" />
+          </label>
+        )}
+        <button type="submit" disabled={isSubmitting || (mode === "payment" && !formattedOneTimePreview)}
+          className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-cyan-300 px-3 py-2 text-sm font-bold text-slate-950 hover:bg-cyan-200 disabled:opacity-50">
+          {isSubmitting ? "Redirecting to Stripe…" : mode === "subscription"
+            ? `Subscribe for ${formatCurrency(selectedTier)}/month` : `Donate ${formattedOneTimePreview ?? ""} once`}
+          <ArrowRight size={17} aria-hidden="true" />
+        </button>
+        <p className="flex items-center justify-center gap-1.5 text-xs text-slate-400">
+          <Lock size={13} aria-hidden="true" /> Stripe Checkout{mode === "subscription" && " · Cancel anytime"}
+        </p>
+      </form>
+      {!isSubscriber && isLoggedIn && stripeCustomerId && billing}
+    </div>
+  );
+
+  const notice = error && <p role="alert" className="mt-2 text-sm text-rose-300">{error}</p>;
 
   return (
-    <div className="min-h-screen relative page-container pt-20 pb-20">
+    <div className="page-container relative">
       <PageBackground />
-      <main className="relative z-10">
-        <div className="max-w-6xl mx-auto px-4 lg:px-6 mb-6 text-center lg:text-left">
-
-          <p className="text-xs uppercase tracking-[0.2em] text-sky-400 font-bold mb-2">
-            Community Powered
+      <div className="relative z-10 mx-auto max-w-5xl px-4 pb-16 pt-6 sm:px-6 sm:pt-10">
+        <header className="mb-5">
+          <h1 className="text-3xl font-bold tracking-tight text-white sm:text-4xl">Support CereBro</h1>
+          <p className="mt-1 text-sm leading-relaxed text-slate-400 sm:text-base">
+            {active ? "Thank you for keeping CereBro running." : "Help cover hosting, screenshot processing and new features."}
           </p>
-          <h1 className="text-3xl md:text-5xl font-extrabold text-white mb-4">
-            Support CereBro
-          </h1>
-          <p className="text-base text-slate-300 leading-relaxed">
-            Monthly subscriptions and one-time donations pay for hosting, screenshot processing and new features.
-          </p>
-        </div>
+        </header>
 
-        {targetMinor && (
-          <FundingBar
-            coveredMinor={coveredMinor}
-            targetMinor={targetMinor}
-            previewMinor={previewMinor}
-          />
-        )}
-
-        <section className="max-w-6xl mx-auto px-4 lg:px-6 grid grid-cols-1 items-start gap-5 lg:grid-cols-2 lg:gap-8">
-          <div className="min-w-0 rounded-3xl border border-slate-800 bg-slate-900/60 p-4 sm:p-6">
-            <h2 className="text-xl font-bold text-white sm:text-2xl">What a subscription unlocks</h2>
-            <p className="mt-1 text-sm text-slate-300">
-              Every active monthly subscription includes all three upgrades, starting at{" "}
-              <strong className="text-sky-300">{formatCurrency(SUBSCRIPTION_TIERS[0])}/month</strong>.
-            </p>
-
-            <table className="mt-4 w-full table-fixed text-left text-xs leading-snug [overflow-wrap:anywhere] sm:text-sm">
-              <caption className="sr-only">Free and monthly personal benefits</caption>
-              <thead>
-                <tr>
-                  <th scope="col" className="w-[36%] py-2 font-medium text-slate-400">Feature</th>
-                  <th scope="col" className="w-[28%] py-2 font-medium text-slate-300">Free</th>
-                  <th scope="col" className="rounded-t-xl bg-sky-500/15 px-2 py-2 text-sky-200 sm:px-3">Monthly</th>
-                </tr>
-              </thead>
-              <tbody className="text-slate-300">
-                {[
-                  ["Roster & relic screenshots", `${freeScreenshotLimit} per month`, "Unlimited"],
-                  ["Masteries", "Edit and save manually", "Screenshot imports"],
-                  ["Roster Coverage", "Overview", "Personal upgrade ideas"],
-                ].map(([feature, free, monthly]) => (
-                  <tr key={feature} className="border-t border-slate-800 last:[&>td:last-child]:rounded-b-xl">
-                    <th scope="row" className="py-3 pr-1 font-medium text-white">{feature}</th>
-                    <td className="py-3 pr-1">{free}</td>
-                    <td className="bg-sky-500/10 px-2 py-3 font-semibold text-sky-200 sm:px-3">{monthly}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            <p className="mt-2 text-xs leading-relaxed text-slate-400">
-              Roster and relic screenshots share one allowance across the web and Discord.
-            </p>
-
-            <p className="mt-3 flex items-start gap-2 text-sm text-slate-300">
-              <Crown aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
-              Both payment options include the Supporter role on the CereBro Discord server when signed in.
-            </p>
-            {gracePeriod && (
-              <details className="mt-3 text-sm text-slate-300">
-                <summary className="cursor-pointer font-medium text-sky-300">Already donated?</summary>
-                <p className="mt-1">
-                  If your personal payment succeeded before {gracePeriod.cutoff} (Prague time),
-                  you keep unlimited roster and relic screenshots and Masteries screenshot imports through {gracePeriod.through}.
-                </p>
-              </details>
-            )}
-
-            <section className="mt-5 border-t border-slate-800 pt-4 text-sm text-slate-300">
-              <h3 className="flex items-center gap-2 text-base font-semibold text-white">
-                <Users aria-hidden="true" className="h-5 w-5 shrink-0 text-indigo-300" />
-                Alliance goal · {allianceGoal} in a rolling {windowDays}-day window
-              </h3>
-              <p className="mt-2">
-                While the goal is met, <strong className="text-white">every member</strong> gets unlimited roster and relic screenshots.
-                Planners and officers can also import defender screenshots after the alliance’s one free war.
-              </p>
-              <p className="mt-2">The alliance goal does not unlock Masteries imports or personal Coverage ideas.</p>
-              <p className="mt-2">Sign in and select a profile in your alliance before checkout to count your contribution.</p>
-              <details className="mt-2">
-                <summary className="cursor-pointer font-medium text-indigo-300">How contributions count</summary>
-                <p className="mt-1">
-                  One-time donations count for {windowDays} days.
-                  Each subscription counts once at its latest paid amount while active or for {windowDays} days after that payment.
-                </p>
-              </details>
-            </section>
-          </div>
-
-          {/* Right: subscriber thank-you card OR donation form */}
-          {isSubscriber ? (
-            <>
-              <style>{`
-                @keyframes btn-shimmer {
-                  0%   { transform: translateX(-100%) skewX(-20deg); }
-                  100% { transform: translateX(1400%) skewX(-20deg); }
-                }
-                @keyframes supporter-card-glow {
-                  0%, 100% { box-shadow: 0 0 0 1px rgba(251,191,36,0.2), 0 0 20px rgba(251,191,36,0.05); }
-                  50%       { box-shadow: 0 0 0 1px rgba(251,191,36,0.45), 0 0 32px rgba(251,191,36,0.12); }
-                }
-                @keyframes supporter-card-scan {
-                  0%   { transform: translateX(-100%) skewX(-20deg); }
-                  100% { transform: translateX(1400%) skewX(-20deg); }
-                }
-                @keyframes active-dot {
-                  0%, 100% { opacity: 1; transform: scale(1); }
-                  50%       { opacity: 0.5; transform: scale(0.8); }
-                }
-              `}</style>
-              <div
-                className="rounded-3xl border border-amber-500/25 bg-slate-900/60 p-4 sm:p-6 lg:row-span-2 backdrop-blur-sm relative overflow-hidden"
-                style={{ animation: "supporter-card-glow 3s ease-in-out infinite" }}
-              >
-                <div className="absolute inset-0 bg-gradient-to-br from-amber-950/30 via-slate-900/80 to-slate-900/90 rounded-3xl" />
-                <div
-                  className="absolute inset-y-0 w-32 bg-gradient-to-r from-transparent via-amber-200/5 to-transparent pointer-events-none"
-                  style={{ animation: "supporter-card-scan 5s linear infinite" }}
-                />
-
-                <div className="relative space-y-5">
-                  {/* Badges */}
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/10 border border-amber-500/25 text-amber-300 text-xs font-semibold uppercase tracking-wider">
-                      <Heart className="w-3 h-3 fill-amber-500/40" />
-                      CereBro Supporter
-                    </div>
-                    {subscriptionStatus === "active" ? (
-                      <span className="flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/25 text-[10px] text-emerald-400 font-semibold uppercase tracking-wider">
-                        <span
-                          className="w-1.5 h-1.5 rounded-full bg-emerald-400"
-                          style={{ animation: "active-dot 2s ease-in-out infinite" }}
-                        />
-                        Active
-                      </span>
-                    ) : (
-                      <span className="text-sm text-amber-300">
-                        {subscriptionStatus === "past_due" ? "Payment past due"
-                          : subscriptionStatus === "trialing" ? "Trial" : "Payment unconfirmed"}
-                      </span>
-                    )}
-                  </div>
-
-                  {/* Heading */}
-                  <div>
-                    <h2 className="text-2xl font-bold text-amber-200">Thank you!</h2>
-                    <p className="text-slate-400 mt-1 text-sm leading-relaxed">
-                      Your support keeps CereBro running and actively developed.
-                    </p>
-                  </div>
-
-                  {/* Tier */}
-                  {subscriptionTierMinor !== null && (
-                    <div className="flex items-center gap-3 px-4 py-3 rounded-xl bg-amber-500/8 border border-amber-500/15">
-                      <Sparkles className="w-4 h-4 text-amber-400 shrink-0" />
-                      <div>
-                        <p className="text-[11px] text-slate-500 uppercase tracking-wider">Monthly contribution</p>
-                        <p className="text-amber-200 font-bold text-lg leading-tight">
-                          {formatCurrency(subscriptionTierMinor / 100)}/month
-                        </p>
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Leaderboard rank */}
-                  {supporterRank !== null && (() => {
-                    const rankInfo = [
-                      { Icon: Crown, color: "text-amber-300", bg: "bg-amber-500/8 border-amber-500/20", label: "all-time #1 supporter" },
-                      { Icon: Trophy, color: "text-slate-300", bg: "bg-slate-500/8 border-slate-500/20", label: "all-time #2 supporter" },
-                      { Icon: Award, color: "text-orange-300", bg: "bg-orange-500/8 border-orange-500/20", label: "all-time #3 supporter" },
-                    ][supporterRank - 1];
-                    if (!rankInfo) return null;
-                    return (
-                      <div className={`flex items-center gap-3 px-4 py-3 rounded-xl border ${rankInfo.bg}`}>
-                        <rankInfo.Icon className={`w-4 h-4 shrink-0 ${rankInfo.color}`} />
-                        <p className={`text-sm font-semibold ${rankInfo.color}`}>
-                          You&apos;re the {rankInfo.label}!
-                        </p>
-                      </div>
-                    );
-                  })()}
-
-                  {/* Manage subscription */}
-                  <button
-                    type="button"
-                    onClick={handleManageSubscription}
-                    disabled={isOpeningPortal}
-                    className="w-full flex items-center justify-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/8 hover:bg-amber-500/15 text-amber-300 font-semibold py-3 transition-colors disabled:opacity-50"
-                  >
-                    <Settings className="w-4 h-4" />
-                    {isOpeningPortal ? "Opening portal..." : "Manage Subscription"}
-                  </button>
-
-                  {/* Give more toggle */}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowGiveMore((v) => !v);
-                      setMode("payment");
-                      setError(null);
-                    }}
-                    className="flex items-center gap-2 text-sm text-slate-500 hover:text-slate-300 transition-colors"
-                  >
-                    <ChevronDown className={`w-4 h-4 transition-transform duration-200 ${showGiveMore ? "rotate-180" : ""}`} />
-                    {showGiveMore ? "Hide" : "Want to give more? Make a one-time donation"}
-                  </button>
-
-                  {showGiveMore && (
-                    <form onSubmit={handleSubmit} className="space-y-4 pt-2 border-t border-slate-800">
-                      <p className="text-sm text-slate-300">{oneTimeBenefits}</p>
-                      <label htmlFor="donation-amount-extra" className="block text-sm font-medium text-slate-300">Amount ({CURRENCY})</label>
-                      <div className="flex flex-wrap gap-2">
-                        {SUGGESTED_AMOUNTS.map((suggestedAmount) => {
-                          const isActive = parseAmount(amount) === suggestedAmount;
-                          return (
-                            <button
-                              key={suggestedAmount}
-                              type="button"
-                              aria-pressed={isActive}
-                              onClick={() => { setAmount(String(suggestedAmount)); setError(null); }}
-                              className={`rounded-full px-4 py-1.5 text-sm font-medium transition-colors ${
-                                isActive ? "bg-sky-500 text-white" : "bg-slate-800 text-slate-300 hover:bg-slate-700 hover:text-white"
-                              }`}
-                            >
-                              {formatCurrency(suggestedAmount)}
-                            </button>
-                          );
-                        })}
-                      </div>
-                      <div className="flex items-center rounded-xl border border-slate-700 bg-slate-950/60 px-4 focus-within:ring-2 focus-within:ring-sky-400 focus-within:ring-offset-2 focus-within:ring-offset-slate-950 transition-shadow">
-                        <span className="text-slate-400 mr-2">{CURRENCY}</span>
-                        <input
-                          id="donation-amount-extra"
-                          name="amount"
-                          inputMode="decimal"
-                          autoComplete="off"
-                          value={amount}
-                          onChange={(e) => setAmount(e.target.value)}
-                          placeholder="10"
-                          className="min-w-0 w-full bg-transparent py-3 text-white border-0 focus:outline-none"
-                        />
-                      </div>
-                      {formattedOneTimePreview ? (
-                        <p className="text-sm text-slate-400">
-                          You are about to donate{" "}
-                          <span className="text-white font-medium">{formattedOneTimePreview}</span>
-                        </p>
-                      ) : (
-                        <p className="text-sm text-amber-400">Please enter a valid amount.</p>
-                      )}
-                      {impactPct !== null && (
-                        <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-sky-500/8 border border-sky-500/15 text-xs text-sky-300 w-fit">
-                          <Sparkles className="w-3 h-3 shrink-0" />
-                          <span>Covers ~<span className="font-bold">{impactPct}%</span> of monthly costs</span>
-                        </div>
-                      )}
-                      {error && <p className="text-sm text-red-400">{error}</p>}
-                      <button
-                        type="submit"
-                        disabled={isSubmitting || !formattedOneTimePreview}
-                        className="w-full rounded-xl bg-sky-500 hover:bg-sky-600 disabled:bg-sky-500/60 disabled:cursor-not-allowed text-white font-semibold py-3 transition-colors"
-                      >
-                        {isSubmitting ? "Redirecting to Stripe..." : `Donate Once${formattedOneTimePreview ? ` — ${formattedOneTimePreview}` : ""}`}
-                      </button>
-                      <p className="text-xs text-slate-500">
-                        You will be redirected to Stripe Checkout.
-                      </p>
-                    </form>
-                  )}
-
-                  {/* Supporters list */}
-                  {supporters.length > 0 && (
-                    <div className="border-t border-slate-800/70 pt-5">
-                      <p className="text-xs uppercase tracking-wider text-slate-500 mb-3">
-                        {supporters.length} recent supporter{supporters.length !== 1 ? "s" : ""}
-                      </p>
-                      <div className="flex flex-wrap gap-2">
-                        {supporters.map((supporter, idx) => (
-                          <span
-                            key={`${supporter.id}-${idx}`}
-                            className={`rounded-full px-3 py-1 text-xs font-medium ${
-                              currentUserName && supporter.name === currentUserName
-                                ? "bg-amber-500/20 border border-amber-500/40 text-amber-200"
-                                : "bg-slate-800/80 border border-slate-700 text-slate-200"
-                            }`}
-                          >
-                            {supporter.name}
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              </div>
-            </>
-          ) : (
-            <div className="rounded-3xl border border-sky-500/30 bg-slate-900/60 p-4 sm:p-6 lg:row-span-2 backdrop-blur-sm">
-              {/* Mode toggle */}
-              <div className="flex rounded-xl bg-slate-950/60 border border-slate-800 p-1 mb-6">
-                <button
-                  type="button"
-                  aria-pressed={mode === "subscription"}
-                  onClick={() => handleModeSwitch("subscription")}
-                  className={`flex-1 rounded-lg py-2 text-sm font-semibold transition-colors ${
-                    mode === "subscription"
-                      ? "bg-sky-500 text-white shadow"
-                      : "text-slate-400 hover:text-slate-200"
-                  }`}
-                >
-                  Monthly
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={mode === "payment"}
-                  onClick={() => handleModeSwitch("payment")}
-                  className={`flex-1 rounded-lg py-2 text-sm font-semibold transition-colors ${
-                    mode === "payment"
-                      ? "bg-slate-700 text-white shadow"
-                      : "text-slate-400 hover:text-slate-200"
-                  }`}
-                >
-                  One-time
-                </button>
-              </div>
-
-              <h2 className="text-xl font-bold text-white sm:text-2xl">
-                {mode === "subscription" ? "Choose your monthly amount" : "Choose your amount"}
-              </h2>
-              <p aria-live="polite" className="mt-1 mb-5 text-sm text-slate-300">
-                {mode === "subscription"
-                  ? "All tiers include the same personal benefits. Your payment also counts toward your alliance goal."
-                  : oneTimeBenefits}
-              </p>
-
-              {!isLoggedIn && (
-                <div className="mb-6 p-4 rounded-2xl border border-amber-500/30 bg-amber-500/5 text-amber-200 text-sm">
-                  <div className="flex items-start gap-3">
-                    <div className="p-1.5 rounded-lg bg-amber-500/10 border border-amber-500/20">
-                      <Info className="w-4 h-4 text-amber-400" />
-                    </div>
-                    <div>
-                      <p className="font-bold text-amber-300 mb-1">Not signed in</p>
-                      <p className="text-amber-200/80 leading-relaxed mb-3">
-                        Sign in before checkout to receive {mode === "subscription" ? "your subscription benefits" : "personal Coverage ideas"} and
-                        the Discord Supporter role. Guest payments do not count toward your account or alliance.
-                      </p>
-                      <form action={signInAction}>
-                        <button
-                          type="submit"
-                          className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/30 text-amber-300 text-xs font-semibold transition-colors"
-                        >
-                          <LogIn className="w-3.5 h-3.5" />
-                          Sign in with Discord
-                        </button>
-                      </form>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              <form onSubmit={handleSubmit} className="space-y-4">
-                {mode === "subscription" ? (
-                  <>
-                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                      {SUBSCRIPTION_TIERS.map((tier) => {
-                        const isActive = selectedTier === tier;
-                        return (
-                          <button
-                            key={tier}
-                            type="button"
-                            aria-pressed={isActive}
-                            aria-label={`${formatCurrency(tier)} per month`}
-                            onClick={() => { setSelectedTier(tier); setError(null); }}
-                            className={`rounded-xl px-3 py-2.5 flex flex-col items-center gap-0.5 transition-colors ${
-                              isActive
-                                ? "bg-sky-500 text-white"
-                                : "bg-slate-800 text-slate-300 hover:bg-slate-700 hover:text-white"
-                            }`}
-                          >
-                            <span className="text-sm font-semibold">{formatCurrency(tier)}/mo</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                    <p className="text-sm text-slate-400">
-                      You will be billed{" "}
-                      <span className="text-white font-medium">{formatCurrency(selectedTier)}/month</span>.
-                      Cancel anytime from your account.
-                    </p>
-                  </>
-                ) : (
-                  <>
-                    <label htmlFor="donation-amount" className="block text-sm text-slate-300 font-medium">
-                      Amount ({CURRENCY})
-                    </label>
-                    <div className="flex flex-wrap gap-2">
-                      {SUGGESTED_AMOUNTS.map((suggestedAmount) => {
-                        const isActive = parseAmount(amount) === suggestedAmount;
-                        return (
-                          <button
-                            key={suggestedAmount}
-                            type="button"
-                            aria-pressed={isActive}
-                            aria-label={`Donate ${formatCurrency(suggestedAmount)}`}
-                            onClick={() => { setAmount(String(suggestedAmount)); setError(null); }}
-                            className={`rounded-full px-4 py-1.5 text-sm font-medium transition-colors ${
-                              isActive ? "bg-sky-500 text-white" : "bg-slate-800 text-slate-300 hover:bg-slate-700 hover:text-white"
-                            }`}
-                          >
-                            {formatCurrency(suggestedAmount)}
-                          </button>
-                        );
-                      })}
-                    </div>
-                    <div className="flex items-center rounded-xl border border-slate-700 bg-slate-950/60 px-4 focus-within:ring-2 focus-within:ring-sky-400 focus-within:ring-offset-2 focus-within:ring-offset-slate-950 transition-shadow">
-                      <span className="text-slate-400 mr-2">{CURRENCY}</span>
-                      <input
-                        id="donation-amount"
-                        name="amount"
-                        inputMode="decimal"
-                        autoComplete="off"
-                        value={amount}
-                        onChange={(e) => setAmount(e.target.value)}
-                        placeholder="10"
-                        className="min-w-0 w-full bg-transparent py-3 text-white border-0 focus:outline-none"
-                      />
-                    </div>
-                    {formattedOneTimePreview ? (
-                      <p className="text-sm text-slate-400">
-                        You are about to donate{" "}
-                        <span className="text-white font-medium">{formattedOneTimePreview}</span>
-                      </p>
-                    ) : (
-                      <p className="text-sm text-amber-400">Please enter a valid amount.</p>
-                    )}
-                  </>
+        <div className="grid items-start gap-4 lg:grid-cols-[1.1fr_1fr] lg:gap-6">
+          <section aria-labelledby="membership-title"
+            className="min-w-0 overflow-hidden rounded-2xl border border-slate-700/80 bg-[#0b1526]">
+            <div className="relative isolate flex min-h-28 flex-col justify-center overflow-hidden border-b border-slate-700/70 bg-[radial-gradient(ellipse_at_85%_50%,#493345,#1e2039_40%,#101b30_80%)] py-4 pl-4 pr-28 sm:min-h-32 sm:pl-6 sm:pr-36">
+              <SupporterCrest />
+              <div className="relative flex flex-wrap items-center gap-x-3 gap-y-1">
+                <h2 id="membership-title" className="text-xs font-bold uppercase tracking-[.15em] text-amber-200">
+                  {isSubscriber ? "Your plan" : "CereBro Supporter"}
+                </h2>
+                {isSubscriber && (
+                  <span className={`inline-flex items-center gap-1.5 text-xs font-medium ${active ? "text-emerald-300" : "text-amber-300"}`}>
+                    <span className="size-1.5 rounded-full bg-current" />
+                    {active ? "Active" : subscriptionStatus === "past_due" ? "Payment past due"
+                      : subscriptionStatus === "trialing" ? "Trial" : "Payment unconfirmed"}
+                  </span>
                 )}
-
-                {impactPct !== null && (
-                  <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-sky-500/8 border border-sky-500/15 text-xs text-sky-300 w-fit">
-                    <Sparkles className="w-3 h-3 shrink-0" />
-                    <span>
-                      Covers ~<span className="font-bold">{impactPct}%</span> of monthly costs
-                      {mode === "subscription" ? " every month" : ""}
-                    </span>
-                  </div>
-                )}
-
-                {error ? <p className="text-sm text-red-400">{error}</p> : null}
-
-                <button
-                  type="submit"
-                  disabled={isSubmitting || (mode === "payment" && !formattedOneTimePreview)}
-                  className={[
-                    "relative w-full overflow-hidden rounded-xl py-3.5 px-5",
-                    "flex items-center justify-center gap-2.5",
-                    "font-semibold text-white text-sm [text-shadow:0_1px_3px_rgba(0,0,0,0.4)]",
-                    "transition-all duration-200",
-                    "disabled:opacity-50 disabled:cursor-not-allowed",
-                    mode === "subscription"
-                      ? "bg-gradient-to-r from-sky-700 via-sky-600 to-cyan-700 hover:from-sky-600 hover:via-sky-500 hover:to-cyan-600 shadow-[0_0_18px_rgba(14,165,233,0.35)] hover:shadow-[0_0_24px_rgba(14,165,233,0.5)]"
-                      : "bg-gradient-to-r from-amber-700 via-amber-600 to-orange-600 hover:from-amber-600 hover:via-amber-500 hover:to-orange-500 shadow-[0_0_18px_rgba(245,158,11,0.3)] hover:shadow-[0_0_24px_rgba(245,158,11,0.45)]",
-                  ].join(" ")}
-                >
-                  {/* shimmer sweep */}
-                  <span
-                    className="pointer-events-none absolute inset-0 -translate-x-full skew-x-[-20deg] bg-gradient-to-r from-transparent via-white/20 to-transparent"
-                    style={{ animation: "btn-shimmer 2.4s linear infinite" }}
-                  />
-                  {isSubmitting
-                    ? <span className="flex items-center gap-2"><Lock className="w-4 h-4 opacity-70" /> Redirecting to Stripe…</span>
-                    : <>
-                        {mode === "subscription" ? <Heart className="w-4 h-4 shrink-0" /> : <Sparkles className="w-4 h-4 shrink-0" />}
-                        <span>{submitLabel}</span>
-                        <ArrowRight className="w-4 h-4 shrink-0 ml-auto opacity-60" />
-                      </>
-                  }
-                </button>
-              </form>
-
-              <p className="text-xs text-slate-500 mt-4 flex items-center gap-1.5">
-                <Lock className="w-3 h-3 shrink-0" />
-                <span>
-                  Redirects to Stripe Checkout. Need context first?{" "}
-                  <Link href="/about" className="text-slate-300 hover:text-white underline underline-offset-4">
-                    Read about CereBro
-                  </Link>
-                  .
-                </span>
+              </div>
+              <p className="relative mt-1 text-base text-slate-300">
+                {!isSubscriber && "From "}
+                <strong className="text-3xl font-bold tracking-tight text-white">
+                  {isSubscriber ? formatThreshold(subscriptionTierMinor) : formatCurrency(SUBSCRIPTION_TIERS[0])}
+                </strong>/month
               </p>
-
-              {isLoggedIn && stripeCustomerId && (
-                <div className="mt-4">
-                  <button
-                    type="button"
-                    onClick={handleManageSubscription}
-                    disabled={isOpeningPortal}
-                    className="inline-flex items-center gap-1.5 text-xs text-slate-400 hover:text-slate-200 transition-colors disabled:opacity-50"
-                  >
-                    <Settings className="w-3.5 h-3.5" />
-                    {isOpeningPortal ? "Opening portal..." : "Manage your subscription"}
-                  </button>
-                </div>
-              )}
-
-              {supporters.length > 0 ? (
-                <div className="mt-7 border-t border-slate-800/70 pt-5">
-                  <p className="text-xs uppercase tracking-wider text-slate-500 mb-3">
-                    {supporters.length} recent supporter{supporters.length !== 1 ? "s" : ""}
-                  </p>
-                  <div className="flex flex-wrap gap-2">
-                    {supporters.map((supporter, idx) => (
-                      <span
-                        key={`${supporter.id}-${idx}`}
-                        className={`rounded-full px-3 py-1 text-xs font-medium ${
-                          currentUserName && supporter.name === currentUserName
-                            ? "bg-amber-500/20 border border-amber-500/40 text-amber-200"
-                            : "bg-slate-800/80 border border-slate-700 text-slate-200"
-                        }`}
-                      >
-                        {supporter.name}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-              ) : null}
+              {isSubscriber && <div className="relative -mb-2">{billing}</div>}
             </div>
+
+            {isSubscriber && !active && <p className="px-4 pt-4 text-sm text-amber-200 sm:px-6">
+              {subscriptionStatus === "past_due" ? "Update your payment method to restore subscription benefits."
+                : "Subscription benefits start once your payment is confirmed."}
+            </p>}
+            <ul aria-label={active ? "Your benefits" : "Monthly benefits"} className="divide-y divide-slate-700/60 px-4 sm:px-6">
+              {benefits.map(({ Icon, color, href, title, description }) => {
+                const content = <>
+                  <span className={`grid size-10 shrink-0 place-items-center rounded-xl ${color}`}><Icon size={21} aria-hidden="true" /></span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[15px] font-semibold leading-5 text-white group-hover:text-cyan-200">{title}</span>
+                    <span className="mt-1 block text-[13px] leading-[1.4] text-slate-400">{description}</span>
+                  </span>
+                </>;
+                return <li key={href}>
+                  {active ? (
+                    <Link href={href} prefetch={false} className="group flex items-center gap-3 py-4">
+                      {content}<ChevronRight size={17} aria-hidden="true" className="text-slate-400 group-hover:text-cyan-200" />
+                    </Link>
+                  ) : <div className="flex items-center gap-3 py-4">{content}</div>}
+                </li>;
+              })}
+            </ul>
+            {isSubscriber && (
+              <div className="border-t border-slate-700/60 px-4 py-1 sm:px-6">
+                <button type="button" aria-expanded={showGiveMore} onClick={() => {
+                  setShowGiveMore(!showGiveMore);
+                  setMode("payment");
+                  setError(null);
+                }} className="flex min-h-11 w-full items-center justify-between gap-2 text-sm font-medium text-sky-200 hover:text-white">
+                  Make a one-time donation
+                  <ChevronDown size={16} aria-hidden="true" className={showGiveMore ? "rotate-180" : ""} />
+                </button>
+                {showGiveMore && <div className="pb-4">{checkout}</div>}
+                {notice}
+              </div>
+            )}
+          </section>
+
+          {!isSubscriber && (
+            <section aria-label="Choose your contribution" className="min-w-0 rounded-2xl border border-slate-700/80 bg-[#0b1526] p-4 sm:p-6 lg:col-start-2 lg:row-span-2 lg:row-start-1">
+              {checkout}
+              {notice}
+            </section>
           )}
 
+          <div className={isSubscriber ? "min-w-0 space-y-3" : "contents"}>
+            <section aria-labelledby="alliance-title" className="min-w-0 rounded-2xl border border-indigo-400/25 bg-[#11172c] px-4 pt-4 sm:px-6 sm:pt-5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 id="alliance-title" className="flex items-center gap-2 text-base font-semibold text-white">
+                  <Users aria-hidden="true" size={19} className="text-indigo-300" /> Alliance goal
+                </h2>
+                <span className="text-sm font-semibold text-indigo-200">{allianceGoal} in {windowDays} days</span>
+              </div>
+              {alliance && (
+                <Link prefetch={false} href={allianceSupportPath(alliance.id)} className="group mt-3 block py-1">
+                  <span className="flex items-center gap-2 text-sm">
+                    <span className="flex-1 truncate font-medium text-slate-200 group-hover:text-white">{alliance.name}</span>
+                    <span className="text-indigo-200">{alliance.fundedMinor >= thresholdMinor ? "Unlocked" : `${formatThreshold(thresholdMinor - alliance.fundedMinor)} to go`}</span>
+                    <ChevronRight size={16} className="text-indigo-300" aria-hidden="true" />
+                  </span>
+                  <span className="mt-2 block h-1.5 overflow-hidden rounded-full bg-indigo-200/10">
+                    <span className="block h-full rounded-full bg-indigo-300" style={{ width: `${100 * alliance.fundedMinor / thresholdMinor}%` }} />
+                  </span>
+                </Link>
+              )}
+              <p className="my-3 text-sm leading-relaxed text-slate-300">
+                {alliance && alliance.fundedMinor >= thresholdMinor ? "Your alliance has" : "Unlock"} unlimited roster and relic scans for everyone, plus defender imports for war planners and officers.
+              </p>
+              <details className="group border-t border-indigo-300/15 text-sm text-slate-300">
+                <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 font-medium text-indigo-200 [&::-webkit-details-marker]:hidden">
+                  How alliance support works <ChevronDown size={16} aria-hidden="true" className="group-open:rotate-180" />
+                </summary>
+                <div className="space-y-2 pb-4 leading-relaxed">
+                  <p>Sign in and select a profile in your alliance before checkout. One-time donations count for {windowDays} days. Each subscription counts once at its latest paid amount while active or for {windowDays} days after that payment.</p>
+                  <p>The goal uses a rolling {windowDays}-day window. Your alliance gets one free war of defender imports. Mastery imports and personal Coverage ideas stay separate.</p>
+                </div>
+              </details>
+            </section>
+
+            <section aria-label="Support details" className={`min-w-0 divide-y divide-slate-800 px-1 text-sm text-slate-300 ${isSubscriber ? "" : "lg:col-span-2"}`}>
+              {gracePeriod && !active && (
+                <details className="group">
+                  <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 font-medium [&::-webkit-details-marker]:hidden">
+                    Already donated? <ChevronDown size={16} aria-hidden="true" className="group-open:rotate-180" />
+                  </summary>
+                  <p className="pb-3 leading-relaxed text-slate-400">Personal contributions before {gracePeriod.cutoff} (Prague time) include unlimited roster and relic scans and Mastery screenshot imports through {gracePeriod.through}.</p>
+                </details>
+              )}
+              <p className="flex items-start gap-2 py-3 text-[13px] text-slate-400">
+                <Crown size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-amber-300" />
+                {active ? "Your subscription includes the Discord Supporter role." : isLoggedIn
+                  ? "Subscriptions and donations include the Discord Supporter role."
+                  : "Sign in before subscribing or donating to get the Discord Supporter role."}
+              </p>
+            </section>
+            {targetMinor != null && targetMinor > 0 && (
+              <div className="border-y border-slate-800 py-5 lg:col-span-2">
+                <FundingBar coveredMinor={coveredMinor} targetMinor={targetMinor} previewMinor={previewMinor} />
+              </div>
+            )}
+          </div>
+        </div>
+
+        <div className="mt-6 grid items-start gap-6 lg:grid-cols-[1.1fr_1fr]">
           {/* Leaderboard */}
           {topSupporters.length > 0 && (
-            <div className="lg:col-start-1">
+            <div className="min-w-0">
               <p className="text-xs uppercase tracking-[0.15em] text-slate-500 font-semibold mb-4">
-                All-time Top Supporters
+                All-time top supporters
               </p>
               <div className="space-y-2">
                 {topSupporters.map((s) => {
@@ -824,8 +509,25 @@ export default function SupportPageClient({
               </div>
             </div>
           )}
-        </section>
-      </main>
+          {supporters.length > 0 && (
+            <div className="min-w-0">
+              <h2 className="mb-3 text-xs font-semibold uppercase tracking-[.15em] text-slate-400">Recent supporters</h2>
+              <p className="text-sm leading-7 text-slate-300">
+                {supporters.map((supporter, idx) => (
+                  <span key={supporter.id}>
+                    {idx > 0 && <span className="px-2 text-slate-600">·</span>}
+                    <span className={currentUserName === supporter.name ? "text-amber-200" : "break-words"}>{supporter.name}</span>
+                  </span>
+                ))}
+              </p>
+            </div>
+          )}
+        </div>
+        {supporterRank && <p className="mt-3 text-sm text-amber-200">You’re our #{supporterRank} all-time supporter. Thank you!</p>}
+        <Link href="/about" className="mt-4 inline-flex min-h-11 items-center gap-2 text-sm text-sky-200 hover:text-white">
+          About CereBro <ArrowRight size={15} aria-hidden="true" />
+        </Link>
+      </div>
     </div>
   );
 }
