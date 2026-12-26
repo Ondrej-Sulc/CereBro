@@ -51,6 +51,32 @@ describe("mastery screenshot recognition", () => {
       tree: "Proficiencies", ranks: { parry: 3, limber: 1 },
     });
   });
+  it.each([
+    { tree: "Offense", tab: 531, labels: label(259, 390, 1, 9) + label(385, 390, 1, 9) +
+      label(1019, 297, 3, 3) + label(1271, 343, 0, 3),
+      ranks: { strength: 1, "greater-strength": 1, "glass-cannon": 3, "double-edge": 0 } },
+    { tree: "Defense", tab: 800, labels: label(259, 414, 1, 9) + label(511, 506, 4, 4) +
+      label(637, 506, 4, 4) + label(1145, 367, 3, 3),
+      ranks: { vitality: 1, "block-proficiency": 4, "perfect-block": 4, inequity: 3 } },
+    { tree: "Proficiencies", tab: 1069, labels: label(259, 438, 3, 3) + label(385, 438, 1, 5) +
+      label(511, 343, 3, 3) + label(511, 529, 1, 3),
+      ranks: { parry: 3, limber: 1, stupefy: 3, dexterity: 1 } },
+  ])("aligns a left-shifted $tree tree independently of the centered tabs", async ({ tree, tab, labels, ranks }) => {
+    const png = await screenshot([tab], labels).resize(2000, 896, { fit: "fill" }).png().toBuffer();
+    expect(await readMasteryScreenshot(png)).toEqual({ tree, ranks });
+  });
+
+  it("does not combine labels from different horizontal alignments", async () => {
+    const png = await screenshot([531], label(259, 390, 1, 9) + label(611, 343, 3, 3)).png().toBuffer();
+    expect(await readMasteryScreenshot(png)).toBeNull();
+  });
+
+  it("does not shift the grid when two sets of badges disagree", async () => {
+    const labels = label(259, 390, 1, 9) + label(385, 390, 1, 9) +
+      label(858, 297, 5, 5) + label(1111, 297, 3, 3);
+    expect(await readMasteryScreenshot(await screenshot([531], labels).png().toBuffer())).toBeNull();
+  });
+
   it("rejects ambiguous tabs, a single label, and an unrelated portrait image", async () => {
     const labels = label(319, 390, 1, 9) + label(573, 343, 3, 3);
     for (const scene of [screenshot([], labels), screenshot([531, 800], labels),

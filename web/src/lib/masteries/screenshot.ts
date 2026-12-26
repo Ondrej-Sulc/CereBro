@@ -43,10 +43,12 @@ const slashIndex = 10;
 type Frame = { rgb: Buffer; data: Buffer; width: number };
 
 // Normalized correlation tolerates yellow, green, grey and red rank labels.
-function match(frame: Frame, x: number, y: number, digit: number, radius: number) {
+function match(frame: Frame, x: number, y: number, digit: number, radius: number, horizontal = radius) {
   let score = 0, dx = 0, dy = 0;
   const mask = digits[digit];
-  for (let j = -radius; j <= radius; j++) for (let i = -radius; i <= radius; i++) {
+  const left = Math.max(-horizontal, 2 - x);
+  const right = Math.min(horizontal, frame.width - 12 - x);
+  for (let j = -radius; j <= radius; j++) for (let i = left; i <= right; i++) {
     let sum = 0, squares = 0, dot = 0, k = 0;
     for (let row = y + j - 2; row <= y + j + 14; row++) {
       let index = row * frame.width + x + i - 2;
@@ -65,10 +67,36 @@ function match(frame: Frame, x: number, y: number, digit: number, radius: number
   return { score, dx, dy };
 }
 
-function readFraction(frame: Frame, node: Mastery, centerY: number) {
+function badgePosition(frame: Frame, node: Mastery, centerY: number) {
   // Builder grid spacing and the rank badge offset relative to each icon.
   const x = Math.round(frame.width / 2 + (node.x - 8) * 63.25 + 25);
   const y = Math.round(360 + (node.y - centerY) * 46.5 + 24);
+  return { x, y };
+}
+
+// On some phones the tree moves horizontally while the tabs stay centered.
+// Use the shared fraction slash to align the entire grid. Searching each node
+// independently over this distance could read a neighboring or locked node.
+function treeOffset(frame: Frame, nodes: readonly Mastery[], centerY: number) {
+  const offsets: number[] = [];
+  for (const node of nodes) {
+    const { x, y } = badgePosition(frame, node, centerY);
+    // Same-row badges are at least 126px apart. Keep each search in its own half.
+    const slash = match(frame, x - 5, y, slashIndex, 6, 63);
+    if (slash.score >= 0.55) offsets.push(slash.dx);
+  }
+  // Keep the centered layout unless multiple labels agree on a shift.
+  if (offsets.length < 2) return 0;
+  offsets.sort((a, b) => a - b);
+  const median = offsets[Math.floor(offsets.length / 2)];
+  const aligned = offsets.filter(dx => Math.abs(dx - median) <= 6);
+  return aligned.length > offsets.length / 2 ? median : 0;
+}
+
+function readFraction(frame: Frame, node: Mastery, centerY: number, offset: number) {
+  const { x: center, y } = badgePosition(frame, node, centerY);
+  const x = center + offset;
+  if (x < 30 || x + 30 >= frame.width) return;
   const cap = match(frame, x + 7, y, node.maxRank, 10);
   if (cap.score < 0.53) return;
   const slash = match(frame, x - 5 + cap.dx, y + cap.dy, slashIndex, 2);
@@ -119,9 +147,11 @@ export async function readMasteryScreenshot(input: Buffer) {
   const green = Buffer.alloc(info.width * info.height);
   for (let i = 0; i < green.length; i++) green[i] = data[3 * i + 1];
   const ranks: Record<string, number> = {};
-  for (const node of MASTERIES) {
-    if (node.tree !== tree) continue;
-    const rank = readFraction({ rgb: data, data: green, width: info.width }, node, centerY);
+  const frame = { rgb: data, data: green, width: info.width };
+  const nodes = MASTERIES.filter(node => node.tree === tree);
+  const offset = treeOffset(frame, nodes, centerY);
+  for (const node of nodes) {
+    const rank = readFraction(frame, node, centerY, offset);
     if (rank != null) ranks[node.id] = rank;
   }
   // Ignore isolated incidental matches and leave every uncertain rank untouched.
