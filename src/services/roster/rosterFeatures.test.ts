@@ -111,13 +111,42 @@ describe('RosterFeatureService ascension detection', () => {
     });
   });
 
-  it('detects level 2 for a 7-star ascension badge with a 2 digit', async () => {
+  it.each([2, 3, 4, 5, 6])('reads A%i from a full-size 7-star badge', async level => {
     const service = new RosterFeatureService();
-    const { rawImage, rawOpts, cell } = await buildRawImageWithAscensionDigit('2');
+    const { rawImage, rawOpts, cell } = await buildRawImageWithAscensionDigit(String(level));
 
     await expect(service.identifyAscension(rawImage, rawOpts, cell)).resolves.toEqual({
       isAscended: true,
-      ascensionLevel: 2,
+      ascensionLevel: level,
+    });
+  });
+
+  it.each([
+    // Transcribed green-channel masks from the compressed BG upload. Even
+    // when the bars bleed together, the lower bend runs in opposite directions.
+    { level: 2, rows: ['######', '.....#', '...###', '.####.', '##....', '######', '.#####'] },
+    { level: 3, rows: ['######', '....##', '.#####', '.#####', '....##', '..####', '#####.'] },
+    { level: 3, rows: ['#..#.', '#####', '....#', '##.##', '#####', '....#', '#####', '####.'] },
+    // Synthetic phone-size glyphs for levels absent in the upload.
+    { level: 4, rows: ['#..##', '#..##', '#..##', '#####', '...##', '...##', '...##'] },
+    { level: 5, rows: ['#####', '##...', '##...', '####.', '...##', '...##', '####.'] },
+    { level: 6, rows: ['.###.', '##...', '##...', '####.', '##..#', '##..#', '.###.'] },
+  ])('distinguishes a small A$level badge by its lower stroke', async ({ level, rows }) => {
+    const glyph = rows.map((row, y) => [...row].map((pixel, x) => pixel === '#'
+      ? `<rect x="${x + 12}" y="${y + 10}" width="1" height="1" fill="#f4f3ee"/>`
+      : '').join('')).join('');
+    const { rawImage, rawOpts, cell } = await buildRawImageWithAscensionDigit(String(level), glyph);
+    const service = new RosterFeatureService();
+    await expect(service.identifyAscension(rawImage, rawOpts, cell)).resolves.toEqual({
+      isAscended: true, ascensionLevel: level,
+    });
+  });
+
+  it('keeps ascended lower rarities at level 1', async () => {
+    const { rawImage, rawOpts, cell } = await buildRawImageWithAscensionDigit('3');
+    const service = new RosterFeatureService();
+    await expect(service.identifyAscension(rawImage, rawOpts, { ...cell, stars: 6 })).resolves.toEqual({
+      isAscended: true, ascensionLevel: 1,
     });
   });
 
