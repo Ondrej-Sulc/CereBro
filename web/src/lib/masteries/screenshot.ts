@@ -11,9 +11,9 @@ const strokes = [
   "0,3 0,1 2,0 7,0 9,2 9,4 7,6 4,6|7,6 9,8 9,10 7,12 2,12 0,11 0,9",
   "7,12 7,0 6,0 0,8 0,9 9,9",
   "9,0 0,0 0,6 1,4 7,4 9,5 9,10 7,12 2,12 0,11 0,9",
-  "9,2 7,0 2,0 0,2 0,10 2,12 7,12 9,10 9,7 7,6 2,6 0,7",
+  "9.4,2 8.8,1 7,0.3 2.7,0.3 0.6,1.8 0.6,10 2.4,11.5 7.7,11.5 9.4,10.4 9.4,6.6 8,5.3 2,5.3 0.6,6",
   "0,0 9,0 9,1 3,12",
-  "2,0 7,0 9,2 9,4 7,6 2,6 0,4 0,2 2,0|2,6 0,8 0,10 2,12 7,12 9,10 9,8 7,6",
+  "2,0 7,0 8.5,1 9,3 8.5,5 7,6 2,6 0.5,5 0,3 0.5,1 2,0|2,6 0.5,7 0,9 0.5,11 2,12 7,12 8.5,11 9,9 8.5,7 7,6",
   "0,10 2,12 7,12 9,10 9,2 7,0 2,0 0,2 0,5 2,6 7,6 9,5",
   "0,13 8,-1",
 ];
@@ -103,8 +103,21 @@ function readFraction(frame: Frame, node: Mastery, centerY: number, offset: numb
   if (slash.score < 0.48) return;
   const candidates = Array.from({ length: node.maxRank + 1 }, (_, rank) => ({
     rank, ...match(frame, x - 16 + cap.dx, y + cap.dy, rank, 2),
-  })).sort((a, b) => b.score - a.score);
-  const [best, second] = candidates;
+  }));
+  // A 6 has an opening in the upper right where an 8 has a continuous stroke.
+  // Compare it to the lower stroke in the same glyph to tolerate dim labels.
+  if (candidates[6]?.score >= 0.5) {
+    const six = candidates[6];
+    const start = (y + cap.dy + six.dy) * frame.width + x - 16 + cap.dx + six.dx;
+    const rightEdge = (row: number) => {
+      const i = start + row * frame.width + 8;
+      return Math.max(frame.data[i], frame.data[i + 1], frame.data[i + 2]);
+    };
+    const upper = Math.min(rightEdge(3), rightEdge(4));
+    const lower = Math.max(rightEdge(8), rightEdge(9));
+    if (upper > lower * 0.7) six.score = 0;
+  }
+  const [best, second] = candidates.sort((a, b) => b.score - a.score);
   // Fully invested nodes display both digits in green. This also separates
   // a maxed 9 from an 8 when compression closes the lower-left gap.
   let green = 0;

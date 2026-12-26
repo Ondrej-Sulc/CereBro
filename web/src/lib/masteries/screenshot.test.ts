@@ -10,6 +10,8 @@ const paths: Record<number, string> = {
   3: "M0 3Q0 0 2 0H7Q9 0 9 2V4L7 6H4M7 6L9 8V10Q9 12 7 12H2Q0 12 0 9",
   4: "M7 12V0H6L0 8V9H9",
   5: "M9 0H0V5Q1 4 3 4H7Q9 4 9 6V10Q9 12 7 12H2Q0 12 0 9",
+  6: "M9 2Q9 0 6 0H3Q0 0 0 3V9Q0 11.5 3 11.5H7Q9 11.5 9 9V7Q9 5 7 5H2Q0 5 0 6",
+  8: "M3 0H6Q9 0 9 3T6 6H3Q0 6 0 3T3 0M3 6H6Q9 6 9 9T6 12H3Q0 12 0 9T3 6",
   9: "M0 10Q0 12 2 12H7Q9 12 9 10V2Q9 0 7 0H2Q0 0 0 2V5L2 6H8",
 };
 
@@ -82,6 +84,13 @@ describe("mastery screenshot recognition", () => {
       label(698, 529, 0, 4) + label(825, 297, 2, 5)).png().toBuffer();
     expect(await readMasteryScreenshot(png)).toEqual({
       tree: "Offense", ranks: { strength: 1, pierce: 3, "extended-fury": 0, precision: 2 },
+    });
+  });
+  it.each([0, 0.25, 0.5, 0.75])("distinguishes 6 from 8 with a %f pixel offset", async offset => {
+    const png = await screenshot([800], label(319 + offset, 414, 8, 9) + label(445 + offset, 414, 6, 9))
+      .resize(2000, 896, { fit: "fill" }).png().toBuffer();
+    expect(await readMasteryScreenshot(png)).toEqual({
+      tree: "Defense", ranks: { vitality: 8, "greater-vitality": 6 },
     });
   });
   it("recognizes Defense at a different resolution with compression", async () => {
