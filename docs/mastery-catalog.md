@@ -6,6 +6,12 @@ The builder has 20 Offense, 16 Defense and 19 Proficiencies nodes. Its data key 
 
 The catalog supports recording ranks. It does not validate prerequisite paths, currency costs or a profile’s point budget.
 
+## Visual editor
+
+The tree uses the builder’s grid positions and three frame styles. The 33 visible paths come from the game screenshots linked below. A path lights up when both endpoints have points. Independent nodes remain visible and editable. Tree and preset totals count recorded points only.
+
+Select a node or use search to jump to it. On a focused node, arrow keys move the selection, numbers set an exact rank, and plus or minus adjusts it. The rank menu can also restore an unknown value. For zero or unknown ranks, the effect text previews rank 1. Summaries use the same local snapshot as the catalog.
+
 ## Screenshot import
 
 Personal monthly and lifetime supporters can review up to three full landscape screenshots, one per tree. The server processes each file in memory. It identifies the selected blue tab, scales the catalog grid to the game screen and checks each visible rank against its expected cap. A readable zero is a value. Locked and unreadable nodes are skipped. The player can correct or skip detected ranks before applying them to the draft. Only saving the preset writes the changes.
@@ -18,7 +24,7 @@ During calibration, all 60 visible rank labels agreed with manual inspection acr
 
 1. Compare the English definitions against the builder, matching records by the builder IDs below. Retain stable CereBro IDs for saved presets even if a display name changes.
 2. Verify contiguous ranks and unique grid positions in each tree. Review removed nodes before changing the version or discarding a saved rank.
-3. Update the version, tests and provenance together. Run `pnpm exec vitest run web/src/lib/masteries/catalog.test.ts` from the repository root.
+3. Check each node’s frame and rank effects against the definitions and the paths against the game. Update the version, tests and provenance together. Run `pnpm exec vitest run web/src/lib/masteries web/src/app/profile/masteries` from the repository root.
 
 ## Icon provenance
 

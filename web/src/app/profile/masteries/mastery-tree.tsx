@@ -1,0 +1,208 @@
+"use client";
+
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
+import { ChevronDown, Minus, Plus, Search, Shield, Sparkles, Swords, X, ZoomIn, ZoomOut } from "lucide-react";
+import { MASTERIES, type Mastery } from "@/lib/masteries/catalog";
+import { masteryEffect } from "@/lib/masteries/effects";
+import { MASTERY_PATHS } from "@/lib/masteries/paths";
+import type { MasteryPreset } from "@/lib/masteries/types";
+import styles from "./mastery-tree.module.css";
+
+export const trees = [
+  { name: "Offense", Icon: Swords },
+  { name: "Defense", Icon: Shield },
+  { name: "Proficiencies", Icon: Sparkles },
+] as const;
+
+const byId = new Map(MASTERIES.map(node => [node.id, node]));
+const points = (nodes: readonly Mastery[], ranks: MasteryPreset["ranks"]) =>
+  nodes.reduce((sum, node) => sum + (ranks[node.id] ?? 0), 0);
+
+function Token({ node }: { node: Mastery }) {
+  return <span aria-hidden="true" className={styles.token} data-frame={node.frame}>
+    <span style={{ maskImage: "url(/masteries/" + node.id + ".svg)" }} />
+  </span>;
+}
+
+function RankEditor({ node, rank, set }: {
+  node: Mastery;
+  rank: number | undefined;
+  set: (rank: number | undefined) => void;
+}) {
+  const { name, maxRank } = node;
+  return <section className={styles.details} aria-label="Selected mastery">
+    <div className={styles.identity}>
+      <Token node={node} />
+      <h2>{name}</h2>
+      <div className={styles.stepper}>
+        <button aria-label={"Decrease " + name} disabled={!rank} onClick={() => set((rank ?? 1) - 1)}><Minus size={16} /></button>
+        <label>
+          <span aria-hidden="true">{rank ?? "—"} <small>/ {maxRank}</small></span><ChevronDown size={13} />
+          <select aria-label={name + " rank"} value={rank ?? ""}
+            onChange={event => set(event.target.value === "" ? undefined : Number(event.target.value))}>
+            <option value="">Unknown</option>
+            {Array.from({ length: maxRank + 1 }, (_, i) => <option key={i} value={i}>{i} / {maxRank}</option>)}
+          </select>
+        </label>
+        <button aria-label={"Increase " + name} disabled={rank === maxRank} onClick={() => set((rank ?? 0) + 1)}>
+          <Plus size={16} />
+        </button>
+      </div>
+    </div>
+    <div className={styles.scale} role="group" aria-label={name + " ranks"}>
+      {Array.from({ length: maxRank + 1 }, (_, i) =>
+        <button key={i} aria-pressed={i === rank} aria-label={"Set " + name + " to " + i}
+          data-invested={i > 0 && i < (rank ?? 0)} onClick={() => set(i)}>{i}</button>)}
+    </div>
+    <p aria-live="polite">
+      {!rank && <strong>Rank 1 preview · </strong>}{masteryEffect(node.id, rank || 1)}
+    </p>
+  </section>;
+}
+
+type Props = {
+  selected: Mastery;
+  select: (node: Mastery) => void;
+  ranks: MasteryPreset["ranks"];
+  setRank: (id: string, value: number | undefined) => void;
+  fillZeros: (nodes: Mastery[]) => void;
+};
+
+// Keep buttons and SVG lines in the same coordinate system as the catalog.
+const x = (node: Mastery) => (node.x + 1.25) / 18.5 * 100;
+const y = (node: Mastery) => {
+  const first = node.tree === "Proficiencies" ? 1 : 0;
+  const last = first + (node.tree === "Defense" ? 5 : 6);
+  return (node.y - first + 1.25) / (last - first + 2.5) * 100;
+};
+
+export function MasteryTree({ selected, select, ranks, setRank, fillZeros }: Props) {
+  const [zoom, setZoom] = useState(false);
+  const [query, setQuery] = useState("");
+  const search = useRef<HTMLDivElement>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const viewport = useRef<HTMLDivElement>(null);
+  const active = useRef<HTMLButtonElement>(null);
+  const { tree } = selected;
+  const nodes = MASTERIES.filter(node => node.tree === tree);
+  const unknown = nodes.filter(node => ranks[node.id] == null);
+  const term = query.trim().toLowerCase();
+  const matches = term ? MASTERIES.filter(node => node.name.toLowerCase().includes(term)) : [];
+
+  useEffect(() => {
+    if (!term) return;
+    function dismiss(event: Event) {
+      if (!search.current?.contains(event.target as Node)) setQuery("");
+    }
+    document.addEventListener("pointerdown", dismiss);
+    document.addEventListener("focusin", dismiss);
+    return () => {
+      document.removeEventListener("pointerdown", dismiss);
+      document.removeEventListener("focusin", dismiss);
+    };
+  }, [term]);
+
+  useLayoutEffect(() => {
+    const panel = viewport.current, button = active.current;
+    if (!panel || !button) return;
+    if (!zoom) panel.scrollLeft = 0;
+    else if (button.offsetLeft < panel.scrollLeft + button.offsetWidth ||
+      button.offsetLeft > panel.scrollLeft + panel.clientWidth - button.offsetWidth) {
+      panel.scrollLeft = button.offsetLeft - panel.clientWidth / 2;
+    }
+  }, [selected, zoom]);
+
+  function choose(node: Mastery, focus = false) {
+    select(node);
+    setQuery("");
+    if (focus) requestAnimationFrame(() => active.current?.focus({ preventScroll: true }));
+  }
+  function onKey(event: KeyboardEvent<HTMLButtonElement>, node: Mastery) {
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
+    if (/^[0-9]$/.test(event.key) && Number(event.key) <= node.maxRank) {
+      setRank(node.id, Number(event.key));
+    } else if (event.key === "+" || event.key === "=") {
+      setRank(node.id, Math.min(node.maxRank, (ranks[node.id] ?? 0) + 1));
+    } else if (event.key === "-") {
+      setRank(node.id, Math.max(0, (ranks[node.id] ?? 0) - 1));
+    } else if (event.key.startsWith("Arrow")) {
+      const horizontal = event.key === "ArrowRight" || event.key === "ArrowLeft";
+      const direction = event.key === "ArrowRight" || event.key === "ArrowDown" ? 1 : -1;
+      const along = horizontal ? "x" : "y", across = horizontal ? "y" : "x";
+      const distance = (n: Mastery) => Math.abs(n[along] - node[along]) + 2 * Math.abs(n[across] - node[across]);
+      const next = nodes.filter(n => (n[along] - node[along]) * direction > 0)
+        .sort((a, b) => distance(a) - distance(b))[0];
+      if (next) choose(next, true);
+    } else return;
+    event.preventDefault();
+  }
+
+  return <section className={styles.board} data-tree={tree} aria-label="Mastery ranks">
+    <div className={styles.trees} role="group" aria-label="Mastery trees">
+      {trees.map(({ name, Icon }) => {
+        const group = MASTERIES.filter(node => node.tree === name);
+        const total = points(group, ranks);
+        return <button key={name} data-tree={name} aria-pressed={name === tree}
+          onClick={() => choose(name === tree ? selected : group[0])}>
+          <Icon size={18} /> {name} <small>{total} {total === 1 ? "pt" : "pts"}</small>
+        </button>;
+      })}
+    </div>
+    <div className={styles.map}>
+      <div ref={search} onKeyDown={event => {
+        if (event.key === "Escape") { setQuery(""); input.current?.focus(); }
+      }}>
+        <div className={styles.toolbar}>
+          <label className={styles.search}>
+            <Search size={16} />
+            <input ref={input} aria-label="Search all masteries" placeholder="Find a mastery" type="search" value={query}
+              onChange={event => setQuery(event.target.value)} onKeyDown={event => {
+                if (event.key === "Enter" && matches.length) choose(matches[0], true);
+              }} />
+          </label>
+          {query && <button aria-label="Clear search" onClick={() => { setQuery(""); input.current?.focus(); }}><X size={17} /></button>}
+          <button className={styles.zoom} aria-label={zoom ? "Fit tree" : "Zoom in"} onClick={() => { setZoom(!zoom); setQuery(""); }}>
+            {zoom ? <ZoomOut size={18} /> : <ZoomIn size={18} />}
+          </button>
+        </div>
+        {term && <div className={styles.results} role="group" aria-label="Search results">
+          {!matches.length && <p>No masteries found.</p>}
+          {matches.map(node => <button key={node.id} data-tree={node.tree} onClick={() => choose(node, true)}>
+            <Token node={node} /> {node.name} <small>{node.tree}</small>
+          </button>)}
+        </div>}
+      </div>
+      <div ref={viewport} className={styles.viewport} inert={!!term}>
+        <div className={styles.canvas} data-zoom={zoom}>
+          <svg className={styles.wires} aria-hidden="true">
+            {MASTERY_PATHS[tree].map(([from, to]) => {
+              const a = byId.get(from)!, b = byId.get(to)!;
+              return <line key={to} x1={x(a) + "%"} y1={y(a) + "%"} x2={x(b) + "%"} y2={y(b) + "%"}
+                data-active={!!ranks[from] && !!ranks[to]} />;
+            })}
+          </svg>
+          {nodes.map(node => {
+            const rank = ranks[node.id];
+            const current = node.id === selected.id;
+            const label = node.name + " · " + (rank == null ? "Unknown" : rank + "/" + node.maxRank);
+            return <button key={node.id} className={styles.node} ref={current ? active : null}
+              style={{ left: x(node) + "%", top: y(node) + "%" }}
+              title={label} aria-label={label} aria-pressed={current}
+              data-state={rank == null ? "unknown" : rank === node.maxRank ? "max" : rank ? "invested" : "zero"}
+              onClick={() => choose(node)} onKeyDown={event => onKey(event, node)}>
+              <Token node={node} />
+              <span className={styles.badge}>{rank ?? "—"}/{node.maxRank}</span>
+            </button>;
+          })}
+        </div>
+      </div>
+      <div className={styles.legend}>
+        <span>{unknown.length ? "— Unknown" : nodes.length + " ranks recorded"}</span>
+        {unknown.length > 0 && <button onClick={() => {
+          if (window.confirm("Set all " + unknown.length + " unknown " + tree + " ranks to 0?")) fillZeros(unknown);
+        }}>Set unknowns to 0</button>}
+      </div>
+    </div>
+    <RankEditor node={selected} rank={ranks[selected.id]} set={value => setRank(selected.id, value)} />
+  </section>;
+}

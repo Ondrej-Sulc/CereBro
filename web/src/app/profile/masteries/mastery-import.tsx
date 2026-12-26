@@ -16,7 +16,7 @@ const formats = ["image/jpeg", "image/png", "image/webp"];
 export function MasteryImport({ playerId, unlocked, apply }: Props) {
   if (!unlocked) return <Link className={styles.offer} href="/support" prefetch={false}>
     <ScanLine size={19} />
-    <span>Import screenshots<small><LockKeyhole size={12} /> Personal supporter</small></span>
+    <span>Import<span className={styles.fullLabel}> screenshots</span><small><LockKeyhole size={12} /> Personal supporter</small></span>
     <ChevronRight size={16} />
   </Link>;
   return <Importer key={playerId} playerId={playerId} apply={apply} />;
@@ -124,7 +124,7 @@ function Importer({ playerId, apply }: Omit<Props, "unlocked">) {
   }
 
   return <Dialog.Root open={open} onOpenChange={value => value ? setOpen(true) : dismiss()}>
-    <Dialog.Trigger className={styles.trigger}><ScanLine size={18} /> Import screenshots</Dialog.Trigger>
+    <Dialog.Trigger className={styles.trigger} aria-label="Import screenshots"><ScanLine size={18} /> <span>Import<span className={styles.fullLabel}> screenshots</span></span></Dialog.Trigger>
     <Dialog.Portal>
       <Dialog.Overlay className={styles.overlay} />
       <Dialog.Content className={styles.panel}>

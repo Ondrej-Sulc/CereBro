@@ -68,6 +68,7 @@ it("creates a sparse preset, distinguishes zero from unknown and caps rank steps
   await click("Decrease Strength");
   expect(field("Strength rank").value).toBe("0");
   expect(button("Decrease Strength").disabled).toBe(true);
+  await click("Pierce · Unknown");
   await edit("Pierce rank", "3");
   expect(button("Increase Pierce").disabled).toBe(true);
   await edit("Pierce rank", "");
@@ -84,13 +85,15 @@ it("creates a sparse preset, distinguishes zero from unknown and caps rank steps
 it("searches across trees and applies changes without dropping hidden ranks", async () => {
   await render();
   await edit("Search all masteries", "willpower");
+  await click("Willpower");
   await click("Increase Willpower");
   await click("Proficiencies");
   expect(field("Search all masteries").value).toBe("");
   await click("Defense");
   await click("Set unknowns to 0");
-  expect(field("Willpower rank").value).toBe("1");
   expect(field("Vitality rank").value).toBe("0");
+  await click("Willpower · 1/3");
+  expect(field("Willpower rank").value).toBe("1");
   await click("Rename preset");
   await edit("Preset name", "War");
   vi.mocked(fetch).mockResolvedValueOnce(Response.json({ error: "Stale revision" }, { status: 409 }));
@@ -109,6 +112,7 @@ it("duplicates a preset independently and compares changes both ways", async () 
   await click("Duplicate");
   await edit("Preset name", "Defense build");
   await click("Increase Strength");
+  await click("Courage · 0/3");
   await edit("Courage rank", "");
   await edit("Compare with", preset.id);
   expect(container.textContent).toContain("1 changed · 2 comparable");
@@ -124,6 +128,7 @@ it("duplicates a preset independently and compares changes both ways", async () 
   expect(request()).toEqual({ method: "POST", body: { playerId: "active", name: "Defense build", ranks } });
   await edit("Saved presets", preset.id);
   expect(field("Strength rank").value).toBe("1");
+  await click("Courage · 0/3");
   expect(field("Courage rank").value).toBe("0");
 });
 
@@ -156,8 +161,45 @@ it("merges only reviewed import entries and waits for an explicit save", async (
   await click("Import reviewed");
   expect(fetch).not.toHaveBeenCalled();
   expect(field("Strength rank").value).toBe("0");
+  await click("Pierce · 2/3");
   expect(field("Pierce rank").value).toBe("2");
   await click("Defense");
   expect(field("Vitality rank").value).toBe("3");
   expect(button("Save preset").disabled).toBe(false);
+});
+
+it("shows the game tree, live point totals and effects without spending points on selection", async () => {
+  await render();
+  expect(container.querySelectorAll("line[data-active]")).toHaveLength(14);
+  expect(button("Offense").textContent).toContain("3 pts");
+  await click("Greater Strength · Unknown");
+  expect(button("Save preset").disabled).toBe(true);
+  expect(container.textContent).toContain("Rank 1 preview");
+  await click("Set Greater Strength to 9");
+  expect(button("Greater Strength · 9/9").getAttribute("data-state")).toBe("max");
+  expect(container.querySelectorAll('line[data-active="true"]')).toHaveLength(2);
+  expect(button("Offense").textContent).toContain("12 pts");
+  expect(container.textContent).toContain("8% of base Attack");
+  await click("Defense");
+  expect(container.querySelectorAll("line[data-active]")).toHaveLength(12);
+  await click("Set Vitality to 1");
+  await click("Proficiencies");
+  expect(container.querySelectorAll("line[data-active]")).toHaveLength(7);
+  expect(container.querySelector('[role="status"]')?.textContent).toContain("13 points");
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it("keeps the active mastery when zooming and supports keyboard navigation and rank entry", async () => {
+  await render();
+  await click("Zoom in");
+  await click("Fit tree");
+  async function key(name: string, value: string) {
+    await act(async () => { button(name).dispatchEvent(new KeyboardEvent("keydown", { key: value, bubbles: true })); });
+  }
+  await key("Strength · 1/9", "ArrowRight");
+  expect(button("Greater Strength · Unknown").getAttribute("aria-pressed")).toBe("true");
+  await key("Greater Strength · Unknown", "5");
+  expect(field("Greater Strength rank").value).toBe("5");
+  await key("Greater Strength · 5/9", "-");
+  expect(field("Greater Strength rank").value).toBe("4");
 });

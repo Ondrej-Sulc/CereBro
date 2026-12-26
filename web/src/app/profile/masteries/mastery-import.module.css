@@ -94,3 +94,6 @@
   .panel { width: min(94vw, 600px); inset: 50% auto auto 50%; transform: translate(-50%, -50%); border-radius: 18px; padding-inline: 22px; }
   .body { padding-right: 8px; }
 }
+@media (max-width: 459px) {
+  .fullLabel { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}

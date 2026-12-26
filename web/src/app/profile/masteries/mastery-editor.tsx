@@ -3,21 +3,15 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   ArrowLeftRight, ArrowRight, Check, ChevronDown, Copy, GitCompareArrows,
-  LockKeyhole, Minus, Pencil, Plus, Search, Shield, Sparkles, Swords, Trash2, X,
+  LockKeyhole, Pencil, Plus, Trash2, X,
 } from "lucide-react";
 import { MASTERIES } from "@/lib/masteries/catalog";
 import type { MasteryPreset } from "@/lib/masteries/types";
+import { MasteryTree, trees } from "./mastery-tree";
 import styles from "./mastery-editor.module.css";
 
 type Ranks = MasteryPreset["ranks"];
 type Node = (typeof MASTERIES)[number];
-const trees = [
-  { name: "Offense", Icon: Swords },
-  { name: "Defense", Icon: Shield },
-  { name: "Proficiencies", Icon: Sparkles },
-] as const;
-type Tree = (typeof trees)[number]["name"];
-const members = (tree: Tree) => MASTERIES.filter(node => node.tree === tree);
 const endpoint = "/api/profile/masteries";
 
 type Props = {
@@ -26,41 +20,6 @@ type Props = {
   initialPresets: MasteryPreset[];
   renderImport?: (apply: (ranks: Record<string, number>) => void) => ReactNode;
 };
-
-function RankRow({ node, rank, set }: {
-  node: Node;
-  rank: number | undefined;
-  set: (rank: number | undefined) => void;
-}) {
-  const { name, maxRank } = node;
-  return <li className={styles.row}>
-    <div className={styles.label}>
-      <span className={styles.icon} data-invested={!!rank} aria-hidden="true">
-        <span style={{ maskImage: "url(/masteries/" + node.id + ".svg)" }} />
-      </span>
-      <div>
-        {name}
-        <div className={styles.pips} aria-hidden="true">
-          {Array.from({ length: maxRank }, (_, i) => <span key={i} data-filled={i < (rank ?? 0)} />)}
-        </div>
-      </div>
-    </div>
-    <div className={styles.stepper}>
-      <button aria-label={"Decrease " + name} disabled={!rank} onClick={() => set((rank ?? 1) - 1)}><Minus size={16} /></button>
-      <label data-known={rank != null}>
-        <span aria-hidden="true">{rank ?? "—"} <small>/ {maxRank}</small></span><ChevronDown size={13} />
-        <select aria-label={name + " rank"} value={rank ?? ""}
-          onChange={event => set(event.target.value === "" ? undefined : Number(event.target.value))}>
-          <option value="">Unknown</option>
-          {Array.from({ length: maxRank + 1 }, (_, i) => <option key={i} value={i}>{i} / {maxRank}</option>)}
-        </select>
-      </label>
-      <button aria-label={"Increase " + name} disabled={rank === maxRank} onClick={() => set((rank ?? 0) + 1)}>
-        <Plus size={16} />
-      </button>
-    </div>
-  </li>;
-}
 
 function Comparison({ base, target, close }: {
   base: MasteryPreset;
@@ -150,8 +109,7 @@ function ProfileEditor({ playerId, playerName, initialPresets, renderImport }: P
   const [selected, setSelected] = useState(initialPresets[0]?.id ?? "");
   const [name, setName] = useState(initialPresets[0]?.name ?? "");
   const [ranks, setRanks] = useState<Ranks>(initialPresets[0]?.ranks ?? {});
-  const [tree, setTree] = useState<Tree>("Offense");
-  const [query, setQuery] = useState("");
+  const [node, setNode] = useState(MASTERIES[0]);
   const [compareId, setCompareId] = useState("");
   const [pending, setPending] = useState(false);
   const [renaming, setRenaming] = useState(false);
@@ -169,7 +127,7 @@ function ProfileEditor({ playerId, playerName, initialPresets, renderImport }: P
     setName(preset?.name ?? "");
     setRanks(preset?.ranks ?? {});
     setCompareId("");
-    setQuery("");
+    setNode(MASTERIES[0]);
     setError("");
   }
   function changePreset(id: string) {
@@ -237,9 +195,7 @@ function ProfileEditor({ playerId, playerName, initialPresets, renderImport }: P
     }
   }
 
-  const term = query.trim().toLowerCase();
-  const matches = term ? MASTERIES.filter(node => node.name.toLowerCase().includes(term)) : members(tree);
-  const unknown = matches.filter(node => ranks[node.id] == null);
+  const total = MASTERIES.reduce((sum, node) => sum + (ranks[node.id] ?? 0), 0);
   const updated = saved && new Date(saved.updatedAt).toLocaleDateString("en-US", {
     month: "short", day: "numeric", year: "numeric", timeZone: "UTC",
   });
@@ -286,52 +242,21 @@ function ProfileEditor({ playerId, playerName, initialPresets, renderImport }: P
         {renderImport?.(values => {
           setRanks(current => ({ ...current, ...values }));
           setCompareId("");
-          setQuery("");
           const first = MASTERIES.find(node => Object.hasOwn(values, node.id));
-          if (first) setTree(first.tree);
+          if (first) setNode(first);
         })}
       </aside>
 
       {compare
         ? <Comparison key={compare.id} base={compare} target={{ name: (name.trim() || "New preset") + (dirty ? " (draft)" : ""), ranks }} close={() => setCompareId("")} />
-        : <section className={styles.ranks} aria-label="Mastery ranks">
-          <div className={styles.trees} role="group" aria-label="Mastery trees">
-            {trees.map(({ name, Icon }) => {
-              const nodes = members(name);
-              const count = nodes.filter(node => ranks[node.id] != null).length;
-              return <button key={name} data-tree={name} aria-pressed={!term && name === tree}
-                onClick={() => { setTree(name); setQuery(""); }}>
-                <Icon size={19} /> {name}
-                <small>{count} / {nodes.length}</small>
-                <span aria-hidden="true" style={{ width: count / nodes.length * 100 + "%" }} />
-              </button>;
-            })}
-          </div>
-          <label className={styles.search}>
-            <Search size={17} />
-            <input aria-label="Search all masteries" placeholder="Search all masteries" type="search" value={query} onChange={event => setQuery(event.target.value)} />
-          </label>
-          <div className={styles.line}>
-            <p>{term ? matches.length + " matches" : "— means unknown"}</p>
-            {!term && unknown.length > 0 && <button className={styles.action} onClick={() => {
-              if (window.confirm("Set all " + unknown.length + " unknown " + tree + " ranks to 0?")) {
-                setRanks(current => ({ ...current, ...Object.fromEntries(unknown.map(node => [node.id, 0])) }));
-              }
-            }}>Set unknowns to 0</button>}
-          </div>
-          {term && !matches.length && <p className={styles.note}>No masteries match this search. Try a shorter name.</p>}
-          {trees.map(({ name }) => {
-            const rows = matches.filter(node => node.tree === name);
-            return rows.length > 0 && <div key={name} data-tree={name}>
-              {term && <h3>{name}</h3>}
-              <ul>{rows.map(node => <RankRow key={node.id} node={node} rank={ranks[node.id]} set={value => setRank(node.id, value)} />)}</ul>
-            </div>;
-          })}
-        </section>}
+        : <MasteryTree key={selected} selected={node} select={setNode} ranks={ranks} setRank={setRank}
+            fillZeros={nodes => setRanks(current => ({
+              ...current, ...Object.fromEntries(nodes.map(node => [node.id, 0])),
+            }))} />}
 
       <footer className={styles.saveBar}>
         <div role="status">
-          <strong>{recorded} / {MASTERIES.length} recorded</strong>
+          <strong>{total} {total === 1 ? "point" : "points"} <small>· {recorded}/{MASTERIES.length} recorded</small></strong>
           <p>{pending ? "Updating…" : dirty ? "Unsaved changes" : updated ? "Saved " + updated : "Save at any time"}</p>
         </div>
         <button className={styles.save} disabled={!dirty} onClick={() => persist()}><Check size={17} /> Save preset</button>
