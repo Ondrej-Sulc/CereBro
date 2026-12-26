@@ -105,10 +105,11 @@ function RankEditor({ node, rank, review, canTap, set, rankRef, requirement }: {
 }
 
 type Props = {
-  rankRef?: React.RefObject<HTMLSelectElement | null>;
   selected: Mastery;
   select: (node: Mastery) => void;
   ranks: MasteryPreset["ranks"];
+} & ({
+  rankRef?: React.RefObject<HTMLSelectElement | null>;
   setRank: (id: string, value: number | undefined) => void;
   review?: {
     scanned: Record<string, number>;
@@ -116,7 +117,7 @@ type Props = {
     before: MasteryPreset["ranks"];
     tabPoints: Partial<Record<Mastery["tree"], number>>;
   };
-};
+} | { setRank?: never; review?: never; rankRef?: never });
 
 // Keep buttons and SVG lines in the same coordinate system as the catalog.
 const x = (node: Mastery) => (node.x + 1.25) / 18.5 * 100;
@@ -168,7 +169,7 @@ export function MasteryTree({ selected, select, ranks, setRank, review, rankRef 
   const viewport = useRef<HTMLDivElement>(null);
   const active = useRef<HTMLButtonElement>(null);
   const { tree } = selected;
-  const canTap = !review && tap?.id === selected.id && (ranks[selected.id] ?? 0) < selected.maxRank;
+  const canTap = !!setRank && !review && tap?.id === selected.id && (ranks[selected.id] ?? 0) < selected.maxRank;
   const nodes = MASTERIES.filter(node => node.tree === tree);
   const editable = (node: Mastery) => !review || review.scanned[node.id] != null;
   const term = query.trim().toLowerCase();
@@ -204,6 +205,7 @@ export function MasteryTree({ selected, select, ranks, setRank, review, rankRef 
     if (focus) requestAnimationFrame(() => active.current?.focus({ preventScroll: true }));
   }
   function tapNode(node: Mastery, clicks: number) {
+    if (!setRank) return choose(node);
     if (review || !canTap || node.id !== selected.id) {
       select(node);
       setTap(review ? undefined : { id: node.id, added: false });
@@ -217,11 +219,11 @@ export function MasteryTree({ selected, select, ranks, setRank, review, rankRef 
   function onKey(event: KeyboardEvent<HTMLButtonElement>, node: Mastery) {
     if (event.key === "Enter" && event.repeat) event.preventDefault();
     if (event.altKey || event.ctrlKey || event.metaKey) return;
-    if (/^[0-9]$/.test(event.key) && Number(event.key) <= node.maxRank) {
+    if (setRank && /^[0-9]$/.test(event.key) && Number(event.key) <= node.maxRank) {
       setRank(node.id, Number(event.key));
-    } else if (event.key === "+" || event.key === "=") {
+    } else if (setRank && (event.key === "+" || event.key === "=")) {
       setRank(node.id, Math.min(node.maxRank, (ranks[node.id] ?? 0) + 1));
-    } else if (event.key === "-") {
+    } else if (setRank && event.key === "-") {
       setRank(node.id, Math.max(0, (ranks[node.id] ?? 0) - 1));
     } else if (event.key.startsWith("Arrow")) {
       const horizontal = event.key === "ArrowRight" || event.key === "ArrowLeft";
@@ -317,7 +319,15 @@ export function MasteryTree({ selected, select, ranks, setRank, review, rankRef 
         </div>
       </div>
     </div>
-    <RankEditor node={selected} rank={ranks[selected.id]} review={review} canTap={canTap} set={value => setRank(selected.id, value)}
-      rankRef={rankRef} requirement={review ? undefined : masteryRequirement(selected.id, ranks)} />
+    {setRank ? <RankEditor node={selected} rank={ranks[selected.id]} review={review} canTap={canTap} set={value => setRank(selected.id, value)}
+      rankRef={rankRef} requirement={review ? undefined : masteryRequirement(selected.id, ranks)} /> :
+      <section className={styles.details} aria-label="Selected mastery">
+        <div className={styles.identity}>
+          <Token node={selected} />
+          <h2>{selected.name}</h2>
+          <strong className="ml-auto whitespace-nowrap">{ranks[selected.id] ?? "—"} / {selected.maxRank}</strong>
+        </div>
+        <RankEffects node={selected} rank={ranks[selected.id]} />
+      </section>}
   </section>;
 }

@@ -3,7 +3,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import {
   ArrowLeftRight, ArrowRight, Check, ChevronDown, Copy, GitCompareArrows,
-  Ellipsis, ListRestart, LockKeyhole, Pencil, RotateCcw, ShieldCheck, Trash2, Undo2, X,
+  Ellipsis, ListRestart, Pencil, RotateCcw, ShieldCheck, Trash2, Undo2, Users, X,
 } from "lucide-react";
 import * as Menu from "@radix-ui/react-dropdown-menu";
 import * as AlertDialog from "@radix-ui/react-alert-dialog";
@@ -319,7 +319,7 @@ function ProfileEditor({ playerId, playerName, initialPresets, renderImport }: P
   return <div className={styles.editor}>
     <header className={styles.heading}>
       <h1>Masteries</h1>
-      <span><LockKeyhole size={14} /> Private · {playerName}</span>
+      <span><Users size={14} aria-hidden="true" /> {playerName} · Your current alliance can view saved setups. Drafts stay private.</span>
     </header>
     <fieldset disabled={pending} className={styles.workspace} aria-label="Mastery editor">
       <aside className={styles.setups}>

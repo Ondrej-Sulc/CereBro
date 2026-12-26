@@ -3,6 +3,7 @@
 import { Player } from "@prisma/client";
 import { useEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { PlayerMasteriesLink } from "@/components/player-profile-ui";
 import Link from "next/link";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
@@ -680,6 +681,7 @@ export function AllianceManagementClient({ members: sourceMembers, currentUser, 
                         </div>
                         <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs tabular-nums text-slate-400">
                             <span className="whitespace-nowrap">{player._count.roster.toLocaleString("en-US")} champs</span>
+                            <PlayerMasteriesLink viewer={currentUser} player={player} compact />
                             {canManageAlliance && freshness && (
                                 <span className={cn("inline-flex max-w-full items-center gap-1 text-[11px]", needsAttention ? "text-amber-300" : "text-slate-400")}>
                                     <FreshnessIcon className="h-3 w-3 shrink-0" aria-hidden="true" />
@@ -1292,6 +1294,7 @@ export function AllianceManagementClient({ members: sourceMembers, currentUser, 
                     {memberView === "list" && (!searchQuery || matchingMembers > 0) && (
                         <AllianceMemberList
                             members={listMembers}
+                            viewer={currentUser}
                             sort={activeListSort}
                             playerColors={playerColorMap}
                             groupColors={groupColors}

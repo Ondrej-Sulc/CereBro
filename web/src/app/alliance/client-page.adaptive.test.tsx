@@ -5,6 +5,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { updatePlayerRole } from "../actions/alliance";
 import { AllianceManagementClient } from "./client-page";
+import { AlliancePublicClient } from "./[id]/client-page";
 
 vi.mock("../actions/alliance", () => ({ updatePlayerRole: vi.fn(async () => ({ success: true })) }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh() {} }) }));
@@ -14,7 +15,7 @@ type Props = ComponentProps<typeof AllianceManagementClient>;
 
 function fixture(groups: Array<number | null>, isOfficer = true) {
     return {
-        currentUser: { id: "viewer", isOfficer, isBotAdmin: false },
+        currentUser: { id: "viewer", allianceId: "alliance", isOfficer, isBotAdmin: false },
         alliance: {
             id: "alliance",
             name: "Test alliance",
@@ -23,6 +24,7 @@ function fixture(groups: Array<number | null>, isOfficer = true) {
         },
         members: groups.map((battlegroup, index) => ({
             id: "member-" + index,
+            allianceId: "alliance",
             ingameName: ["Solomon", "Orion", "Nova", "Artemis"][index],
             battlegroup,
             championPrestige: 30000,
@@ -147,6 +149,40 @@ it("handles full, empty, and newly populated battlegroups", async () => {
     expect(host.querySelector('[data-battlegroup-filter="unassigned"]')).toBeNull();
 });
 
+async function switchToList() {
+    const memberView = host.querySelector('[aria-label="Member view"]')!;
+    const list = [...memberView.querySelectorAll("button")].find(button => button.textContent?.trim() === "List")!;
+    await act(async () => list.click());
+}
+
+it.each(["management", "public"])("links ordinary members to their own and teammates' masteries on the %s board and list", async page => {
+    const props = fixture([1, 2, null], false);
+    props.currentUser.id = "member-1";
+    const alliance = { ...props.alliance, players: props.members.map(player => ({ ...player, isSupporter: false })) };
+    await act(async () => root.render(page === "management"
+        ? <AllianceManagementClient {...props} />
+        : <AlliancePublicClient alliance={alliance} currentUser={props.currentUser} />));
+
+    const expectLinks = () => {
+        expect(host.querySelector('a[aria-label="View masteries for Solomon"]')?.getAttribute("href")).toBe("/player/member-0/masteries");
+        expect(host.querySelector('a[aria-label="View masteries for Orion"]')?.getAttribute("href")).toBe("/profile/masteries");
+        expect(host.querySelector('a[aria-label="View masteries for Nova"]')?.getAttribute("href")).toBe("/player/member-2/masteries");
+        expect(host.querySelector("a a")).toBeNull();
+    };
+    expectLinks();
+    await switchToList();
+    expectLinks();
+});
+
+it("hides masteries on another alliance's board and list", async () => {
+    const { alliance, members } = fixture([1]);
+    const players = members.map(player => ({ ...player, isSupporter: false }));
+    await act(async () => root.render(<AlliancePublicClient alliance={{ ...alliance, players }} currentUser={{ id: "viewer", allianceId: "other" }} />));
+    expect(host.querySelector('a[href$="/masteries"]')).toBeNull();
+    await switchToList();
+    expect(host.querySelector('a[href$="/masteries"]')).toBeNull();
+});
+
 it("links member avatars and names to the same profile in board and list views", async () => {
     await render([1, 2]);
     const expectProfileLinks = () => {
@@ -157,9 +193,7 @@ it("links member avatars and names to the same profile in board and list views",
     };
     expectProfileLinks();
 
-    const memberView = host.querySelector('[aria-label="Member view"]')!;
-    const list = [...memberView.querySelectorAll("button")].find(button => button.textContent?.trim() === "List")!;
-    await act(async () => list.click());
+    await switchToList();
     expect(results().querySelector("table")).not.toBeNull();
     expectProfileLinks();
 });

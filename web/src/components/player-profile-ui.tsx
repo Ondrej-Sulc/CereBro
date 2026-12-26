@@ -1,9 +1,35 @@
 import type { ReactNode } from "react";
+import type { Player } from "@prisma/client";
+import { Network } from "lucide-react";
+import Link from "next/link";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { cn } from "@/lib/utils";
 
 export const profilePrimaryActionClass = "inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-indigo-500 px-3.5 text-sm font-semibold text-white transition-colors hover:bg-indigo-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300";
 export const profileActionClass = "inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-slate-700 bg-slate-950/45 px-3.5 text-sm font-medium text-slate-200 transition-colors hover:border-indigo-400/40 hover:bg-slate-800 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300";
+
+export function PlayerMasteriesLink({ viewer, player, compact = false }: {
+    viewer: Pick<Player, "id" | "allianceId"> | null;
+    player: Pick<Player, "id" | "allianceId" | "ingameName">;
+    compact?: boolean;
+}) {
+    const self = viewer?.id === player.id;
+    if (!self && (!viewer?.allianceId || viewer.allianceId !== player.allianceId)) return null;
+
+    return (
+        <Link
+            href={self ? "/profile/masteries" : `/player/${encodeURIComponent(player.id)}/masteries`}
+            prefetch={false}
+            draggable={false}
+            aria-label={compact ? "View masteries for " + player.ingameName : undefined}
+            className={compact
+                ? "relative inline-flex min-h-6 items-center gap-1 rounded-sm text-xs font-medium text-indigo-300 hover:text-indigo-100 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
+                : profileActionClass}
+        >
+            <Network className={compact ? "size-3" : "size-4"} aria-hidden="true" /> Masteries
+        </Link>
+    );
+}
 
 export function PlayerProfileHeader({ name, avatar, label, details, actions, children }: {
     name: string;

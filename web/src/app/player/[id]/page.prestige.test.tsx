@@ -4,14 +4,14 @@ import fixture from "../../../../../src/tests/fixtures/champion-prestige-ascensi
 import { projectMcocPrestige } from "@/lib/mcoc-prestige";
 import PlayerProfilePage from "./page";
 
-const mocks = vi.hoisted(() => ({ roster: vi.fn(), fights: vi.fn(), videos: vi.fn(), questPlans: vi.fn() }));
+const mocks = vi.hoisted(() => ({ player: vi.fn(), viewer: vi.fn(), roster: vi.fn(), fights: vi.fn(), videos: vi.fn(), questPlans: vi.fn() }));
 vi.mock("@/lib/prisma", () => ({ prisma: {
-  player: { findUnique: async () => ({ id: "player", ingameName: "Prestige fixture", avatar: "https://cdn.discordapp.com/avatars/123456789012345678/unsafe.png", alliance: null }) },
+  player: { findUnique: mocks.player },
   roster: { findMany: mocks.roster, count: async () => 1, groupBy: async () => [] },
   warVideo: { findMany: mocks.videos, count: async () => 0 },
   warFight: { findMany: mocks.fights, aggregate: async () => ({ _count: { id: 0 }, _sum: { death: 0 } }), groupBy: async () => [] },
 } }));
-vi.mock("@/lib/auth-helpers", () => ({ getUserPlayerWithAlliance: async () => null }));
+vi.mock("@/lib/auth-helpers", () => ({ getUserPlayerWithAlliance: mocks.viewer }));
 vi.mock("@/app/actions/quest-plan-sharing", () => ({ getPlayerQuestPlansForProfile: mocks.questPlans }));
 vi.mock("@/lib/support-status", () => ({ isPlayerSupporter: async () => false }));
 vi.mock("@/lib/player-war-insights", () => ({ canViewPlayerWarInsights: () => false }));
@@ -24,10 +24,27 @@ const entry = {
   champion: { name: "Infamous Iron Man", class: "TECH", images: {}, prestigeData: fixture.baseEndpoints },
 };
 beforeEach(() => {
+  mocks.player.mockResolvedValue({ id: "player", ingameName: "Prestige fixture", avatar: "https://cdn.discordapp.com/avatars/123456789012345678/unsafe.png", allianceId: null, alliance: null });
+  mocks.viewer.mockResolvedValue(null);
   mocks.roster.mockReset();
   mocks.fights.mockReset().mockResolvedValue([]);
   mocks.videos.mockReset().mockResolvedValue([]);
   mocks.questPlans.mockReset().mockResolvedValue([]);
+});
+
+it.each([
+  { viewer: { id: "player", allianceId: null }, allianceId: null, href: "/profile/masteries" },
+  { viewer: { id: "viewer", allianceId: "team" }, allianceId: "team", href: "/player/player/masteries" },
+  { viewer: { id: "viewer", allianceId: null }, allianceId: null, href: null },
+  { viewer: { id: "viewer", allianceId: "other", isBotAdmin: true }, allianceId: "team", href: null },
+  { viewer: null, allianceId: "team", href: null },
+])("limits the profile masteries link for $viewer viewing alliance $allianceId", async ({ viewer, allianceId, href }) => {
+  mocks.viewer.mockResolvedValue(viewer);
+  mocks.player.mockResolvedValue({ id: "player", ingameName: "Target", allianceId });
+  mocks.roster.mockResolvedValue([]);
+  const html = renderToStaticMarkup(await PlayerProfilePage({ params: Promise.resolve({ id: "player" }), searchParams: Promise.resolve({}) }));
+  if (href) expect(html).toContain(`href="${href}"`);
+  else expect(html).not.toContain('/masteries"');
 });
 
 it.each([[0, false, "34,060"], [1, true, "36,780"], [2, true, "39,730"], [0, true, "36,780"]])(

@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowUpRight, Camera, ChevronDown, ChevronRight, Clock3, Crown, Heart, LayoutGrid, List, Shield, UserPlus } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { PlayerMasteriesLink } from "@/components/player-profile-ui";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
@@ -114,6 +115,7 @@ export function AlliancePublicClient({ alliance, currentUser, pendingJoinRequest
     ]);
     const players = alliance.players.map(player => ({
         ...player,
+        allianceId: alliance.id,
         battlegroup: groupColors.has(player.battlegroup) ? player.battlegroup : null,
     }));
     const query = search.trim().toLocaleLowerCase();
@@ -297,7 +299,7 @@ export function AlliancePublicClient({ alliance, currentUser, pendingJoinRequest
                             )}
                         </div>
                     ) : view === "list" ? (
-                        <AllianceMemberList members={matchingMembers} sort={sort} groupColors={groupColors} emptyMessage={emptyMessage} />
+                        <AllianceMemberList members={matchingMembers} viewer={currentUser} sort={sort} groupColors={groupColors} emptyMessage={emptyMessage} />
                     ) : (
                         <div className="grid items-start gap-4 md:grid-cols-2 lg:grid-cols-3">
                             {visibleGroups.map(group => {
@@ -328,27 +330,28 @@ export function AlliancePublicClient({ alliance, currentUser, pendingJoinRequest
                                         {group.members.length ? (
                                             <ul className={cn("divide-y divide-slate-800/70", wide && group.members.length > 1 && "md:grid md:grid-cols-2 md:divide-y-0 md:[&>li]:border-b md:[&>li]:border-r md:[&>li]:border-slate-800/70", wide && group.members.length > 2 && "xl:grid-cols-3")}>
                                                 {sortAllianceMembers(group.members, sort).map(player => (
-                                                    <li key={player.id} className="min-w-0">
-                                                        <Link href={"/player/" + player.id} className="group flex min-h-[3.25rem] min-w-0 items-center gap-2.5 px-3.5 py-2 transition-colors hover:bg-slate-800/55 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-400">
-                                                            <Avatar className="size-8 shrink-0 rounded-lg border" style={{ borderColor: (player.isSupporter ? "#fbbf24" : group.color) + "55" }}>
-                                                                <AvatarImage src={player.avatar ?? undefined} alt="" />
-                                                                <AvatarFallback className="rounded-lg text-xs font-semibold text-white" style={{ backgroundColor: group.color + "24" }}>{player.ingameName.slice(0, 2).toUpperCase()}</AvatarFallback>
-                                                            </Avatar>
-                                                            <div className="min-w-0 flex-1">
-                                                                <div className="flex min-w-0 items-center gap-1.5">
-                                                                    <span className="truncate text-sm font-semibold text-slate-100 group-hover:text-indigo-200" title={player.ingameName}>{player.ingameName}</span>
-                                                                    {player.isOfficer && <Crown role="img" aria-label="Officer" className="size-3.5 shrink-0 text-amber-300" />}
-                                                                    {player.isSupporter && <Heart role="img" aria-label="Supporter" className="size-3.5 shrink-0 fill-amber-300/20 text-amber-300" />}
-                                                                </div>
-                                                                <p className="text-xs tabular-nums text-slate-400">{player._count.roster.toLocaleString("en-US")} {player._count.roster === 1 ? "champion" : "champions"}</p>
+                                                    <li key={player.id} className="group relative flex min-h-[3.25rem] min-w-0 items-center gap-2.5 px-3.5 py-2 transition-colors hover:bg-slate-800/55">
+                                                        <Avatar className="size-8 shrink-0 rounded-lg border" style={{ borderColor: (player.isSupporter ? "#fbbf24" : group.color) + "55" }}>
+                                                            <AvatarImage src={player.avatar ?? undefined} alt="" />
+                                                            <AvatarFallback className="rounded-lg text-xs font-semibold text-white" style={{ backgroundColor: group.color + "24" }}>{player.ingameName.slice(0, 2).toUpperCase()}</AvatarFallback>
+                                                        </Avatar>
+                                                        <div className="min-w-0 flex-1">
+                                                            <div className="flex min-w-0 items-center gap-1.5">
+                                                                <Link href={"/player/" + player.id} className="truncate text-sm font-semibold text-slate-100 after:absolute after:inset-0 group-hover:text-indigo-200 focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-indigo-400" title={player.ingameName}>{player.ingameName}</Link>
+                                                                {player.isOfficer && <Crown role="img" aria-label="Officer" className="size-3.5 shrink-0 text-amber-300" />}
+                                                                {player.isSupporter && <Heart role="img" aria-label="Supporter" className="size-3.5 shrink-0 fill-amber-300/20 text-amber-300" />}
                                                             </div>
-                                                            <span className="flex shrink-0 items-center gap-1.5">
-                                                                <span className="text-right text-sm font-medium tabular-nums text-slate-200">
-                                                                    {player.championPrestige?.toLocaleString("en-US") ?? "—"}<span className="sr-only"> champion prestige</span>
-                                                                </span>
-                                                                <ChevronRight className="size-3 shrink-0 text-slate-500 group-hover:text-indigo-200" aria-hidden="true" />
+                                                            <div className="flex flex-wrap items-center gap-x-2 text-xs tabular-nums text-slate-400">
+                                                                <span>{player._count.roster.toLocaleString("en-US")} {player._count.roster === 1 ? "champion" : "champions"}</span>
+                                                                <PlayerMasteriesLink viewer={currentUser} player={player} compact />
+                                                            </div>
+                                                        </div>
+                                                        <span className="flex shrink-0 items-center gap-1.5">
+                                                            <span className="text-right text-sm font-medium tabular-nums text-slate-200">
+                                                                {player.championPrestige?.toLocaleString("en-US") ?? "—"}<span className="sr-only"> champion prestige</span>
                                                             </span>
-                                                        </Link>
+                                                            <ChevronRight className="size-3 shrink-0 text-slate-500 group-hover:text-indigo-200" aria-hidden="true" />
+                                                        </span>
                                                     </li>
                                                 ))}
                                             </ul>

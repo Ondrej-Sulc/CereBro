@@ -30,7 +30,7 @@ import {
 } from "@/lib/player-war-insights";
 import { PlayerWarInsightsSection } from "./player-war-insights-section";
 import { TopChampionsGallery } from "./top-champions-gallery";
-import { PlayerProfileMetric, PlayerProfileSectionHeading, profileActionClass, profilePrimaryActionClass } from "@/components/player-profile-ui";
+import { PlayerMasteriesLink, PlayerProfileMetric, PlayerProfileSectionHeading, profileActionClass, profilePrimaryActionClass } from "@/components/player-profile-ui";
 
 interface PlayerProfilePageProps {
     params: Promise<{ id: string }>;
@@ -311,6 +311,7 @@ export default async function PlayerProfilePage({ params, searchParams }: Player
                             <Link href={"/player/" + id + "/roster"} className={cn(profilePrimaryActionClass, "bg-cyan-300 text-slate-950 hover:bg-cyan-200 focus-visible:ring-cyan-200")}>
                                 <Layers className="size-4" aria-hidden="true" /> Full roster
                             </Link>
+                            <PlayerMasteriesLink viewer={currentUser} player={player} />
                             {canInvitePlayer && <InvitePlayerButton playerId={player.id} initialPending={Boolean(pendingInvite)} />}
                         </div>
                     </div>

@@ -12,6 +12,8 @@ The point budget defaults to 61 based on the observed screenshots. Players can s
 
 Each player profile has three numbered slots. Saving a new setup uses the selected slot. Deleting a setup frees only its own slot. Duplicating copies the draft ranks to the first free slot and leaves the defense marker behind. Saving with “Use for defense” moves the marker from any previous setup on the same profile. Turning it off and saving clears the marker. This designation lives in CereBro and does not change anything in game.
 
+Members can view each other’s saved setups from the alliance member list or a player profile. The viewer opens the AW defense setup first, falling back to the first saved slot. Each request checks that the active profile and target profile both belong to the same alliance. Setup names, saved ranks, defense selection and save dates are visible. Drafts and source screenshots stay out of this view. Only the owner can edit.
+
 ## Visual editor
 
 The browser keeps a local draft per profile and slot, including changes to ranks, name and defense selection. Returning to the editor opens the most recently edited draft. Saving updates the account and clears that draft. Discarding drops only the local edits. When a saved version changes, the editor asks before overwriting it with an older draft. Browser recovery skips drafts tied to a different setup ID or catalog version. If local storage is unavailable, the editor warns before leaving. Images and undo history stay out of storage.

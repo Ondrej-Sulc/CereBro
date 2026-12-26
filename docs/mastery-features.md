@@ -2,7 +2,7 @@
 
 **First decision to test** — Can a player see which ranks to change before switching from a questing setup to war defense? Can an officer identify a consequential difference without asking for three screenshots?
 
-Start with private, named presets and a **Changes only** comparison. [Kabam’s loadout guides](https://forums.playcontestofchampions.com/en/discussion/365789/mastery-loadout-guides) already organize builds by scenario. CereBro can show the difference between two setups and let a player ask for advice on exactly those changes. All edits stay in CereBro.
+Start with named presets and a **Changes only** comparison. [Kabam’s loadout guides](https://forums.playcontestofchampions.com/en/discussion/365789/mastery-loadout-guides) already organize builds by scenario. CereBro can show the difference between two setups and let a player ask for advice on exactly those changes. All edits stay in CereBro.
 
 ## First prototype
 
@@ -17,7 +17,7 @@ Test with a small hand-checked set of nodes first. Use a labeled sample build to
 
 - **Catalog.** The [Academy Mastery Builder](https://playcontestofchampions.com/academy/masteries/) supplies 55 selectable nodes across three trees. See the [catalog snapshot and icon sources](./mastery-catalog.md) for node IDs, rank limits and coordinates.
 - **Before validating builds.** Check each selectable node against current in-game screens. Maintain a versioned catalog with stable IDs, tree, order, localized name, maximum rank and evidence. Verify prerequisites, point costs and account limits independently before claiming a build is legal. Keep retired nodes visible in old builds with a review flag. Never infer a player’s allocation from roster PI.
-- **Persistence.** Follow the active-profile checks in `web/src/app/api/profile/roster/collectives/route.ts`. Store multiple presets per `Player` with name, catalog version, sparse ranks keyed by node ID, update time and revision. Reject invalid ranks and stale edits server-side. Scope all reads and writes to the authenticated active player. Keep presets out of public profiles, roster payloads and shared caches.
+- **Persistence.** Follow the active-profile checks in `web/src/app/api/profile/roster/collectives/route.ts`. Store multiple presets per `Player` with name, catalog version, sparse ranks keyed by node ID, update time and revision. Reject invalid ranks and stale edits server-side. Scope the editor and all writes to the authenticated active player. Keep presets out of public profiles, roster payloads and shared caches.
 - **Ratings.** Leave `web/src/lib/strongest-team/model.ts` unchanged. Recorded solo PI may already include account bonuses. Before estimating any adjustment, compare the same champion before and after a single verified rank change with relics, boosts, collectives and team held constant.
 
 ## Local export evidence, 26 December 2026
@@ -32,6 +32,6 @@ The offline exports describe the data structure. The later [public builder data]
 
 - Ask three players to record and duplicate a build on mobile and identify the changed ranks unaided. Ask two officers which actual assignment or recommendation a sample comparison would change. Record entry time, errors and any confusion between zero and missing ranks.
 - Verify 320 px layouts, keyboard operation, save/reload, copy isolation, reversed comparisons, retired nodes, conflicting edits, profile switches and denied cross-player reads.
-- If officers have a concrete use, add revocable, read-only sharing for one saved revision with the current alliance’s officers. Recheck both membership and officer status on every read. A new edit stays private until shared again.
+- Show saved setups read-only to current alliance members. Check both profiles’ membership on every read. Unsaved changes remain private.
 - If entry is the obstacle, evaluate screenshot import on consented examples across languages and device sizes. Measure exact ranks, false zeroes and correction time. Require review before saving.
 - Later, attach a suggested preset to a war assignment. Players can compare and copy it without granting officers write access.
