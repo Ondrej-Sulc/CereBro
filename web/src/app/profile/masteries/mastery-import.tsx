@@ -178,7 +178,7 @@ function Importer({ playerId, apply }: Omit<Props, "unlocked">) {
           </section>)}
         </div>
         {!!reviews.length && <footer className={styles.footer}>
-          <p>Changes stay in your draft until you save the preset.</p>
+          <p>Changes stay in your draft until you save the setup.</p>
           <button className={controls.control} type="button" onClick={reset}>Start over</button>
           <button className={controls.primary} type="button" disabled={!count} onClick={() => {
             if (!session.current || session.current.controller.signal.aborted) return;

@@ -6,6 +6,10 @@ The builder has 20 Offense, 16 Defense and 19 Proficiencies nodes. Its data key 
 
 The catalog supports recording ranks. It does not validate prerequisite paths, currency costs or a profile’s point budget.
 
+## Profile setups
+
+Each player profile has three numbered slots. Saving a new setup uses the selected slot. Deleting a setup frees only its own slot. Duplicating copies the draft ranks to the first free slot and leaves the defense marker behind. Saving with “Use for defense” moves the marker from any previous setup on the same profile. Turning it off and saving clears the marker. This designation lives in CereBro and does not change anything in game.
+
 ## Visual editor
 
 The tree uses the builder’s grid positions and three frame styles. The 33 visible paths come from the game screenshots linked below. A path lights up when both endpoints have points. Independent nodes remain visible and editable. Tree and preset totals count recorded points only.

@@ -27,12 +27,77 @@
 .heading h1 { font-size: clamp(26px, 4vw, 36px); font-weight: 720; line-height: 1.15; letter-spacing: -.04em; }
 .heading span { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
 .heading svg { flex: none; }
-.workspace, .presets, .compare { min-width: 0; }
+.workspace, .setups, .compare { min-width: 0; }
 .workspace { display: grid; align-items: start; gap: 16px; }
-.presets, .naming { display: flex; align-items: center; gap: 8px; }
-.presets { flex-wrap: wrap; }
+.setups { display: grid; gap: 10px; }
+.slots {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border-bottom: 1px solid var(--line);
+}
+.slots button {
+  position: relative;
+  min-width: 0;
+  padding: 9px 12px 11px;
+  color: var(--muted);
+  border-radius: 9px 9px 0 0;
+  text-align: left;
+}
+.slots button:hover { background: #101a2d; }
+.slots [aria-pressed=true] {
+  color: var(--accent);
+  background: linear-gradient(180deg, #16244088, #1a2848);
+  box-shadow: inset 0 -2px var(--accent);
+}
+.slots span {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: .075em;
+  text-transform: uppercase;
+}
+.slots svg { color: #86deff; flex: none; }
+.slots strong {
+  display: block;
+  font-size: 15px;
+  font-weight: 600;
+  color: #d3deef;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.slots [aria-pressed=true] strong { color: #fff; }
+.actions, .naming { display: flex; align-items: center; gap: 8px; }
+.actions { flex-wrap: wrap; }
+.defense {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 44px;
+  margin-right: auto;
+  font-weight: 550;
+  color: #c4d2e7;
+}
+.defense span {
+  padding: 3px;
+  width: 34px;
+  background: #374760;
+  border-radius: 20px;
+}
+.defense span::after {
+  content: "";
+  display: block;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: white;
+}
+.defense[aria-checked=true] span { background: #86deff; }
+.defense[aria-checked=true] span::after { transform: translateX(14px); background: #07142a; }
+.transfer { font-size: 13px; color: #aae4ff; }
 .picker, .naming { flex: 1; min-width: 0; }
-.presets .picker { margin-right: auto; max-width: 360px; }
 .picker select {
   flex: 1;
   width: 100%;
@@ -47,9 +112,7 @@
 }
 label.picker { position: relative; padding-inline: 0; }
 .picker svg { pointer-events: none; position: absolute; right: 12px; }
-.picker svg:first-child { left: 12px; }
 .picker select { padding: 0 34px 0 12px; height: 42px; }
-.picker svg + select { padding-left: 38px; }
 .naming .name { flex: 1; font-size: 16px; font-weight: 500; min-width: 0; }
 .menu {
   z-index: 110;
@@ -117,11 +180,13 @@ label.picker { position: relative; padding-inline: 0; }
 }
 @media (max-width: 799px) {
   .workspace { gap: 12px; }
-  .naming[data-extra=true] { flex: 1 1 100%; order: 2; }
 }
 @media (max-width: 380px) {
-  .picker svg:first-child { display: none; }
-  .picker svg + select { padding-left: 10px; }
+  .slots button { padding-inline: 8px; }
+  .slots span { font-size: 10px; gap: 4px; }
+  .slots strong { font-size: 14px; }
+  .defense { font-size: 13px; gap: 6px; }
+  .actions { gap: 6px; }
   .saveBar strong { font-size: 13px; }
   .saveBar small { font-size: 11px; }
 }

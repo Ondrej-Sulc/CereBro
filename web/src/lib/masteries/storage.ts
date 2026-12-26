@@ -1,4 +1,4 @@
-import type { PlayerMasteryPreset } from "@prisma/client";
+import type { PlayerMasteryPreset, Prisma } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import type { MasteryPreset } from "./types";
@@ -9,6 +9,8 @@ const storedRanks = z.record(z.string(), z.int().nonnegative());
 export function toMasteryPreset(row: PlayerMasteryPreset): MasteryPreset {
   return {
     id: row.id,
+    slot: row.slot,
+    isDefense: row.isDefense,
     name: row.name,
     ranks: storedRanks.parse(row.ranks),
     revision: row.revision,
@@ -17,10 +19,13 @@ export function toMasteryPreset(row: PlayerMasteryPreset): MasteryPreset {
   };
 }
 
-export async function listMasteryPresets(playerId: string): Promise<MasteryPreset[]> {
-  const rows = await prisma.playerMasteryPreset.findMany({
+export async function listMasteryPresets(
+  playerId: string,
+  db: Prisma.TransactionClient = prisma,
+): Promise<MasteryPreset[]> {
+  const rows = await db.playerMasteryPreset.findMany({
     where: { playerId },
-    orderBy: [{ updatedAt: "desc" }, { id: "asc" }],
+    orderBy: { slot: "asc" },
   });
   return rows.map(toMasteryPreset);
 }

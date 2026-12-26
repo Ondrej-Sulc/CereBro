@@ -694,13 +694,16 @@ model PlayerMasteryPreset {
   id             String   @id @default(cuid())
   playerId       String
   player         Player   @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  slot           Int
+  isDefense      Boolean  @default(false)
   name           String   @db.VarChar(48)
   catalogVersion String
   ranks          Json
   revision       Int      @default(1)
   updatedAt      DateTime @updatedAt
 
-  @@index([playerId, updatedAt])
+  // SQL also enforces slots 1–3 and a partial unique index for the defense setup.
+  @@unique([playerId, slot])
 }
 
 model PlayerAttackPreference {

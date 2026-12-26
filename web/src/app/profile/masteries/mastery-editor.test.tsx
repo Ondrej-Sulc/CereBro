@@ -9,7 +9,7 @@ import { MasteryEditor } from "./mastery-editor";
 let root: Root;
 let container: HTMLDivElement;
 const preset: MasteryPreset = {
-  id: "p1", name: "Questing", ranks: { strength: 1, courage: 0, pierce: 2 },
+  id: "p1", slot: 1, isDefense: false, name: "Questing", ranks: { strength: 1, courage: 0, pierce: 2 },
   revision: 3, updatedAt: "2026-01-03T00:00:00Z", catalogVersion: CATALOG_VERSION,
 };
 
@@ -46,7 +46,7 @@ async function click(name: string) {
 }
 async function menuAction(name: string) {
   await act(async () => {
-    button("Preset actions").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    button("Setup actions").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
   });
   const item = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(el => el.textContent?.trim() === name);
   if (!item) throw new Error("Missing action " + name);
@@ -81,14 +81,17 @@ it("creates a sparse preset, distinguishes zero from unknown and caps rank steps
   await edit("Pierce rank", "3");
   expect(button("Increase Pierce").disabled).toBe(true);
   await edit("Pierce rank", "");
-  await click("Save preset");
-  expect(document.activeElement).toBe(field("Preset name"));
+  await menuAction("Rename setup");
+  await edit("Setup name", " ");
+  await click("Save setup");
+  expect(document.activeElement).toBe(field("Setup name"));
   expect(fetch).not.toHaveBeenCalled();
-  await edit("Preset name", " Test ");
-  vi.mocked(fetch).mockResolvedValueOnce(Response.json({ preset: { ...preset, name: "Test", ranks: { strength: 0 } } }));
-  await click("Save preset");
-  expect(request()).toEqual({ method: "POST", body: { playerId: "active", name: "Test", ranks: { strength: 0 } } });
-  expect(button("Save preset").disabled).toBe(true);
+  await edit("Setup name", " Test ");
+  const created = { ...preset, name: "Test", ranks: { strength: 0 } };
+  vi.mocked(fetch).mockResolvedValueOnce(Response.json({ preset: created, presets: [created] }));
+  await click("Save setup");
+  expect(request()).toEqual({ method: "POST", body: { playerId: "active", slot: 1, isDefense: false, name: "Test", ranks: { strength: 0 } } });
+  expect(button("Save setup").disabled).toBe(true);
 });
 
 it("searches across trees and applies changes without dropping hidden ranks", async () => {
@@ -103,27 +106,27 @@ it("searches across trees and applies changes without dropping hidden ranks", as
   expect(field("Vitality rank").value).toBe("0");
   await click("Willpower · 1/3");
   expect(field("Willpower rank").value).toBe("1");
-  await menuAction("Rename preset");
-  await edit("Preset name", "War");
+  await menuAction("Rename setup");
+  await edit("Setup name", "War");
   vi.mocked(fetch).mockResolvedValueOnce(Response.json({ error: "Stale revision" }, { status: 409 }));
-  await click("Save preset");
+  await click("Save setup");
   expect(request()).toMatchObject({
     method: "PUT",
     body: { playerId: "active", id: preset.id, name: "War", revision: 3, ranks: { ...preset.ranks, willpower: 1, vitality: 0 } },
   });
   expect(container.querySelector('[role="alert"]')?.textContent).toBe("Stale revision");
-  expect(field("Preset name").value).toBe("War");
-  expect(button("Save preset").disabled).toBe(false);
+  expect(field("Setup name").value).toBe("War");
+  expect(button("Save setup").disabled).toBe(false);
 });
 
 it("duplicates a preset independently and compares changes both ways", async () => {
   await render();
   await menuAction("Duplicate");
-  await edit("Preset name", "Defense build");
+  await edit("Setup name", "Defense build");
   await click("Increase Strength");
   await click("Courage · 0/3");
   await edit("Courage rank", "");
-  await menuAction("Compare presets");
+  await menuAction("Compare setups");
   await edit("Compare with", preset.id);
   expect(container.textContent).toContain("1 changed · 2 comparable");
   expect(container.textContent).toContain("+1");
@@ -133,10 +136,11 @@ it("duplicates a preset independently and compares changes both ways", async () 
   expect(container.textContent).toContain("-1");
   await click("Close");
   const ranks = { strength: 2, pierce: 2 };
-  vi.mocked(fetch).mockResolvedValueOnce(Response.json({ preset: { ...preset, id: "p2", name: "Defense build", ranks } }));
-  await click("Save preset");
-  expect(request()).toEqual({ method: "POST", body: { playerId: "active", name: "Defense build", ranks } });
-  await edit("Saved presets", preset.id);
+  const copy = { ...preset, slot: 2, id: "p2", name: "Defense build", ranks };
+  vi.mocked(fetch).mockResolvedValueOnce(Response.json({ preset: copy, presets: [preset, copy] }));
+  await click("Save setup");
+  expect(request()).toEqual({ method: "POST", body: { playerId: "active", slot: 2, isDefense: false, name: "Defense build", ranks } });
+  await click("Setup 1 · Questing");
   expect(field("Strength rank").value).toBe("1");
   await click("Courage · 0/3");
   expect(field("Courage rank").value).toBe("0");
@@ -146,24 +150,25 @@ it("protects unsaved changes and isolates a different profile", async () => {
   await render();
   await click("Increase Strength");
   vi.mocked(window.confirm).mockReturnValue(false);
-  await menuAction("New preset");
+  await click("Setup 2 · Empty");
   expect(field("Strength rank").value).toBe("2");
   expect(window.dispatchEvent(new Event("beforeunload", { cancelable: true }))).toBe(false);
   await render([], "second");
   expect(field("Strength rank").value).toBe("");
-  expect(field("Preset name").value).toBe("");
+  expect(button("Setup 1 · Empty").getAttribute("aria-pressed")).toBe("true");
   expect(window.dispatchEvent(new Event("beforeunload", { cancelable: true }))).toBe(true);
 });
 
 it("deletes only the selected preset after confirmation", async () => {
-  await render([preset, { ...preset, id: "p2", name: "Other" }]);
+  await render([preset, { ...preset, slot: 3, id: "p2", name: "Other" }]);
   vi.mocked(window.confirm).mockReturnValueOnce(false);
-  await menuAction("Delete preset");
+  await menuAction("Delete setup");
   expect(fetch).not.toHaveBeenCalled();
   vi.mocked(fetch).mockResolvedValueOnce(Response.json({ ok: true }));
-  await menuAction("Delete preset");
+  await menuAction("Delete setup");
   expect(request()).toEqual({ method: "DELETE", body: { id: preset.id, playerId: "active", revision: 3 } });
-  expect(field("Saved presets").value).toBe("p2");
+  expect(button("Setup 3 · Other").getAttribute("aria-pressed")).toBe("true");
+  expect(button("Setup 1 · Empty")).toBeDefined();
 });
 
 it("merges only reviewed import entries and waits for an explicit save", async () => {
@@ -175,7 +180,7 @@ it("merges only reviewed import entries and waits for an explicit save", async (
   expect(field("Pierce rank").value).toBe("2");
   await click("Defense");
   expect(field("Vitality rank").value).toBe("3");
-  expect(button("Save preset").disabled).toBe(false);
+  expect(button("Save setup").disabled).toBe(false);
 });
 
 it("shows the game tree, live point totals and effects without spending points on selection", async () => {
@@ -183,7 +188,7 @@ it("shows the game tree, live point totals and effects without spending points o
   expect(container.querySelectorAll("line[data-active]")).toHaveLength(14);
   expect(button("Offense").textContent).toContain("3 pts");
   await click("Greater Strength · Unknown");
-  expect(button("Save preset").disabled).toBe(true);
+  expect(button("Save setup").disabled).toBe(true);
   expect(container.textContent).toContain("Rank 1 preview");
   await edit("Greater Strength rank", "9");
   expect(button("Greater Strength · 9/9").getAttribute("data-state")).toBe("max");
@@ -214,4 +219,55 @@ it("keeps the active mastery when zooming and supports keyboard navigation and r
   expect(field("Greater Strength rank").value).toBe("4");
   await key("Pierce · 2/3", "3");
   expect(field("Pierce rank").value).toBe("3");
+});
+
+it("moves defense only on save and uses the previous defense setup’s refreshed revision", async () => {
+  const war = { ...preset, slot: 2, id: "p2", name: "War", isDefense: true };
+  await render([preset, war]);
+  expect(button("Setup 2 · War · Defense")).toBeDefined();
+  await click("Setup 3 · Empty");
+  await click("Use for defense");
+  await click("Increase Strength");
+  expect(container.textContent).toContain("Saving will replace Setup 2");
+  expect(fetch).not.toHaveBeenCalled();
+  const defense = { ...preset, slot: 3, id: "p3", name: "Setup 3", isDefense: true, ranks: { strength: 1 } };
+  const demoted = { ...war, revision: 4, isDefense: false };
+  vi.mocked(fetch).mockResolvedValueOnce(Response.json({ preset: defense, presets: [preset, demoted, defense] }));
+  await click("Save setup");
+  expect(request()).toEqual({ method: "POST", body: { playerId: "active", slot: 3, name: "Setup 3", isDefense: true, ranks: { strength: 1 } } });
+  expect(button("Setup 3 · 1 point · Defense").getAttribute("aria-pressed")).toBe("true");
+  await click("Setup 2 · War");
+  expect(button("Use for defense").getAttribute("aria-checked")).toBe("false");
+  await menuAction("Rename setup");
+  expect(document.querySelector('[role="menuitem"]')).toBeNull();
+  await edit("Setup name", "Arena");
+  const renamed = { ...demoted, name: "Arena", revision: 5 };
+  vi.mocked(fetch).mockResolvedValueOnce(Response.json({ preset: renamed, presets: [preset, renamed, defense] }));
+  await click("Save setup");
+  expect(request(1)).toMatchObject({ method: "PUT", body: { id: "p2", revision: 4, isDefense: false } });
+  expect(request(1).body).not.toHaveProperty("slot");
+  await click("Setup 3 · 1 point · Defense");
+  await click("Use for defense");
+  const cleared = { ...defense, isDefense: false };
+  vi.mocked(fetch).mockResolvedValueOnce(Response.json({ preset: cleared, presets: [preset, renamed, cleared] }));
+  await click("Save setup");
+  expect(request(2)).toMatchObject({ method: "PUT", body: { id: "p3", isDefense: false } });
+  expect(button("Setup 3 · 1 point")).toBeDefined();
+});
+
+it("keeps defense on the original when copying and hides Duplicate when full", async () => {
+  const first = { ...preset, isDefense: true };
+  const third = { ...preset, id: "p3", slot: 3 };
+  await render([first, third]);
+  await menuAction("Duplicate");
+  expect(button("Use for defense").getAttribute("aria-checked")).toBe("false");
+  expect(button("Setup 2 · Questing (copy)").getAttribute("aria-pressed")).toBe("true");
+  const copy = { ...preset, id: "p2", slot: 2, name: "Questing (copy)" };
+  vi.mocked(fetch).mockResolvedValueOnce(Response.json({ preset: copy, presets: [first, copy, third] }));
+  await click("Save setup");
+  await act(async () => {
+    button("Setup actions").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  });
+  expect(document.querySelector('[role="menu"]')?.textContent).toContain("Rename setup");
+  expect(document.querySelector('[role="menu"]')?.textContent).not.toContain("Duplicate");
 });
