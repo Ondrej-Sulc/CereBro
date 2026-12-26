@@ -329,6 +329,15 @@ export class RosterFeatureService {
       return { level: centeredLevel, digit: String(centeredLevel), score: 1 };
     }
 
+    // On small cards the top bar can be a single antialiased row. Try a
+    // dimmer mask before the fallback that infers A2 from a partial glyph.
+    if (h <= 20) {
+      const faintLevel = this.readCenteredAscensionDigit(rawImage, imgW, left, top, w, h, 120);
+      if (faintLevel && faintLevel > 1) {
+        return { level: faintLevel, digit: String(faintLevel), score: 1 };
+      }
+    }
+
     if (this.hasAscensionLevelOneStem(rawImage, imgW, left, top, w, h)) {
       return { level: 1, digit: "1", score: 1 };
     }

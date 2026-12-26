@@ -56,6 +56,21 @@ function rankAndSignature(x: number, signature: string) {
 }
 
 describe('RosterLayoutService', () => {
+  it.each([true, false])('ignores background text and deck counters before measuring columns (footer visible: %s)', async footer => {
+    const image = await sharp({ create: { width: 2000, height: 922, channels: 3, background: '#222' } }).png().toBuffer();
+    const ratings = ['53576', '53356', '53331', '53306', '52926', '52867'];
+    const detections = [
+      detection('combined OCR text', 0, 0, 2000),
+      ...ratings.map((pi, i) => detection(pi, 190 + i * 160, 280, 72, 16)),
+      detection('411', 763, 789, 46, 120),
+      ...(footer ? [detection('DRAFTED', 240, 786, 110, 20), detection('276488', 154, 817, 190, 25)] : []),
+    ];
+
+    const { grid, avgColDist } = await new RosterLayoutService().estimateGridFromBG(detections, image);
+    expect(avgColDist).toBe(160);
+    expect(grid.map(cell => cell.powerRating)).toEqual(ratings.map(Number));
+  });
+
   it('keeps expected card ratings without using deck counters or clocks as grid anchors', async () => {
     const layout = new RosterLayoutService();
     for (const [file, cards] of Object.entries(expectations)) {
