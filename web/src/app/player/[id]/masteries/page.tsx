@@ -39,8 +39,8 @@ export default async function MemberMasteriesPage({ params }: { params: Promise<
   });
   return (
     <div className="mx-auto max-w-[1080px] px-3 pb-6 sm:px-6 lg:px-8">
-      <Link href="/alliance" className="inline-flex min-h-12 items-center gap-2 text-sm text-slate-400 hover:text-white">
-        <ArrowLeft size={16} aria-hidden="true" /> My alliance
+      <Link href="/alliance?view=masteries#alliance-battlegroups" className="inline-flex min-h-12 items-center gap-2 text-sm text-slate-400 hover:text-white">
+        <ArrowLeft size={16} aria-hidden="true" /> Alliance masteries
       </Link>
       <header className="mb-5 flex flex-wrap items-center justify-between gap-2">
         <h1 className="break-words text-2xl font-bold tracking-tight text-slate-100 [overflow-wrap:anywhere] sm:text-3xl">

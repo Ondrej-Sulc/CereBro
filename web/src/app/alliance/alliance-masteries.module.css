@@ -1,0 +1,67 @@
+.overview { container-type: inline-size; color: #e2e8f0; font-size: 14px; font-variant-numeric: tabular-nums; }
+.summary, .columns, .option, .meta, .member, .split, .split > span, .summary div span { display: flex; align-items: center; }
+.summary { justify-content: space-between; gap: 8px; margin-bottom: 12px; color: #a8b8ce; }
+.summary strong { color: #f1f5f9; }
+.summary div span { display: inline-flex; gap: 5px; font-size: 12px; margin-left: 14px; color: #f4c783; }
+.columns, .option { border-radius: 9px; gap: 8px; font-weight: 500; font-size: 14px; }
+.columns { flex: none; padding: 0 12px; min-height: 38px; color: #d3ddff; border: 1px solid #344360; background: #101a2d; }
+.columns:hover, .option:enabled:hover { background: #1a2841; }
+.option { text-align: left; min-height: 42px; padding: 7px 10px; color: #cbd5e1; }
+.option[aria-pressed=true] { color: #dbe3ff; background: #1d2b4d; box-shadow: inset 0 0 0 1px #465581; }
+.option:disabled { opacity: .48; }
+.legend { padding: 8px 0; font-size: 12px; font-weight: 600; }
+.icon { width: 18px; height: 18px; flex: none; background-color: currentColor; mask: center / contain no-repeat; }
+:is(.overview, .option) [data-tree="Offense"], .legend[data-tree="Offense"] { color: #ffa382; }
+:is(.overview, .option) [data-tree="Defense"], .legend[data-tree="Defense"] { color: #82ceff; }
+:is(.overview, .option) [data-tree="Proficiencies"], .legend[data-tree="Proficiencies"] { color: #7be8bd; }
+.message, .note { font-size: 13px; color: #9cacc4; padding-block: 10px; }
+.note a { color: #bccaff; text-decoration: underline; }
+.summary + .note { padding-top: 0; }
+.scroll { max-height: 68dvh; overflow: auto; border-radius: 14px; border: 1px solid #25334b; scrollbar-width: thin; scrollbar-color: #43516d #0b1323; }
+.overview table { width: 100%; border-collapse: separate; border-spacing: 0; line-height: 1.3; }
+.overview :is(th,td) { min-width: 108px; padding: 0; border-bottom: 1px solid #1e2c43; text-align: center; }
+.overview tbody tr:last-child > * { border-bottom: none; }
+.overview tr > :first-child { position: sticky; left: 0; z-index: 1; text-align: left; border-right: 1px solid #25334b; width: 27%; min-width: 190px; }
+.overview thead th { position: sticky; top: 0; z-index: 2; background: #101c30; border-color: #30405c; }
+.overview thead tr > :first-child { z-index: 3; }
+.overview thead button {
+    display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; min-height: 58px; padding: 8px;
+    color: #adbed4; font-weight: 550; font-size: 12px;
+}
+.overview thead th:first-child button { justify-content: flex-start; padding-left: 16px; }
+.overview thead button:hover, .overview [aria-sort] button { color: #e1e9ff; background: #172541; }
+.overview thead svg { flex: none; }
+.overview tbody :is(th,td) { color: #63748f; background: #0a1324; font-weight: 500; }
+.overview tbody tr:is(:hover,:focus-within) > * { background: #101e34; }
+.overview tbody a { display: block; padding: 10px 16px; }
+.overview :is(button,a):focus-visible { outline: 2px solid #a5b4fc; outline-offset: -3px; }
+.member { gap: 4px; justify-content: space-between; color: #f1f5f9; }
+.member b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; font-weight: 600; }
+.member svg { flex: none; color: #8193b2; }
+.meta { flex-wrap: wrap; gap: 4px; font-size: 12px; color: #9faec5; margin-top: 4px; }
+.meta i { width: 6px; height: 6px; border-radius: 50%; }
+.missing, .meta [data-older=true] { color: #efbe76; }
+.rank { color: #edf2ff; font-weight: 650; font-size: 16px; }
+.rank small { color: #9dadc7; font-size: 12px; font-weight: 500; margin-left: 2px; }
+.rank[data-zero=true] { color: #9dadc7; }
+.rank[data-max=true], .rank[data-max=true] small { color: #7be8bd; }
+.split { display: none; gap: 9px; margin-top: 5px; font-size: 12px; }
+.split > span { gap: 3px; }
+@container (max-width: 760px) {
+    .summary { font-size: 13px; }
+    .summary div span { display: flex; margin: 3px 0 0; }
+    .split { display: flex; }
+    .total { display: none; }
+    .overview tr > :first-child { min-width: 134px; width: 43%; max-width: 45cqw; }
+    .overview tbody a, .overview thead th:first-child button { padding-inline: 10px; }
+    .meta { font-size: 11px; }
+    .overview :is(th,td) { min-width: 75px; }
+    .overview thead th:not(:first-child) button { flex-direction: column; position: relative; gap: 4px; padding-inline: 4px; overflow-wrap: anywhere; }
+    .overview thead th:not(:first-child) button svg { position: absolute; top: 10px; right: 6px; }
+    .overview thead button { min-height: 66px; }
+    .columns { padding-inline: 10px; font-size: 13px; }
+}
+@container (max-width: 330px) {
+    .overview thead th:not(:first-child) button { font-size: 11px; }
+    .summary { font-size: 12px; }
+}
