@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
-import { Check, ChevronDown, ImagePlus, LockKeyhole, RotateCcw, ScanLine, X } from "lucide-react";
+import { Check, ChevronDown, CircleAlert, ImagePlus, LockKeyhole, RotateCcw, ScanLine, X } from "lucide-react";
 import Link from "next/link";
 import { MasteryTree } from "./mastery-tree";
 import { MASTERIES, type Mastery } from "@/lib/masteries/catalog";
@@ -19,7 +19,28 @@ export type ImportContext = {
 type Props = ImportContext & { playerId: string; unlocked: boolean };
 type Detection = { slot?: number; isDefense?: boolean };
 type Review = { tree: Mastery["tree"]; nodes: Mastery[]; preview: string };
+type ScanProgress = { index: number; total: number; preview: string; trees: Mastery["tree"][] };
 const formats = ["image/jpeg", "image/png", "image/webp"];
+
+function ScanPreview({ index, total, preview, trees }: ScanProgress) {
+  return <>
+    <div className={styles.scanner} aria-hidden="true">
+      <div className={styles.capture} style={{ backgroundImage: `url("${preview}")` }} />
+      <div className={styles.beam} />
+    </div>
+    <ol className={styles.queue} aria-label="Screenshot progress">
+      {Array.from({ length: total }, (_, i) => {
+        const tree = trees[i];
+        const state = i === index ? "reading" : i > index ? "pending" : tree ? "done" : "skipped";
+        return <li key={i} data-state={state} aria-current={i === index ? "step" : undefined}>
+          {tree && <Check size={15} />}
+          {state === "skipped" && <CircleAlert size={14} />}
+          {tree ?? (state === "skipped" ? "Skipped" : state === "reading" ? "Scanning" : "Image " + (i + 1))}
+        </li>;
+      })}
+    </ol>
+  </>;
+}
 
 export function MasteryImport({ unlocked, ...context }: Props) {
   if (!unlocked) return <Link className={controls.control} href="/support" prefetch={false}
@@ -31,7 +52,7 @@ export function MasteryImport({ unlocked, ...context }: Props) {
 
 function Importer({ playerId, slot, presets, apply }: Omit<Props, "unlocked">) {
   const [open, setOpen] = useState(false);
-  const [progress, setProgress] = useState("");
+  const [progress, setProgress] = useState<ScanProgress>();
   const [reviews, setReviews] = useState<Review[]>([]);
   const [ranks, setRanks] = useState<Ranks>({});
   const [original, setOriginal] = useState<Ranks>({});
@@ -72,7 +93,7 @@ function Importer({ playerId, slot, presets, apply }: Omit<Props, "unlocked">) {
 
   function reset() {
     cancel();
-    setProgress("");
+    setProgress(undefined);
     setReviews([]);
     setRanks({});
     setOriginal({});
@@ -95,6 +116,7 @@ function Importer({ playerId, slot, presets, apply }: Omit<Props, "unlocked">) {
     const previews: string[] = [];
     session.current = { controller, previews };
     const accepted: Review[] = [];
+    const trees: Mastery["tree"][] = [];
     const warnings: string[] = [];
     const scanned: Ranks = {};
     let selected: number | undefined;
@@ -106,11 +128,13 @@ function Importer({ playerId, slot, presets, apply }: Omit<Props, "unlocked">) {
         warnings.push(label + " · Use a PNG, JPEG or WebP up to 8 MB.");
         continue;
       }
-      setProgress("Reading screenshot " + (index + 1) + " of " + files.length + "…");
       const form = new FormData();
       form.set("image", file);
       form.set("playerId", playerId);
       try {
+        const preview = URL.createObjectURL(file);
+        previews.push(preview);
+        setProgress({ index, total: files.length, preview, trees: trees.slice() });
         const response = await fetch("/api/profile/masteries/screenshots", {
           method: "POST", body: form, signal: controller.signal,
         });
@@ -146,8 +170,7 @@ function Importer({ playerId, slot, presets, apply }: Omit<Props, "unlocked">) {
           warnings.push(label + " · Duplicate " + tree + " skipped. Kept the first scan.");
           continue;
         }
-        const preview = URL.createObjectURL(file);
-        previews.push(preview);
+        trees[index] = tree;
         accepted.push({ tree, nodes, preview });
         selected ??= source;
         if (typeof result.isDefense === "boolean") defenseFlags.add(result.isDefense);
@@ -158,7 +181,8 @@ function Importer({ playerId, slot, presets, apply }: Omit<Props, "unlocked">) {
       }
     }
     if (controller.signal.aborted) return;
-    setProgress("");
+    setProgress(undefined);
+    if (!accepted.length) cancel();
     setReviews(accepted);
     setRanks(scanned);
     setOriginal(scanned);
@@ -177,13 +201,17 @@ function Importer({ playerId, slot, presets, apply }: Omit<Props, "unlocked">) {
       <Dialog.Overlay className={styles.overlay} />
       <Dialog.Content className={styles.panel}>
         <header className={styles.header}>
-          <Dialog.Title>{active ? "Review import" : "Import masteries"}</Dialog.Title>
+          <Dialog.Title>{progress ? <span className={styles.reading} role="status">
+            <ScanLine size={19} /> Reading screenshot {progress.index + 1} of {progress.total}
+          </span> : active ? "Review import" : "Import masteries"}</Dialog.Title>
           {active && <button className={styles.restart} type="button" onClick={reset}><RotateCcw size={15} />Start over</button>}
-          <Dialog.Close aria-label="Close import"><X size={20} /></Dialog.Close>
+          {progress ? <Dialog.Close className={styles.cancel} aria-label="Cancel scan">Cancel</Dialog.Close>
+            : <Dialog.Close aria-label="Close import"><X size={20} /></Dialog.Close>}
         </header>
         <div className={styles.body}>
-          <Dialog.Description className={active ? styles.srOnly : undefined}>
-            {active ? "Select a mastery to edit its rank. Skipped and unreadable ranks stay unchanged. Save the draft in the editor."
+          <Dialog.Description className={active || progress ? styles.srOnly : undefined}>
+            {progress ? "Checking mastery ranks, setup and AW defense. You can cancel at any time."
+              : active ? "Select a mastery to edit its rank. Skipped and unreadable ranks stay unchanged. Save the draft in the editor."
               : "Choose up to three full landscape screenshots, one per tree from the same setup. Include the setup buttons and AW Defense Default checkbox."}
           </Dialog.Description>
           {active && <div className={styles.destination}>
@@ -226,7 +254,7 @@ function Importer({ playerId, slot, presets, apply }: Omit<Props, "unlocked">) {
               }} />
             <p className={styles.caption}>CereBro processes these files on its own server. Review your ranks before applying. Locked and unreadable nodes are skipped.</p>
           </>}
-          {progress && <p className={styles.progress} role="status">{progress}</p>}
+          {progress && <ScanPreview {...progress} />}
           {active && <MasteryTree selected={selectedNode} select={setSelectedNode} ranks={ranks}
             setRank={editRank} review={{ scanned: original, preview: active.preview }} />}
         </div>
@@ -240,7 +268,6 @@ function Importer({ playerId, slot, presets, apply }: Omit<Props, "unlocked">) {
             if (apply(ranks, destination, defense)) dismiss();
           }}><Check size={16} /> Apply to draft</button>
         </footer>}
-        {progress && <Dialog.Close className={styles.cancel}>Cancel scan</Dialog.Close>}
       </Dialog.Content>
     </Dialog.Portal>
   </Dialog.Root>;
