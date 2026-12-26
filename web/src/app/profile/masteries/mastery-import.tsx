@@ -2,9 +2,9 @@
 
 import { useEffect, useRef, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
-import { ArrowUpRight, Check, ImagePlus, LockKeyhole, ScanLine, X } from "lucide-react";
+import { Check, ChevronDown, ImagePlus, LockKeyhole, RotateCcw, ScanLine, X } from "lucide-react";
 import Link from "next/link";
-import Image from "next/image";
+import { MasteryTree } from "./mastery-tree";
 import { MASTERIES, type Mastery } from "@/lib/masteries/catalog";
 import type { MasteryPreset } from "@/lib/masteries/types";
 import controls from "./mastery-controls.module.css";
@@ -34,6 +34,8 @@ function Importer({ playerId, slot, presets, apply }: Omit<Props, "unlocked">) {
   const [progress, setProgress] = useState("");
   const [reviews, setReviews] = useState<Review[]>([]);
   const [ranks, setRanks] = useState<Ranks>({});
+  const [original, setOriginal] = useState<Ranks>({});
+  const [selectedNode, setSelectedNode] = useState<Mastery>(MASTERIES[0]);
   const [detected, setDetected] = useState<Detection>({});
   const [destination, setDestination] = useState(slot);
   const [defense, setDefense] = useState<boolean>();
@@ -41,6 +43,25 @@ function Importer({ playerId, slot, presets, apply }: Omit<Props, "unlocked">) {
   const input = useRef<HTMLInputElement>(null);
   const session = useRef<{ controller: AbortController; previews: string[] } | null>(null);
   const count = Object.keys(ranks).length;
+
+  const total = Object.values(ranks).reduce((sum, rank) => sum + rank, 0);
+  const active = reviews.find(review => review.tree === selectedNode.tree);
+
+  function setupLabel(n: number) {
+    const name = presets.find(preset => preset.slot === n)?.name;
+    const label = "Setup " + n;
+    return name && name !== label ? label + " · " + name : label;
+  }
+
+  function editRank(id: string, value: number | undefined) {
+    if (original[id] == null) return;
+    setRanks(current => {
+      const next = { ...current };
+      if (value === undefined) delete next[id];
+      else next[id] = value;
+      return next;
+    });
+  }
 
   function cancel() {
     session.current?.controller.abort();
@@ -54,6 +75,7 @@ function Importer({ playerId, slot, presets, apply }: Omit<Props, "unlocked">) {
     setProgress("");
     setReviews([]);
     setRanks({});
+    setOriginal({});
     setIssues([]);
   }
 
@@ -139,6 +161,8 @@ function Importer({ playerId, slot, presets, apply }: Omit<Props, "unlocked">) {
     setProgress("");
     setReviews(accepted);
     setRanks(scanned);
+    setOriginal(scanned);
+    if (accepted.length) setSelectedNode(accepted[0].nodes[0]);
     if (defenseFlags.size > 1) warnings.push("Screenshots disagree on AW defense. Check the setting before applying.");
     const isDefense = defenseFlags.size === 1 ? [...defenseFlags][0] : undefined;
     setDetected({ slot: selected, isDefense });
@@ -153,38 +177,37 @@ function Importer({ playerId, slot, presets, apply }: Omit<Props, "unlocked">) {
       <Dialog.Overlay className={styles.overlay} />
       <Dialog.Content className={styles.panel}>
         <header className={styles.header}>
-          <Dialog.Title>{reviews.length ? "Review mastery ranks" : "Import masteries"}</Dialog.Title>
+          <Dialog.Title>{active ? "Review import" : "Import masteries"}</Dialog.Title>
+          {active && <button className={styles.restart} type="button" onClick={reset}><RotateCcw size={15} />Start over</button>}
           <Dialog.Close aria-label="Close import"><X size={20} /></Dialog.Close>
         </header>
         <div className={styles.body}>
-          <Dialog.Description>
-            {reviews.length ? "Review the setup and ranks. Skip keeps the existing rank."
+          <Dialog.Description className={active ? styles.srOnly : undefined}>
+            {active ? "Select a mastery to edit its rank. Skipped and unreadable ranks stay unchanged. Save the draft in the editor."
               : "Choose up to three full landscape screenshots, one per tree from the same setup. Include the setup buttons and AW Defense Default checkbox."}
           </Dialog.Description>
-          {!!reviews.length && <div className={styles.destination}>
-            <label>Import into
+          {active && <div className={styles.destination}>
+            <label>
+              <span>{detected.slot ? "Import into" : "Confirm setup"}</span>
+              <strong><span>{setupLabel(destination)}</span><ChevronDown size={16} /></strong>
               <select aria-label="Import setup" value={destination} onChange={event => {
                 const next = Number(event.target.value);
                 setDestination(next);
                 // Copying ranks elsewhere shouldn't also move the defense assignment.
                 setDefense(next === (detected.slot ?? slot) ? detected.isDefense : undefined);
               }}>
-                {[1, 2, 3].map(n => {
-                  const name = presets.find(preset => preset.slot === n)?.name;
-                  const label = "Setup " + n;
-                  return <option key={n} value={n}>{label}{name && name !== label ? " · " + name : ""}</option>;
-                })}
+                {[1, 2, 3].map(n => <option key={n} value={n}>{setupLabel(n)}{n === detected.slot && " (detected)"}</option>)}
               </select>
-              <small>{detected.slot ? "Detected Setup " + detected.slot : "Setup not detected"}</small>
             </label>
-            <label>AW defense
+            <label>
+              <span>AW defense</span>
+              <strong><span>{defense === undefined ? "Keep current" : defense ? "On" : "Off"}</span><ChevronDown size={16} /></strong>
               <select aria-label="Import AW defense" value={defense === undefined ? "" : String(defense)}
                 onChange={event => setDefense(event.target.value === "" ? undefined : event.target.value === "true")}>
                 <option value="">Keep current</option>
-                <option value="true">On</option>
-                <option value="false">Off</option>
+                <option value="true">On{detected.isDefense === true && " (detected)"}</option>
+                <option value="false">Off{detected.isDefense === false && " (detected)"}</option>
               </select>
-              <small>{detected.isDefense === undefined ? "Unconfirmed" : detected.isDefense ? "Detected on" : "Detected off"}</small>
             </label>
           </div>}
           {!!issues.length && <ul className={styles.issues} role="alert">
@@ -204,36 +227,18 @@ function Importer({ playerId, slot, presets, apply }: Omit<Props, "unlocked">) {
             <p className={styles.caption}>CereBro processes these files on its own server. Review your ranks before applying. Locked and unreadable nodes are skipped.</p>
           </>}
           {progress && <p className={styles.progress} role="status">{progress}</p>}
-          {reviews.map(({ tree, nodes, preview }) => <section key={tree} className={styles.tree} data-tree={tree}>
-            <h3>{tree} <small>{nodes.length} of {MASTERIES.filter(node => node.tree === tree).length} read</small></h3>
-            <a href={preview} target="_blank" rel="noopener noreferrer" aria-label={"Open " + tree + " screenshot in a new tab"}>
-              <Image src={preview} alt="" width={700} height={320} unoptimized />
-              <ArrowUpRight size={22} />
-            </a>
-            {nodes.map(({ id, name, maxRank }) => <label key={id} className={styles.rank}>
-              <span aria-hidden="true" style={{ maskImage: "url(/masteries/" + id + ".svg)" }} />{name}
-              <select aria-label={"Import " + name} value={ranks[id] ?? ""} onChange={event => {
-                const value = event.target.value;
-                setRanks(current => {
-                  const next = { ...current };
-                  if (value === "") delete next[id];
-                  else next[id] = Number(value);
-                  return next;
-                });
-              }}>
-                <option value="">Skip</option>
-                {Array.from({ length: maxRank + 1 }, (_, rank) => <option key={rank} value={rank}>{rank} / {maxRank}</option>)}
-              </select>
-            </label>)}
-          </section>)}
+          {active && <MasteryTree selected={selectedNode} select={setSelectedNode} ranks={ranks}
+            setRank={editRank} review={{ scanned: original, preview: active.preview }} />}
         </div>
-        {!!reviews.length && <footer className={styles.footer}>
-          <p>Applies to the Setup {destination} draft. Save in the editor to confirm.</p>
-          <button className={controls.control} type="button" onClick={reset}>Start over</button>
+        {active && <footer className={styles.footer}>
+          <div aria-live="polite">
+            <strong>{total} {total === 1 ? "point" : "points"}</strong>
+            <span>{count} {count === 1 ? "rank" : "ranks"} selected</span>
+          </div>
           <button className={controls.primary} type="button" disabled={!count} onClick={() => {
             if (!session.current || session.current.controller.signal.aborted) return;
             if (apply(ranks, destination, defense)) dismiss();
-          }}><Check size={16} /> Apply {count} {count === 1 ? "rank" : "ranks"}</button>
+          }}><Check size={16} /> Apply to draft</button>
         </footer>}
         {progress && <Dialog.Close className={styles.cancel}>Cancel scan</Dialog.Close>}
       </Dialog.Content>

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
-import { ChevronDown, Minus, Plus, Search, Shield, Sparkles, Swords, X, ZoomIn, ZoomOut } from "lucide-react";
+import { ChevronDown, ImageIcon, Minus, Plus, Search, Shield, Sparkles, Swords, X, ZoomIn, ZoomOut } from "lucide-react";
 import { MASTERIES, type Mastery } from "@/lib/masteries/catalog";
 import { masteryEffect } from "@/lib/masteries/effects";
 import { MASTERY_PATHS } from "@/lib/masteries/paths";
@@ -25,12 +25,14 @@ function Token({ node }: { node: Mastery }) {
   </span>;
 }
 
-function RankEditor({ node, rank, set }: {
+function RankEditor({ node, rank, scanned, set }: {
   node: Mastery;
   rank: number | undefined;
+  scanned?: number;
   set: (rank: number | undefined) => void;
 }) {
   const { name, maxRank } = node;
+  const reviewing = scanned !== undefined;
   return <section className={styles.details} aria-label="Selected mastery">
     <div className={styles.identity}>
       <Token node={node} />
@@ -38,10 +40,10 @@ function RankEditor({ node, rank, set }: {
       <div className={controls.control + " " + styles.stepper}>
         <button aria-label={"Decrease " + name} disabled={!rank} onClick={() => set((rank ?? 1) - 1)}><Minus size={16} /></button>
         <label>
-          <span aria-hidden="true">{rank ?? "—"} <small>/ {maxRank}</small></span><ChevronDown size={13} />
-          <select aria-label={name + " rank"} value={rank ?? ""}
+          <span aria-hidden="true">{reviewing && rank == null ? "Skip" : <>{rank ?? "—"} <small>/ {maxRank}</small></>}</span><ChevronDown size={13} />
+          <select aria-label={reviewing ? "Import " + name : name + " rank"} value={rank ?? ""}
             onChange={event => set(event.target.value === "" ? undefined : Number(event.target.value))}>
-            <option value="">Unknown</option>
+            <option value="">{reviewing ? "Skip" : "Unknown"}</option>
             {Array.from({ length: maxRank + 1 }, (_, i) => <option key={i} value={i}>{i} / {maxRank}</option>)}
           </select>
         </label>
@@ -50,9 +52,13 @@ function RankEditor({ node, rank, set }: {
         </button>
       </div>
     </div>
-    <p aria-live="polite">
+    {reviewing ? <div className={styles.scanInfo}>
+      <span aria-live="polite">{rank == null && "Skipped · "}Scanned {scanned}/{maxRank}</span>
+      {rank !== scanned && <button onClick={() => set(scanned)}>Restore</button>}
+      {rank != null && <button onClick={() => set(undefined)}>Skip</button>}
+    </div> : <p aria-live="polite">
       {!rank && <strong>{rank == null ? "Unknown rank · " : ""}Rank 1 preview · </strong>}{masteryEffect(node.id, rank || 1)}
-    </p>
+    </p>}
   </section>;
 }
 
@@ -61,6 +67,7 @@ type Props = {
   select: (node: Mastery) => void;
   ranks: MasteryPreset["ranks"];
   setRank: (id: string, value: number | undefined) => void;
+  review?: { scanned: Record<string, number>; preview: string };
 };
 
 // Keep buttons and SVG lines in the same coordinate system as the catalog.
@@ -71,7 +78,7 @@ const y = (node: Mastery) => {
   return (node.y - first + 1.25) / (last - first + 2.5) * 100;
 };
 
-export function MasteryTree({ selected, select, ranks, setRank }: Props) {
+export function MasteryTree({ selected, select, ranks, setRank, review }: Props) {
   const [zoom, setZoom] = useState(false);
   const [query, setQuery] = useState("");
   const search = useRef<HTMLDivElement>(null);
@@ -80,6 +87,7 @@ export function MasteryTree({ selected, select, ranks, setRank }: Props) {
   const active = useRef<HTMLButtonElement>(null);
   const { tree } = selected;
   const nodes = MASTERIES.filter(node => node.tree === tree);
+  const editable = (node: Mastery) => !review || review.scanned[node.id] != null;
   const term = query.trim().toLowerCase();
   const matches = term ? MASTERIES.filter(node => node.name.toLowerCase().includes(term)) : [];
 
@@ -124,7 +132,7 @@ export function MasteryTree({ selected, select, ranks, setRank }: Props) {
       const direction = event.key === "ArrowRight" || event.key === "ArrowDown" ? 1 : -1;
       const along = horizontal ? "x" : "y", across = horizontal ? "y" : "x";
       const distance = (n: Mastery) => Math.abs(n[along] - node[along]) + 2 * Math.abs(n[across] - node[across]);
-      const next = nodes.filter(n => (n[along] - node[along]) * direction > 0)
+      const next = nodes.filter(n => editable(n) && (n[along] - node[along]) * direction > 0)
         .sort((a, b) => distance(a) - distance(b))[0];
       if (next) choose(next, true);
     } else return;
@@ -132,10 +140,15 @@ export function MasteryTree({ selected, select, ranks, setRank }: Props) {
     event.preventDefault();
   }
 
-  return <section className={styles.board} data-tree={tree} aria-label="Mastery ranks">
+  const zoomControl = <button className={controls.control + " " + controls.square + " " + styles.zoom}
+    aria-label={zoom ? "Fit tree" : "Zoom in"} onClick={() => { setZoom(!zoom); setQuery(""); }}>
+    {zoom ? <ZoomOut size={18} /> : <ZoomIn size={18} />}
+  </button>;
+  return <section className={styles.board} data-tree={tree} data-review={!!review} aria-label="Mastery ranks">
     <div className={styles.trees} role="group" aria-label="Mastery trees">
       {trees.map(({ name, Icon }) => {
-        const group = MASTERIES.filter(node => node.tree === name);
+        const group = MASTERIES.filter(node => node.tree === name && editable(node));
+        if (!group.length) return null;
         const total = points(group, ranks);
         return <button key={name} data-tree={name} aria-pressed={name === tree}
           onClick={() => choose(name === tree ? selected : group[0])}>
@@ -144,7 +157,13 @@ export function MasteryTree({ selected, select, ranks, setRank }: Props) {
       })}
     </div>
     <div className={styles.map}>
-      <div ref={search} onKeyDown={event => {
+      {review ? <div className={styles.scanTools}>
+        <span>{nodes.filter(editable).length} of {nodes.length} read</span>
+        <a href={review.preview} target="_blank" rel="noopener noreferrer" aria-label={"Open " + tree + " screenshot in a new tab"}>
+          <ImageIcon size={16} /> Original
+        </a>
+        {zoomControl}
+      </div> : <div ref={search} onKeyDown={event => {
         if (event.key === "Escape") { setQuery(""); input.current?.focus(); }
       }}>
         <div className={styles.toolbar}>
@@ -156,9 +175,7 @@ export function MasteryTree({ selected, select, ranks, setRank }: Props) {
               }} />
           </label>
           {query && <button className={controls.control + " " + controls.square} aria-label="Clear search" onClick={() => { setQuery(""); input.current?.focus(); }}><X size={17} /></button>}
-          <button className={controls.control + " " + controls.square + " " + styles.zoom} aria-label={zoom ? "Fit tree" : "Zoom in"} onClick={() => { setZoom(!zoom); setQuery(""); }}>
-            {zoom ? <ZoomOut size={18} /> : <ZoomIn size={18} />}
-          </button>
+          {zoomControl}
         </div>
         {term && <div className={styles.results} role="group" aria-label="Search results">
           {!matches.length && <p>No masteries found.</p>}
@@ -166,7 +183,7 @@ export function MasteryTree({ selected, select, ranks, setRank }: Props) {
             <Token node={node} /> {node.name} <small>{node.tree}</small>
           </button>)}
         </div>}
-      </div>
+      </div>}
       <div ref={viewport} className={styles.viewport} inert={!!term}>
         <div className={styles.canvas} data-zoom={zoom}>
           <svg className={styles.wires} aria-hidden="true">
@@ -179,19 +196,22 @@ export function MasteryTree({ selected, select, ranks, setRank }: Props) {
           {nodes.map(node => {
             const rank = ranks[node.id];
             const current = node.id === selected.id;
-            const label = node.name + " · " + (rank == null ? "Unknown" : rank + "/" + node.maxRank);
-            return <button key={node.id} className={styles.node} ref={current ? active : null}
+            const unread = !editable(node);
+            const skipped = review && rank == null;
+            const status = unread ? "Not read" : skipped ? "Skipped" : rank == null ? "Unknown" : rank + "/" + node.maxRank;
+            const label = node.name + " · " + status;
+            return <button key={node.id} className={styles.node} ref={current ? active : null} disabled={unread}
               style={{ left: x(node) + "%", top: y(node) + "%" }}
               title={label} aria-label={label} aria-pressed={current}
               data-state={rank == null ? "unknown" : rank === node.maxRank ? "max" : rank ? "invested" : "zero"}
               onClick={() => choose(node)} onKeyDown={event => onKey(event, node)}>
               <Token node={node} />
-              <span className={styles.badge}>{rank ?? "—"}/{node.maxRank}</span>
+              {!unread && <span className={styles.badge}>{skipped ? "Skip" : (rank ?? "—") + "/" + node.maxRank}</span>}
             </button>;
           })}
         </div>
       </div>
     </div>
-    <RankEditor node={selected} rank={ranks[selected.id]} set={value => setRank(selected.id, value)} />
+    <RankEditor node={selected} rank={ranks[selected.id]} scanned={review?.scanned[selected.id]} set={value => setRank(selected.id, value)} />
   </section>;
 }

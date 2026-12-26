@@ -72,9 +72,21 @@ it("reviews three scans, keeps the first per tree, and applies explicit edits an
   expect((init?.body as FormData).get("image")).toBe(file);
   expect(document.body.textContent).toContain("Duplicate Offense skipped");
   expect(apply).not.toHaveBeenCalled();
+  expect(document.querySelector('a[aria-label="Open Offense screenshot in a new tab"]')?.getAttribute("href")).toBe("blob:http://localhost/image");
+  expect(document.querySelector('button[data-tree="Proficiencies"]')).toBeNull();
+  expect(document.querySelector('button[aria-label="Greater Strength · Not read"]')?.hasAttribute("disabled")).toBe(true);
+  await press("Courage · 3/3");
   await set("Courage", "1");
+  await press("Pierce · 2/3");
   await set("Pierce", "");
-  await press("Apply 3 ranks");
+  await press("Defense");
+  expect(document.querySelector('[aria-label="Import Vitality"]')).not.toBeNull();
+  expect(document.querySelector('[aria-label="Import Pierce"]')).toBeNull();
+  await press("Offense");
+  expect(document.querySelector('button[aria-label="Pierce · Skipped"]')).not.toBeNull();
+  expect(document.body.textContent).toContain("2 points");
+  expect(document.body.textContent).toContain("3 ranks selected");
+  await press("Apply to draft");
   expect(apply).toHaveBeenCalledExactlyOnceWith({ strength: 1, courage: 1, vitality: 0 }, 1, undefined);
   expect(URL.revokeObjectURL).toHaveBeenCalledTimes(2);
   expect(document.querySelector('[role="dialog"]')).toBeNull();
@@ -86,7 +98,7 @@ it("retains a successful scan after an unreadable image and lets the player star
   vi.mocked(fetch).mockResolvedValueOnce(scan()).mockResolvedValueOnce(Response.json({ error: "Unreadable" }, { status: 422 }));
   await upload(file, file);
   expect(document.body.textContent).toContain("Unreadable");
-  expect(document.body.textContent).toContain("Apply 3 ranks");
+  expect(document.body.textContent).toContain("3 ranks selected");
   await press("Start over");
   expect(apply).not.toHaveBeenCalled();
   expect(URL.revokeObjectURL).toHaveBeenCalledOnce();
@@ -117,7 +129,7 @@ it.each(["close", "switch"])("aborts pending scans on %s and ignores late replie
   await press("Import screenshots");
   await act(async () => resolve(scan()));
   expect(fetch).toHaveBeenCalledOnce();
-  expect(document.body.textContent).not.toContain("Apply 3 ranks");
+  expect(document.body.textContent).not.toContain("3 ranks selected");
   expect(apply).not.toHaveBeenCalled();
 });
 
@@ -128,7 +140,7 @@ it("drops earlier results when server authorization changes", async () => {
   await upload(file, file, file);
   expect(fetch).toHaveBeenCalledTimes(2);
   expect(document.body.textContent).toContain("Profile changed");
-  expect(document.body.textContent).not.toContain("Apply 3 ranks");
+  expect(document.body.textContent).not.toContain("3 ranks selected");
   expect(URL.revokeObjectURL).toHaveBeenCalledOnce();
 });
 
@@ -138,10 +150,10 @@ it.each([true, false])("reviews detected setup and AW defense (%s) before applyi
   vi.mocked(fetch).mockResolvedValueOnce(Response.json({ tree: "Defense", ranks: { vitality: 1 }, slot: 2, isDefense }))
     .mockResolvedValueOnce(scan());
   await upload(file, file);
-  expect(document.body.textContent).toContain("Detected Setup 2");
-  expect(document.body.textContent).toContain(isDefense ? "Detected on" : "Detected off");
+  expect(document.body.textContent).toContain("Setup 2 (detected)");
+  expect(document.body.textContent).toContain(isDefense ? "On (detected)" : "Off (detected)");
   expect(apply).not.toHaveBeenCalled();
-  await press("Apply 4 ranks");
+  await press("Apply to draft");
   expect(apply).toHaveBeenCalledExactlyOnceWith({ vitality: 1, strength: 1, courage: 3, pierce: 2 }, 2, isDefense);
 });
 
@@ -152,9 +164,9 @@ it("skips a different setup and lets the user copy to another slot without movin
     .mockResolvedValueOnce(Response.json({ tree: "Offense", ranks: { strength: 2 }, slot: 3, isDefense: false }));
   await upload(file, file);
   expect(document.body.textContent).toContain("Setup 3 skipped");
-  expect(document.body.textContent).toContain("Detected on");
+  expect(document.body.textContent).toContain("On (detected)");
   await set("setup", "1");
-  await press("Apply 1 rank");
+  await press("Apply to draft");
   expect(apply).toHaveBeenCalledExactlyOnceWith({ vitality: 1 }, 1, undefined);
 });
 
@@ -166,11 +178,30 @@ it("preserves defense on disagreement and keeps the review open if switching is 
   await upload(file, file);
   expect(document.body.textContent).toContain("disagree on AW defense");
   apply.mockReturnValueOnce(false);
-  await press("Apply 2 ranks");
+  await press("Apply to draft");
   expect(apply).toHaveBeenCalledWith({ vitality: 1, strength: 2 }, 3, undefined);
   expect(URL.revokeObjectURL).not.toHaveBeenCalled();
   await set("AW defense", "true");
-  await press("Apply 2 ranks");
+  await press("Apply to draft");
   expect(apply).toHaveBeenLastCalledWith({ vitality: 1, strength: 2 }, 3, true);
   expect(URL.revokeObjectURL).toHaveBeenCalledTimes(2);
+});
+
+it("keeps a zero rank separate from skipping it and restores the original scan after edits", async () => {
+  await render();
+  await press("Import screenshots");
+  vi.mocked(fetch).mockResolvedValueOnce(Response.json({ tree: "Defense", ranks: { vitality: 0 } }));
+  await upload(file);
+  expect(document.querySelectorAll("button[data-tree]")).toHaveLength(1);
+  expect(document.body.textContent).toContain("0 points");
+  await press("Increase Vitality");
+  expect(document.body.textContent).toContain("1 point");
+  await press("Skip");
+  expect(document.body.textContent).toContain("0 ranks selected");
+  await press("Apply to draft");
+  expect(apply).not.toHaveBeenCalled();
+  await press("Restore");
+  expect(document.body.textContent).toContain("1 rank selected");
+  await press("Apply to draft");
+  expect(apply).toHaveBeenCalledExactlyOnceWith({ vitality: 0 }, 1, undefined);
 });
