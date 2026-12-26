@@ -60,7 +60,7 @@ describe("unreleased asset library", () => {
       if (kind === "missing bot user") mocks.owner.mockResolvedValue(null);
       if (kind === "delegated permissions") mocks.owner.mockResolvedValue({ isBotAdmin: false, permissions: ["MANAGE_SYSTEM"] });
       await expect(AssetsPage()).rejects.toThrow("redirect /");
-      await expect(FullLibrary()).rejects.toThrow("redirect /");
+      await expect(FullLibrary({ searchParams: Promise.resolve({}) })).rejects.toThrow("redirect /");
       expect((await catalogImage(new Request(baseUrl), { params: Promise.resolve({ id: items[0].id, variant: "original" }) })).status).toBe(403);
       for (const response of await requests()) {
         expect(response.status).toBe(403);
@@ -75,7 +75,7 @@ describe("unreleased asset library", () => {
     vi.stubEnv("GAME_ARTWORK_PUBLIC", "1");
     mocks.auth.mockResolvedValue(null);
     expect(await AssetsPage()).toBeTruthy();
-    await expect(FullLibrary()).rejects.toThrow("redirect /");
+    await expect(FullLibrary({ searchParams: Promise.resolve({}) })).rejects.toThrow("redirect /");
     for (const response of await requests()) expect(response.status).toBe(403);
     for (const method of ["GET", "HEAD"]) {
       for (const variant of ["preview", "original", "detail"]) {
