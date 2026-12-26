@@ -10,7 +10,7 @@ import { prisma } from "@/lib/prisma";
 import { ALLIANCE_CHECKOUT_SOURCE, ROSTER_CHECKOUT_SOURCE, trackSupportCheckout } from "@/lib/support-checkout";
 import { checkoutPreviewOnly } from "@/lib/support-pricing";
 import { getAllianceScreenshotUnlockStatus } from "@/lib/support-status";
-import { rosterLifetimeCheckoutMinor } from "@/lib/roster-quota-summary";
+import { rosterSubscriptionCheckoutAvailable } from "@/lib/roster-quota-summary";
 import { canUploadRosterFor } from "@/lib/roster-upload-access";
 import { withRouteContext } from "@/lib/with-request-context";
 import { ACTIVE_SUPPORT_SUBSCRIPTION_STATUSES, getRosterScreenshotQuota } from "@cerebro/core/services/rosterScreenshotQuotaService";
@@ -66,6 +66,28 @@ function getBaseUrl(): string {
     throw new Error("Missing BOT_BASE_URL or NEXT_PUBLIC_BASE_URL environment variable.");
   }
   return baseUrl.endsWith("/") ? baseUrl.slice(0, -1) : baseUrl;
+}
+
+// A trialing or past-due plan can still bill the member even when it does
+// not currently grant personal uploads. Avoid starting a second plan.
+function findConflictingSupport(
+  player: { id: string; botUserId: string | null },
+  discordId: string,
+  mode: "payment" | "subscription",
+) {
+  return prisma.supportDonation.findFirst({
+    where: {
+      OR: [{ discordId }, { playerId: player.id }, ...(player.botUserId ? [{ botUserId: player.botUserId }] : [])],
+      AND: [{ OR: [
+        { status: "pending" },
+        ...(mode === "subscription" ? [{
+          stripeSubscriptionId: { not: null },
+          stripeSubscriptionStatus: { in: [...ACTIVE_SUPPORT_SUBSCRIPTION_STATUSES] },
+        }] : []),
+      ] }],
+    },
+    select: { status: true },
+  });
 }
 
 export const POST = withRouteContext(async (request: NextRequest): Promise<NextResponse> => {
@@ -162,19 +184,7 @@ export const POST = withRouteContext(async (request: NextRequest): Promise<NextR
       if (!quote || (mode === "payment" ? body.amount : body.tierAmount) !== quote / 100) {
         return NextResponse.json({ error: "The funding goal or payment options changed. Refresh before contributing." }, { status: 409 });
       }
-      const existing = await prisma.supportDonation.findFirst({
-        where: {
-          OR: [{ discordId }, { playerId: player.id }, ...(player.botUserId ? [{ botUserId: player.botUserId }] : [])],
-          AND: [{ OR: [
-            { status: "pending" },
-            ...(mode === "subscription" ? [{
-              stripeSubscriptionId: { not: null },
-              stripeSubscriptionStatus: { in: [...ACTIVE_SUPPORT_SUBSCRIPTION_STATUSES] },
-            }] : []),
-          ] }],
-        },
-        select: { status: true },
-      });
+      const existing = await findConflictingSupport(player, discordId, mode);
       if (existing) {
         return NextResponse.json({ error: existing.status === "pending"
           ? "A payment is still processing. Check your alliance progress again later."
@@ -193,10 +203,12 @@ export const POST = withRouteContext(async (request: NextRequest): Promise<NextR
   } else if (roster && discordId) {
     if (
       typeof body.requested !== "number" || !Number.isSafeInteger(body.requested) || body.requested < 1 ||
-      (body.mode !== "payment" && body.mode !== "subscription") ||
-      (body.mode === "subscription" && body.tierAmount !== 5)
+      body.mode !== "subscription" || body.tierAmount !== 5
     ) {
       return NextResponse.json({ error: "Invalid screenshot checkout request." }, { status: 400 });
+    }
+    if (!rosterSubscriptionCheckoutAvailable()) {
+      return NextResponse.json({ error: "Your support options changed. Refresh your allowance and try again." }, { status: 409 });
     }
     try {
       const player = await getUserPlayerWithAlliance();
@@ -229,17 +241,11 @@ export const POST = withRouteContext(async (request: NextRequest): Promise<NextR
       if (quota.allowed) {
         return NextResponse.json({ error: "Your current allowance covers these screenshots. Try uploading again." }, { status: 409 });
       }
-      // Pending asynchronous payments do not yet count toward the allowance.
-      const pending = await prisma.supportDonation.findFirst({
-        where: { discordId, status: "pending" },
-        select: { id: true },
-      });
-      if (pending) {
-        return NextResponse.json({ error: "A support payment is still processing. Check your allowance again later." }, { status: 409 });
-      }
-      const lifetimeMinor = rosterLifetimeCheckoutMinor(quota.personalLifetimeMinor);
-      if (lifetimeMinor === null || (mode === "payment" && body.amount !== lifetimeMinor / 100)) {
-        return NextResponse.json({ error: "Your support options changed. Refresh your allowance and try again." }, { status: 409 });
+      const existing = await findConflictingSupport(player, discordId, body.mode);
+      if (existing) {
+        return NextResponse.json({ error: existing.status === "pending"
+          ? "A support payment is still processing. Check your allowance again later."
+          : "You already have a monthly plan. Manage it in your profile." }, { status: 409 });
       }
     } catch {
       logger.error("Could not verify the screenshot allowance for support checkout");

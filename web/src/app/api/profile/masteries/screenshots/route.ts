@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import sharp from "sharp";
-import { getMasteryImportAccess } from "@cerebro/core/services/rosterScreenshotQuotaService";
+import { getPersonalScreenshotAccess } from "@cerebro/core/services/rosterScreenshotQuotaService";
 import { getUserPlayerWithAlliance } from "@/lib/auth-helpers";
 import { isSameRequestOrigin, readBoundedBody } from "@/lib/bounded-request";
 import { readMasteryScreenshot } from "@/lib/masteries/screenshot";
@@ -23,7 +23,7 @@ export const POST = withRouteContext(async (request: NextRequest) => {
   if (!isSameRequestOrigin(request)) return json({ error: "Invalid request origin." }, 403);
   const contentType = request.headers.get("content-type") ?? "";
   if (!contentType.startsWith("multipart/form-data;")) return json({ error: "Screenshot upload required." }, 415);
-  const access = await getMasteryImportAccess(prisma, {
+  const access = await getPersonalScreenshotAccess(prisma, {
     playerId: player.id, botUserId: player.botUserId, discordId: player.discordId,
   });
   if (access.kind !== "subscription" && access.kind !== "grace") {

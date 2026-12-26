@@ -1,5 +1,7 @@
 # Supporter screenshot access investigation
 
+This is the November incident record. See [roster checkout and war traffic](roster-checkout-and-war-traffic.md) for the updated subscription, grace period and alliance rules.
+
 Investigated on 5 November 2026 against production and the latest `main`.
 Database inspection ran inside a read-only transaction. Stripe access used GET
 requests only. No production payment records or webhook settings were changed

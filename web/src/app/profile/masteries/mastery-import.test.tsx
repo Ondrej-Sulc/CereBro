@@ -3,7 +3,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { MasteryImport, type ImportContext } from "./mastery-import";
-import type { MasteryImportAccess } from "@cerebro/core/services/rosterScreenshotQuotaService";
+import type { PersonalScreenshotAccess } from "@cerebro/core/services/rosterScreenshotQuotaService";
 
 let root: Root;
 let host: HTMLDivElement;
@@ -32,7 +32,7 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-async function render(access: MasteryImportAccess = { kind: "subscription" }, playerId = "active", context: Partial<ImportContext> = {}) {
+async function render(access: PersonalScreenshotAccess = { kind: "subscription" }, playerId = "active", context: Partial<ImportContext> = {}) {
   await act(async () => root.render(<MasteryImport playerId={playerId} access={access} slot={1} presets={[]} apply={apply} {...context} />));
 }
 function expectPreviewsReleased(count: number) {

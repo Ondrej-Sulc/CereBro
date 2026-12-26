@@ -13,7 +13,7 @@ import {
   ACTIVE_SUPPORT_SUBSCRIPTION_STATUSES,
   ALLIANCE_UNLOCK_THRESHOLD_MINOR,
   FREE_SCREENSHOT_MONTHLY_LIMIT,
-  PERSONAL_LIFETIME_UNLOCK_THRESHOLD_MINOR,
+  ALLIANCE_SUPPORT_UNLOCK_WINDOW_DAYS,
   getAllianceSupportUnlockWindowStart,
 } from "@cerebro/core/services/rosterScreenshotQuotaService";
 import { ensureAdmin } from "../actions";
@@ -631,7 +631,7 @@ export default async function UsagePage({ searchParams }: UsagePageProps) {
           <CardContent>
             <p className="text-2xl font-bold">{FREE_SCREENSHOT_MONTHLY_LIMIT}/month</p>
             <p className="text-xs text-muted-foreground">
-              Personal lifetime unlock at {formatEuroMinor(PERSONAL_LIFETIME_UNLOCK_THRESHOLD_MINOR)}, alliance at {formatEuroMinor(ALLIANCE_UNLOCK_THRESHOLD_MINOR)}/month
+              Unlimited with an active subscription or {formatEuroMinor(ALLIANCE_UNLOCK_THRESHOLD_MINOR)} in alliance support over {ALLIANCE_SUPPORT_UNLOCK_WINDOW_DAYS} days
             </p>
           </CardContent>
         </Card>

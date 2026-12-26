@@ -2,7 +2,11 @@
 
 ## What changed
 
-The web roster form checks the selected batch before compressing files. When the uploader is over the limit, they can keep only the files that fit, wait for the reset, open the general support page or use Stripe Checkout. One-time checkout quotes the outstanding lifetime amount subject to the configured minimum. Monthly checkout offers the existing €5 tier. The server verifies the active uploader and their current allowance again before creating a session. Existing access rules and supporter benefits are unchanged.
+Roster and relic scans share five free screenshots per uploader each calendar month across the web and Discord. Unlimited scans require an active personal subscription at any tier or €25 in eligible alliance support over a rolling 30 days. One-time gifts still count toward the alliance goal. They no longer buy personal screenshot access. Masteries imports use the same personal subscription check and have no alliance unlock or free allowance.
+
+Existing supporters with a successful personal contribution before 15:48 on December 26, 2026 (Prague time) keep personal access to both screenshot features through March 26, 2027 (Prague time). The grace period expires automatically. Subscription and alliance eligibility are checked independently on every request.
+
+The web roster form checks the selected batch before compressing files. When the uploader is over the limit, they can keep only the files that fit, wait for the reset, open the general support page or subscribe at €5/month through Stripe Checkout. The server verifies the active uploader and their current allowance again before creating a session. The roster checkout endpoint rejects older one-time offers.
 
 The original tab holds the files. Keep it open. Returning to the tab or pressing **Check access** reads the uploader's private quota again. A successful return URL alone never unlocks access. Files are only submitted when the user explicitly uploads. Reloading the original tab loses its local selection.
 
@@ -38,6 +42,6 @@ Divide total endpoint bytes by the combined count of 200 and 304 responses. Chec
 
 - The beta roster uploader shows a preview and blocks live checkout when Stripe test credentials are absent. This safeguard only covers the roster flow. Do not use the general support page for test payments.
 - Use test-mode Stripe on a non-production environment. Try cancel, retry, a delayed webhook and a repeated webhook. Confirm exactly one role job per successful payment and no automatic upload. The signed webhook integration tests use a disposable loopback PostgreSQL database and synthetic Stripe events.
-- Try a free reduction, an existing lifetime unlock, an alliance unlock and an officer uploading to another roster. Check that the allowance belongs to the uploader.
+- Try a free reduction, an active subscription, an existing donor during and after grace, an alliance unlock and an officer uploading to another roster. Check that the allowance belongs to the uploader.
 - Open the same war in two authorized sessions. Confirm that edits and changed video visibility reach the other session, a foregrounded tab refreshes immediately and switching battlegroups never reuses another group's fights.
 - No migration or new environment variables are needed. Reverting the web changes restores the previous flow without changing historical payment records.

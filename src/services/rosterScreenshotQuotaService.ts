@@ -25,8 +25,8 @@ export interface RosterScreenshotQuotaResult {
   resetAt: string;
   supportUrl: string;
   reason?: typeof FREE_LIMIT_EXCEEDED_REASON;
-  unlimitedReason?: "personal_supporter" | "personal_lifetime_supporter" | "alliance_unlocked";
-  personalLifetimeMinor: number;
+  unlimitedReason?: "personal_supporter" | "personal_grace" | "alliance_unlocked";
+  graceExpiresAt?: string;
   allianceCurrentMonthMinor: number;
 }
 
@@ -112,6 +112,7 @@ export async function getAllianceSupportWindowMinor(
   return supportWindowMinor;
 }
 
+// Coverage ideas still accept current-month and lifetime donations.
 export async function getPersonalSupport(
   prisma: PrismaClient | Prisma.TransactionClient,
   actor: Pick<RosterScreenshotQuotaActor, "playerId" | "botUserId" | "discordId">,
@@ -158,19 +159,19 @@ export async function getPersonalSupport(
 }
 
 // A fixed cohort and deadline keep later one-time donations from renewing access.
-const masterySupportCutoff = new Date("2026-12-26T15:48:00+01:00");
-const masteryGraceEnd = new Date("2027-03-27T00:00:00+01:00");
+export const SCREENSHOT_SUPPORT_CUTOFF = new Date("2026-12-26T15:48:00+01:00");
+export const SCREENSHOT_GRACE_END = new Date("2027-03-27T00:00:00+01:00");
 
-export type MasteryImportAccess =
+export type PersonalScreenshotAccess =
   | { kind: "subscription" }
   | { kind: "grace"; expiresAt: string }
   | { kind: "locked" };
 
-export async function getMasteryImportAccess(
+export async function getPersonalScreenshotAccess(
   prisma: PrismaClient | Prisma.TransactionClient,
   actor: Pick<RosterScreenshotQuotaActor, "playerId" | "botUserId" | "discordId">,
   now = new Date(),
-): Promise<MasteryImportAccess> {
+): Promise<PersonalScreenshotAccess> {
   const identity = supportActorWhere(actor);
   if (!identity) return { kind: "locked" };
   const personal = { ...identity, status: "succeeded" };
@@ -183,12 +184,12 @@ export async function getMasteryImportAccess(
     select: { id: true },
   });
   if (subscription) return { kind: "subscription" };
-  if (now < masteryGraceEnd) {
+  if (now < SCREENSHOT_GRACE_END) {
     const supporter = await prisma.supportDonation.findFirst({
-      where: { ...personal, createdAt: { lt: masterySupportCutoff } },
+      where: { ...personal, createdAt: { lt: SCREENSHOT_SUPPORT_CUTOFF } },
       select: { id: true },
     });
-    if (supporter) return { kind: "grace", expiresAt: masteryGraceEnd.toISOString() };
+    if (supporter) return { kind: "grace", expiresAt: SCREENSHOT_GRACE_END.toISOString() };
   }
   return { kind: "locked" };
 }
@@ -233,16 +234,17 @@ export async function getRosterScreenshotQuota(
           select: { id: true },
         })
       : Promise.resolve(null),
-    getPersonalSupport(prisma, actor, now),
+    getPersonalScreenshotAccess(prisma, actor, now),
     actor.allianceId
       ? getAllianceSupportWindowMinor(prisma, actor.allianceId, allianceSupportWindowStart, now)
       : Promise.resolve(0),
   ]);
 
   const used = Math.max(0, (usage._sum.fileCount ?? 0) - (retry ? 1 : 0));
-  const { personalLifetimeMinor } = personal;
-  const unlimitedReason = personal.reason ?? (allianceCurrentMonthMinor >= ALLIANCE_UNLOCK_THRESHOLD_MINOR
-    ? "alliance_unlocked" : undefined);
+  // Don't show an expiry notice when the alliance already covers the uploader.
+  const unlimitedReason = personal.kind === "subscription" ? "personal_supporter"
+    : allianceCurrentMonthMinor >= ALLIANCE_UNLOCK_THRESHOLD_MINOR ? "alliance_unlocked"
+    : personal.kind === "grace" ? "personal_grace" : undefined;
   const remaining = Math.max(FREE_SCREENSHOT_MONTHLY_LIMIT - used, 0);
   const allowed = !!unlimitedReason || used + requested <= FREE_SCREENSHOT_MONTHLY_LIMIT;
 
@@ -256,11 +258,11 @@ export async function getRosterScreenshotQuota(
     supportUrl: ROSTER_SCREENSHOT_SUPPORT_URL,
     reason: allowed ? undefined : FREE_LIMIT_EXCEEDED_REASON,
     unlimitedReason,
-    personalLifetimeMinor,
+    graceExpiresAt: unlimitedReason === "personal_grace" && personal.kind === "grace" ? personal.expiresAt : undefined,
     allianceCurrentMonthMinor,
   };
 }
 
 export function formatDiscordQuotaExceededMessage(quota: RosterScreenshotQuotaResult): string {
-  return `You have used ${quota.used}/${quota.limit} screenshots this month. This batch has ${quota.requested} screenshots. Donate any amount this month, or €10 total lifetime, to unlock your uploads; €25 total from your alliance in the last 30 days unlocks uploads for everyone in it.`;
+  return `You have used ${quota.used}/${quota.limit} free screenshots this month. This batch has ${quota.requested} screenshots. Any active monthly subscription unlocks unlimited roster scans for you. Your entire alliance gets unlimited scans when it reaches €${ALLIANCE_UNLOCK_THRESHOLD_MINOR / 100} in eligible support over 30 days.`;
 }

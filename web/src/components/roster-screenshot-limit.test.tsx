@@ -15,7 +15,7 @@ vi.mock("@/components/UpdatedChampionItem", () => ({ UpdatedChampionItem: () => 
 
 const quota: RosterScreenshotQuotaSummary = {
     limit: 5, remaining: 1, used: 4, resetAt: "2027-01-01T00:00:00.000Z",
-    personalLifetimeMinor: 600, lifetimeThresholdMinor: 1000, lifetimeCheckoutMinor: 500,
+    subscriptionCheckoutAvailable: true,
     supportUrl: "/support",
 };
 const checkout = "https://checkout.stripe.com/c/pay/session";
@@ -57,7 +57,7 @@ it("blocks unsupported images before checkout and lets the user replace them", a
     await choose(2, "image/gif");
     expect(container.textContent).toContain("Image 2: Use an original PNG, JPG or WebP");
     expect(button("Upload & Process").disabled).toBe(true);
-    expect(button("Pay €5 once")).toBeUndefined();
+    expect(button("Subscribe for €5/month")).toBeUndefined();
     expect(captureClientEvent).not.toHaveBeenCalled();
     await act(async () => button("Clear selection").click());
     await choose(1);
@@ -75,7 +75,6 @@ it("shows guidance and the server retry balance even for a formerly silent zero 
     expect(container.textContent).toContain("No champions imported");
     expect(container.textContent).toContain("try a clear, uncropped screenshot");
     expect(container.textContent).toContain("1 free screenshot left");
-    expect(button("Pay €5 once")).toBeUndefined();
     expect(button("Subscribe for €5/month")).toBeUndefined();
     expect(button("Upload & Process").disabled).toBe(true);
     await act(async () => button("Keep first image only").click());
@@ -84,18 +83,38 @@ it("shows guidance and the server retry balance even for a formerly silent zero 
     expect(axios.post).toHaveBeenCalledOnce();
 });
 
+it.each([
+    ["personal_supporter", "Your active personal subscription"],
+    ["alliance_unlocked", "Your alliance reached €25 in support over the last 30 days"],
+    ["personal_grace", "through March 26, 2027 (Prague time)"],
+] as const)("shows why %s allows unlimited uploads without offering checkout", async (unlimitedReason, message) => {
+    await act(async () => root.render(<RosterUpdateForm quota={{
+        ...quota, unlimitedReason, graceExpiresAt: "2027-03-26T23:00:00.000Z",
+    }} />));
+    await choose(2);
+    expect(container.textContent).toContain(message);
+    if (unlimitedReason !== "personal_grace") expect(container.textContent).not.toContain("March");
+    expect(button("Upload & Process").disabled).toBe(false);
+    expect(button("Subscribe for €5/month")).toBeUndefined();
+    expect(request).not.toHaveBeenCalled();
+});
+
 it("checks the allowance before compression, counts one view per blocked selection and offers a free reduction", async () => {
     await act(async () => root.render(<RosterUpdateForm quota={quota} targetPlayerId="other-player" compact />));
     await choose(1);
     expect(button("Upload & Process").disabled).toBe(false);
+    expect(container.textContent).toContain("4 of 5 free screenshots");
+    expect(container.textContent).toContain("active personal subscription at any monthly tier");
+    expect(container.textContent).not.toMatch(/lifetime|permanently/i);
     await choose(1);
     await choose(1);
     expect(button("Upload & Process").disabled).toBe(true);
-    expect(container.textContent).toContain("3 selected · 1 free this month");
+    expect(container.textContent).toContain("3 selected · 1 free upload left this month");
     expect(container.textContent).toContain("your allowance");
-    expect(container.textContent).toContain("€4 more");
-    expect(container.textContent).toContain("minimum payment is €5");
-    expect(container.querySelector('[role="progressbar"]')?.getAttribute("aria-valuetext")).toBe("€6 of €10");
+    expect(container.textContent).toContain("€25 in alliance support over the last 30 days");
+    expect(container.textContent).toContain("Renews monthly until you cancel");
+    expect(container.textContent).not.toMatch(/lifetime|pay .*once/i);
+    expect(container.querySelector('[role="progressbar"]')).toBeNull();
     expect(captureClientEvent).toHaveBeenCalledExactlyOnceWith(ProductEvents.rosterScreenshotLimitViewed, {
         source: "roster_screenshots", requested: 2, remaining: 1, on_behalf: true,
     });
@@ -106,20 +125,20 @@ it("checks the allowance before compression, counts one view per blocked selecti
     expect(axios.post).not.toHaveBeenCalled();
 });
 
-it("uses the quoted amount, preserves files across checkout and submits only after the user asks", async () => {
+it("preserves files across subscription checkout and submits only after the user asks", async () => {
     vi.mocked(captureClientEvent).mockImplementation(() => { throw new Error("Telemetry unavailable"); });
     const tab = { opener: window, document: { title: "", body: { textContent: "" } }, location: { replace: vi.fn() }, close: vi.fn() };
     vi.spyOn(window, "open").mockReturnValue(tab as unknown as Window);
     request.mockResolvedValueOnce(Response.json({ url: checkout }))
-        .mockResolvedValueOnce(Response.json({ ...quota, unlimitedReason: "personal_lifetime_supporter" }));
+        .mockResolvedValueOnce(Response.json({ ...quota, unlimitedReason: "personal_supporter" }));
     await act(async () => root.render(<RosterUpdateForm quota={quota} targetPlayerId="other-player" />));
     await choose(2);
-    await act(async () => button("Pay €5 once").click());
+    await act(async () => button("Subscribe for €5/month").click());
     expect(tab.opener).toBeNull();
     expect(tab.location.replace).toHaveBeenCalledWith(checkout);
-    expect(JSON.parse(request.mock.calls[0][1].body)).toEqual({ mode: "payment", amount: 5, source: "roster_screenshots", requested: 2, targetPlayerId: "other-player" });
+    expect(JSON.parse(request.mock.calls[0][1].body)).toEqual({ mode: "subscription", tierAmount: 5, source: "roster_screenshots", requested: 2, targetPlayerId: "other-player" });
     expect(captureClientEvent).toHaveBeenLastCalledWith(ProductEvents.rosterScreenshotCheckoutClicked, {
-        source: "roster_screenshots", requested: 2, remaining: 1, mode: "payment", on_behalf: true,
+        source: "roster_screenshots", requested: 2, remaining: 1, mode: "subscription", on_behalf: true,
     });
     await act(async () => window.dispatchEvent(new Event("focus")));
     expect(request).toHaveBeenLastCalledWith("/api/profile/roster/quota", { cache: "no-store" });
@@ -133,7 +152,7 @@ it("uses the quoted amount, preserves files across checkout and submits only aft
     expect(body.getAll("images")).toHaveLength(2);
     expect(container.textContent).toContain("1 champion saved");
     expect(captureClientEvent).toHaveBeenLastCalledWith(ProductEvents.rosterScreenshotUploadResumed, {
-        source: "roster_screenshots", requested: 2, remaining: 1, mode: "payment", on_behalf: true,
+        source: "roster_screenshots", requested: 2, remaining: 1, mode: "subscription", on_behalf: true,
     });
 });
 
@@ -279,16 +298,17 @@ it("retains a safe Stripe link if the subscription tab is blocked and supports a
     expect(axios.post).not.toHaveBeenCalled();
 });
 
-it("refreshes stale pricing, rejects unexpected redirects and keeps the selected files", async () => {
+it("refreshes after a checkout conflict, rejects unexpected redirects and keeps the selected files", async () => {
     vi.spyOn(window, "open").mockReturnValue(null);
-    request.mockResolvedValueOnce(Response.json({ error: "Changed amount" }, { status: 409 }))
-        .mockResolvedValueOnce(Response.json({ ...quota, personalLifetimeMinor: 0, lifetimeCheckoutMinor: 1000 }))
+    request.mockResolvedValueOnce(Response.json({ error: "Payment pending" }, { status: 409 }))
+        .mockResolvedValueOnce(Response.json(quota))
         .mockResolvedValueOnce(Response.json({ url: "https://elsewhere.test/checkout" }));
     await act(async () => root.render(<RosterUpdateForm quota={quota} />));
     await choose(2);
-    await act(async () => button("Pay €5 once").click());
-    expect(container.textContent).toContain("Changed amount");
-    await act(async () => button("Pay €10 once").click());
+    await act(async () => button("Subscribe for €5/month").click());
+    expect(container.textContent).toContain("Payment pending");
+    expect(request).toHaveBeenLastCalledWith("/api/profile/roster/quota", { cache: "no-store" });
+    await act(async () => button("Subscribe for €5/month").click());
     expect(container.textContent).toContain("Couldn’t start checkout");
     expect(container.querySelector('a[href*="elsewhere"]')).toBeNull();
     expect(container.textContent).toContain("2 images selected");
@@ -302,8 +322,8 @@ it("honors the server quota rejection when another tab has consumed the remainin
     await act(async () => root.render(<RosterUpdateForm quota={{ ...quota, remaining: 2 }} />));
     await choose(2);
     await act(async () => button("Upload & Process").click());
-    expect(container.textContent).toContain("2 selected · 1 free this month");
-    expect(button("Pay €5 once")).toBeTruthy();
+    expect(container.textContent).toContain("2 selected · 1 free upload left this month");
+    expect(button("Subscribe for €5/month")).toBeTruthy();
     expect(button("Upload & Process").disabled).toBe(true);
 });
 
@@ -319,8 +339,8 @@ it("keeps live checkout and donation links out of the beta uploader while allowi
     expect(request).not.toHaveBeenCalled();
 });
 
-it("offers the existing support page and reset without inline checkout when no price is available", async () => {
-    await act(async () => root.render(<RosterUpdateForm quota={{ ...quota, remaining: 0, used: 5, lifetimeCheckoutMinor: null }} />));
+it.each([false, undefined])("offers support and reset without inline checkout when availability is %s", async subscriptionCheckoutAvailable => {
+    await act(async () => root.render(<RosterUpdateForm quota={{ ...quota, remaining: 0, used: 5, subscriptionCheckoutAvailable }} />));
     await choose(1);
     expect(container.textContent).toContain("5 free screenshots reset");
     expect(container.textContent).not.toContain("Subscribe");

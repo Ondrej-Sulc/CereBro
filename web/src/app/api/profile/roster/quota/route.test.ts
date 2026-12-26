@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import sharp from "sharp";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { rosterLifetimeCheckoutMinor } from "@/lib/roster-quota-summary";
+import { rosterSubscriptionCheckoutAvailable } from "@/lib/roster-quota-summary";
 import { GET } from "./route";
 import { POST } from "../update/route";
 
@@ -33,7 +33,7 @@ vi.mock("@cerebro/core/commands/roster/ocr/process", () => ({ processBGViewScree
 const actor = { id: "uploader", botUserId: "bot", discordId: "discord", allianceId: "alliance", isOfficer: true };
 const blocked = {
   used: 5, remaining: 0, limit: 5, requested: 1, allowed: false, reason: "free_limit_exceeded",
-  personalLifetimeMinor: 750, allianceCurrentMonthMinor: 1900, supportUrl: "/support", resetAt: "2027-01-01T00:00:00Z",
+  allianceCurrentMonthMinor: 1900, supportUrl: "/support", resetAt: "2027-01-01T00:00:00Z",
 };
 const read = () => GET(new NextRequest("https://example.test/api/profile/roster/quota?playerId=someone-else"));
 const screenshot = sharp({ create: { width: 800, height: 480, channels: 3, background: "black" } })
@@ -99,26 +99,30 @@ describe("roster upload allowance", () => {
     expect(mocks.record.mock.calls[0][0].data.metadata.failureReasons).toEqual(["no_champions"]);
   });
 
-  it("uses the outstanding amount, applies the payment minimum, and falls back for unsupported prices", () => {
-    expect(rosterLifetimeCheckoutMinor(0)).toBe(1000);
-    expect(rosterLifetimeCheckoutMinor(326)).toBe(674);
-    expect(rosterLifetimeCheckoutMinor(999)).toBe(500);
-    expect(rosterLifetimeCheckoutMinor(1000)).toBeNull();
-    vi.stubEnv("STRIPE_SUPPORT_MAX_AMOUNT", "8");
-    expect(rosterLifetimeCheckoutMinor(0)).toBeNull();
+  it("only advertises the monthly plan when the exact price is available", () => {
+    expect(rosterSubscriptionCheckoutAvailable()).toBe(true);
+    vi.stubEnv("STRIPE_SUPPORT_MIN_AMOUNT", "6");
+    expect(rosterSubscriptionCheckoutAvailable()).toBe(false);
+    vi.stubEnv("STRIPE_SUPPORT_MIN_AMOUNT", "1");
+    vi.stubEnv("STRIPE_SUPPORT_MAX_AMOUNT", "4");
+    expect(rosterSubscriptionCheckoutAvailable()).toBe(false);
+    vi.stubEnv("STRIPE_SUPPORT_MAX_AMOUNT", "10");
     vi.stubEnv("STRIPE_SUPPORT_CURRENCY", "usd");
-    expect(rosterLifetimeCheckoutMinor(500)).toBeNull();
+    expect(rosterSubscriptionCheckoutAvailable()).toBe(false);
   });
 
-  it("never looks up a requested target or reveals contribution totals beyond the threshold", async () => {
+  it("exposes the uploader's grace deadline without looking up a target or sharing contribution totals", async () => {
     mocks.actor.mockResolvedValueOnce(null);
     expect((await read()).status).toBe(401);
     expect(mocks.quota).not.toHaveBeenCalled();
-    mocks.quota.mockResolvedValueOnce({ ...blocked, personalLifetimeMinor: 5400, unlimitedReason: "personal_lifetime_supporter" });
+    const graceExpiresAt = "2027-03-26T23:00:00.000Z";
+    mocks.quota.mockResolvedValueOnce({ ...blocked, allowed: true, graceExpiresAt, unlimitedReason: "personal_grace" });
     const response = await read();
     expect(response.headers.get("cache-control")).toContain("no-store");
     const body = await response.json();
-    expect(body).toMatchObject({ personalLifetimeMinor: 1000, lifetimeCheckoutMinor: null });
+    expect(body).toMatchObject({ graceExpiresAt, unlimitedReason: "personal_grace", subscriptionCheckoutAvailable: false });
+    expect(body).not.toHaveProperty("personalLifetimeMinor");
+    expect(body).not.toHaveProperty("lifetimeCheckoutMinor");
     expect(body).not.toHaveProperty("allianceCurrentMonthMinor");
     expect(mocks.quota).toHaveBeenCalledWith(expect.objectContaining({ playerId: "uploader" }), 0, expect.objectContaining({ webRoster: true }));
     expect(mocks.target).not.toHaveBeenCalled();
@@ -132,7 +136,7 @@ describe("roster upload allowance", () => {
     const response = await upload();
     expect(response.status).toBe(403);
     expect(await response.json()).toMatchObject({
-      reason: "free_limit_exceeded", personalLifetimeMinor: 750, lifetimeCheckoutMinor: 500, requested: 1,
+      reason: "free_limit_exceeded", subscriptionCheckoutAvailable: true, requested: 1,
     });
     expect(mocks.capture).toHaveBeenCalledWith("roster_screenshot_quota_rejected", {
       source: "roster_screenshots", upload_mode: "stats-view", requested: 1, on_behalf: true, remaining: 0,

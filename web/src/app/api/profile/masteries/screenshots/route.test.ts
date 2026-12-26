@@ -7,7 +7,7 @@ const mocks = vi.hoisted(() => ({ player: vi.fn(), support: vi.fn(), scan: vi.fn
 vi.mock("@/lib/auth-helpers", () => ({ getUserPlayerWithAlliance: mocks.player }));
 vi.mock("@/lib/prisma", () => ({ prisma: {} }));
 vi.mock("@/lib/with-request-context", () => ({ withRouteContext: (handler: unknown) => handler }));
-vi.mock("@cerebro/core/services/rosterScreenshotQuotaService", () => ({ getMasteryImportAccess: mocks.support }));
+vi.mock("@cerebro/core/services/rosterScreenshotQuotaService", () => ({ getPersonalScreenshotAccess: mocks.support }));
 vi.mock("@/lib/masteries/screenshot", () => ({ readMasteryScreenshot: mocks.scan }));
 
 const preview = { tree: "Defense", ranks: { vitality: 0, willpower: 2 } };

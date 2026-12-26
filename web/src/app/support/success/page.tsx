@@ -172,7 +172,9 @@ export default async function SupportSuccessPage({
               )}
 
               <p className="text-slate-300 text-base max-w-xl mx-auto mb-2">
-                {isSubscription
+                {roster && !isSubscription
+                  ? "Your one-time donation helps fund CereBro. It does not start a monthly subscription or unlock unlimited personal uploads."
+                  : isSubscription
                   ? "Your monthly support keeps hosting online and funds active development for the entire community."
                   : "Your donation helps keep hosting online and funds active development for the entire community."}
               </p>

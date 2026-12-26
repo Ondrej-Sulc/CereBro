@@ -2,7 +2,7 @@
 
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { Heart, Server, Sparkles, Info, LogIn, Settings, Crown, Trophy, Award, ChevronDown, Lock, ArrowRight, ImageUp } from "lucide-react";
+import { Heart, Users, Sparkles, Info, LogIn, Settings, Crown, Trophy, Award, ChevronDown, Lock, ArrowRight } from "lucide-react";
 import PageBackground from "@/components/PageBackground";
 import { signInAction } from "@/app/actions/auth";
 import { FundingBar } from "./components/FundingBar";
@@ -11,12 +11,6 @@ const CURRENCY = "EUR";
 const SUBSCRIPTION_TIERS = [5, 10, 25, 50] as const;
 const SUGGESTED_AMOUNTS = [5, 10, 25, 50, 100];
 
-const TIER_TAGLINES: Record<number, string> = {
-  5: "keeps the lights on",
-  10: "funds a feature",
-  25: "hero tier",
-  50: "legendary",
-};
 const MIN_DONATION_AMOUNT = 5;
 const MAX_DONATION_AMOUNT = 1000;
 
@@ -40,6 +34,10 @@ function formatCurrency(amount: number, maximumFractionDigits = 0): string {
   }).format(amount);
 }
 
+function formatThreshold(minor: number): string {
+  return formatCurrency(minor / 100, minor % 100 === 0 ? 0 : 2);
+}
+
 type TopSupporter = {
   rank: number;
   name: string;
@@ -55,6 +53,10 @@ export default function SupportPageClient({
   subscriptionTierMinor,
   supporterRank,
   currentUserName,
+  subscriptionStatus,
+  freeScreenshotLimit,
+  coverageLifetimeMinor,
+  gracePeriod,
   allianceScreenshotUnlock,
 }: {
   isLoggedIn: boolean;
@@ -65,6 +67,10 @@ export default function SupportPageClient({
   subscriptionTierMinor: number | null;
   supporterRank: number | null;
   currentUserName: string | null;
+  subscriptionStatus: string | null;
+  freeScreenshotLimit: number;
+  coverageLifetimeMinor: number;
+  gracePeriod: { cutoff: string; through: string } | null;
   allianceScreenshotUnlock: { thresholdMinor: number; windowDays: number };
 }) {
   const [mode, setMode] = useState<Mode>("subscription");
@@ -77,6 +83,9 @@ export default function SupportPageClient({
   const [showGiveMore, setShowGiveMore] = useState(false);
 
   const isSubscriber = isLoggedIn && !!stripeCustomerId && subscriptionTierMinor !== null;
+
+  const allianceGoal = formatThreshold(allianceScreenshotUnlock.thresholdMinor);
+  const { windowDays } = allianceScreenshotUnlock;
 
   const formattedOneTimePreview = useMemo(() => {
     const parsed = parseAmount(amount);
@@ -226,6 +235,15 @@ export default function SupportPageClient({
     }
   }
 
+  const oneTimeBenefits = (
+    <>
+      One-time donations count toward your alliance goal and unlock personal Coverage ideas
+      for the rest of this calendar month. Reach {formatThreshold(coverageLifetimeMinor)} in total personal
+      contributions for lifetime access to ideas.{" "}
+      <strong className="text-white">A one-time donation does not lift your personal screenshot limit or unlock Masteries imports.</strong>
+    </>
+  );
+
   const submitLabel = isSubmitting
     ? "Redirecting to Stripe..."
     : mode === "subscription"
@@ -236,7 +254,7 @@ export default function SupportPageClient({
     <div className="min-h-screen relative page-container pt-20 pb-20">
       <PageBackground />
       <main className="relative z-10">
-        <div className="max-w-6xl mx-auto px-4 lg:px-6 mb-12 text-center lg:text-left">
+        <div className="max-w-6xl mx-auto px-4 lg:px-6 mb-6 text-center lg:text-left">
 
           <p className="text-xs uppercase tracking-[0.2em] text-sky-400 font-bold mb-2">
             Community Powered
@@ -244,8 +262,8 @@ export default function SupportPageClient({
           <h1 className="text-3xl md:text-5xl font-extrabold text-white mb-4">
             Support CereBro
           </h1>
-          <p className="text-lg text-slate-300 max-w-2xl leading-relaxed">
-            Help keep hosting online and fund active development. Choose a monthly plan or make a one-time donation via Stripe Checkout.
+          <p className="text-base text-slate-300 leading-relaxed">
+            Monthly subscriptions and one-time donations pay for hosting, screenshot processing and new features.
           </p>
         </div>
 
@@ -257,114 +275,74 @@ export default function SupportPageClient({
           />
         )}
 
-        <section className="max-w-6xl mx-auto px-4 lg:px-6 grid gap-8 lg:grid-cols-2">
-          {/* Left: why support */}
-          <div className="rounded-3xl border border-slate-800/60 bg-slate-900/50 p-8">
-            <h2 className="text-2xl font-bold text-white mb-3">Why support?</h2>
-            <p className="text-slate-300 mb-8">
-              Donations help cover server costs, keep image processing reliable,
-              and fund active development.
+        <section className="max-w-6xl mx-auto px-4 lg:px-6 grid grid-cols-1 items-start gap-5 lg:grid-cols-2 lg:gap-8">
+          <div className="min-w-0 rounded-3xl border border-slate-800 bg-slate-900/60 p-4 sm:p-6">
+            <h2 className="text-xl font-bold text-white sm:text-2xl">What a subscription unlocks</h2>
+            <p className="mt-1 text-sm text-slate-300">
+              Every active monthly subscription includes all three upgrades, starting at{" "}
+              <strong className="text-sky-300">{formatCurrency(SUBSCRIPTION_TIERS[0])}/month</strong>.
             </p>
 
-            <div className="space-y-4">
-              <div className="flex items-start gap-3 rounded-xl border border-slate-800 bg-slate-950/40 p-4">
-                <Server className="w-5 h-5 text-sky-400 mt-0.5" />
-                <div>
-                  <p className="text-white font-medium">Hosting and uptime</p>
-                  <p className="text-sm text-slate-400">Reliable infrastructure for daily use.</p>
-                </div>
-              </div>
-              <div className="flex items-start gap-3 rounded-xl border border-slate-800 bg-slate-950/40 p-4">
-                <ImageUp aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 text-indigo-400" />
-                <div>
-                  <p className="text-white font-medium">Masteries screenshot imports</p>
-                  <p className="text-sm text-slate-400">
-                    Importing screenshots requires an <strong className="font-semibold text-slate-200">active personal monthly subscription</strong> at any tier.
-                    New one-time donations do not unlock imports.
-                  </p>
-                  <p className="mt-1 text-sm text-slate-400">
-                    You can still edit and save your mastery setups manually for free.
-                  </p>
-                </div>
-              </div>
-              <div className="flex items-start gap-3 rounded-xl border border-slate-800 bg-slate-950/40 p-4">
-                <Sparkles className="w-5 h-5 text-indigo-400 mt-0.5" />
-                <div>
-                  <p className="text-white font-medium">Roster Coverage upgrade ideas</p>
-                  <p className="text-sm text-slate-400">
-                    Find the rank-ups, awakenings and new champions that fill the most gaps in My Roster.
-                    The overview stays free. Unlock personalized ideas with an active subscription,
-                    a personal donation this calendar month or €10 in lifetime personal donations.
-                  </p>
-                </div>
-              </div>
-              <div className="flex items-start gap-3 rounded-xl border border-slate-800 bg-slate-950/40 p-4">
-                <Crown className="w-5 h-5 text-amber-400 mt-0.5" />
-                <div>
-                  <p className="text-white font-medium">Supporter role on Discord</p>
-                  <p className="text-sm text-slate-400">Get a special role on the CereBro server as a thank-you.</p>
-                </div>
-              </div>
-              <div className="flex items-start gap-3 rounded-xl border border-slate-800 bg-slate-950/40 p-4">
-                <ImageUp aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 text-indigo-400" />
-                <div>
-                  <p className="text-white font-medium">Alliance defender screenshot import</p>
-                  <p className="text-sm text-slate-400">
-                    Planners and officers can try defender screenshot import for one free war per alliance. To keep importing in future wars, meet the shared <strong className="font-semibold text-slate-200">{formatCurrency(allianceScreenshotUnlock.thresholdMinor / 100, 2)} monthly support goal</strong>. Contributions linked to alliance members count toward the goal.
-                  </p>
-                  <p className="mt-1 text-sm text-slate-400">
-                    One-time donations count in a rolling {allianceScreenshotUnlock.windowDays}-day window. Each monthly plan counts once at its latest paid amount while active or for {allianceScreenshotUnlock.windowDays} days after that payment.
-                  </p>
-                  <p className="mt-1 text-sm text-slate-400">
-                    Before contributing, sign in and select a game profile that belongs to the alliance.
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            <p className="text-xs text-slate-500 mt-4">
-              More perks for supporters are in the works — stay tuned.
+            <table className="mt-4 w-full table-fixed text-left text-xs leading-snug [overflow-wrap:anywhere] sm:text-sm">
+              <caption className="sr-only">Free and monthly personal benefits</caption>
+              <thead>
+                <tr>
+                  <th scope="col" className="w-[36%] py-2 font-medium text-slate-400">Feature</th>
+                  <th scope="col" className="w-[28%] py-2 font-medium text-slate-300">Free</th>
+                  <th scope="col" className="rounded-t-xl bg-sky-500/15 px-2 py-2 text-sky-200 sm:px-3">Monthly</th>
+                </tr>
+              </thead>
+              <tbody className="text-slate-300">
+                {[
+                  ["Roster & relic screenshots", `${freeScreenshotLimit} per month`, "Unlimited"],
+                  ["Masteries", "Edit and save manually", "Screenshot imports"],
+                  ["Roster Coverage", "Overview", "Personal upgrade ideas"],
+                ].map(([feature, free, monthly]) => (
+                  <tr key={feature} className="border-t border-slate-800 last:[&>td:last-child]:rounded-b-xl">
+                    <th scope="row" className="py-3 pr-1 font-medium text-white">{feature}</th>
+                    <td className="py-3 pr-1">{free}</td>
+                    <td className="bg-sky-500/10 px-2 py-3 font-semibold text-sky-200 sm:px-3">{monthly}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <p className="mt-2 text-xs leading-relaxed text-slate-400">
+              Roster and relic screenshots share one allowance across the web and Discord.
             </p>
 
-            {/* Leaderboard */}
-            {topSupporters.length > 0 && (
-              <div className="mt-8 border-t border-slate-800/70 pt-6">
-                <p className="text-xs uppercase tracking-[0.15em] text-slate-500 font-semibold mb-4">
-                  All-time Top Supporters
+            <p className="mt-3 flex items-start gap-2 text-sm text-slate-300">
+              <Crown aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
+              Both payment options include the Supporter role on the CereBro Discord server when signed in.
+            </p>
+            {gracePeriod && (
+              <details className="mt-3 text-sm text-slate-300">
+                <summary className="cursor-pointer font-medium text-sky-300">Already donated?</summary>
+                <p className="mt-1">
+                  If your personal payment succeeded before {gracePeriod.cutoff} (Prague time),
+                  you keep unlimited roster and relic screenshots and Masteries screenshot imports through {gracePeriod.through}.
                 </p>
-                <div className="space-y-2">
-                  {topSupporters.map((s) => {
-                    const rankStyles = [
-                      { ring: "border-amber-400/40 bg-amber-400/10", label: "text-amber-300", bar: "from-amber-500 to-amber-300", track: "bg-amber-900/30", Icon: Crown },
-                      { ring: "border-slate-400/30 bg-slate-400/8", label: "text-slate-300", bar: "from-slate-500 to-slate-300", track: "bg-slate-800/40", Icon: Trophy },
-                      { ring: "border-orange-500/30 bg-orange-500/8", label: "text-orange-300", bar: "from-orange-600 to-orange-400", track: "bg-orange-900/30", Icon: Award },
-                    ][s.rank - 1];
-
-                    if (!rankStyles) return null;
-
-                    const maxMinor = topSupporters[0].totalMinor;
-                    const fillPct = Math.round((s.totalMinor / maxMinor) * 100);
-
-                    return (
-                      <div
-                        key={s.rank}
-                        className={`flex items-center gap-3 rounded-xl border ${rankStyles.ring} px-4 py-2.5`}
-                      >
-                        <rankStyles.Icon className={`w-4 h-4 shrink-0 ${rankStyles.label}`} />
-                        <span className="flex-1 text-sm font-medium text-white truncate min-w-0">{s.name}</span>
-                        {/* Relative mini-bar */}
-                        <div className={`w-20 h-2 rounded-sm ${rankStyles.track} overflow-hidden shrink-0`}>
-                          <div
-                            className={`h-full rounded-sm bg-gradient-to-r ${rankStyles.bar} transition-all duration-500`}
-                            style={{ width: `${fillPct}%` }}
-                          />
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
+              </details>
             )}
+
+            <section className="mt-5 border-t border-slate-800 pt-4 text-sm text-slate-300">
+              <h3 className="flex items-center gap-2 text-base font-semibold text-white">
+                <Users aria-hidden="true" className="h-5 w-5 shrink-0 text-indigo-300" />
+                Alliance goal · {allianceGoal} in a rolling {windowDays}-day window
+              </h3>
+              <p className="mt-2">
+                While the goal is met, <strong className="text-white">every member</strong> gets unlimited roster and relic screenshots.
+                Planners and officers can also import defender screenshots after the alliance’s one free war.
+              </p>
+              <p className="mt-2">The alliance goal does not unlock Masteries imports or personal Coverage ideas.</p>
+              <p className="mt-2">Sign in and select a profile in your alliance before checkout to count your contribution.</p>
+              <details className="mt-2">
+                <summary className="cursor-pointer font-medium text-indigo-300">How contributions count</summary>
+                <p className="mt-1">
+                  One-time donations count for {windowDays} days.
+                  Each subscription counts once at its latest paid amount while active or for {windowDays} days after that payment.
+                </p>
+              </details>
+            </section>
           </div>
 
           {/* Right: subscriber thank-you card OR donation form */}
@@ -389,7 +367,7 @@ export default function SupportPageClient({
                 }
               `}</style>
               <div
-                className="rounded-3xl border border-amber-500/25 bg-slate-900/60 p-8 backdrop-blur-sm relative overflow-hidden"
+                className="rounded-3xl border border-amber-500/25 bg-slate-900/60 p-4 sm:p-6 lg:row-span-2 backdrop-blur-sm relative overflow-hidden"
                 style={{ animation: "supporter-card-glow 3s ease-in-out infinite" }}
               >
                 <div className="absolute inset-0 bg-gradient-to-br from-amber-950/30 via-slate-900/80 to-slate-900/90 rounded-3xl" />
@@ -405,13 +383,20 @@ export default function SupportPageClient({
                       <Heart className="w-3 h-3 fill-amber-500/40" />
                       CereBro Supporter
                     </div>
-                    <span className="flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/25 text-[10px] text-emerald-400 font-semibold uppercase tracking-wider">
-                      <span
-                        className="w-1.5 h-1.5 rounded-full bg-emerald-400"
-                        style={{ animation: "active-dot 2s ease-in-out infinite" }}
-                      />
-                      Active
-                    </span>
+                    {subscriptionStatus === "active" ? (
+                      <span className="flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/25 text-[10px] text-emerald-400 font-semibold uppercase tracking-wider">
+                        <span
+                          className="w-1.5 h-1.5 rounded-full bg-emerald-400"
+                          style={{ animation: "active-dot 2s ease-in-out infinite" }}
+                        />
+                        Active
+                      </span>
+                    ) : (
+                      <span className="text-sm text-amber-300">
+                        {subscriptionStatus === "past_due" ? "Payment past due"
+                          : subscriptionStatus === "trialing" ? "Trial" : "Payment unconfirmed"}
+                      </span>
+                    )}
                   </div>
 
                   {/* Heading */}
@@ -480,11 +465,11 @@ export default function SupportPageClient({
 
                   {showGiveMore && (
                     <form onSubmit={handleSubmit} className="space-y-4 pt-2 border-t border-slate-800">
-                      <p className="text-sm font-medium text-slate-300">Amount ({CURRENCY})</p>
+                      <p className="text-sm text-slate-300">{oneTimeBenefits}</p>
+                      <label htmlFor="donation-amount-extra" className="block text-sm font-medium text-slate-300">Amount ({CURRENCY})</label>
                       <div className="flex flex-wrap gap-2">
                         {SUGGESTED_AMOUNTS.map((suggestedAmount) => {
                           const isActive = parseAmount(amount) === suggestedAmount;
-                          const isCrazy = suggestedAmount === 100;
                           return (
                             <button
                               key={suggestedAmount}
@@ -492,9 +477,7 @@ export default function SupportPageClient({
                               aria-pressed={isActive}
                               onClick={() => { setAmount(String(suggestedAmount)); setError(null); }}
                               className={`rounded-full px-4 py-1.5 text-sm font-medium transition-colors ${
-                                isCrazy
-                                  ? isActive ? "bg-rose-500 text-white ring-1 ring-rose-400/50" : "bg-slate-800 text-rose-300 border border-rose-500/30 hover:bg-rose-900/40 hover:text-rose-200"
-                                  : isActive ? "bg-sky-500 text-white" : "bg-slate-800 text-slate-300 hover:bg-slate-700 hover:text-white"
+                                isActive ? "bg-sky-500 text-white" : "bg-slate-800 text-slate-300 hover:bg-slate-700 hover:text-white"
                               }`}
                             >
                               {formatCurrency(suggestedAmount)}
@@ -512,14 +495,13 @@ export default function SupportPageClient({
                           value={amount}
                           onChange={(e) => setAmount(e.target.value)}
                           placeholder="10"
-                          className="w-full bg-transparent py-3 text-white border-0 focus:outline-none"
+                          className="min-w-0 w-full bg-transparent py-3 text-white border-0 focus:outline-none"
                         />
                       </div>
                       {formattedOneTimePreview ? (
                         <p className="text-sm text-slate-400">
                           You are about to donate{" "}
                           <span className="text-white font-medium">{formattedOneTimePreview}</span>
-                          {parseAmount(amount) === 100 && <span className="text-rose-400"> — are you crazy?!</span>}
                         </p>
                       ) : (
                         <p className="text-sm text-amber-400">Please enter a valid amount.</p>
@@ -570,11 +552,12 @@ export default function SupportPageClient({
               </div>
             </>
           ) : (
-            <div className="rounded-3xl border border-sky-500/30 bg-slate-900/60 p-8 backdrop-blur-sm">
+            <div className="rounded-3xl border border-sky-500/30 bg-slate-900/60 p-4 sm:p-6 lg:row-span-2 backdrop-blur-sm">
               {/* Mode toggle */}
               <div className="flex rounded-xl bg-slate-950/60 border border-slate-800 p-1 mb-6">
                 <button
                   type="button"
+                  aria-pressed={mode === "subscription"}
                   onClick={() => handleModeSwitch("subscription")}
                   className={`flex-1 rounded-lg py-2 text-sm font-semibold transition-colors ${
                     mode === "subscription"
@@ -586,6 +569,7 @@ export default function SupportPageClient({
                 </button>
                 <button
                   type="button"
+                  aria-pressed={mode === "payment"}
                   onClick={() => handleModeSwitch("payment")}
                   className={`flex-1 rounded-lg py-2 text-sm font-semibold transition-colors ${
                     mode === "payment"
@@ -597,14 +581,14 @@ export default function SupportPageClient({
                 </button>
               </div>
 
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-sky-500/10 border border-sky-500/20 text-sky-300 text-xs font-semibold uppercase tracking-wider mb-5">
-                <Heart className="w-3 h-3 fill-sky-500/40" />
-                {mode === "subscription" ? "Monthly Subscription" : "One-time Donation"}
-              </div>
-
-              <h2 className="text-2xl font-bold text-white mb-2">
-                {mode === "subscription" ? "Choose your plan" : "Choose your amount"}
+              <h2 className="text-xl font-bold text-white sm:text-2xl">
+                {mode === "subscription" ? "Choose your monthly amount" : "Choose your amount"}
               </h2>
+              <p aria-live="polite" className="mt-1 mb-5 text-sm text-slate-300">
+                {mode === "subscription"
+                  ? "All tiers include the same personal benefits. Your payment also counts toward your alliance goal."
+                  : oneTimeBenefits}
+              </p>
 
               {!isLoggedIn && (
                 <div className="mb-6 p-4 rounded-2xl border border-amber-500/30 bg-amber-500/5 text-amber-200 text-sm">
@@ -615,9 +599,8 @@ export default function SupportPageClient({
                     <div>
                       <p className="font-bold text-amber-300 mb-1">Not signed in</p>
                       <p className="text-amber-200/80 leading-relaxed mb-3">
-                        Sign in before checkout to get the <strong>Supporter role</strong> on Discord
-                        {mode === "subscription" && " and unlock Masteries screenshot imports"}.
-                        You can still donate without signing in.
+                        Sign in before checkout to receive {mode === "subscription" ? "your subscription benefits" : "personal Coverage ideas"} and
+                        the Discord Supporter role. Guest payments do not count toward your account or alliance.
                       </p>
                       <form action={signInAction}>
                         <button
@@ -653,9 +636,6 @@ export default function SupportPageClient({
                             }`}
                           >
                             <span className="text-sm font-semibold">{formatCurrency(tier)}/mo</span>
-                            <span className={`text-[11px] leading-tight ${isActive ? "text-sky-100/80" : "text-slate-500"}`}>
-                              {TIER_TAGLINES[tier]}
-                            </span>
                           </button>
                         );
                       })}
@@ -674,7 +654,6 @@ export default function SupportPageClient({
                     <div className="flex flex-wrap gap-2">
                       {SUGGESTED_AMOUNTS.map((suggestedAmount) => {
                         const isActive = parseAmount(amount) === suggestedAmount;
-                        const isCrazy = suggestedAmount === 100;
                         return (
                           <button
                             key={suggestedAmount}
@@ -683,13 +662,7 @@ export default function SupportPageClient({
                             aria-label={`Donate ${formatCurrency(suggestedAmount)}`}
                             onClick={() => { setAmount(String(suggestedAmount)); setError(null); }}
                             className={`rounded-full px-4 py-1.5 text-sm font-medium transition-colors ${
-                              isCrazy
-                                ? isActive
-                                  ? "bg-rose-500 text-white ring-1 ring-rose-400/50"
-                                  : "bg-slate-800 text-rose-300 border border-rose-500/30 hover:bg-rose-900/40 hover:text-rose-200"
-                                : isActive
-                                  ? "bg-sky-500 text-white"
-                                  : "bg-slate-800 text-slate-300 hover:bg-slate-700 hover:text-white"
+                              isActive ? "bg-sky-500 text-white" : "bg-slate-800 text-slate-300 hover:bg-slate-700 hover:text-white"
                             }`}
                           >
                             {formatCurrency(suggestedAmount)}
@@ -707,16 +680,13 @@ export default function SupportPageClient({
                         value={amount}
                         onChange={(e) => setAmount(e.target.value)}
                         placeholder="10"
-                        className="w-full bg-transparent py-3 text-white border-0 focus:outline-none"
+                        className="min-w-0 w-full bg-transparent py-3 text-white border-0 focus:outline-none"
                       />
                     </div>
                     {formattedOneTimePreview ? (
                       <p className="text-sm text-slate-400">
                         You are about to donate{" "}
                         <span className="text-white font-medium">{formattedOneTimePreview}</span>
-                        {parseAmount(amount) === 100 && (
-                          <span className="text-rose-400"> — are you crazy?!</span>
-                        )}
                       </p>
                     ) : (
                       <p className="text-sm text-amber-400">Please enter a valid amount.</p>
@@ -812,6 +782,46 @@ export default function SupportPageClient({
                   </div>
                 </div>
               ) : null}
+            </div>
+          )}
+
+          {/* Leaderboard */}
+          {topSupporters.length > 0 && (
+            <div className="lg:col-start-1">
+              <p className="text-xs uppercase tracking-[0.15em] text-slate-500 font-semibold mb-4">
+                All-time Top Supporters
+              </p>
+              <div className="space-y-2">
+                {topSupporters.map((s) => {
+                  const rankStyles = [
+                    { ring: "border-amber-400/40 bg-amber-400/10", label: "text-amber-300", bar: "from-amber-500 to-amber-300", track: "bg-amber-900/30", Icon: Crown },
+                    { ring: "border-slate-400/30 bg-slate-400/8", label: "text-slate-300", bar: "from-slate-500 to-slate-300", track: "bg-slate-800/40", Icon: Trophy },
+                    { ring: "border-orange-500/30 bg-orange-500/8", label: "text-orange-300", bar: "from-orange-600 to-orange-400", track: "bg-orange-900/30", Icon: Award },
+                  ][s.rank - 1];
+
+                  if (!rankStyles) return null;
+
+                  const maxMinor = topSupporters[0].totalMinor;
+                  const fillPct = Math.round((s.totalMinor / maxMinor) * 100);
+
+                  return (
+                    <div
+                      key={s.rank}
+                      className={`flex items-center gap-3 rounded-xl border ${rankStyles.ring} px-4 py-2.5`}
+                    >
+                      <rankStyles.Icon className={`w-4 h-4 shrink-0 ${rankStyles.label}`} />
+                      <span className="flex-1 text-sm font-medium text-white truncate min-w-0">{s.name}</span>
+                      {/* Relative mini-bar */}
+                      <div className={`w-20 h-2 rounded-sm ${rankStyles.track} overflow-hidden shrink-0`}>
+                        <div
+                          className={`h-full rounded-sm bg-gradient-to-r ${rankStyles.bar} transition-all duration-500`}
+                          style={{ width: `${fillPct}%` }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           )}
         </section>

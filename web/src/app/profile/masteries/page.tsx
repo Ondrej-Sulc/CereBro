@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { getUserPlayerWithAlliance } from "@/lib/auth-helpers";
 import { listMasteryPresets } from "@/lib/masteries/storage";
-import { getMasteryImportAccess } from "@cerebro/core/services/rosterScreenshotQuotaService";
+import { getPersonalScreenshotAccess } from "@cerebro/core/services/rosterScreenshotQuotaService";
 import { prisma } from "@/lib/prisma";
 import { MasteryWorkspace } from "./mastery-workspace";
 
@@ -18,7 +18,7 @@ export default async function MasteriesPage() {
   if (!player) redirect("/api/auth/discord-login?redirectTo=/profile/masteries");
   const [presets, access] = await Promise.all([
     listMasteryPresets(player.id),
-    getMasteryImportAccess(prisma, { playerId: player.id, botUserId: player.botUserId, discordId: player.discordId }),
+    getPersonalScreenshotAccess(prisma, { playerId: player.id, botUserId: player.botUserId, discordId: player.discordId }),
   ]);
   return (
     <div className="mx-auto max-w-[1080px] px-3 pb-6 sm:px-6 lg:px-8">

@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   ALLIANCE_UNLOCK_THRESHOLD_MINOR,
   FREE_SCREENSHOT_MONTHLY_LIMIT,
-  PERSONAL_LIFETIME_UNLOCK_THRESHOLD_MINOR,
-  getMasteryImportAccess,
+  formatDiscordQuotaExceededMessage,
+  getPersonalScreenshotAccess,
   getRosterScreenshotQuota,
 } from "./rosterScreenshotQuotaService.js";
 
@@ -138,12 +138,12 @@ function createPrismaFake({
   } as never;
 }
 
-const now = new Date(2026, 4, 13, 12);
-const currentMonth = new Date(2026, 4, 5, 12);
-const previousMonth = new Date(2026, 3, 25, 12);
+const now = new Date(2027, 4, 13, 12);
+const currentMonth = new Date(2027, 4, 5, 12);
+const previousMonth = new Date(2027, 3, 25, 12);
 const actor = { playerId: "player-1", botUserId: "bot-1", discordId: "discord-1", allianceId: "alliance-1" };
 
-describe("mastery screenshot access", () => {
+describe("personal access for roster and mastery screenshots", () => {
   const during = new Date("2027-01-02T10:00:00Z");
   const expiry = new Date("2027-03-26T23:00:00Z");
   const previous = {
@@ -155,27 +155,27 @@ describe("mastery screenshot access", () => {
 
   it("includes even a small prior contribution until the fixed deadline, regardless of later donations", async () => {
     const prisma = createPrismaFake({ donations: [previous, recent] });
-    expect(await getMasteryImportAccess(prisma, actor, new Date(+expiry - 1)))
+    expect(await getPersonalScreenshotAccess(prisma, actor, new Date(+expiry - 1)))
       .toEqual({ kind: "grace", expiresAt: expiry.toISOString() });
-    expect(await getMasteryImportAccess(prisma, actor, expiry)).toEqual({ kind: "locked" });
-    expect(await getMasteryImportAccess(createPrismaFake({ donations: [recent] }), actor, during))
+    expect(await getPersonalScreenshotAccess(prisma, actor, expiry)).toEqual({ kind: "locked" });
+    expect(await getPersonalScreenshotAccess(createPrismaFake({ donations: [recent] }), actor, during))
       .toEqual({ kind: "locked" });
   });
 
   it("prioritizes an active paid subscription across linked profiles and keeps it after expiry", async () => {
     const prisma = createPrismaFake({ donations: [previous, { ...subscription, discordId: null, botUserId: actor.botUserId }] });
     for (const date of [during, expiry]) {
-      expect(await getMasteryImportAccess(prisma, actor, date)).toEqual({ kind: "subscription" });
+      expect(await getPersonalScreenshotAccess(prisma, actor, date)).toEqual({ kind: "subscription" });
     }
   });
 
   it.each(["past_due", "trialing", "canceled", "unpaid", null])("does not grant subscriber access for %s", async status => {
     const donation = { ...subscription, stripeSubscriptionStatus: status };
-    expect(await getMasteryImportAccess(createPrismaFake({ donations: [donation] }), actor, during))
+    expect(await getPersonalScreenshotAccess(createPrismaFake({ donations: [donation] }), actor, during))
       .toEqual({ kind: "locked" });
     const prior = createPrismaFake({ donations: [{ ...donation, createdAt: previous.createdAt }] });
-    expect((await getMasteryImportAccess(prior, actor, during)).kind).toBe("grace");
-    expect((await getMasteryImportAccess(prior, actor, expiry)).kind).toBe("locked");
+    expect((await getPersonalScreenshotAccess(prior, actor, during)).kind).toBe("grace");
+    expect((await getPersonalScreenshotAccess(prior, actor, expiry)).kind).toBe("locked");
   });
 
   it("rejects unlinked, failed and incomplete payments and ignores alliance access", async () => {
@@ -187,8 +187,8 @@ describe("mastery screenshot access", () => {
       ],
       playerAlliance: { ally: actor.allianceId },
     });
-    expect(await getMasteryImportAccess(prisma, actor, during)).toEqual({ kind: "locked" });
-    expect(await getMasteryImportAccess(prisma, {}, during)).toEqual({ kind: "locked" });
+    expect(await getPersonalScreenshotAccess(prisma, actor, during)).toEqual({ kind: "locked" });
+    expect(await getPersonalScreenshotAccess(prisma, {}, during)).toEqual({ kind: "locked" });
   });
 });
 
@@ -259,7 +259,7 @@ describe("roster screenshot quota", () => {
     expect(quota.used + quota.requested).toBe(FREE_SCREENSHOT_MONTHLY_LIMIT);
   });
 
-  it("bypasses the limit for a current-month personal supporter", async () => {
+  it("keeps the free limit for a new one-time payment and describes both unlocks on Discord", async () => {
     const quota = await getRosterScreenshotQuota(actor, 5, {
       now,
       prisma: createPrismaFake({
@@ -268,45 +268,47 @@ describe("roster screenshot quota", () => {
       }),
     });
 
-    expect(quota.allowed).toBe(true);
-    expect(quota.unlimitedReason).toBe("personal_supporter");
+    expect(quota.allowed).toBe(false);
+    expect(quota.unlimitedReason).toBeUndefined();
+    const message = formatDiscordQuotaExceededMessage(quota);
+    expect(message).toContain("active monthly subscription");
+    expect(message).toContain("€25");
+    expect(message).not.toMatch(/lifetime|donate any/i);
   });
 
-  it("bypasses the limit for at least 10 EUR lifetime personal donations", async () => {
+  it("does not grant unlimited uploads for new contributions totaling €10", async () => {
     const quota = await getRosterScreenshotQuota(actor, 5, {
       now,
       prisma: createPrismaFake({
         uploadEvents: [{ fileCount: 5, createdAt: currentMonth, actorPlayerId: actor.playerId }],
         donations: [
           { id: "donation-1", amountMinor: 400, status: "succeeded", createdAt: previousMonth, playerId: actor.playerId },
-          { id: "donation-2", amountMinor: PERSONAL_LIFETIME_UNLOCK_THRESHOLD_MINOR - 400, status: "succeeded", createdAt: previousMonth, discordId: actor.discordId },
+          { id: "donation-2", amountMinor: 600, status: "succeeded", createdAt: previousMonth, discordId: actor.discordId },
         ],
       }),
     });
 
-    expect(quota.allowed).toBe(true);
-    expect(quota.unlimitedReason).toBe("personal_lifetime_supporter");
-    expect(quota.personalLifetimeMinor).toBe(PERSONAL_LIFETIME_UNLOCK_THRESHOLD_MINOR);
+    expect(quota.allowed).toBe(false);
+    expect(quota.unlimitedReason).toBeUndefined();
   });
 
-  it.each(["active", "trialing", "past_due"])("recognizes a personal %s subscription before this month's renewal", async subscriptionStatus => {
+  it("recognizes an active personal subscription before this month's renewal", async () => {
     const quota = await getRosterScreenshotQuota(actor, 14, {
       now,
       prisma: createPrismaFake({
         donations: [{
           id: "subscription-initial-payment", amountMinor: 500, status: "succeeded",
           createdAt: previousMonth, discordId: actor.discordId,
-          stripeSubscriptionId: "sub_personal", stripeSubscriptionStatus: subscriptionStatus,
+          stripeSubscriptionId: "sub_personal", stripeSubscriptionStatus: "active",
         }],
       }),
     });
 
     expect(quota.allowed).toBe(true);
     expect(quota.unlimitedReason).toBe("personal_supporter");
-    expect(quota.personalLifetimeMinor).toBe(500);
   });
 
-  it.each(["canceled", "unpaid", "incomplete", "incomplete_expired", "paused"])("does not unlock an old subscription with status %s below the lifetime threshold", async subscriptionStatus => {
+  it.each(["trialing", "past_due", "canceled", "unpaid", "incomplete", "incomplete_expired", "paused"])("does not grant personal access for subscription status %s", async subscriptionStatus => {
     const quota = await getRosterScreenshotQuota(actor, 14, {
       now,
       prisma: createPrismaFake({ donations: [{
@@ -363,19 +365,31 @@ describe("roster screenshot quota", () => {
     expect(quota.unlimitedReason).toBe("personal_supporter");
   });
 
-  it("does not bypass the limit for less than 10 EUR lifetime personal donations without current-month support", async () => {
-    const quota = await getRosterScreenshotQuota(actor, 1, {
-      now,
-      prisma: createPrismaFake({
-        uploadEvents: [{ fileCount: 5, createdAt: currentMonth, actorPlayerId: actor.playerId }],
-        donations: [
-          { id: "donation-1", amountMinor: PERSONAL_LIFETIME_UNLOCK_THRESHOLD_MINOR - 1, status: "succeeded", createdAt: previousMonth, playerId: actor.playerId },
-        ],
-      }),
+  it.each([true, false])("ends grace without removing the free allowance (webRoster=%s)", async webRoster => {
+    const before = new Date("2027-03-26T22:59:59Z");
+    const end = new Date("2027-03-26T23:00:00Z");
+    const prisma = createPrismaFake({
+      donations: [{ id: "prior", amountMinor: 1000, status: "succeeded", createdAt: new Date("2026-12-20"), discordId: actor.discordId }],
     });
+    expect(await getRosterScreenshotQuota(actor, 6, { now: before, prisma, webRoster }))
+      .toMatchObject({ allowed: true, unlimitedReason: "personal_grace", graceExpiresAt: end.toISOString() });
+    expect(await getRosterScreenshotQuota(actor, 6, { now: end, prisma, webRoster }))
+      .toMatchObject({ allowed: false, remaining: 5, unlimitedReason: undefined, graceExpiresAt: undefined });
+  });
 
-    expect(quota.allowed).toBe(false);
-    expect(quota.personalLifetimeMinor).toBe(PERSONAL_LIFETIME_UNLOCK_THRESHOLD_MINOR - 1);
+  it("keeps alliance access across grace expiry without granting personal mastery imports", async () => {
+    const prisma = createPrismaFake({
+      playerAlliance: { donor: actor.allianceId },
+      donations: [
+        { id: "prior", amountMinor: 500, status: "succeeded", createdAt: new Date("2026-11-01"), botUserId: actor.botUserId },
+        { id: "funding", amountMinor: 2500, status: "succeeded", createdAt: new Date("2027-03-19"), playerId: "donor" },
+      ],
+    });
+    for (const date of ["2027-03-26", "2027-03-28"]) {
+      expect(await getRosterScreenshotQuota(actor, 10, { now: new Date(date), prisma }))
+        .toMatchObject({ allowed: true, unlimitedReason: "alliance_unlocked", graceExpiresAt: undefined });
+    }
+    expect(await getPersonalScreenshotAccess(prisma, actor, new Date("2027-03-28"))).toEqual({ kind: "locked" });
   });
 
   it("bypasses the limit when current alliance donations reach the unlock threshold", async () => {
@@ -416,7 +430,7 @@ describe("roster screenshot quota", () => {
       prisma: createPrismaFake({
         uploadEvents: [{ fileCount: 5, createdAt: currentMonth, actorPlayerId: actor.playerId }],
         playerAlliance: { donor1: "alliance-1" },
-        donations: [{ id: "donation-1", amountMinor: ALLIANCE_UNLOCK_THRESHOLD_MINOR, status: "succeeded", createdAt: new Date(2026, 2, 25, 12), playerId: "donor1" }],
+        donations: [{ id: "donation-1", amountMinor: ALLIANCE_UNLOCK_THRESHOLD_MINOR, status: "succeeded", createdAt: new Date(2027, 2, 25, 12), playerId: "donor1" }],
       }),
     });
 

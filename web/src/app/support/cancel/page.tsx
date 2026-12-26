@@ -24,7 +24,7 @@ export default async function SupportCancelPage({
           <div className="rounded-3xl border border-slate-700 bg-slate-900/60 p-8 md:p-10 text-center">
             <RotateCcw aria-hidden="true" className="w-12 h-12 text-slate-300 mx-auto mb-5" />
             <h1 className="text-3xl md:text-4xl font-extrabold text-white mb-4">
-              Donation cancelled
+              {roster ? "Checkout cancelled" : "Donation cancelled"}
             </h1>
             <p className="text-slate-300 text-lg max-w-xl mx-auto mb-8">
               {alliance

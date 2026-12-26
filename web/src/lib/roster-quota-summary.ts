@@ -1,17 +1,12 @@
-import {
-  PERSONAL_LIFETIME_UNLOCK_THRESHOLD_MINOR,
-  type RosterScreenshotQuotaResult,
-} from "@cerebro/core/services/rosterScreenshotQuotaService";
+import type { RosterScreenshotQuotaResult } from "@cerebro/core/services/rosterScreenshotQuotaService";
 import { checkoutPreviewOnly, supportTopUpMinor } from "./support-pricing";
 
-// Keep the price shown by the upload form and the charge validated at checkout identical.
-export function rosterLifetimeCheckoutMinor(personalLifetimeMinor: number): number | null {
-  return supportTopUpMinor(personalLifetimeMinor, PERSONAL_LIFETIME_UNLOCK_THRESHOLD_MINOR);
+// Only advertise the inline €5 plan when checkout supports that exact price.
+export function rosterSubscriptionCheckoutAvailable(): boolean {
+  return supportTopUpMinor(0, 500) === 500;
 }
 
 export function rosterQuotaSummary(quota: RosterScreenshotQuotaResult) {
-  // Only expose progress toward the goal. Higher totals and other members' support stay private.
-  const personalLifetimeMinor = Math.min(quota.personalLifetimeMinor, PERSONAL_LIFETIME_UNLOCK_THRESHOLD_MINOR);
   return {
     limit: quota.limit,
     used: quota.used,
@@ -19,9 +14,8 @@ export function rosterQuotaSummary(quota: RosterScreenshotQuotaResult) {
     resetAt: quota.resetAt,
     supportUrl: quota.supportUrl,
     unlimitedReason: quota.unlimitedReason,
-    personalLifetimeMinor,
-    lifetimeThresholdMinor: PERSONAL_LIFETIME_UNLOCK_THRESHOLD_MINOR,
+    graceExpiresAt: quota.graceExpiresAt,
     checkoutPreviewOnly: checkoutPreviewOnly(),
-    lifetimeCheckoutMinor: quota.unlimitedReason ? null : rosterLifetimeCheckoutMinor(personalLifetimeMinor),
+    subscriptionCheckoutAvailable: !quota.unlimitedReason && rosterSubscriptionCheckoutAvailable(),
   };
 }

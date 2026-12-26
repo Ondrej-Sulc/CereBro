@@ -21,7 +21,7 @@ import { Progress } from "@/components/ui/progress";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import axios from "axios";
 import Link from "next/link";
-import { RosterScreenshotLimit, trackRosterUpload, type CheckoutMode } from "./roster-screenshot-limit";
+import { RosterScreenshotLimit, trackRosterUpload, unlimitedUploadOptions } from "./roster-screenshot-limit";
 import { reportClientError } from "@/lib/observability/client";
 import { getRosterUpdateErrorState } from "@/lib/roster-update-errors";
 import {
@@ -41,11 +41,26 @@ export interface RosterScreenshotQuotaSummary {
     remaining: number;
     resetAt: string;
     supportUrl: string;
-    personalLifetimeMinor?: number;
-    lifetimeThresholdMinor?: number;
-    lifetimeCheckoutMinor?: number | null;
     checkoutPreviewOnly?: boolean;
-    unlimitedReason?: "personal_supporter" | "personal_lifetime_supporter" | "alliance_unlocked";
+    subscriptionCheckoutAvailable?: boolean;
+    unlimitedReason?: "personal_supporter" | "personal_grace" | "alliance_unlocked";
+    graceExpiresAt?: string;
+}
+
+function unlimitedUploadMessage({ unlimitedReason, graceExpiresAt }: RosterScreenshotQuotaSummary) {
+    switch (unlimitedReason) {
+        case "personal_supporter":
+            return "Your active personal subscription includes unlimited roster screenshots.";
+        case "alliance_unlocked":
+            return "Your alliance reached €25 in support over the last 30 days, unlocking unlimited roster screenshots for all members.";
+        case "personal_grace": {
+            // The deadline is the first instant outside the grace period, at midnight in Prague.
+            const through = graceExpiresAt && new Date(Date.parse(graceExpiresAt) - 1)
+                .toLocaleDateString("en-US", { dateStyle: "long", timeZone: "Europe/Prague" });
+            const duration = through ? `through ${through} (Prague time)` : "during the grace period";
+            return `Thanks for supporting CereBro! You have unlimited uploads ${duration}. To keep them after that, you’ll need ${unlimitedUploadOptions}.`;
+        }
+    }
 }
 
 interface RosterUpdateFormProps {
@@ -80,11 +95,11 @@ export function RosterUpdateForm({ targetPlayerId, compact = false, quota: initi
     const [latest, setLatest] = useState<{
         initialQuota: RosterScreenshotQuotaSummary | null;
         quota: RosterScreenshotQuotaSummary;
-        checkout?: CheckoutMode;
+        checkout: boolean;
     } | null>(null);
     const quota = latest?.initialQuota === initialQuota ? latest.quota : initialQuota;
-    const updateQuota = useCallback((quota: RosterScreenshotQuotaSummary, checkout?: CheckoutMode) => {
-        setLatest({ initialQuota, quota, checkout: quota.unlimitedReason ? checkout : undefined });
+    const updateQuota = useCallback((quota: RosterScreenshotQuotaSummary, checkout = false) => {
+        setLatest({ initialQuota, quota, checkout: checkout && quota.unlimitedReason === "personal_supporter" });
     }, [initialQuota]);
 
     const [mode, setMode] = useState<"stats-view" | "grid-view">("stats-view");
@@ -312,7 +327,7 @@ export function RosterUpdateForm({ targetPlayerId, compact = false, quota: initi
             // Clear files on success
             if (data.count > 0) {
                 if (latest?.initialQuota === initialQuota && latest.checkout) {
-                    trackRosterUpload("rosterScreenshotUploadResumed", files.length, latest.quota.remaining, !!targetPlayerId, latest.checkout);
+                    trackRosterUpload("rosterScreenshotUploadResumed", files.length, latest.quota.remaining, !!targetPlayerId);
                 }
                 setLatest(null);
                 clearFiles();
@@ -349,27 +364,20 @@ export function RosterUpdateForm({ targetPlayerId, compact = false, quota: initi
             <AlertDescription>
                 {quota.unlimitedReason ? (
                     <p className="mt-1 text-sm text-sky-200/80">
-                        {quota.unlimitedReason === "alliance_unlocked"
-                            ? "Your alliance has unlocked roster screenshot uploads from support in the last 30 days."
-                            : quota.unlimitedReason === "personal_lifetime_supporter"
-                                ? "Your lifetime support unlocks roster screenshot uploads."
-                                : "Your supporter status unlocks roster screenshot uploads."}
+                        {unlimitedUploadMessage(quota)}
                     </p>
                 ) : (
                     <div className="mt-1 space-y-1 text-sm text-sky-200/80">
                         <p>
-                            You have used {quota.used}/{quota.limit} screenshots this month, with {quota.remaining} remaining.
+                            You’ve used {quota.used} of {quota.limit} free screenshots this month, with {quota.remaining} left.
+                            {quota.resetAt && <> Your allowance resets on <LocalDate value={quota.resetAt} />.</>}
                         </p>
                         <p>
-                            Resets{quota.resetAt && <> on <LocalDate value={quota.resetAt} /></>}.
-                            {quota.checkoutPreviewOnly ? " Live screenshot checkout is disabled on beta." : (
-                                <>
-                                    {" "}
-                                    <Link href={quota.supportUrl} target="_blank" rel="noopener noreferrer" className="font-semibold underline underline-offset-4">
-                                        Support CereBro
-                                    </Link>
-                                    {" "}A contribution unlocks uploads this month. €10 in lifetime support unlocks them permanently. Alliance members can also share the €25 support goal.
-                                </>
+                            Unlimited uploads require {unlimitedUploadOptions}.{" "}
+                            {quota.checkoutPreviewOnly ? "Live screenshot checkout is disabled on beta." : (
+                                <Link href={quota.supportUrl} target="_blank" rel="noopener noreferrer" className="font-semibold underline underline-offset-4">
+                                    View support options
+                                </Link>
                             )}
                         </p>
                     </div>

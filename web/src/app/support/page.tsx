@@ -5,10 +5,13 @@ import { getMonthlyTargetMinor, getCurrentMonthCoveredMinor } from "@/lib/suppor
 import { listTopSupporters } from "@/lib/support-donations";
 import {
   ALLIANCE_SUPPORT_UNLOCK_WINDOW_DAYS,
+  ACTIVE_SUPPORT_SUBSCRIPTION_STATUSES,
   ALLIANCE_UNLOCK_THRESHOLD_MINOR,
+  FREE_SCREENSHOT_MONTHLY_LIMIT,
+  PERSONAL_LIFETIME_UNLOCK_THRESHOLD_MINOR,
+  SCREENSHOT_SUPPORT_CUTOFF,
+  SCREENSHOT_GRACE_END,
 } from "@cerebro/core/services/rosterScreenshotQuotaService";
-
-const ACTIVE_SUBSCRIPTION_STATUSES = ["active", "trialing", "past_due"];
 
 export default async function SupportPage() {
   const session = await auth();
@@ -19,6 +22,7 @@ export default async function SupportPage() {
       ? prisma.supportDonation.findMany({
           where: { discordId, stripeCustomerId: { not: null } },
           select: {
+            status: true,
             stripeCustomerId: true,
             stripeSubscriptionId: true,
             stripeSubscriptionStatus: true,
@@ -35,13 +39,17 @@ export default async function SupportPage() {
   ]);
 
   const stripeCustomerDonation = stripeCustomerDonations?.[0] ?? null;
-  const activeSubscriptionDonation =
-    stripeCustomerDonations?.find(
-      (donation) =>
-        !!donation.stripeSubscriptionId &&
-        !!donation.stripeSubscriptionStatus &&
-        ACTIVE_SUBSCRIPTION_STATUSES.includes(donation.stripeSubscriptionStatus),
-    ) ?? null;
+  // Keep billing controls for unresolved payments, but only label a paid plan active.
+  const plans = stripeCustomerDonations?.filter(donation =>
+    donation.stripeSubscriptionId &&
+    ACTIVE_SUPPORT_SUBSCRIPTION_STATUSES.some(status => status === donation.stripeSubscriptionStatus),
+  );
+  const activeSubscriptionDonation = plans?.find(donation =>
+    donation.status === "succeeded" && donation.stripeSubscriptionStatus === "active",
+  ) ?? plans?.[0];
+  const planStatus = activeSubscriptionDonation?.stripeSubscriptionStatus === "active" &&
+    activeSubscriptionDonation.status !== "succeeded"
+    ? "unconfirmed" : activeSubscriptionDonation?.stripeSubscriptionStatus;
 
   const currentUserName =
     activeSubscriptionDonation?.player?.ingameName ??
@@ -57,16 +65,32 @@ export default async function SupportPage() {
       ? (topSupporters.find((s) => s.name === currentUserName)?.rank ?? null)
       : null;
 
+  const now = new Date();
+  const gracePeriod = now >= SCREENSHOT_SUPPORT_CUTOFF && now < SCREENSHOT_GRACE_END
+    ? {
+        cutoff: SCREENSHOT_SUPPORT_CUTOFF.toLocaleString("en-GB", {
+          timeZone: "Europe/Prague", dateStyle: "medium", timeStyle: "short",
+        }),
+        through: new Date(SCREENSHOT_GRACE_END.getTime() - 1).toLocaleDateString("en-GB", {
+          timeZone: "Europe/Prague", dateStyle: "medium",
+        }),
+      }
+    : null;
+
   return (
     <SupportPageClient
       isLoggedIn={!!session?.user}
-      stripeCustomerId={stripeCustomerDonation?.stripeCustomerId ?? null}
+      stripeCustomerId={activeSubscriptionDonation?.stripeCustomerId ?? stripeCustomerDonation?.stripeCustomerId ?? null}
       coveredMinor={coveredMinor}
       targetMinor={targetMinor}
       topSupporters={topSupporters}
       subscriptionTierMinor={subscriptionTierMinor}
       supporterRank={supporterRank}
       currentUserName={currentUserName}
+      subscriptionStatus={planStatus ?? null}
+      freeScreenshotLimit={FREE_SCREENSHOT_MONTHLY_LIMIT}
+      coverageLifetimeMinor={PERSONAL_LIFETIME_UNLOCK_THRESHOLD_MINOR}
+      gracePeriod={gracePeriod}
       allianceScreenshotUnlock={{
         thresholdMinor: ALLIANCE_UNLOCK_THRESHOLD_MINOR,
         windowDays: ALLIANCE_SUPPORT_UNLOCK_WINDOW_DAYS,

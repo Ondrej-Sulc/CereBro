@@ -8,7 +8,7 @@ import { MasteryTree } from "./mastery-tree";
 import { rankChange, symbols } from "./mastery-import-comparison";
 import { MASTERIES, type Mastery } from "@/lib/masteries/catalog";
 import type { MasteryPreset } from "@/lib/masteries/types";
-import type { MasteryImportAccess } from "@cerebro/core/services/rosterScreenshotQuotaService";
+import type { PersonalScreenshotAccess } from "@cerebro/core/services/rosterScreenshotQuotaService";
 import controls from "./mastery-controls.module.css";
 import styles from "./mastery-import.module.css";
 
@@ -19,7 +19,7 @@ export type ImportContext = {
   drafts?: Partial<Record<number, { name: string; draft: Pick<MasteryPreset, "ranks"> }>>;
   apply: (ranks: Ranks, destination: number, defense?: boolean) => boolean;
 };
-type Props = ImportContext & { playerId: string; access: MasteryImportAccess };
+type Props = ImportContext & { playerId: string; access: PersonalScreenshotAccess };
 type Detection = { slot?: number; isDefense?: boolean };
 type Review = { tree: Mastery["tree"]; nodes: Mastery[]; preview: string; tabPoints?: number };
 type ScanProgress = { index: number; total: number; preview: string; trees: Mastery["tree"][] };

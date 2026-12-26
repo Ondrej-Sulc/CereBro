@@ -69,13 +69,19 @@ describe.skipIf(!process.env.SUPPORT_TEST_DATABASE_URL)("signed roster payments 
       method: "POST", headers: { "stripe-signature": signature }, body: payload,
     }));
   }
-  async function quota() {
-    const response = await readQuota(new NextRequest("https://cerebro.example/api/profile/roster/quota"));
-    expect(response.status).toBe(200);
-    return response.json();
+  async function quota(now = "2027-01-15T12:00:00Z") {
+    // Keep signed deliveries on the real clock while testing the fixed donor grace period.
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date(now) });
+    try {
+      const response = await readQuota(new NextRequest("https://cerebro.example/api/profile/roster/quota"));
+      expect(response.status).toBe(200);
+      return await response.json();
+    } finally {
+      vi.useRealTimers();
+    }
   }
 
-  it("only grants access on settlement and preserves it across duplicate and out-of-order webhooks", async () => {
+  it("settles a legacy one-time checkout once without granting personal uploads", async () => {
     const pending = () => deliver("checkout.session.completed", { ...session, payment_status: "unpaid" });
     const confirmed = (signature?: string) =>
       deliver("checkout.session.async_payment_succeeded", { ...session, payment_status: "paid" }, signature);
@@ -83,7 +89,7 @@ describe.skipIf(!process.env.SUPPORT_TEST_DATABASE_URL)("signed roster payments 
     expect(await prisma.supportDonation.count({ where })).toBe(0);
 
     expect((await pending()).status).toBe(200);
-    const donation = await prisma.supportDonation.findUniqueOrThrow({ where });
+    const donation = await prisma.supportDonation.update({ where, data: { createdAt: new Date("2027-01-10T12:00:00Z") } });
     const jobs = () => prisma.botJob.count({ where: { type: "ASSIGN_SUPPORTER_ROLE", referenceId: donation.id } });
     expect(donation.status).toBe("pending");
     expect((await quota()).unlimitedReason).toBeUndefined();
@@ -92,23 +98,29 @@ describe.skipIf(!process.env.SUPPORT_TEST_DATABASE_URL)("signed roster payments 
 
     expect((await confirmed()).status).toBe(200);
     expect((await confirmed()).status).toBe(200);
-    expect(await quota()).toMatchObject({ personalLifetimeMinor: 1000, unlimitedReason: "personal_supporter" });
+    expect((await quota()).unlimitedReason).toBeUndefined();
     expect(await jobs()).toBe(1);
     expect((await pending()).status).toBe(200);
     expect(await prisma.supportDonation.findUnique({ where })).toMatchObject({ id: donation.id, status: "succeeded" });
-    expect((await quota()).unlimitedReason).toBe("personal_supporter");
+    expect((await quota()).unlimitedReason).toBeUndefined();
     expect(await jobs()).toBe(1);
     expect(capture).toHaveBeenCalledExactlyOnceWith(
       "support_webhook_completed", { source: "roster_screenshots", mode: "payment" }, { distinctId: session.metadata.userId },
     );
   });
 
+  it("limits a previous donor's access to the fixed grace period", async () => {
+    expect((await deliver("checkout.session.completed", { ...session, payment_status: "paid" })).status).toBe(200);
+    await prisma.supportDonation.update({ where, data: { createdAt: new Date("2026-12-26T14:47:59Z") } });
+    expect((await quota()).unlimitedReason).toBe("personal_grace");
+    expect((await quota("2027-03-26T23:00:00Z")).unlimitedReason).toBeUndefined();
+  });
+
   it.each(["paid", "unpaid"])("preserves cancellation after an initially %s checkout confirms again", async payment_status => {
     const subscription = `sub_${id}`;
     const checkout = { ...session, payment_status, mode: "subscription", amount_total: 500, subscription };
     expect((await deliver("checkout.session.completed", checkout)).status).toBe(200);
-    // Let the calendar-month benefit expire so only the subscription could grant access.
-    await prisma.supportDonation.update({ where, data: { createdAt: new Date("2020-01-01T00:00:00Z") } });
+    await prisma.supportDonation.update({ where, data: { createdAt: new Date("2027-01-10T12:00:00Z") } });
     expect((await quota()).unlimitedReason).toBe(payment_status === "paid" ? "personal_supporter" : undefined);
     expect((await deliver("customer.subscription.deleted", { id: subscription, status: "canceled" })).status).toBe(200);
     expect((await quota()).unlimitedReason).toBeUndefined();
