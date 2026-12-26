@@ -6,6 +6,7 @@ import {
   Ellipsis, ListRestart, LockKeyhole, Pencil, ShieldCheck, Trash2, Undo2, X,
 } from "lucide-react";
 import * as Menu from "@radix-ui/react-dropdown-menu";
+import * as AlertDialog from "@radix-ui/react-alert-dialog";
 import controls from "./mastery-controls.module.css";
 import { MASTERIES } from "@/lib/masteries/catalog";
 import { editMasteryRank, type MasteryDraft } from "@/lib/masteries/paths";
@@ -27,6 +28,48 @@ type Props = {
   initialPresets: MasteryPreset[];
   renderImport?: (context: ImportContext) => ReactNode;
 };
+
+function RefundDialog({ proposal, confirm, close, focusUndo }: {
+  proposal: MasteryDraft;
+  confirm: () => void;
+  close: () => void;
+  focusUndo: () => void;
+}) {
+  const trigger = useRef<HTMLElement | null>(null);
+  if (!proposal.removal) return null;
+  const { before, id, refunded } = proposal.removal;
+  const root = MASTERIES.find(node => node.id === id)!;
+  const dependents = MASTERIES.filter(node => node.id !== id && before[node.id] !== proposal.ranks[node.id]);
+  return <AlertDialog.Root open onOpenChange={open => { if (!open) close(); }}>
+    <AlertDialog.Portal>
+      <AlertDialog.Overlay className={styles.backdrop} />
+      <AlertDialog.Content className={styles.refund} data-tree={root.tree}
+        onOpenAutoFocus={() => { trigger.current = document.activeElement as HTMLElement; }}
+        onCloseAutoFocus={event => {
+          event.preventDefault();
+          // The decrement button becomes disabled at rank zero.
+          if (trigger.current?.matches(":disabled")) focusUndo();
+          else trigger.current?.focus({ preventScroll: true });
+        }}>
+        <AlertDialog.Title>Reset {root.name}?</AlertDialog.Title>
+        <AlertDialog.Description>
+          {dependents.length === 1 ? "One dependent mastery will" : dependents.length + " dependent masteries will"} also reset to zero in this draft.
+        </AlertDialog.Description>
+        <ul aria-label="Ranks to reset">
+          {[root, ...dependents].map(node => <li key={node.id}>
+            <span className={styles.symbol} aria-hidden="true" style={{ maskImage: "url(/masteries/" + node.id + ".svg)" }} />
+            {node.name}
+            <span className={styles.change}>{before[node.id]} <ArrowRight size={14} aria-label="to" /> 0</span>
+          </li>)}
+        </ul>
+        <footer>
+          <AlertDialog.Cancel className={controls.control}>Cancel</AlertDialog.Cancel>
+          <AlertDialog.Action className={controls.primary} onClick={confirm}>Refund {refunded} points</AlertDialog.Action>
+        </footer>
+      </AlertDialog.Content>
+    </AlertDialog.Portal>
+  </AlertDialog.Root>;
+}
 
 function Comparison({ base, target, presets, onCompare, close }: {
   presets: MasteryPreset[];
@@ -124,7 +167,12 @@ function ProfileEditor({ playerId, playerName, initialPresets, renderImport }: P
   const [slot, setSlot] = useState(initialPresets[0]?.slot ?? 1);
   const [name, setName] = useState(initialPresets[0]?.name ?? defaultName(1));
   const [isDefense, setIsDefense] = useState(initialPresets[0]?.isDefense ?? false);
-  const [{ ranks, allocation }, setDraft] = useState<MasteryDraft>({ ranks: initialPresets[0]?.ranks ?? {} });
+  const [draft, setDraft] = useState<MasteryDraft>({ ranks: initialPresets[0]?.ranks ?? {} });
+  const [proposal, setProposal] = useState<MasteryDraft>();
+  const { ranks, allocation, removal } = draft;
+  const undo = removal ?? allocation;
+  const undoLabel = removal ? "Undo path removal" : "Undo path allocation";
+  const undoButton = useRef<HTMLButtonElement>(null);
   const [node, setNode] = useState(MASTERIES[0]);
   const [compareId, setCompareId] = useState("");
   const [pending, setPending] = useState(false);
@@ -181,7 +229,10 @@ function ProfileEditor({ playerId, playerName, initialPresets, renderImport }: P
     focusNameOnClose.current = true;
   }
   function setRank(id: string, value: number | undefined) {
-    setDraft(current => editMasteryRank(current, id, value));
+    const next = editMasteryRank(draft, id, value);
+    if (next === draft) return;
+    if (next.removal) setProposal(next);
+    else setDraft(next);
   }
   async function persist(remove = false) {
     if (pending) return;
@@ -324,15 +375,17 @@ function ProfileEditor({ playerId, playerName, initialPresets, renderImport }: P
       <footer className={styles.saveBar}>
         <div role="status">
           <strong>{total} {total === 1 ? "point" : "points"} <small>· {recorded}/{MASTERIES.length} recorded</small></strong>
-          <p>{pending ? "Updating…" : allocation
+          <p>{pending ? "Updating…" : removal ? removal.refunded + " points refunded" : allocation
             ? allocation.added + (allocation.added === 1 ? " prerequisite added" : " prerequisites added")
             : dirty ? "Unsaved changes" : updated ? "Saved " + updated : "Save at any time"}</p>
         </div>
-        {allocation && <button className={styles.undo} title="Undo path allocation" aria-label="Undo path allocation"
-          onClick={() => setDraft({ ranks: allocation.before })}><Undo2 size={17} /> Undo</button>}
+        {undo && <button ref={undoButton} className={styles.undo} title={undoLabel} aria-label={undoLabel}
+          onClick={() => setDraft({ ranks: undo.before })}><Undo2 size={17} /> Undo</button>}
         <button className={controls.primary} disabled={!dirty} onClick={() => persist()}><Check size={17} /> Save setup</button>
         {error && <p role="alert" className={styles.error}>{error}</p>}
       </footer>
     </fieldset>
+    {proposal && <RefundDialog proposal={proposal} confirm={() => setDraft(proposal)} close={() => setProposal(undefined)}
+      focusUndo={() => undoButton.current?.focus({ preventScroll: true })} />}
   </div>;
 }

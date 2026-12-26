@@ -6,9 +6,9 @@
   font-size: 14px;
   font-variant-numeric: tabular-nums;
 }
-.editor [data-tree="Offense"] { --accent: #ffa382; }
-.editor [data-tree="Defense"] { --accent: #82ceff; }
-.editor [data-tree="Proficiencies"] { --accent: #7be8bd; }
+.editor [data-tree="Offense"], .refund[data-tree="Offense"] { --accent: #ffa382; }
+.editor [data-tree="Defense"], .refund[data-tree="Defense"] { --accent: #82ceff; }
+.editor [data-tree="Proficiencies"], .refund[data-tree="Proficiencies"] { --accent: #7be8bd; }
 .editor :is(input, select) { color-scheme: dark; }
 .editor :is(button, select):enabled { cursor: pointer; }
 .editor :is(input, select, button, summary) { scroll-margin-block: 84px 104px; }
@@ -143,6 +143,40 @@ label.picker { position: relative; padding-inline: 0; }
 .menu svg { width: 17px; height: 17px; flex: none; }
 .menu [role=separator] { margin: 4px; background: #293951; height: 1px; }
 .danger { color: #ffa8ae; }
+.backdrop { position: fixed; inset: 0; z-index: 100; background: #01040cd9; backdrop-filter: blur(4px); }
+.refund {
+  position: fixed;
+  z-index: 101;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: min(440px, 94vw);
+  max-height: 92dvh;
+  display: flex;
+  flex-direction: column;
+  padding: clamp(16px, 4vw, 22px);
+  border: 1px solid #354766;
+  border-radius: 18px;
+  background: #091224;
+  color: #eef4ff;
+  font-size: 14px;
+  line-height: 1.45;
+}
+.refund h2 { font-size: 20px; font-weight: 650; letter-spacing: -.025em; }
+.refund p { margin-top: 6px; color: #b8c8de; }
+.refund ul { margin-block: 16px; overflow-y: auto; overscroll-behavior: contain; border-block: 1px solid #293951; }
+.refund li, .change, .refund footer { display: flex; align-items: center; gap: 10px; }
+.refund li { padding-block: 10px; font-weight: 550; }
+.refund li + li { border-top: 1px solid #1b2940; }
+.symbol { width: 21px; height: 21px; flex: none; background: var(--accent); mask: center / contain no-repeat; }
+.change { margin-left: auto; color: #c8d7ec; font-variant-numeric: tabular-nums; }
+.change svg { color: #8096b5; }
+.refund footer { justify-content: flex-end; flex-wrap: wrap; }
+.refund button { cursor: pointer; }
+.refund button:focus-visible { outline: 2px solid #becbff; outline-offset: 2px; }
+@media (max-width: 520px) {
+  .refund footer button:last-child { flex: 1; }
+}
 .line { min-height: 42px; flex-wrap: wrap; }
 .line p, .saveBar p, .note { font-size: 12px; color: var(--muted); }
 .editor input::placeholder { color: #8e9fbb; font-size: 14px; }

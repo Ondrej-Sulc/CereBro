@@ -57,3 +57,44 @@ describe("Manual mastery increases", () => {
     expect(editMasteryRank(draft, "precision", undefined).ranks).toEqual({});
   });
 });
+
+describe("Manual mastery removals", () => {
+  it.each([
+    ["pierce", { pierce: 2, "lesser-precision": 1, precision: 5, "lesser-cruelty": 1, cruelty: 4 },
+      { strength: 1, "greater-strength": 1, courage: 3, vitality: 1 }, 13],
+    ["willpower", { willpower: 1, coagulate: 2, suture: 1, inequity: 3, resonate: 2 },
+      { vitality: 2, "collar-tech": 4, parry: 1 }, 9],
+    ["limber", { limber: 1, stupefy: 3, dexterity: 1, petrify: 2, pacify: 3 },
+      { parry: 3, wisdom: 1, strength: 2 }, 10],
+  ] as const)("refunds %s and every invested branch below it in one edit", (id, affected, untouched, refunded) => {
+    const before = Object.freeze({ ...affected, ...untouched });
+    const draft = editMasteryRank({ ranks: before }, id, 0);
+    const cleared = Object.fromEntries(Object.keys(affected).map(key => [key, 0]));
+    expect(draft.ranks).toStrictEqual({ ...untouched, ...cleared });
+    expect(draft.removal).toMatchObject({ id, before, refunded });
+  });
+
+  it("finds descendants across zero and unknown ranks without filling in missing entries", () => {
+    const before = { vitality: 1, "block-proficiency": 0, "stand-your-ground": 4, recovery: 2 };
+    const draft = editMasteryRank({ ranks: before }, "vitality", 0);
+    expect(draft.ranks).toStrictEqual({ vitality: 0, "block-proficiency": 0, "stand-your-ground": 0, recovery: 0 });
+    expect(draft.removal?.refunded).toBe(7);
+  });
+
+  it("keeps dependents when a prerequisite still has points or is marked unknown", () => {
+    const draft = { ranks: { limber: 2, dexterity: 3 } };
+    const lowered = editMasteryRank(draft, "limber", 1);
+    expect(lowered.ranks).toStrictEqual({ limber: 1, dexterity: 3 });
+    expect(lowered.removal).toBeUndefined();
+    const unknown = editMasteryRank(draft, "limber", undefined);
+    expect(unknown.ranks).toStrictEqual({ dexterity: 3 });
+    expect(unknown.removal).toBeUndefined();
+  });
+
+  it("skips confirmation when no invested dependent would change", () => {
+    const draft = { ranks: { despair: 2, "deep-wounds": 0, dexterity: 1 } };
+    expect(editMasteryRank(draft, "deep-wounds", 0)).toBe(draft);
+    expect(editMasteryRank(draft, "despair", 0).removal).toBeUndefined();
+    expect(editMasteryRank(draft, "dexterity", 0).removal).toBeUndefined();
+  });
+});

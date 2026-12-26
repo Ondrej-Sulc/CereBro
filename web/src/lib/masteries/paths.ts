@@ -50,7 +50,15 @@ type Ranks = MasteryPreset["ranks"];
 export type MasteryDraft = {
   ranks: Ranks;
   allocation?: { id: string; before: Ranks; added: number };
+  removal?: { id: string; before: Ranks; refunded: number };
 };
+
+function dependsOn(child: string, ancestor: string) {
+  for (let parent = parentById.get(child); parent; parent = parentById.get(parent)) {
+    if (parent === ancestor) return true;
+  }
+  return false;
+}
 
 // Only manual increases spend points on the path. Imports can be partial.
 export function editMasteryRank(draft: MasteryDraft, id: string, value: number | undefined): MasteryDraft {
@@ -59,6 +67,19 @@ export function editMasteryRank(draft: MasteryDraft, id: string, value: number |
   const next = { ...ranks };
   if (value == null) delete next[id];
   else next[id] = value;
+
+  // An unknown rank is not a request to refund points. Follow the catalog
+  // through gaps in partial imports without creating ranks for missing nodes.
+  if (value === 0 && ranks[id] > 0) {
+    let refunded = ranks[id];
+    for (const [child, rank] of Object.entries(ranks)) {
+      if (rank > 0 && dependsOn(child, id)) {
+        next[child] = 0;
+        refunded += rank;
+      }
+    }
+    if (refunded > ranks[id]) return { ranks: next, removal: { id, before: ranks, refunded } };
+  }
 
   if (value && value > (ranks[id] ?? 0)) {
     let added = 0;

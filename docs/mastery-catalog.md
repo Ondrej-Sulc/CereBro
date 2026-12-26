@@ -12,7 +12,11 @@ Each player profile has three numbered slots. Saving a new setup uses the select
 
 ## Visual editor
 
-The tree uses the builder’s grid positions and three frame styles. The 33 visible paths come from the game screenshots linked below. Raising a rank manually adds one point to each missing or zero prerequisite along the connected path. Undo reverses the whole edit, including further adjustments to the same mastery. Decreasing a rank leaves other ranks alone. Screenshot imports preserve the reviewed values. A path lights up when both endpoints have points. Independent nodes remain visible and editable. Tree and preset totals count recorded points only.
+The tree uses the builder’s grid positions and three frame styles. The 33 visible paths come from the game screenshots linked below. A path lights up when both endpoints have points. Independent nodes remain visible and editable. Tree and preset totals count recorded points only.
+
+Raising a rank manually adds one point to each missing or zero prerequisite along the connected path. Undo reverses the whole allocation, including further adjustments to the same mastery.
+
+Reducing an invested mastery to zero prompts for confirmation if any dependent masteries have points. The refund includes the selected mastery and all invested descendants. Undo restores those ranks together before another rank edit or save. Partial decreases and marking a rank unknown leave other ranks alone. Screenshot imports preserve the reviewed values.
 
 Select a node or use search to jump to it. On a focused node, arrow keys move the selection, numbers set an exact rank, and plus or minus adjusts it. The rank menu can also restore an unknown value. For zero or unknown ranks, the effect text previews rank 1. Summaries use the same local snapshot as the catalog.
 

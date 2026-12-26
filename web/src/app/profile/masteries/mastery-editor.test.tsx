@@ -74,6 +74,59 @@ function request(index = 0) {
   return { method: init?.method, body: JSON.parse(String(init?.body)) };
 }
 
+async function respondToRefund(text: string) {
+  const action = [...document.querySelectorAll<HTMLButtonElement>('[role="alertdialog"] button')]
+    .find(el => el.textContent === text);
+  if (!action) throw new Error("Missing refund action " + text);
+  await act(async () => action.click());
+}
+
+it("previews the complete refund, cancels cleanly and can undo the entire cascade", async () => {
+  await render([{ ...preset, ranks: {
+    strength: 1, "greater-strength": 1, courage: 3, pierce: 2, "lesser-precision": 1, precision: 5, "lesser-cruelty": 2,
+  } }]);
+  await click("Pierce · 2/3");
+  await click("Decrease Pierce");
+  expect(document.querySelector('[role="alertdialog"]')).toBeNull();
+  expect(field("Pierce rank").value).toBe("1");
+  await click("Decrease Pierce");
+  const prompt = document.querySelector('[role="alertdialog"]')!;
+  expect(prompt.textContent).toContain("3 dependent masteries");
+  expect(prompt.querySelectorAll("li")).toHaveLength(4);
+  expect(prompt.textContent).toContain("Precision");
+  expect(prompt.textContent).not.toContain("Courage");
+  expect(prompt.textContent).toContain("Refund 9 points");
+  expect(field("Pierce rank").value).toBe("1");
+  await respondToRefund("Cancel");
+  expect(button("Offense").textContent).toContain("14 pts");
+  await edit("Pierce rank", "0");
+  await respondToRefund("Refund 9 points");
+  expect(button("Offense").textContent).toContain("5 pts");
+  expect(button("Precision · 0/5")).toBeDefined();
+  expect(button("Courage · 3/3")).toBeDefined();
+  expect(container.textContent).toContain("9 points refunded");
+  await click("Undo path removal");
+  expect(field("Pierce rank").value).toBe("1");
+  expect(button("Precision · 5/5")).toBeDefined();
+  expect(button("Offense").textContent).toContain("14 pts");
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it("confirms keyboard refunds and saves only the cleared branch, leaving unknown nodes absent", async () => {
+  await render();
+  await act(async () => {
+    button("Strength · 1/9").dispatchEvent(new KeyboardEvent("keydown", { key: "0", bubbles: true }));
+  });
+  await respondToRefund("Refund 3 points");
+  expect(button("Greater Strength · Unknown")).toBeDefined();
+  expect(fetch).not.toHaveBeenCalled();
+  const saved = { ...preset, ranks: { strength: 0, pierce: 0, courage: 0 } };
+  vi.mocked(fetch).mockResolvedValueOnce(Response.json({ preset: saved, presets: [saved] }));
+  await click("Save setup");
+  expect(request().body.ranks).toEqual(saved.ranks);
+  expect(container.querySelector('[aria-label="Undo path removal"]')).toBeNull();
+});
+
 it("creates a sparse preset, distinguishes zero from unknown and caps rank steps", async () => {
   await render([]);
   expect(field("Strength rank").value).toBe("");
