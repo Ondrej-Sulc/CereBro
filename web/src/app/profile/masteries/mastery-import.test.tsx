@@ -52,7 +52,7 @@ async function set(name: string, value: string) {
 
 it("only offers a support link to locked players", async () => {
   await render(false);
-  expect(host.querySelector('a[href="/support"]')?.textContent).toContain("Personal supporter");
+  expect(host.querySelector('a[href="/support"]')?.getAttribute("aria-label")).toContain("Personal supporter");
   expect(host.querySelector("button,input")).toBeNull();
   expect(fetch).not.toHaveBeenCalled();
 });

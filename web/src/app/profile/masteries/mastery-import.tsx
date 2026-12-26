@@ -2,10 +2,11 @@
 
 import { useEffect, useRef, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
-import { ArrowUpRight, Check, ChevronRight, ImagePlus, LockKeyhole, ScanLine, X } from "lucide-react";
+import { ArrowUpRight, Check, ImagePlus, LockKeyhole, ScanLine, X } from "lucide-react";
 import Link from "next/link";
 import Image from "next/image";
 import { MASTERIES, type Mastery } from "@/lib/masteries/catalog";
+import controls from "./mastery-controls.module.css";
 import styles from "./mastery-import.module.css";
 
 type Ranks = Record<string, number>;
@@ -14,10 +15,9 @@ type Review = { tree: Mastery["tree"]; nodes: Mastery[]; preview: string };
 const formats = ["image/jpeg", "image/png", "image/webp"];
 
 export function MasteryImport({ playerId, unlocked, apply }: Props) {
-  if (!unlocked) return <Link className={styles.offer} href="/support" prefetch={false}>
-    <ScanLine size={19} />
-    <span>Import<span className={styles.fullLabel}> screenshots</span><small><LockKeyhole size={12} /> Personal supporter</small></span>
-    <ChevronRight size={16} />
+  if (!unlocked) return <Link className={controls.control} href="/support" prefetch={false}
+    aria-label="Import screenshots · Personal supporter" title="Import screenshots · Personal supporter">
+    <LockKeyhole size={16} /><span>Import<span className={styles.fullLabel}> screenshots</span></span>
   </Link>;
   return <Importer key={playerId} playerId={playerId} apply={apply} />;
 }
@@ -124,7 +124,7 @@ function Importer({ playerId, apply }: Omit<Props, "unlocked">) {
   }
 
   return <Dialog.Root open={open} onOpenChange={value => value ? setOpen(true) : dismiss()}>
-    <Dialog.Trigger className={styles.trigger} aria-label="Import screenshots"><ScanLine size={18} /> <span>Import<span className={styles.fullLabel}> screenshots</span></span></Dialog.Trigger>
+    <Dialog.Trigger className={controls.control} aria-label="Import screenshots"><ScanLine size={18} /> <span>Import<span className={styles.fullLabel}> screenshots</span></span></Dialog.Trigger>
     <Dialog.Portal>
       <Dialog.Overlay className={styles.overlay} />
       <Dialog.Content className={styles.panel}>
@@ -179,8 +179,8 @@ function Importer({ playerId, apply }: Omit<Props, "unlocked">) {
         </div>
         {!!reviews.length && <footer className={styles.footer}>
           <p>Changes stay in your draft until you save the preset.</p>
-          <button type="button" onClick={reset}>Start over</button>
-          <button type="button" disabled={!count} onClick={() => {
+          <button className={controls.control} type="button" onClick={reset}>Start over</button>
+          <button className={controls.primary} type="button" disabled={!count} onClick={() => {
             if (!session.current || session.current.controller.signal.aborted) return;
             apply(ranks);
             dismiss();

@@ -19,6 +19,7 @@ beforeEach(() => {
   document.body.append(container);
   root = createRoot(container);
   vi.stubGlobal("fetch", vi.fn());
+  vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
   vi.spyOn(window, "confirm").mockReturnValue(true);
 });
 
@@ -42,6 +43,14 @@ function button(name: string) {
 }
 async function click(name: string) {
   await act(async () => button(name).click());
+}
+async function menuAction(name: string) {
+  await act(async () => {
+    button("Preset actions").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  });
+  const item = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(el => el.textContent?.trim() === name);
+  if (!item) throw new Error("Missing action " + name);
+  await act(async () => item.click());
 }
 function field(name: string) {
   const el = container.querySelector<HTMLInputElement | HTMLSelectElement>('[aria-label="' + name + '"]');
@@ -90,11 +99,11 @@ it("searches across trees and applies changes without dropping hidden ranks", as
   await click("Proficiencies");
   expect(field("Search all masteries").value).toBe("");
   await click("Defense");
-  await click("Set unknowns to 0");
+  await menuAction("Set unknown Defense ranks to 0");
   expect(field("Vitality rank").value).toBe("0");
   await click("Willpower · 1/3");
   expect(field("Willpower rank").value).toBe("1");
-  await click("Rename preset");
+  await menuAction("Rename preset");
   await edit("Preset name", "War");
   vi.mocked(fetch).mockResolvedValueOnce(Response.json({ error: "Stale revision" }, { status: 409 }));
   await click("Save preset");
@@ -109,11 +118,12 @@ it("searches across trees and applies changes without dropping hidden ranks", as
 
 it("duplicates a preset independently and compares changes both ways", async () => {
   await render();
-  await click("Duplicate");
+  await menuAction("Duplicate");
   await edit("Preset name", "Defense build");
   await click("Increase Strength");
   await click("Courage · 0/3");
   await edit("Courage rank", "");
+  await menuAction("Compare presets");
   await edit("Compare with", preset.id);
   expect(container.textContent).toContain("1 changed · 2 comparable");
   expect(container.textContent).toContain("+1");
@@ -136,7 +146,7 @@ it("protects unsaved changes and isolates a different profile", async () => {
   await render();
   await click("Increase Strength");
   vi.mocked(window.confirm).mockReturnValue(false);
-  await click("New");
+  await menuAction("New preset");
   expect(field("Strength rank").value).toBe("2");
   expect(window.dispatchEvent(new Event("beforeunload", { cancelable: true }))).toBe(false);
   await render([], "second");
@@ -148,10 +158,10 @@ it("protects unsaved changes and isolates a different profile", async () => {
 it("deletes only the selected preset after confirmation", async () => {
   await render([preset, { ...preset, id: "p2", name: "Other" }]);
   vi.mocked(window.confirm).mockReturnValueOnce(false);
-  await click("Delete preset");
+  await menuAction("Delete preset");
   expect(fetch).not.toHaveBeenCalled();
   vi.mocked(fetch).mockResolvedValueOnce(Response.json({ ok: true }));
-  await click("Delete preset");
+  await menuAction("Delete preset");
   expect(request()).toEqual({ method: "DELETE", body: { id: preset.id, playerId: "active", revision: 3 } });
   expect(field("Saved presets").value).toBe("p2");
 });
@@ -175,14 +185,14 @@ it("shows the game tree, live point totals and effects without spending points o
   await click("Greater Strength · Unknown");
   expect(button("Save preset").disabled).toBe(true);
   expect(container.textContent).toContain("Rank 1 preview");
-  await click("Set Greater Strength to 9");
+  await edit("Greater Strength rank", "9");
   expect(button("Greater Strength · 9/9").getAttribute("data-state")).toBe("max");
   expect(container.querySelectorAll('line[data-active="true"]')).toHaveLength(2);
   expect(button("Offense").textContent).toContain("12 pts");
   expect(container.textContent).toContain("8% of base Attack");
   await click("Defense");
   expect(container.querySelectorAll("line[data-active]")).toHaveLength(12);
-  await click("Set Vitality to 1");
+  await edit("Vitality rank", "1");
   await click("Proficiencies");
   expect(container.querySelectorAll("line[data-active]")).toHaveLength(7);
   expect(container.querySelector('[role="status"]')?.textContent).toContain("13 points");
@@ -202,4 +212,6 @@ it("keeps the active mastery when zooming and supports keyboard navigation and r
   expect(field("Greater Strength rank").value).toBe("5");
   await key("Greater Strength · 5/9", "-");
   expect(field("Greater Strength rank").value).toBe("4");
+  await key("Pierce · 2/3", "3");
+  expect(field("Pierce rank").value).toBe("3");
 });

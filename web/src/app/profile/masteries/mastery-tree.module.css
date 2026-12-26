@@ -28,12 +28,12 @@
 }
 .trees button + button { border-left: 1px solid var(--line); }
 .trees button small { grid-column: 1/-1; color: var(--muted); font-weight: 500; font-size: 12px; }
-.trees button svg, .trees [aria-pressed=true] small { color: var(--accent); }
+.trees [aria-pressed=true] svg, .trees [aria-pressed=true] small { color: var(--accent); }
 .trees button:hover { background-color: #132039; }
 .trees [aria-pressed=true] {
   color: white;
   background: linear-gradient(0deg, color-mix(in srgb, var(--accent) 15%, transparent), transparent);
-  box-shadow: inset 0 -3px var(--accent);
+  box-shadow: inset 0 -2px var(--accent);
 }
 .board :is(button,input):focus-visible { outline-offset: -3px; }
 .map {
@@ -53,35 +53,22 @@
   mask: url(/masteries-bg.svg) center / cover;
   opacity: .43;
 }
-.toolbar, .search, .legend, .identity, .stepper, .stepper label, .scale, .results button {
+.toolbar, .identity, .stepper label, .results button {
   display: flex;
   align-items: center;
 }
-.toolbar { padding: 8px 14px 0; gap: 6px; }
-.search {
-  min-width: 0;
-  flex: 1;
-  max-width: 280px;
-  border: 1px solid #ffffff25;
-  background: #050b18ac;
-  border-radius: 9px;
-  padding: 0 10px;
-  color: #b3c5da;
-  gap: 8px;
-}
-.search input { font: inherit; font-size: 16px; height: 38px; width: 100%; min-width: 0; outline: none; background: transparent; color: white; }
+.toolbar { padding: 14px 16px 0; gap: 8px; }
+.toolbar .search { min-width: 0; flex: 1; max-width: 280px; }
+.search input { font: inherit; font-size: 16px; font-weight: 400; width: 100%; min-width: 0; outline: none; background: transparent; color: white; }
 .search input::-webkit-search-cancel-button { display: none; }
-.search:focus-within { border-color: var(--accent); }
-.toolbar button { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 9px; color: #d3def0; }
-.toolbar button:hover { color: white; background: #18243b; }
-.zoom { margin-left: auto; background: #050b18ac; border: 1px solid #ffffff25; }
+.zoom { margin-left: auto; }
 .results {
   position: absolute;
   z-index: 3;
-  top: 52px;
+  top: 64px;
   left: 12px;
   width: min(390px, 100% - 24px);
-  max-height: calc(100% - 60px);
+  max-height: calc(100% - 70px);
   overflow: auto;
   overscroll-behavior: contain;
   border: 1px solid #384861;
@@ -188,53 +175,40 @@
 .node[data-state=unknown] .badge, .node[data-state=zero] .badge { color: #bac6d8; }
 .node[data-state=max] .badge { color: #83ffad; border-color: #469964; }
 .node[aria-pressed=true] .badge { border-color: var(--accent); }
-.legend { justify-content: space-between; padding-inline: 16px; min-height: 42px; color: #bfcbdf; font-size: 12px; }
-.legend button { color: var(--accent); min-height: 42px; font-weight: 600; }
-.details { border-top: 1px solid var(--line); padding: 14px 16px; }
-.identity { gap: 10px; }
-.identity h2 { font-size: clamp(16px, 3vw, 20px); font-weight: 650; letter-spacing: -.025em; line-height: 1.15; }
-.stepper { flex: none; margin-left: auto; border: 1px solid #344562; border-radius: 10px; background: #101d33; }
-.stepper button { width: 42px; height: 42px; display: grid; place-items: center; color: var(--accent); border-radius: inherit; }
-.stepper label { position: relative; font-size: 16px; min-width: 60px; font-weight: 650; gap: 4px; justify-content: center; min-height: 42px; }
-.stepper small, .stepper svg { color: var(--muted); }
-.stepper button svg { color: inherit; }
-.stepper select { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; }
-.scale { gap: 4px; margin-top: 14px; }
-.scale button {
-  flex: 1;
-  font-size: 14px;
-  font-weight: 650;
-  min-height: 38px;
-  background: #14213a;
-  color: #b4c6de;
-  border: 1px solid #293a55;
-  border-radius: 7px;
+.details { border-top: 1px solid var(--line); padding: 18px 20px; }
+.identity { gap: 12px; }
+.identity h2 { font-size: clamp(16px, 3vw, 19px); font-weight: 650; letter-spacing: -.025em; line-height: 1.2; }
+.identity .stepper { flex: none; margin-left: auto; padding: 0; gap: 0; }
+.stepper button { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 8px; }
+.stepper button:enabled:hover { background: #20304a; }
+.stepper button:disabled { opacity: .4; }
+.stepper label {
+  position: relative; font-size: 16px; min-width: 68px; font-weight: 620;
+  gap: 5px; justify-content: center; height: 44px;
 }
-.scale button[data-invested=true] { background: color-mix(in srgb,var(--accent) 12%,#0a1325); color: var(--accent); }
-.scale button[aria-pressed=true] { background: var(--accent); border-color: var(--accent); color: #071123; }
-.scale button:hover, .stepper button:enabled:hover { box-shadow: inset 0 0 0 1px var(--accent); }
-.details p { color: #c4d2e7; font-size: 14px; margin-top: 12px; line-height: 1.5; }
-.details strong { color: var(--accent); font-weight: 600; }
+.stepper label::before {
+  content: ""; pointer-events: none; position: absolute; inset: 10px 0;
+  border-inline: 1px solid #30415a;
+}
+.stepper small { color: var(--muted); font-weight: 500; }
+.stepper select { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; }
+.details p { color: #b6c6dc; font-size: 14px; margin: 4px 180px 0 56px; line-height: 1.55; }
+.details strong { color: #ced9eb; font-weight: 600; }
 @media (min-width: 660px) {
   .trees button { display: flex; gap: 8px; }
   .trees button small { font-size: 14px; }
-  .details { display: grid; grid-template-columns: 1fr 1fr; gap: 0 24px; align-items: center; padding: 18px 22px; }
-  .scale { margin: 0; }
-  .details p { grid-column: 1 / -1; }
 }
-@media (max-width: 520px) {
-  .identity { --size: 34px; gap: 7px; }
-  .toolbar { padding-inline: 10px; }
-  .details { padding: 12px; }
-  .legend { padding-inline: 12px; }
+@media (max-width: 659px) {
+  .identity { --size: 34px; gap: 8px; }
+  .toolbar { padding: 10px 10px 0; }
+  .details { padding: 14px; }
+  .details p { margin: 12px 0 0; }
+  .stepper label { min-width: 64px; }
 }
 @media (max-width: 380px) {
   .trees button svg { width: 14px; }
   .trees button { column-gap: 3px; }
-  .stepper button { width: 35px; }
-  .stepper label { min-width: 50px; }
   .identity .token { display: none; }
-  .identity h2 { font-size: 15px; }
-  .scale { gap: 2px; }
-  .details { padding-inline: 8px; }
+  .identity h2 { font-size: 15px; overflow-wrap: anywhere; }
+  .details { padding-inline: 10px; }
 }

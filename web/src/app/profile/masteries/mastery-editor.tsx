@@ -3,8 +3,10 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   ArrowLeftRight, ArrowRight, Check, ChevronDown, Copy, GitCompareArrows,
-  LockKeyhole, Pencil, Plus, Trash2, X,
+  Ellipsis, Layers, ListRestart, LockKeyhole, Pencil, Plus, Trash2, X,
 } from "lucide-react";
+import * as Menu from "@radix-ui/react-dropdown-menu";
+import controls from "./mastery-controls.module.css";
 import { MASTERIES } from "@/lib/masteries/catalog";
 import type { MasteryPreset } from "@/lib/masteries/types";
 import { MasteryTree, trees } from "./mastery-tree";
@@ -21,7 +23,9 @@ type Props = {
   renderImport?: (apply: (ranks: Record<string, number>) => void) => ReactNode;
 };
 
-function Comparison({ base, target, close }: {
+function Comparison({ base, target, presets, onCompare, close }: {
+  presets: MasteryPreset[];
+  onCompare: (id: string) => void;
   base: MasteryPreset;
   target: Pick<MasteryPreset, "name" | "ranks">;
   close: () => void;
@@ -45,15 +49,21 @@ function Comparison({ base, target, close }: {
       </li>;
     })}</ul>;
   }
+  const picker = <label className={controls.control + " " + styles.picker}>
+    <select aria-label="Compare with" value={base.id} onChange={event => onCompare(event.target.value)}>
+      {presets.map(preset => <option key={preset.id} value={preset.id}>{preset.name}</option>)}
+    </select>
+    <ChevronDown size={16} />
+  </label>;
   return <section className={styles.compare} aria-label="Compare presets">
     <div className={styles.line}>
       <h2>Compare presets</h2>
-      <button className={styles.action} onClick={close}><X size={15} /> Close</button>
+      <button className={controls.control} onClick={close}><X size={15} /> Close</button>
     </div>
     <div className={styles.direction}>
-      <span>{from.name}</span>
-      <button aria-label="Reverse comparison" onClick={() => setReverse(!reverse)}><ArrowLeftRight size={18} /></button>
-      <span>{to.name}</span>
+      {reverse ? <span>{target.name}</span> : picker}
+      <button className={controls.control + " " + controls.square} aria-label="Reverse comparison" onClick={() => setReverse(!reverse)}><ArrowLeftRight size={18} /></button>
+      {reverse ? picker : <span>{target.name}</span>}
     </div>
     <div className={styles.line}>
       <p>{changed.length} changed · {known.length} comparable</p>
@@ -115,6 +125,7 @@ function ProfileEditor({ playerId, playerName, initialPresets, renderImport }: P
   const [renaming, setRenaming] = useState(false);
   const [error, setError] = useState("");
   const nameInput = useRef<HTMLInputElement>(null);
+  const focusNameOnClose = useRef(false);
   const saved = presets.find(preset => preset.id === selected);
   const compare = presets.find(preset => preset.id === compareId);
   const recorded = MASTERIES.filter(node => ranks[node.id] != null).length;
@@ -133,7 +144,7 @@ function ProfileEditor({ playerId, playerName, initialPresets, renderImport }: P
   function changePreset(id: string) {
     if (dirty && !window.confirm("Discard your unsaved mastery changes?")) return;
     open(presets.find(preset => preset.id === id));
-    if (!id) nameInput.current?.focus();
+    focusNameOnClose.current = !id;
   }
   function duplicate() {
     setRenaming(false);
@@ -141,7 +152,7 @@ function ProfileEditor({ playerId, playerName, initialPresets, renderImport }: P
     setName((name.trim().slice(0, 41) || "Preset") + " (copy)");
     setCompareId("");
     setError("");
-    requestAnimationFrame(() => nameInput.current?.select());
+    focusNameOnClose.current = true;
   }
   function setRank(id: string, value: number | undefined) {
     setRanks(current => {
@@ -195,6 +206,13 @@ function ProfileEditor({ playerId, playerName, initialPresets, renderImport }: P
     }
   }
 
+  const unknown = MASTERIES.filter(item => item.tree === node.tree && ranks[item.id] == null);
+  function fillZeros() {
+    if (window.confirm("Set all " + unknown.length + " unknown " + node.tree + " ranks to 0?")) {
+      setRanks(current => ({ ...current, ...Object.fromEntries(unknown.map(item => [item.id, 0])) }));
+    }
+  }
+
   const total = MASTERIES.reduce((sum, node) => sum + (ranks[node.id] ?? 0), 0);
   const updated = saved && new Date(saved.updatedAt).toLocaleDateString("en-US", {
     month: "short", day: "numeric", year: "numeric", timeZone: "UTC",
@@ -207,37 +225,21 @@ function ProfileEditor({ playerId, playerName, initialPresets, renderImport }: P
     </header>
     <fieldset disabled={pending} className={styles.workspace} aria-label="Mastery editor">
       <aside className={styles.presets}>
-        <div className={styles.line}>
-          {presets.length ? <label className={styles.presetPicker}>
-            <select aria-label="Saved presets" value={selected} onChange={e => changePreset(e.target.value)}>
-              {!saved && <option value="">New preset</option>}
-              {presets.map(preset => <option key={preset.id} value={preset.id}>{preset.name}</option>)}
-            </select>
-            <ChevronDown size={16} />
-          </label> : <strong>New preset</strong>}
-          {saved && <button className={styles.rename} aria-label={renaming ? "Cancel rename" : "Rename preset"}
-            aria-expanded={renaming} onClick={() => {
-              if (renaming) setName(saved.name);
-              else requestAnimationFrame(() => nameInput.current?.select());
-              setRenaming(!renaming);
-              setError("");
-            }}>{renaming ? <X size={16} /> : <Pencil size={15} />}</button>}
-          {presets.length > 0 && <button className={styles.action} onClick={() => changePreset("")}><Plus size={16} /> New</button>}
-        </div>
-        {(!saved || renaming) && <input ref={nameInput} className={styles.name} aria-label="Preset name" placeholder="Preset name, e.g. Questing"
-          maxLength={48} value={name} onChange={event => setName(event.target.value)} />}
-        {presets.length > 0 && <div className={styles.tools}>
-          {saved && <button className={styles.action} onClick={duplicate}><Copy size={15} /> Duplicate</button>}
-          <label className={styles.action} data-selected={!!compare}>
-            <GitCompareArrows size={16} /> Compare
-            <select aria-label="Compare with" value={compareId} onChange={e => setCompareId(e.target.value)}>
-              <option value="">Edit ranks</option>
-              {presets.map(preset => <option key={preset.id} value={preset.id}>
-                {preset.id === selected ? preset.name + " (saved)" : preset.name}
-              </option>)}
-            </select>
-          </label>
-          {saved && <button className={styles.trash} aria-label="Delete preset" onClick={() => persist(true)}><Trash2 size={16} /></button>}
+        {presets.length > 0 && <label className={controls.control + " " + styles.picker}>
+          <Layers size={17} />
+          <select aria-label="Saved presets" value={selected} onChange={e => changePreset(e.target.value)}>
+            {!saved && <option value="">New preset</option>}
+            {presets.map(preset => <option key={preset.id} value={preset.id}>{preset.name}</option>)}
+          </select>
+          <ChevronDown size={16} />
+        </label>}
+        {(!saved || renaming) && <div className={styles.naming} data-extra={!!presets.length}>
+          <input ref={nameInput} className={controls.control + " " + styles.name} aria-label="Preset name"
+            placeholder="Preset name" maxLength={48} value={name} onChange={event => setName(event.target.value)} />
+          {renaming && saved && <button className={controls.control + " " + controls.square}
+            aria-label="Cancel rename" onClick={() => { setName(saved.name); setRenaming(false); setError(""); }}>
+            <X size={16} />
+          </button>}
         </div>}
         {renderImport?.(values => {
           setRanks(current => ({ ...current, ...values }));
@@ -245,21 +247,53 @@ function ProfileEditor({ playerId, playerName, initialPresets, renderImport }: P
           const first = MASTERIES.find(node => Object.hasOwn(values, node.id));
           if (first) setNode(first);
         })}
+        {(presets.length > 0 || unknown.length > 0) && <Menu.Root>
+          <Menu.Trigger aria-label="Preset actions" className={controls.control + " " + controls.square}>
+            <Ellipsis size={20} />
+          </Menu.Trigger>
+          <Menu.Portal>
+            <Menu.Content align="end" sideOffset={6} collisionPadding={10} className={styles.menu}
+              onCloseAutoFocus={event => {
+                if (focusNameOnClose.current) {
+                  focusNameOnClose.current = false;
+                  event.preventDefault();
+                  nameInput.current?.select();
+                }
+              }}>
+              {presets.length > 0 && <Menu.Item onSelect={() => changePreset("")}><Plus /> New preset</Menu.Item>}
+              {saved && <Menu.Item onSelect={() => {
+                setRenaming(true);
+                setError("");
+                focusNameOnClose.current = true;
+              }}><Pencil /> Rename preset</Menu.Item>}
+              {saved && <Menu.Item onSelect={duplicate}><Copy /> Duplicate</Menu.Item>}
+              {presets.length > 0 && <Menu.Item onSelect={() => {
+                setCompareId((presets.find(p => p.id !== selected) ?? presets[0]).id);
+              }}><GitCompareArrows /> Compare presets</Menu.Item>}
+              {!compare && unknown.length > 0 && <Menu.Item onSelect={fillZeros}>
+                <ListRestart /> Set unknown {node.tree} ranks to 0
+              </Menu.Item>}
+              {saved && <>
+                <Menu.Separator />
+                <Menu.Item className={styles.danger} onSelect={() => { void persist(true); }}>
+                  <Trash2 /> Delete preset
+                </Menu.Item>
+              </>}
+            </Menu.Content>
+          </Menu.Portal>
+        </Menu.Root>}
       </aside>
 
       {compare
-        ? <Comparison key={compare.id} base={compare} target={{ name: (name.trim() || "New preset") + (dirty ? " (draft)" : ""), ranks }} close={() => setCompareId("")} />
-        : <MasteryTree key={selected} selected={node} select={setNode} ranks={ranks} setRank={setRank}
-            fillZeros={nodes => setRanks(current => ({
-              ...current, ...Object.fromEntries(nodes.map(node => [node.id, 0])),
-            }))} />}
+        ? <Comparison presets={presets} onCompare={setCompareId} base={compare} target={{ name: (name.trim() || "New preset") + (dirty ? " (draft)" : ""), ranks }} close={() => setCompareId("")} />
+        : <MasteryTree key={selected} selected={node} select={setNode} ranks={ranks} setRank={setRank} />}
 
       <footer className={styles.saveBar}>
         <div role="status">
           <strong>{total} {total === 1 ? "point" : "points"} <small>· {recorded}/{MASTERIES.length} recorded</small></strong>
           <p>{pending ? "Updating…" : dirty ? "Unsaved changes" : updated ? "Saved " + updated : "Save at any time"}</p>
         </div>
-        <button className={styles.save} disabled={!dirty} onClick={() => persist()}><Check size={17} /> Save preset</button>
+        <button className={controls.primary} disabled={!dirty} onClick={() => persist()}><Check size={17} /> Save preset</button>
         {error && <p role="alert" className={styles.error}>{error}</p>}
       </footer>
     </fieldset>

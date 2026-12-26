@@ -6,6 +6,7 @@ import { MASTERIES, type Mastery } from "@/lib/masteries/catalog";
 import { masteryEffect } from "@/lib/masteries/effects";
 import { MASTERY_PATHS } from "@/lib/masteries/paths";
 import type { MasteryPreset } from "@/lib/masteries/types";
+import controls from "./mastery-controls.module.css";
 import styles from "./mastery-tree.module.css";
 
 export const trees = [
@@ -34,7 +35,7 @@ function RankEditor({ node, rank, set }: {
     <div className={styles.identity}>
       <Token node={node} />
       <h2>{name}</h2>
-      <div className={styles.stepper}>
+      <div className={controls.control + " " + styles.stepper}>
         <button aria-label={"Decrease " + name} disabled={!rank} onClick={() => set((rank ?? 1) - 1)}><Minus size={16} /></button>
         <label>
           <span aria-hidden="true">{rank ?? "—"} <small>/ {maxRank}</small></span><ChevronDown size={13} />
@@ -49,13 +50,8 @@ function RankEditor({ node, rank, set }: {
         </button>
       </div>
     </div>
-    <div className={styles.scale} role="group" aria-label={name + " ranks"}>
-      {Array.from({ length: maxRank + 1 }, (_, i) =>
-        <button key={i} aria-pressed={i === rank} aria-label={"Set " + name + " to " + i}
-          data-invested={i > 0 && i < (rank ?? 0)} onClick={() => set(i)}>{i}</button>)}
-    </div>
     <p aria-live="polite">
-      {!rank && <strong>Rank 1 preview · </strong>}{masteryEffect(node.id, rank || 1)}
+      {!rank && <strong>{rank == null ? "Unknown rank · " : ""}Rank 1 preview · </strong>}{masteryEffect(node.id, rank || 1)}
     </p>
   </section>;
 }
@@ -65,7 +61,6 @@ type Props = {
   select: (node: Mastery) => void;
   ranks: MasteryPreset["ranks"];
   setRank: (id: string, value: number | undefined) => void;
-  fillZeros: (nodes: Mastery[]) => void;
 };
 
 // Keep buttons and SVG lines in the same coordinate system as the catalog.
@@ -76,7 +71,7 @@ const y = (node: Mastery) => {
   return (node.y - first + 1.25) / (last - first + 2.5) * 100;
 };
 
-export function MasteryTree({ selected, select, ranks, setRank, fillZeros }: Props) {
+export function MasteryTree({ selected, select, ranks, setRank }: Props) {
   const [zoom, setZoom] = useState(false);
   const [query, setQuery] = useState("");
   const search = useRef<HTMLDivElement>(null);
@@ -85,7 +80,6 @@ export function MasteryTree({ selected, select, ranks, setRank, fillZeros }: Pro
   const active = useRef<HTMLButtonElement>(null);
   const { tree } = selected;
   const nodes = MASTERIES.filter(node => node.tree === tree);
-  const unknown = nodes.filter(node => ranks[node.id] == null);
   const term = query.trim().toLowerCase();
   const matches = term ? MASTERIES.filter(node => node.name.toLowerCase().includes(term)) : [];
 
@@ -134,6 +128,7 @@ export function MasteryTree({ selected, select, ranks, setRank, fillZeros }: Pro
         .sort((a, b) => distance(a) - distance(b))[0];
       if (next) choose(next, true);
     } else return;
+    if (!event.key.startsWith("Arrow")) select(node);
     event.preventDefault();
   }
 
@@ -153,15 +148,15 @@ export function MasteryTree({ selected, select, ranks, setRank, fillZeros }: Pro
         if (event.key === "Escape") { setQuery(""); input.current?.focus(); }
       }}>
         <div className={styles.toolbar}>
-          <label className={styles.search}>
+          <label className={controls.control + " " + styles.search}>
             <Search size={16} />
             <input ref={input} aria-label="Search all masteries" placeholder="Find a mastery" type="search" value={query}
               onChange={event => setQuery(event.target.value)} onKeyDown={event => {
                 if (event.key === "Enter" && matches.length) choose(matches[0], true);
               }} />
           </label>
-          {query && <button aria-label="Clear search" onClick={() => { setQuery(""); input.current?.focus(); }}><X size={17} /></button>}
-          <button className={styles.zoom} aria-label={zoom ? "Fit tree" : "Zoom in"} onClick={() => { setZoom(!zoom); setQuery(""); }}>
+          {query && <button className={controls.control + " " + controls.square} aria-label="Clear search" onClick={() => { setQuery(""); input.current?.focus(); }}><X size={17} /></button>}
+          <button className={controls.control + " " + controls.square + " " + styles.zoom} aria-label={zoom ? "Fit tree" : "Zoom in"} onClick={() => { setZoom(!zoom); setQuery(""); }}>
             {zoom ? <ZoomOut size={18} /> : <ZoomIn size={18} />}
           </button>
         </div>
@@ -195,12 +190,6 @@ export function MasteryTree({ selected, select, ranks, setRank, fillZeros }: Pro
             </button>;
           })}
         </div>
-      </div>
-      <div className={styles.legend}>
-        <span>{unknown.length ? "— Unknown" : nodes.length + " ranks recorded"}</span>
-        {unknown.length > 0 && <button onClick={() => {
-          if (window.confirm("Set all " + unknown.length + " unknown " + tree + " ranks to 0?")) fillZeros(unknown);
-        }}>Set unknowns to 0</button>}
       </div>
     </div>
     <RankEditor node={selected} rank={ranks[selected.id]} set={value => setRank(selected.id, value)} />

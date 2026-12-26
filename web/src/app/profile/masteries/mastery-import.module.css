@@ -1,21 +1,3 @@
-.offer,
-.trigger {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 46px;
-  width: 100%;
-  margin-top: 12px;
-  padding: 10px 0 0;
-  border-top: 1px solid #293953;
-  color: #b6dcff;
-  font-size: 14px;
-  font-weight: 600;
-}
-.offer { color: #dfd1ff; }
-.offer span { flex: 1; }
-.offer small { display: flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 500; color: #b6b9d1; }
-.offer:hover, .trigger:hover { color: white; }
 .overlay { position: fixed; inset: 0; z-index: 100; background: #01040cd9; backdrop-filter: blur(4px); }
 .panel {
   position: fixed;
@@ -87,13 +69,10 @@
 .rank select { margin-left: auto; scroll-margin-top: 26dvh; color-scheme: dark; min-width: 88px; min-height: 42px; padding-inline: 8px; font-size: 16px; border: 1px solid #344763; background: #112036; border-radius: 8px; }
 .footer { flex-wrap: wrap; border-top: 1px solid #354766; padding-block: 12px; }
 .footer p { flex: 0 0 100%; }
-.footer button { min-height: 44px; color: #b6c4ff; font-weight: 600; }
-.footer button:last-child { display: flex; gap: 6px; align-items: center; background: #b6c4ff; color: #101935; padding-inline: 14px; border-radius: 10px; }
-.footer button:disabled { opacity: .48; }
 @media (min-width: 640px) {
   .panel { width: min(94vw, 600px); inset: 50% auto auto 50%; transform: translate(-50%, -50%); border-radius: 18px; padding-inline: 22px; }
   .body { padding-right: 8px; }
 }
-@media (max-width: 459px) {
+@media (max-width: 559px) {
   .fullLabel { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
