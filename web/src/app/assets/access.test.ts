@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import AssetsPage from "./page";
 import FullLibrary from "./library/page";
+import { popularArtwork } from "@/lib/game-artwork/popular";
 import items from "@/lib/game-artwork/curated.json";
 import { GET as catalogImage, HEAD as catalogHead } from "@/app/api/asset-catalog/[id]/[variant]/route";
 
@@ -98,6 +99,27 @@ describe("unreleased asset library", () => {
     });
     expect(invalid.status).toBe(404);
     expect(invalid.body).toBeNull();
+  });
+
+  it("checks creator access and keeps creator names out of general suggestions", async () => {
+    const creator = items.find(item => item.family === "creator")!;
+    const read = (id: string) => catalogImage(new Request(baseUrl + "?fromSearch=1"), {
+      params: Promise.resolve({ id, variant: "original" }),
+    });
+    mocks.auth.mockResolvedValue(null);
+    expect((await read(creator.id)).status).toBe(403);
+    expect(mocks.serve).not.toHaveBeenCalled();
+    vi.stubEnv("GAME_ARTWORK_PUBLIC", "1");
+    mocks.serve.mockImplementation(() => new Response(null, { headers: { "content-type": "image/png" } }));
+    const record = vi.spyOn(popularArtwork, "record").mockImplementation(() => {});
+    try {
+      expect((await read(creator.id)).status).toBe(200);
+      expect(record).not.toHaveBeenCalled();
+      expect((await read(items[0].id)).status).toBe(200);
+      expect(record).toHaveBeenCalledWith(items[0].name);
+    } finally {
+      record.mockRestore();
+    }
   });
 
   it("serves JPEG originals with PNG previews and rejects swapped formats", async () => {

@@ -23,6 +23,12 @@ same list before opening a file or contacting the private reader. Previews are P
 the PNG or JPEG format declared by the catalog. An unknown ID never falls back to the
 internal catalog. Removing a record from the list removes its download, too.
 
+Creator assets are a separate opt-in collection at `/assets?family=creator`.
+Give each reviewed piece the family `creator` and a `part` from `creatorParts`.
+Keep these out of main catalog searches and popular search suggestions.
+Saved favorites and direct links work across both collections. The same
+access check applies to both, including when a user knows the asset ID.
+
 Review new IDs individually against the frozen library before adding them.
 Check the thumbnail, original, display name and intended category. Include
 only the ID, public title, family, dimensions, byte count and image metadata.

@@ -22,7 +22,7 @@ export async function serveCatalogImage(request: Request, id: string, variant: s
   }
   const params = new URL(request.url).searchParams;
   const download = params.get("download") === "1";
-  if (catalogPublished() && request.method === "GET" && variant === "original" &&
+  if (item.family !== "creator" && catalogPublished() && request.method === "GET" && variant === "original" &&
       response.status === 200 && !download && params.get("fromSearch") === "1") {
     popularArtwork.record(item.name);
   }

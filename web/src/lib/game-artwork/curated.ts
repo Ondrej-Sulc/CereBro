@@ -4,9 +4,15 @@ export type CatalogItem = {
   id: string; name: string; family: string; width: number; height: number; bytes: number;
   // The original catalog contained only transparent PNGs. Store exceptions in the manifest.
   format?: string; transparent?: boolean;
+  part?: string;
+};
+
+export const creatorParts: Record<string, string> = {
+  platforms: "Platforms", effects: "Effects", frames: "Frames", decor: "UI elements", backgrounds: "Backgrounds",
 };
 
 export const collections: Record<string, string> = {
+  creator: "Creator assets",
   portraits: "Portraits", renders: "Champion renders", avatars: "Profile pictures",
   backgrounds: "Backgrounds", posters: "Event posters", banners: "Banners", story: "Story panels",
   videos: "Video thumbnails", relics: "Relics", crystals: "Crystals", shards: "Crystal shards", classes: "Class icons",
@@ -40,7 +46,7 @@ export function prepareCatalog(items: CatalogItem[]) {
     const name = normalize(item.name);
     const initials = name.split(" ").map(word => word[0]).join("");
     const alias = item.family === "rankup" ? name.replace(/tier (\d) alpha catalyst/, "t$1a") : collectionTerms[item.family];
-    const text = normalize([name, collections[item.family], alias, initials.length >= 3 ? initials : ""].join(" "));
+    const text = normalize([name, collections[item.family], item.part && creatorParts[item.part], alias, initials.length >= 3 ? initials : ""].join(" "));
     return { card: catalogCard(item), name, text, packed: name.replaceAll(" ", "") };
   });
   const collator = new Intl.Collator("en", { numeric: true });
@@ -54,10 +60,14 @@ export function prepareCatalog(items: CatalogItem[]) {
     const minWidth = Number(params.get("minWidth")), minHeight = Number(params.get("minHeight"));
     const maxWidth = Number(params.get("maxWidth") || 32768), maxHeight = Number(params.get("maxHeight") || 32768);
     const family = params.get("family");
+    const part = family === "creator" ? params.get("part") : null;
     const background = params.get("background");
     const format = params.get("format");
     const favorites = new Set(saved);
     const filtered = cards.filter(({ card, text, packed }) => {
+      // Modular pieces are opt-in. Favorites can mix both collections.
+      if (!family && card.family === "creator") return false;
+      if (part && card.part !== part) return false;
       if (family === "saved" ? !favorites.has(card.id) : family && !card.families?.includes(family)) return false;
       if ((background === "transparent" && !card.transparent) || (background === "opaque" && card.transparent)) return false;
       if (format && card.format !== format) return false;

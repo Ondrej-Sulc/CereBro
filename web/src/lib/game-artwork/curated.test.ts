@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import { collections, prepareCatalog } from "./curated";
+import { collections, creatorParts, prepareCatalog } from "./curated";
 import { artworkPopularity } from "./popular";
 import items from "./curated.json";
 
@@ -14,9 +14,10 @@ it("uses unique, explicitly reviewed images with only public fields", () => {
   for (const item of items) {
     const card = catalog.byId.get(item.id)!;
     expect(Object.keys(item).sort()).toEqual([
-      "bytes", "family", ...(card.format === "JPEG" ? ["format"] : []), "height", "id", "name",
+      "bytes", "family", ...(card.format === "JPEG" ? ["format"] : []), "height", "id", "name", ...(item.family === "creator" ? ["part"] : []),
       ...(card.format === "PNG" && !card.transparent ? ["transparent"] : []), "width",
     ]);
+    if (item.family === "creator") expect(Object.hasOwn(creatorParts, card.part!)).toBe(true);
     expect(item.id).toMatch(/^[a-f0-9]{64}$/);
     expect(item.name).not.toMatch(/\.(png|jpe?g)|assetbundle|[a-f0-9]{32}/i);
     expect(Object.hasOwn(collections, item.family)).toBe(true);
@@ -44,8 +45,8 @@ it("filters by original format and background, including opaque PNGs", () => {
   expect(count("format=JPEG")).toBeGreaterThan(0);
   expect(count("format=PNG&background=opaque")).toBeGreaterThan(0);
   expect(count("format=JPEG&background=transparent")).toBe(0);
-  expect(count("background=transparent") + count("background=opaque")).toBe(items.length);
-  expect(count("format=JPEG") + count("format=PNG")).toBe(items.length);
+  expect(count("background=transparent") + count("background=opaque")).toBe(search("").total);
+  expect(count("format=JPEG") + count("format=PNG")).toBe(search("").total);
   expect(search("q=wallpaper&format=JPEG&minWidth=1920").items).toContainEqual(
     expect.objectContaining({ name: "Phoenix Inferno", family: "backgrounds", transparent: false }),
   );
@@ -60,8 +61,27 @@ it("restricts favorites, counts, and all pages to the reviewed catalog", () => {
   for (let page = 1; page <= last; page++) {
     for (const card of search("page=" + page).items) seen.add(card.id);
   }
-  expect(seen).toEqual(new Set(items.map(item => item.id)));
+  expect(seen).toEqual(new Set(items.filter(item => item.family !== "creator").map(item => item.id)));
   expect(search("").families?.reduce((sum, group) => sum + group.count, 0)).toEqual(items.length);
+});
+
+it("keeps creator pieces out of general results and supports mixed favorites", () => {
+  const pieces = items.filter(item => item.family === "creator");
+  const piece = pieces[0];
+  const query = "q=" + encodeURIComponent(piece.name);
+  expect(search(query).items.map(card => card.id)).not.toContain(piece.id);
+  expect(search("family=creator&" + query).items.map(card => card.id)).toContain(piece.id);
+  expect(search("family=saved", [piece.id, items[0].id]).total).toBe(2);
+  expect(search("family=creator").total).toBe(pieces.length);
+  expect(search("").total + pieces.length).toBe(items.length);
+  for (const part of Object.keys(creatorParts)) {
+    const expected = new Set(pieces.filter(item => item.part === part).map(item => item.id));
+    expect(expected.size).toBeGreaterThan(0);
+    const params = "family=creator&part=" + part;
+    const pages = search(params + "&page=9999").page;
+    const results = Array.from({ length: pages }, (_, i) => search(params + "&page=" + (i + 1)).items);
+    expect(new Set(results.flat().map(card => card.id))).toEqual(expected);
+  }
 });
 
 it("ranks only repeated opens within the last seven days", () => {

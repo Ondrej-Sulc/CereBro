@@ -221,3 +221,31 @@ it("offers the original JPEG and converts it to PNG for the clipboard", async ()
   expect(drawImage).toHaveBeenCalledWith(expect.anything(), 0, 0, 2400, 1200);
   expect(await write.mock.calls[0][0][0].data["image/png"]).toBe(png);
 });
+
+it("keeps Creator assets separate and preserves search and filters across type changes", async () => {
+  const effects = { ...curated[0], id: "d".repeat(64), family: "creator", part: "effects", name: "Doom glow" };
+  const items = [...curated, effects];
+  const render = () => act(async () => root.render(<ArtworkBrowser items={items} />));
+  const click = async (label: string) => {
+    const button = [...container.querySelectorAll("nav button")].find(node => node.textContent?.startsWith(label));
+    await act(async () => (button as HTMLButtonElement).click());
+    await render();
+  };
+  window.history.replaceState(null, "", "/assets?q=doom&format=PNG");
+  await render();
+  expect(container.textContent).not.toContain("Doom glow");
+  await click("Creator assets");
+  expect(container.textContent).toContain("Doom glow");
+  await click("Frames");
+  expect(container.textContent).not.toContain("Doom glow");
+  await click("Effects");
+  expect(container.textContent).toContain("Doom glow");
+  await act(async () => container.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
+  expect(Object.fromEntries(new URLSearchParams(location.search))).toEqual({ family: "creator", part: "effects", q: "doom", format: "PNG" });
+  await click("All");
+  expect(new URLSearchParams(location.search).has("part")).toBe(false);
+  await click("Frames");
+  await click("Main catalog");
+  expect(Object.fromEntries(new URLSearchParams(location.search))).toEqual({ q: "doom", format: "PNG" });
+  expect(container.querySelector('[aria-label="Creator asset types"]')).toBeNull();
+});
