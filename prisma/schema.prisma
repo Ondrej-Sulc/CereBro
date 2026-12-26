@@ -490,6 +490,7 @@ model Player {
   roster             Roster[]
   attackPreferences  PlayerAttackPreference[]
   collectiveSettings PlayerCollectiveSettings?
+  masteryPresets     PlayerMasteryPreset[]
   relics             PlayerRelic[]
   uploadTokens       UploadToken[]
   encounterVideos    QuestEncounterVideo[]
@@ -687,6 +688,19 @@ model PlayerCollectiveSettings {
   science  Int?
   mystic   Int?
   player   Player @relation(fields: [playerId], references: [id], onDelete: Cascade)
+}
+
+model PlayerMasteryPreset {
+  id             String   @id @default(cuid())
+  playerId       String
+  player         Player   @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  name           String   @db.VarChar(48)
+  catalogVersion String
+  ranks          Json
+  revision       Int      @default(1)
+  updatedAt      DateTime @updatedAt
+
+  @@index([playerId, updatedAt])
 }
 
 model PlayerAttackPreference {

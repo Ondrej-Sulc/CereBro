@@ -15,18 +15,18 @@ Test with a small hand-checked set of nodes first. Use a labeled sample build to
 
 ## Data and implementation
 
-- **Available today.** The local English game text snapshot tagged `masteries` (version 590100) contains loadout labels, rank formatting and prerequisite messages. It also contains HUD strings unrelated to player-selectable nodes. The current repository has no verified mastery tree or player rank storage. The existing effect glossary describes some interactions.
-- **Before a full editor.** Check each selectable node against current in-game screens. Maintain a versioned catalog with stable IDs, tree, order, localized name, maximum rank and evidence. Verify prerequisites, point costs and account limits independently before claiming a build is legal. Keep retired nodes visible in old builds with a review flag. Never infer a player’s allocation from roster PI.
+- **Catalog.** The [Academy Mastery Builder](https://playcontestofchampions.com/academy/masteries/) supplies 55 selectable nodes across three trees. See the [catalog snapshot and icon sources](./mastery-catalog.md) for node IDs, rank limits and coordinates.
+- **Before validating builds.** Check each selectable node against current in-game screens. Maintain a versioned catalog with stable IDs, tree, order, localized name, maximum rank and evidence. Verify prerequisites, point costs and account limits independently before claiming a build is legal. Keep retired nodes visible in old builds with a review flag. Never infer a player’s allocation from roster PI.
 - **Persistence.** Follow the active-profile checks in `web/src/app/api/profile/roster/collectives/route.ts`. Store multiple presets per `Player` with name, catalog version, sparse ranks keyed by node ID, update time and revision. Reject invalid ranks and stale edits server-side. Scope all reads and writes to the authenticated active player. Keep presets out of public profiles, roster payloads and shared caches.
 - **Ratings.** Leave `web/src/lib/strongest-team/model.ts` unchanged. Recorded solo PI may already include account bonuses. Before estimating any adjustment, compare the same champion before and after a single verified rank change with relics, boosts, collectives and team held constant.
 
 ## Local export evidence, 26 December 2026
 
-**The data structure is recoverable. Actual rank caps, costs and prerequisites remain unverified.** This check used existing offline exports only.
+The offline exports describe the data structure. The later [public builder data](https://playcontestofchampions.com/wp-json/kabam/v1/masteries?lang=en) supplied the missing rank limits and includes cost and prerequisite fields. The manual editor uses the limits. Costs and prerequisites still need comparison with in-game examples.
 
 - The December 11 export’s `metadata-attributed/Fuse.Runtime.dll` defines `EB.Sparx.SkillTreeNode.levels`. Each `SkillTreeNodeLevel` carries `nodeId`, `nodeLevel`, `reqLevel`, `reqNodes`, `reqClassSpend`, `unlockCost` and `cost`. The separate `SkillTree` and `LoadoutSchema` types track respec and activation costs. Its `protobuf-schema.json` contains six related enums and no matching node-level record type.
 - The English `masteries` file under `temp/crystal-openings/words` has 170 strings, including 68 HUD labels. In the archived `game-only/sources/bcg-*.bin`, all 132 records matching `masteries`, `willpower` or `double_edge` fall in buff, HUD, hero-stat or ability-panel fields per `champions/parse_bcg.py`. I found no populated skill-tree table in the exports reviewed. Existing quest tests cover the `sp` reward and map exploration.
-- **Next check.** Look for a versioned, account-free export of tree definitions with per-node levels. Reject duplicate ranks and dangling prerequisites. Verify one node from each tree, including a paid unlock, against dated screenshots before enabling totals or cost estimates. If a definition export remains unavailable, transcribe and double-check the prototype subset from consented screenshots.
+- **Next check.** Verify one node from each tree, including a paid unlock, against dated screenshots before enabling cost estimates. Check all prerequisite references and point restrictions before enforcing them.
 
 ## Validation and follow-up
 

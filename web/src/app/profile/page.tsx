@@ -10,7 +10,7 @@ import type { ChampionClass } from "@prisma/client";
 import { getChampionClassColors } from "@/lib/championClassHelper";
 import { getUserPlayerWithAlliance } from "@/lib/auth-helpers";
 import { PrestigeHistoryChart } from "./prestige-chart";
-import { ArrowUpRight, ChevronDown, Globe, Heart, LayoutGrid, MapPin, Star, TrendingUp, Upload } from "lucide-react";
+import { ArrowUpRight, ChevronDown, Globe, Heart, LayoutGrid, MapPin, Network, Star, TrendingUp, Upload } from "lucide-react";
 import logger from "@/lib/logger";
 
 import { ProfileManager } from "./components/profile-manager";
@@ -117,6 +117,7 @@ export default async function ProfilePage() {
                 </div>
                 <div className="flex shrink-0 flex-wrap items-center gap-2">
                     <Link href="/profile/update" className={profilePrimaryActionClass}><Upload className="size-4" aria-hidden="true" /> Update roster</Link>
+                    <Link href="/profile/masteries" className={profileActionClass}><Network className="size-4" aria-hidden="true" /> Masteries</Link>
                     <Link href={"/player/" + player.id} className={profileActionClass}>Public profile <ArrowUpRight className="size-4" aria-hidden="true" /></Link>
                 </div>
             </header>
