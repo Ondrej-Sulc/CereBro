@@ -50,7 +50,7 @@ type Ranks = MasteryPreset["ranks"];
 export type MasteryDraft = {
   ranks: Ranks;
   allocation?: { id: string; before: Ranks; added: number };
-  removal?: { id: string; before: Ranks; refunded: number };
+  removal?: { id: string; before: Ranks; refunded: number; tree?: Mastery["tree"] };
 };
 
 function dependsOn(child: string, ancestor: string) {

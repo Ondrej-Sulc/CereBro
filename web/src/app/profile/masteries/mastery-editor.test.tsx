@@ -209,17 +209,103 @@ it("duplicates a preset independently and compares changes both ways", async () 
   expect(field("Courage rank").value).toBe("0");
 });
 
-it("protects unsaved changes and isolates a different profile", async () => {
+it("keeps local drafts across setup switches and reloads without leaking to another profile", async () => {
   await render();
   await click("Increase Strength");
-  vi.mocked(window.confirm).mockReturnValue(false);
   await click("Setup 2 · Empty");
-  expect(field("Strength rank").value).toBe("2");
-  expect(window.dispatchEvent(new Event("beforeunload", { cancelable: true }))).toBe(false);
+  await click("Increase Strength");
+  await click("Decrease Strength");
+  await click("Use for defense");
+  await menuAction("Rename setup");
+  await edit("Setup name", "Local war");
+  expect(window.confirm).not.toHaveBeenCalled();
+  expect(window.dispatchEvent(new Event("beforeunload", { cancelable: true }))).toBe(true);
   await render([], "second");
   expect(field("Strength rank").value).toBe("");
   expect(button("Setup 1 · Empty").getAttribute("aria-pressed")).toBe("true");
-  expect(window.dispatchEvent(new Event("beforeunload", { cancelable: true }))).toBe(true);
+  await render();
+  expect(button("Setup 2 · Local war · Defense").getAttribute("aria-pressed")).toBe("true");
+  expect(field("Strength rank").value).toBe("0");
+  expect(container.textContent).toContain("Draft restored");
+  await click("Discard");
+  await click("Setup 1 · Questing");
+  expect(field("Strength rank").value).toBe("2");
+  await menuAction("Discard draft");
+  expect(field("Strength rank").value).toBe("1");
+  await render([], "second");
+  await render();
+  expect(container.textContent).not.toContain("Draft restored");
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it("guards against replacing a newer version and ignores replacement setups", async () => {
+  await render();
+  await click("Increase Strength");
+  await render([], "other");
+  await render([{ ...preset, revision: 4 }]);
+  expect(container.textContent).toContain("saved setup changed");
+  vi.mocked(window.confirm).mockReturnValueOnce(false);
+  await click("Save setup");
+  expect(fetch).not.toHaveBeenCalled();
+  await render([], "other");
+  await render([{ ...preset, id: "replacement" }]);
+  expect(field("Strength rank").value).toBe("1");
+  expect(button("Save setup").disabled).toBe(true);
+});
+
+it("retains edits after a failed save and clears the local copy only on success", async () => {
+  await render();
+  await click("Increase Strength");
+  vi.mocked(fetch).mockRejectedValueOnce(new Error("offline"));
+  await click("Save setup");
+  await render([], "other");
+  await render();
+  expect(field("Strength rank").value).toBe("2");
+  const updated = { ...preset, ranks: { ...preset.ranks, strength: 2 }, revision: 4 };
+  vi.mocked(fetch).mockResolvedValueOnce(Response.json({ preset: updated, presets: [updated] }));
+  await click("Save setup");
+  await render([], "other");
+  await render();
+  expect(field("Strength rank").value).toBe("1");
+  expect(button("Save setup").disabled).toBe(true);
+});
+
+it("still protects drafts on exit if browser storage is unavailable", async () => {
+  vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("blocked"); });
+  await render();
+  await click("Increase Strength");
+  expect(container.textContent).toContain("storage unavailable");
+  await click("Setup 2 · Empty");
+  expect(window.dispatchEvent(new Event("beforeunload", { cancelable: true }))).toBe(false);
+  await click("Setup 1 · Questing");
+  expect(field("Strength rank").value).toBe("2");
+});
+
+it("confirms a whole tree reset and supports undo without changing unknowns or other trees", async () => {
+  await render([{ ...preset, ranks: { ...preset.ranks, vitality: 5 } }]);
+  await menuAction("Reset Offense tree");
+  expect(document.querySelector('[role="alertdialog"]')?.textContent).toContain("Reset Offense?");
+  await respondToRefund("Cancel");
+  expect(button("Save setup").disabled).toBe(true);
+  await menuAction("Reset Offense tree");
+  await respondToRefund("Refund 3 points");
+  expect(button("Offense").textContent).toContain("0 pts");
+  expect(button("Defense").textContent).toContain("5 pts");
+  expect(button("Greater Strength · Unknown")).toBeDefined();
+  await click("Undo tree reset");
+  expect(button("Offense").textContent).toContain("3 pts");
+  expect(button("Save setup").disabled).toBe(true);
+});
+
+it("keeps Undo when resetting a tree returns it to its saved zero ranks", async () => {
+  await render([{ ...preset, ranks: { strength: 0 } }]);
+  await click("Increase Strength");
+  await menuAction("Reset Offense tree");
+  await respondToRefund("Refund 1 point");
+  expect(button("Save setup").disabled).toBe(true);
+  await click("Undo tree reset");
+  expect(field("Strength rank").value).toBe("1");
+  expect(button("Save setup").disabled).toBe(false);
 });
 
 it("deletes only the selected preset after confirmation", async () => {
@@ -318,6 +404,24 @@ it("moves defense only on save and uses the previous defense setup’s refreshed
   expect(button("Setup 3 · 1 point")).toBeDefined();
 });
 
+it("preserves a local draft when moving the saved AW defense marker to another slot", async () => {
+  const first = { ...preset, isDefense: true };
+  await render([first]);
+  await click("Increase Strength");
+  await click("Setup 2 · Empty");
+  await click("Use for defense");
+  const second = { ...preset, id: "p2", slot: 2, isDefense: true, ranks: {} };
+  const demoted = { ...first, revision: first.revision + 1, isDefense: false };
+  vi.mocked(fetch).mockResolvedValueOnce(Response.json({ preset: second, presets: [demoted, second] }));
+  await click("Save setup");
+  await render([], "other");
+  await render([demoted, second]);
+  expect(field("Strength rank").value).toBe("2");
+  expect(button("Use for defense").getAttribute("aria-checked")).toBe("false");
+  expect(container.textContent).not.toContain("saved setup changed");
+  expect(button("Setup 2 · Questing · Defense")).toBeDefined();
+});
+
 it("keeps defense on the original when copying and hides Duplicate when full", async () => {
   const first = { ...preset, isDefense: true };
   const third = { ...preset, id: "p3", slot: 3 };
@@ -339,8 +443,10 @@ it("merges imported ranks into the detected slot, preserves skipped ranks and wa
   const war = { ...preset, slot: 2, id: "p2", name: "War", isDefense: true, ranks: { vitality: 2 } };
   await render([preset, war]);
   await click("Increase Strength");
-  vi.mocked(window.confirm).mockReturnValueOnce(false);
-  await click("Import into 2");
+  await click("Setup 2 · War · Defense");
+  await click("Defense");
+  await click("Increase Vitality");
+  await click("Setup 1 · Questing");
   expect(field("Strength rank").value).toBe("2");
   expect(button("Setup 2 · War · Defense")).toBeDefined();
   await click("Import into 2");
@@ -350,7 +456,9 @@ it("merges imported ranks into the detected slot, preserves skipped ranks and wa
   vi.mocked(fetch).mockResolvedValueOnce(Response.json({ error: "Conflict" }, { status: 409 }));
   await click("Save setup");
   expect(request()).toEqual({ method: "PUT", body: { playerId: "active", id: "p2", revision: 3,
-    name: "War", isDefense: false, ranks: { strength: 3, vitality: 2 } } });
+    name: "War", isDefense: false, ranks: { strength: 3, vitality: 3 } } });
+  await click("Setup 1 · Questing");
+  expect(field("Strength rank").value).toBe("2");
 });
 
 it("imports into an empty slot without carrying over the original setup", async () => {

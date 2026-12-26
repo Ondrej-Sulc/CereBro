@@ -1,5 +1,6 @@
 import sharp from "sharp";
 import { MASTERIES, type Mastery } from "./catalog";
+import { DEFAULT_MASTERY_BUDGET } from "./validation";
 
 // The game draws small single-digit fractions with a slashed zero. Use the
 // denominator as a second check on both the tree position and the numerator.
@@ -15,13 +16,15 @@ const strokes = [
   "0,0 9,0 9,1 3,12",
   "2,0 7,0 8.5,1 9,3 8.5,5 7,6 2,6 0.5,5 0,3 0.5,1 2,0|2,6 0.5,7 0,9 0.5,11 2,12 7,12 8.5,11 9,9 8.5,7 7,6",
   "0,10 2,12 7,12 9,10 9,2 7,0 2,0 0,2 0,5 2,6 7,6 9,5",
-  "0,13 8,-1",
 ];
 
-function template(stroke: string) {
+function template(stroke: string, scale = 1) {
   const values = new Float32Array(14 * 17);
   for (const path of stroke.split("|")) {
-    const points = path.split(" ").map(p => p.split(",").map(Number));
+    const points = path.split(" ").map(p => {
+      const [x, y] = p.split(",").map(Number);
+      return [(x - 4.5) * scale + 4.5, (y - 6) * scale + 6];
+    });
     for (let i = 1; i < points.length; i++) {
       const [x, y] = points[i - 1], [endX, endY] = points[i];
       for (let step = 0; step <= 32; step++) {
@@ -37,15 +40,18 @@ function template(stroke: string) {
   const norm = Math.sqrt(values.reduce((sum, v) => sum + (v - mean) ** 2, 0));
   return values.map(v => (v - mean) / norm);
 }
-const digits = strokes.map(template);
-const slashIndex = 10;
+const digits = strokes.map(stroke => template(stroke));
+const fractionSlash = template("0,13 8,-1");
+const tabDigits = strokes.map(stroke => template(stroke, 1.13));
+// Put each parenthesis against the edge of its mask to exclude the number.
+const opening = template("11,-2 9,-1 8.5,1 8.5,12 9,13 11,14");
+const closing = template("-2,-2 0,-1 0.5,1 0.5,12 0,13 -2,14");
 
 type Frame = { rgb: Buffer; data: Buffer; width: number };
 
 // Normalized correlation tolerates yellow, green, grey and red rank labels.
-function match(frame: Frame, x: number, y: number, digit: number, radius: number, horizontal = radius) {
+function match(frame: Frame, x: number, y: number, mask: Float32Array, radius: number, horizontal = radius) {
   let score = 0, dx = 0, dy = 0;
-  const mask = digits[digit];
   const left = Math.max(-horizontal, 2 - x);
   const right = Math.min(horizontal, frame.width - 12 - x);
   for (let j = -radius; j <= radius; j++) for (let i = left; i <= right; i++) {
@@ -82,7 +88,7 @@ function treeOffset(frame: Frame, nodes: readonly Mastery[], centerY: number) {
   for (const node of nodes) {
     const { x, y } = badgePosition(frame, node, centerY);
     // Same-row badges are at least 126px apart. Keep each search in its own half.
-    const slash = match(frame, x - 5, y, slashIndex, 6, 63);
+    const slash = match(frame, x - 5, y, fractionSlash, 6, 63);
     if (slash.score >= 0.55) offsets.push(slash.dx);
   }
   // Keep the centered layout unless multiple labels agree on a shift.
@@ -97,12 +103,12 @@ function readFraction(frame: Frame, node: Mastery, centerY: number, offset: numb
   const { x: center, y } = badgePosition(frame, node, centerY);
   const x = center + offset;
   if (x < 30 || x + 30 >= frame.width) return;
-  const cap = match(frame, x + 7, y, node.maxRank, 10);
+  const cap = match(frame, x + 7, y, digits[node.maxRank], 10);
   if (cap.score < 0.53) return;
-  const slash = match(frame, x - 5 + cap.dx, y + cap.dy, slashIndex, 2);
+  const slash = match(frame, x - 5 + cap.dx, y + cap.dy, fractionSlash, 2);
   if (slash.score < 0.48) return;
   const candidates = Array.from({ length: node.maxRank + 1 }, (_, rank) => ({
-    rank, ...match(frame, x - 16 + cap.dx, y + cap.dy, rank, 2),
+    rank, ...match(frame, x - 16 + cap.dx, y + cap.dy, digits[rank], 2),
   }));
   // A 6 has an opening in the upper right where an 8 has a continuous stroke.
   // Compare it to the lower stroke in the same glyph to tolerate dim labels.
@@ -141,13 +147,13 @@ function selectedBlue(r: number, g: number, b: number) {
 
 function readSlot(frame: Frame) {
   const search = Math.round(frame.width / 6);
-  const first = match(frame, search - 5, controlsY - 6, 1, 3, search - 16);
+  const first = match(frame, search - 5, controlsY - 6, digits[1], 3, search - 16);
   if (first.score < 0.65) return;
   const x = search + first.dx;
   // The compact layout adds a fourth (+) button. Verify the three numbers
   // before reading the blue fill below them, away from the gold corner.
   const pitch = [56, 66].find(step => [2, 3].every(n =>
-    match(frame, x + step * (n - 1) - 5, controlsY - 6, n, 3).score >= 0.48));
+    match(frame, x + step * (n - 1) - 5, controlsY - 6, digits[n], 3).score >= 0.48));
   if (!pitch) return;
   let slot: 1 | 2 | 3 | undefined;
   for (const n of [1, 2, 3] as const) {
@@ -201,6 +207,27 @@ function readDefense(frame: Frame) {
   }
 }
 
+// The tab caption varies in length. Anchor on the closing parenthesis and
+// require a unique opening parenthesis one or two digit cells to its left.
+function readTabPoints(frame: Frame, center: number) {
+  const end = match(frame, center + 67, 113, closing, 2, 53);
+  if (end.score < 0.8) return;
+  const right = center + 67 + end.dx, y = 113 + end.dy;
+  const pitch = 13;
+  const lengths = [1, 2].filter(n => match(frame, right - 16 - n * pitch, y, opening, 1, 2).score >= 0.6);
+  if (lengths.length !== 1) return;
+  let total = 0;
+  for (let i = lengths[0]; i > 0; i--) {
+    const x = right - 2 - i * pitch;
+    const [best, second] = tabDigits.map((mask, digit) => ({
+      digit, score: match(frame, x, y - 1, mask, 2).score,
+    })).sort((a, b) => b.score - a.score);
+    if (best.score < 0.68 || best.score - second.score < 0.045 || (i === 2 && !best.digit)) return;
+    total = total * 10 + best.digit;
+  }
+  if (total <= DEFAULT_MASTERY_BUDGET) return total;
+}
+
 const tabs = [
   { tree: "Offense", centerY: 3 },
   { tree: "Defense", centerY: 2.5 },
@@ -214,8 +241,9 @@ export async function readMasteryScreenshot(input: Buffer) {
   const { data, info } = await source.autoOrient().resize({ height: 720 }).removeAlpha()
     .toColourspace("srgb").raw().toBuffer({ resolveWithObject: true });
   // A single blue tab identifies the tree. Never guess based on rank totals.
-  const active = tabs.filter((_, i) => {
-    const center = Math.round(info.width / 2) + (i - 1) * 269;
+  const active = tabs.map((tab, i) => ({
+    ...tab, center: Math.round(info.width / 2) + (i - 1) * 269,
+  })).filter(({ center }) => {
     let blue = 0;
     for (let y = 100; y <= 136; y += 6) for (let x = center - 110; x <= center + 110; x += 10) {
       const offset = (y * info.width + x) * 3;
@@ -225,7 +253,7 @@ export async function readMasteryScreenshot(input: Buffer) {
     return blue >= 105;
   });
   if (active.length !== 1) return null;
-  const { tree, centerY } = active[0];
+  const { tree, centerY, center } = active[0];
   const green = Buffer.alloc(info.width * info.height);
   for (let i = 0; i < green.length; i++) green[i] = data[3 * i + 1];
   const ranks: Record<string, number> = {};
@@ -239,5 +267,11 @@ export async function readMasteryScreenshot(input: Buffer) {
   // Ignore isolated incidental matches and leave every uncertain rank untouched.
   if (Object.keys(ranks).length < 2) return null;
   const slot = readSlot(frame), isDefense = readDefense(frame);
-  return { tree, ranks, ...(slot && { slot }), ...(isDefense != null && { isDefense }) };
+  const tabPoints = readTabPoints(frame, center);
+  return {
+    tree, ranks,
+    ...(tabPoints != null && { tabPoints }),
+    ...(slot && { slot }),
+    ...(isDefense != null && { isDefense }),
+  };
 }

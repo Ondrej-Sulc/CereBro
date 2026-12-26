@@ -5,6 +5,7 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { Check, ChevronDown, CircleAlert, ImagePlus, LockKeyhole, RotateCcw, ScanLine, X } from "lucide-react";
 import Link from "next/link";
 import { MasteryTree } from "./mastery-tree";
+import { rankChange, symbols } from "./mastery-import-comparison";
 import { MASTERIES, type Mastery } from "@/lib/masteries/catalog";
 import type { MasteryPreset } from "@/lib/masteries/types";
 import controls from "./mastery-controls.module.css";
@@ -14,11 +15,12 @@ type Ranks = Record<string, number>;
 export type ImportContext = {
   slot: number;
   presets: MasteryPreset[];
+  drafts?: Partial<Record<number, { name: string; draft: Pick<MasteryPreset, "ranks"> }>>;
   apply: (ranks: Ranks, destination: number, defense?: boolean) => boolean;
 };
 type Props = ImportContext & { playerId: string; unlocked: boolean };
 type Detection = { slot?: number; isDefense?: boolean };
-type Review = { tree: Mastery["tree"]; nodes: Mastery[]; preview: string };
+type Review = { tree: Mastery["tree"]; nodes: Mastery[]; preview: string; tabPoints?: number };
 type ScanProgress = { index: number; total: number; preview: string; trees: Mastery["tree"][] };
 const formats = ["image/jpeg", "image/png", "image/webp"];
 
@@ -42,15 +44,62 @@ function ScanPreview({ index, total, preview, trees }: ScanProgress) {
   </>;
 }
 
+function ImportPreview() {
+  return <Dialog.Root>
+    <Dialog.Trigger className={controls.control} aria-label="Import screenshots · Personal supporter" title="Preview screenshot import">
+      <LockKeyhole size={16} /><span>Import<span className={styles.fullLabel}> screenshots</span></span>
+    </Dialog.Trigger>
+    <Dialog.Portal>
+      <Dialog.Overlay className={styles.overlay} />
+      <Dialog.Content className={styles.panel}>
+        <header className={styles.header}>
+          <Dialog.Title>Import screenshots</Dialog.Title>
+          <Dialog.Close aria-label="Close preview"><X size={20} /></Dialog.Close>
+        </header>
+        <div className={styles.body}>
+          <Dialog.Description>
+            Personal supporters can scan up to three screenshots from one setup. CereBro reads the ranks, setup number and AW defense setting.
+          </Dialog.Description>
+          <table className={styles.example}>
+            <thead><tr><th>Offense example</th><th>Draft</th><th>Scan</th></tr></thead>
+            <tbody>
+              <tr><th>Strength</th><td>1</td><td data-change="up">{symbols.up} 3</td></tr>
+              <tr><th>Courage</th><td>2</td><td data-change="down">{symbols.down} 1</td></tr>
+              <tr><th>Pierce</th><td>Unknown</td><td data-change="new">{symbols.new} 2</td></tr>
+            </tbody>
+          </table>
+          <p>Compare the scan with your draft, correct or skip ranks, then apply. You decide when to save.</p>
+          <p className={styles.caption}>You can always edit, save and compare setups for free.</p>
+        </div>
+        <footer className={styles.footer}>
+          <Dialog.Close className={controls.control}>Keep editing</Dialog.Close>
+          <Link className={controls.primary} href="/support" prefetch={false}>Support CereBro</Link>
+        </footer>
+      </Dialog.Content>
+    </Dialog.Portal>
+  </Dialog.Root>;
+}
+
+function RankSummary({ before, ranks }: { before: Ranks; ranks: Ranks }) {
+  const counts = { up: 0, down: 0, same: 0, new: 0 };
+  for (const [id, value] of Object.entries(ranks)) {
+    const change = rankChange(before[id], value);
+    if (change) counts[change]++;
+  }
+  return <ul className={styles.summary} aria-label="Selected ranks compared with destination" aria-live="polite">
+    <li data-change="up">{symbols.up} {counts.up} up</li>
+    <li data-change="down">{symbols.down} {counts.down} down</li>
+    <li data-change="same">{symbols.same} {counts.same} same</li>
+    <li data-change="new" title="Previously unknown ranks">{symbols.new} {counts.new} new</li>
+  </ul>;
+}
+
 export function MasteryImport({ unlocked, ...context }: Props) {
-  if (!unlocked) return <Link className={controls.control} href="/support" prefetch={false}
-    aria-label="Import screenshots · Personal supporter" title="Import screenshots · Personal supporter">
-    <LockKeyhole size={16} /><span>Import<span className={styles.fullLabel}> screenshots</span></span>
-  </Link>;
+  if (!unlocked) return <ImportPreview />;
   return <Importer key={context.playerId} {...context} />;
 }
 
-function Importer({ playerId, slot, presets, apply }: Omit<Props, "unlocked">) {
+function Importer({ playerId, slot, presets, drafts, apply }: Omit<Props, "unlocked">) {
   const [open, setOpen] = useState(false);
   const [progress, setProgress] = useState<ScanProgress>();
   const [reviews, setReviews] = useState<Review[]>([]);
@@ -67,9 +116,20 @@ function Importer({ playerId, slot, presets, apply }: Omit<Props, "unlocked">) {
 
   const total = Object.values(ranks).reduce((sum, rank) => sum + rank, 0);
   const active = reviews.find(review => review.tree === selectedNode.tree);
+  const before = drafts?.[destination]?.draft.ranks ?? presets.find(preset => preset.slot === destination)?.ranks ?? {};
+  const tabPoints: Partial<Record<Mastery["tree"], number>> = {};
+  const discrepancies: string[] = [];
+  for (const review of reviews) {
+    if (review.tabPoints == null) continue;
+    tabPoints[review.tree] = review.tabPoints;
+    const reviewed = review.nodes.reduce((sum, node) => sum + (ranks[node.id] ?? 0), 0);
+    if (reviewed !== review.tabPoints) {
+      discrepancies.push(`${review.tree} · ${reviewed} reviewed vs ${review.tabPoints} on screenshot`);
+    }
+  }
 
   function setupLabel(n: number) {
-    const name = presets.find(preset => preset.slot === n)?.name;
+    const name = drafts?.[n]?.name.trim() ?? presets.find(preset => preset.slot === n)?.name;
     const label = "Setup " + n;
     return name && name !== label ? label + " · " + name : label;
   }
@@ -171,7 +231,8 @@ function Importer({ playerId, slot, presets, apply }: Omit<Props, "unlocked">) {
           continue;
         }
         trees[index] = tree;
-        accepted.push({ tree, nodes, preview });
+        const tabPoints = Number.isSafeInteger(result.tabPoints) && result.tabPoints >= 0 ? result.tabPoints : undefined;
+        accepted.push({ tree, nodes, preview, tabPoints });
         selected ??= source;
         if (typeof result.isDefense === "boolean") defenseFlags.add(result.isDefense);
         for (const node of nodes) scanned[node.id] = result.ranks[node.id];
@@ -255,8 +316,19 @@ function Importer({ playerId, slot, presets, apply }: Omit<Props, "unlocked">) {
             <p className={styles.caption}>CereBro processes these files on its own server. Review your ranks before applying. Locked and unreadable nodes are skipped.</p>
           </>}
           {progress && <ScanPreview {...progress} />}
-          {active && <MasteryTree selected={selectedNode} select={setSelectedNode} ranks={ranks}
-            setRank={editRank} review={{ scanned: original, preview: active.preview }} />}
+          {active && <>
+            {!!discrepancies.length && <div role="alert" className={styles.discrepancies}>
+              <CircleAlert size={16} aria-hidden="true" />
+              <div>
+                <strong>Check point totals against the original.</strong>
+                {discrepancies.map(message => <p key={message}>{message}</p>)}
+                <p>Skipped and unread ranks are excluded.</p>
+              </div>
+            </div>}
+            <RankSummary before={before} ranks={ranks} />
+            <MasteryTree selected={selectedNode} select={setSelectedNode} ranks={ranks}
+              setRank={editRank} review={{ scanned: original, preview: active.preview, before, tabPoints }} />
+          </>}
         </div>
         {active && <footer className={styles.footer}>
           <div aria-live="polite">

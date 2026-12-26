@@ -14,6 +14,10 @@ Each player profile has three numbered slots. Saving a new setup uses the select
 
 ## Visual editor
 
+The browser keeps a local draft per profile and slot, including changes to ranks, name and defense selection. Returning to the editor opens the most recently edited draft. Saving updates the account and clears that draft. Discarding drops only the local edits. When a saved version changes, the editor asks before overwriting it with an older draft. Browser recovery skips drafts tied to a different setup ID or catalog version. If local storage is unavailable, the editor warns before leaving. Images and undo history stay out of storage.
+
+The setup tabs show recorded Offense, Defense and Proficiencies points. The shield identifies AW defense. Select a node and tap it again to add a point in the manual editor. Current and next effects highlight benefits and costs. Resetting a tree lists the invested ranks to be cleared and offers Undo. It preserves unknown ranks and other trees.
+
 The tree uses the builder’s grid positions and three frame styles. The 33 visible paths come from the game screenshots linked below. A path lights up when both endpoints have points. Independent nodes remain visible and editable. Tree and preset totals count recorded points only.
 
 Raising a rank manually adds one point to each missing or zero prerequisite along the connected path. Undo reverses the whole allocation, including further adjustments to the same mastery.
@@ -23,6 +27,8 @@ Reducing an invested mastery to zero prompts for confirmation if any dependent m
 Select a node or use search to jump to it. On a focused node, arrow keys move the selection, numbers set an exact rank, and plus or minus adjusts it. The rank menu can also restore an unknown value. For zero or unknown ranks, the effect text previews rank 1. Summaries use the same local snapshot as the catalog.
 
 ## Screenshot import
+
+The locked import button opens an example for free players. In a supporter’s review, each rank is compared to the destination draft or saved setup. The scanner separately reads the total in parentheses on the highlighted tab. A discrepancy with the selected ranks prompts a check of the original image. Uncertain tab totals display a question mark. Matching totals cannot rule out individual errors that cancel each other out.
 
 Personal monthly and lifetime supporters can review up to three full landscape screenshots, one per tree. The server processes each file in memory. It identifies the selected blue tab and scales the catalog grid to the game screen. The tree can sit to one side even when the tabs are centered. The scanner uses the slash in each rank label to estimate a shared horizontal offset and requires a majority of matching labels before shifting the grid. It then checks each visible rank against its expected cap. A readable zero is a value. Locked and unreadable nodes are skipped. The review shows one tab for each accepted tree. Select a node to correct its rank, skip it to keep the draft value, or restore the scanned value. Original opens the source screenshot for that tree. Point totals include only the selected ranks, so a partial import can show fewer points than the resulting draft. Only saving the preset writes the changes.
 

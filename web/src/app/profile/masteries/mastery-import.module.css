@@ -63,6 +63,24 @@
 .pick svg { margin-bottom: 6px; }
 .pick:hover { background: #18304e; }
 .caption, .pick small { color: #a4b8d1; font-weight: 450; font-size: 13px; }
+.example {
+  margin-block: 16px;
+  width: 100%;
+  background: #101f36;
+  border-radius: 12px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.example :is(th, td) { padding: 7px 10px; text-align: inherit; }
+.example th:first-child { text-align: left; }
+.example thead { color: var(--muted); font-size: 12px; }
+.example tbody { color: #eef4ff; border-top: 1px solid var(--line); }
+.example th { font-weight: 550; }
+.example ~ .caption { margin-top: 8px; }
+.panel [data-change=up] { color: #76e3c2; }
+.panel [data-change=down] { color: #ffcd92; }
+.panel [data-change=same] { color: var(--muted); }
+.panel [data-change=new] { color: #8ae8ff; }
 .reading { display: flex; align-items: center; gap: 8px; font-size: clamp(15px, 4.5vw, 18px); font-variant-numeric: tabular-nums; }
 .reading svg { color: #7fe6ff; }
 .header .cancel { width: auto; padding-inline: 8px; font-size: 14px; font-weight: 550; color: var(--accent); }
@@ -166,6 +184,31 @@
 .destination label:has(:focus-visible) { outline: 2px solid var(--accent); border-radius: 4px; }
 .destination select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; font-size: 16px; }
 .destination + .issues { margin: 0 0 12px; font-size: 13px; }
+.discrepancies {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 10px;
+  margin-bottom: 10px;
+  color: #ffcd92;
+  background: #ffad400e;
+  border: 1px solid #795533;
+  border-radius: 10px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.discrepancies svg { margin-top: 2px; flex: none; }
+.discrepancies p:last-child { color: #c9c4c0; }
+.summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px clamp(8px, 3vw, 22px);
+  margin-bottom: 10px;
+  font-size: clamp(12px, 3.4vw, 14px);
+  font-variant-numeric: tabular-nums;
+  font-weight: 550;
+}
+.summary li { white-space: nowrap; }
 .footer { border-top: 1px solid var(--line); padding-block: 12px; }
 .footer strong, .footer span { display: block; }
 .footer strong { font-size: 16px; font-weight: 650; }

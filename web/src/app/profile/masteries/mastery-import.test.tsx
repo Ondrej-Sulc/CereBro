@@ -2,7 +2,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { MasteryImport } from "./mastery-import";
+import { MasteryImport, type ImportContext } from "./mastery-import";
 
 let root: Root;
 let host: HTMLDivElement;
@@ -31,8 +31,8 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-async function render(unlocked = true, playerId = "active") {
-  await act(async () => root.render(<MasteryImport playerId={playerId} unlocked={unlocked} slot={1} presets={[]} apply={apply} />));
+async function render(unlocked = true, playerId = "active", context: Partial<ImportContext> = {}) {
+  await act(async () => root.render(<MasteryImport playerId={playerId} unlocked={unlocked} slot={1} presets={[]} apply={apply} {...context} />));
 }
 function expectPreviewsReleased(count: number) {
   expect(URL.createObjectURL).toHaveBeenCalledTimes(count);
@@ -56,11 +56,98 @@ async function set(name: string, value: string) {
   await act(async () => select.dispatchEvent(new Event("change", { bubbles: true })));
 }
 
-it("only offers a support link to locked players", async () => {
+it("previews the feature for locked players without allowing uploads or changes", async () => {
   await render(false);
-  expect(host.querySelector('a[href="/support"]')?.getAttribute("aria-label")).toContain("Personal supporter");
-  expect(host.querySelector("button,input")).toBeNull();
+  await press("Import screenshots · Personal supporter");
+  const preview = document.querySelector('[role="dialog"]')!;
+  expect(preview.textContent).toContain("Offense example");
+  expect(preview.textContent).toContain("edit, save and compare setups for free");
+  expect(preview.querySelector('a[href="/support"]')).not.toBeNull();
+  expect(preview.querySelector("input")).toBeNull();
+  expect(preview.textContent).not.toContain("Apply to draft");
+  await press("Keep editing");
+  expect(document.querySelector('[role="dialog"]')).toBeNull();
   expect(fetch).not.toHaveBeenCalled();
+  expect(apply).not.toHaveBeenCalled();
+});
+
+it("compares selected ranks with the destination draft, falling back to saved ranks only for untouched setups", async () => {
+  await render(true, "active", {
+    drafts: {
+      1: { name: "Local quest", draft: { ranks: { strength: 0, pierce: 2, courage: 3 } } },
+      3: { name: "Empty", draft: { ranks: {} } },
+    },
+    presets: [1, 2, 3].map(slot => ({
+      id: String(slot), slot, name: "Setup " + slot, isDefense: false, revision: 1, updatedAt: "", catalogVersion: "",
+      ranks: { strength: 1, pierce: 1, courage: 1, "greater-strength": 0 },
+    })),
+  });
+  await press("Import screenshots");
+  vi.mocked(fetch).mockResolvedValueOnce(Response.json({
+    tree: "Offense", ranks: { strength: 1, courage: 0, pierce: 2, "greater-strength": 0 },
+  }));
+  await upload(file);
+  const summary = () => [...document.querySelectorAll('[aria-label="Selected ranks compared with destination"] li')]
+    .map(item => item.textContent);
+  expect(summary()).toEqual(["↑ 1 up", "↓ 1 down", "= 1 same", "+ 1 new"]);
+  const marker = (name: string) => document.querySelector(`button[aria-label^="${name} · "] [data-change]`)?.textContent;
+  expect(marker("Strength")).toBe("↑");
+  expect(marker("Courage")).toBe("↓");
+  expect(marker("Pierce")).toBe("=");
+  expect(marker("Greater Strength")).toBe("+");
+  expect(marker("Recoil")).toBeUndefined();
+  const selected = () => document.querySelector('[aria-label="Selected mastery"]')?.textContent;
+  expect(selected()).toContain("0 → 1");
+  await set("Strength", "0");
+  expect(summary()).toEqual(["↑ 0 up", "↓ 1 down", "= 2 same", "+ 1 new"]);
+  await press("Skip");
+  expect(marker("Strength")).toBeUndefined();
+  expect(summary()).toEqual(["↑ 0 up", "↓ 1 down", "= 1 same", "+ 1 new"]);
+  await press("Pierce · 2/3");
+  await set("setup", "2");
+  expect(selected()).toContain("1 → 2");
+  expect(summary()).toEqual(["↑ 1 up", "↓ 1 down", "= 1 same", "+ 0 new"]);
+  await set("setup", "3");
+  expect(selected()).toContain("Unknown → 2");
+  expect(summary()).toEqual(["↑ 0 up", "↓ 0 down", "= 0 same", "+ 3 new"]);
+  expect(apply).not.toHaveBeenCalled();
+  await press("Apply to draft");
+  expect(apply).toHaveBeenCalledExactlyOnceWith({ courage: 0, pierce: 2, "greater-strength": 0 }, 3, undefined);
+});
+
+it("rechecks screenshot totals across trees as ranks are corrected or skipped, including a zero-point tab", async () => {
+  await render();
+  await press("Import screenshots");
+  vi.mocked(fetch)
+    .mockResolvedValueOnce(Response.json({ tree: "Offense", ranks: { strength: 1, courage: 2 }, tabPoints: 4 }))
+    .mockResolvedValueOnce(Response.json({ tree: "Defense", ranks: { vitality: 1 }, tabPoints: 0 }));
+  await upload(file, file);
+  const warning = () => document.querySelector('[role="alert"]')?.textContent;
+  expect(warning()).toContain("Offense · 3 reviewed vs 4 on screenshot");
+  expect(warning()).toContain("Defense · 1 reviewed vs 0 on screenshot");
+  expect(document.querySelector('button[data-tree="Defense"]')?.textContent).toContain("1 / 0 pts");
+  await press("Increase Strength");
+  expect(document.querySelector('button[data-tree="Offense"]')?.textContent).toContain("4 / 4 pts");
+  expect(warning()).not.toContain("Offense");
+  await press("Skip");
+  expect(warning()).toContain("Offense · 2 reviewed vs 4 on screenshot");
+  await set("Strength", "2");
+  await press("Defense");
+  await set("Vitality", "0");
+  expect(warning()).toBeUndefined();
+  expect(apply).not.toHaveBeenCalled();
+});
+
+it("does not infer a zero tab total from missing or invalid readings", async () => {
+  await render();
+  await press("Import screenshots");
+  vi.mocked(fetch).mockResolvedValueOnce(scan())
+    .mockResolvedValueOnce(Response.json({ tree: "Defense", ranks: { vitality: 1 }, tabPoints: -2 }));
+  await upload(file, file);
+  expect(document.querySelector('[role="alert"]')).toBeNull();
+  expect(document.querySelector('button[data-tree="Offense"]')?.textContent).toContain("6 / ? pts");
+  expect(document.querySelector('button[data-tree="Defense"]')?.textContent).toContain("1 / ? pts");
+  expect(document.body.textContent).toContain("7 points");
 });
 
 it("reviews three scans, keeps the first per tree, and applies explicit edits and skips", async () => {
@@ -163,19 +250,21 @@ it("rejects oversized or invalid files and more than three screenshots before up
   expect(fetch).not.toHaveBeenCalled();
 });
 
-it.each(["close", "switch"])("aborts pending scans on %s and ignores late replies", async mode => {
+it.each(["close", "switch", "loss of access"])("aborts pending scans on %s and ignores late replies", async mode => {
   await render();
   await press("Import screenshots");
   let resolve!: (value: Response) => void;
   vi.mocked(fetch).mockReturnValueOnce(new Promise(done => { resolve = done; }));
   await upload(file, file);
   if (mode === "close") await press("Cancel scan");
+  else if (mode === "loss of access") await render(false);
   else await render(true, "second");
   expect(vi.mocked(fetch).mock.calls[0][1]?.signal?.aborted).toBe(true);
   expectPreviewsReleased(1);
-  await press("Import screenshots");
+  await press(mode === "loss of access" ? "Import screenshots · Personal supporter" : "Import screenshots");
   await act(async () => resolve(scan()));
   expect(fetch).toHaveBeenCalledOnce();
+  if (mode === "loss of access") expect(document.querySelector('input[type="file"]')).toBeNull();
   expect(document.body.textContent).not.toContain("3 ranks selected");
   expect(apply).not.toHaveBeenCalled();
 });

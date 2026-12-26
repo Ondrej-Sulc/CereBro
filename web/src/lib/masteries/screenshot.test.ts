@@ -11,6 +11,7 @@ const paths: Record<number, string> = {
   4: "M7 12V0H6L0 8V9H9",
   5: "M9 0H0V5Q1 4 3 4H7Q9 4 9 6V10Q9 12 7 12H2Q0 12 0 9",
   6: "M9 2Q9 0 6 0H3Q0 0 0 3V9Q0 11.5 3 11.5H7Q9 11.5 9 9V7Q9 5 7 5H2Q0 5 0 6",
+  7: "M0 0H9V1L3 12",
   8: "M3 0H6Q9 0 9 3T6 6H3Q0 6 0 3T3 0M3 6H6Q9 6 9 9T6 12H3Q0 12 0 9T3 6",
   9: "M0 10Q0 12 2 12H7Q9 12 9 10V2Q9 0 7 0H2Q0 0 0 2V5L2 6H8",
 };
@@ -30,6 +31,16 @@ function screenshot(tabs: number[], labels: string) {
     ${labels}
   </svg>`;
   return sharp(Buffer.from(svg));
+}
+
+function tabLabel(left: number, digits: string) {
+  const width = 9 + digits.length * 13;
+  return `<g transform="translate(${left},111)" stroke="white" stroke-width="1.6" fill="none">
+    <path d="M3 0Q0 0 0 3V13Q0 16 3 16"/>
+    ${[...digits].map((n, i) => n === "?" ? "" :
+      `<path transform="translate(${6 + i * 13} 0) scale(1.1)" d="${paths[Number(n)]}"/>`).join("")}
+    <path transform="translate(${width} 0)" d="M-3 0Q0 0 0 3V13Q0 16 -3 16"/>
+  </g>`;
 }
 
 function setupRow(selected: number[], pitch: number) {
@@ -55,6 +66,19 @@ function defenseBox(mark = "") {
 
 describe("mastery screenshot recognition", () => {
   const ranks = label(319, 390, 1, 9) + label(573, 343, 3, 3);
+  it.each([0, 7, 8, 16, 21, 22, 32, 45, 59])("reads the displayed %i independently of rank sums", async points => {
+    const png = await screenshot([531], ranks + tabLabel(559, String(points)) + tabLabel(828, "12"))
+      .png().toBuffer();
+    expect(await readMasteryScreenshot(png)).toMatchObject({
+      tree: "Offense", ranks: { strength: 1, pierce: 3 }, tabPoints: points,
+    });
+  });
+
+  it.each(["?2", "2?", "02", "99", "123"])("omits an uncertain or invalid count (%s)", async digits => {
+    const png = await screenshot([531], ranks + tabLabel(559, digits)).png().toBuffer();
+    expect(await readMasteryScreenshot(png)).toEqual({ tree: "Offense", ranks: { strength: 1, pierce: 3 } });
+  });
+
   it.each([1, 2, 3])("reads blue setup %i and an explicitly empty defense box", async slot => {
     const png = await screenshot([531], ranks + setupRow([slot], slot === 2 ? 56 : 66) + defenseBox())
       .resize(2000, 896, { fit: "fill" }).png().toBuffer();
@@ -94,16 +118,17 @@ describe("mastery screenshot recognition", () => {
     });
   });
   it("recognizes Defense at a different resolution with compression", async () => {
-    const jpeg = await screenshot([800], label(319, 414, 1, 9) + label(572, 506, 4, 4))
+    const jpeg = await screenshot([800], tabLabel(828, "21") + label(319, 414, 1, 9) + label(572, 506, 4, 4))
       .resize(2400).jpeg({ quality: 80 }).toBuffer();
     expect(await readMasteryScreenshot(jpeg)).toEqual({
-      tree: "Defense", ranks: { vitality: 1, "block-proficiency": 4 },
+      tree: "Defense", ranks: { vitality: 1, "block-proficiency": 4 }, tabPoints: 21,
     });
   });
   it("reads Proficiencies with small offsets", async () => {
-    const webp = await screenshot([1069], label(313, 438, 3, 3) + label(440, 438, 1, 5)).webp().toBuffer();
+    const webp = await screenshot([1069], tabLabel(1135, "8") + label(313, 438, 3, 3) + label(440, 438, 1, 5))
+      .webp().toBuffer();
     expect(await readMasteryScreenshot(webp)).toEqual({
-      tree: "Proficiencies", ranks: { parry: 3, limber: 1 },
+      tree: "Proficiencies", ranks: { parry: 3, limber: 1 }, tabPoints: 8,
     });
   });
   it.each([

@@ -37,6 +37,9 @@
 }
 .slots button {
   position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
   min-width: 0;
   padding: 9px 12px 11px;
   color: var(--muted);
@@ -49,7 +52,7 @@
   background: linear-gradient(180deg, #16244088, #1a2848);
   box-shadow: inset 0 -2px var(--accent);
 }
-.slots span {
+.slots span:where(:not([hidden])) {
   display: flex;
   gap: 6px;
   align-items: center;
@@ -59,6 +62,31 @@
   text-transform: uppercase;
 }
 .slots svg { color: #86deff; flex: none; }
+.slots [data-defense=true] {
+  color: #8be5ff;
+  background: linear-gradient(135deg, #123851aa, #10243b77);
+}
+.slots [data-defense=true][aria-pressed=true] {
+  background: linear-gradient(135deg, #164660, #132d4b);
+  box-shadow: inset 0 -2px #86deff;
+}
+.slots [data-defense=true] > span:first-child svg { margin-left: auto; fill: #175470; }
+.slots .split { gap: 9px; margin-top: 5px; }
+.slots .split span { gap: 3px; color: var(--accent); letter-spacing: 0; font-size: 12px; }
+.slots .split svg { color: currentColor; }
+.draftDot { width: 5px; height: 5px; background: #ffcb82; border-radius: 50%; }
+.recovered { display: flex; align-items: center; gap: 8px; color: #b6c4df; font-size: 13px; }
+.recovered button { margin-left: auto; min-height: 40px; padding-inline: 8px; color: #c6d3ff; font-weight: 600; }
+@media (max-width: 470px) {
+  .slots button { padding-inline: 7px; }
+  .slots .split { gap: 5px; }
+  .slots .split span { font-size: 11px; gap: 2px; }
+}
+@media (max-width: 380px) {
+  .slots button > span:first-child { gap: 4px; }
+  .slots .split svg { display: none; }
+  .slots .split span + span::before { content: "/"; margin-right: 3px; color: #60728f; }
+}
 .slots strong {
   display: block;
   font-size: 15px;
