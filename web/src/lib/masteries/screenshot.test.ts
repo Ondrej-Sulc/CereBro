@@ -30,7 +30,53 @@ function screenshot(tabs: number[], labels: string) {
   return sharp(Buffer.from(svg));
 }
 
+function setupRow(selected: number[], pitch: number) {
+  // The gold corner indicates an active loadout, which can differ from the selected tab.
+  return [1, 2, 3].map(n => {
+    const r = (pitch - 14) / 2;
+    return `<g transform="translate(${110 + pitch * (n - 1)},568)">
+      <rect x="${-r}" y="${-r}" width="${r * 2}" height="${r * 2}" fill="${selected.includes(n) ? "#2d7ab0" : "#404040"}"/>
+      ${n === 1 ? `<path transform="translate(${-r},${-r})" d="M0 0H19L0 19Z" fill="#fc0"/>` : ""}
+      <path transform="translate(-5 -6)" d="${paths[n]}" stroke="white" fill="none" stroke-width="1.5"/>
+    </g>`;
+  }).join("");
+}
+
+function defenseBox(mark = "") {
+  return `<g transform="translate(1176,568)">
+    <rect x="-28" y="-30" width="374" height="60" fill="#040406"/>
+    <rect x="-20" y="-20" width="40" height="40" fill="#161a1d" stroke="#525252"/>
+    ${mark}
+    <path d="M29 9L35 -9L41 9M31 3H39M43 -9L47 9L52 -7L57 9L61 -9" fill="none" stroke="white" stroke-width="2"/>
+  </g>`;
+}
+
 describe("mastery screenshot recognition", () => {
+  const ranks = label(319, 390, 1, 9) + label(573, 343, 3, 3);
+  it.each([1, 2, 3])("reads blue setup %i and an explicitly empty defense box", async slot => {
+    const png = await screenshot([531], ranks + setupRow([slot], slot === 2 ? 56 : 66) + defenseBox())
+      .resize(2000, 896, { fit: "fill" }).png().toBuffer();
+    expect(await readMasteryScreenshot(png)).toMatchObject({ slot, isDefense: false });
+  });
+
+  it.each(["white", "#38d138"])("recognizes a %s defense check even when the slot is ambiguous", async color => {
+    const tick = `<path d="M-13 0L-4 10L14 -11" stroke="${color}" stroke-width="5" fill="none"/>`;
+    const jpeg = await screenshot([531], ranks + setupRow([1, 3], 56) + defenseBox(tick)).jpeg().toBuffer();
+    expect(await readMasteryScreenshot(jpeg)).toEqual({
+      tree: "Offense", ranks: { strength: 1, pierce: 3 }, isDefense: true,
+    });
+  });
+
+  it("omits a missing checkbox or an unreadable mark without losing the setup", async () => {
+    for (const box of ["", defenseBox('<circle r="8" fill="white"/>'),
+      defenseBox('<path d="M-12 -12L12 12M-12 12L12 -12" stroke="white" stroke-width="4"/>')]) {
+      const png = await screenshot([531], ranks + setupRow([3], 56) + box).png().toBuffer();
+      expect(await readMasteryScreenshot(png)).toEqual({
+        tree: "Offense", ranks: { strength: 1, pierce: 3 }, slot: 3,
+      });
+    }
+  });
+
   it("reads uncropped Offense fractions and explicit zero, leaving absent nodes unknown", async () => {
     const png = await screenshot([531], label(319, 390, 1, 9) + label(573, 343, 3, 3) +
       label(698, 529, 0, 4) + label(825, 297, 2, 5)).png().toBuffer();

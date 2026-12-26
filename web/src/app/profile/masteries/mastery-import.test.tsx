@@ -17,7 +17,7 @@ beforeEach(() => {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  apply.mockReset();
+  apply.mockReset().mockReturnValue(true);
   vi.stubGlobal("fetch", vi.fn());
   vi.stubGlobal("URL", class extends URL {
     static createObjectURL = vi.fn(() => "blob:http://localhost/image");
@@ -31,7 +31,7 @@ afterEach(async () => {
 });
 
 async function render(unlocked = true, playerId = "active") {
-  await act(async () => root.render(<MasteryImport playerId={playerId} unlocked={unlocked} apply={apply} />));
+  await act(async () => root.render(<MasteryImport playerId={playerId} unlocked={unlocked} slot={1} presets={[]} apply={apply} />));
 }
 async function press(text: string) {
   const button = [...document.querySelectorAll("button")].find(el =>
@@ -75,7 +75,7 @@ it("reviews three scans, keeps the first per tree, and applies explicit edits an
   await set("Courage", "1");
   await set("Pierce", "");
   await press("Apply 3 ranks");
-  expect(apply).toHaveBeenCalledExactlyOnceWith({ strength: 1, courage: 1, vitality: 0 });
+  expect(apply).toHaveBeenCalledExactlyOnceWith({ strength: 1, courage: 1, vitality: 0 }, 1, undefined);
   expect(URL.revokeObjectURL).toHaveBeenCalledTimes(2);
   expect(document.querySelector('[role="dialog"]')).toBeNull();
 });
@@ -130,4 +130,47 @@ it("drops earlier results when server authorization changes", async () => {
   expect(document.body.textContent).toContain("Profile changed");
   expect(document.body.textContent).not.toContain("Apply 3 ranks");
   expect(URL.revokeObjectURL).toHaveBeenCalledOnce();
+});
+
+it.each([true, false])("reviews detected setup and AW defense (%s) before applying", async isDefense => {
+  await render();
+  await press("Import screenshots");
+  vi.mocked(fetch).mockResolvedValueOnce(Response.json({ tree: "Defense", ranks: { vitality: 1 }, slot: 2, isDefense }))
+    .mockResolvedValueOnce(scan());
+  await upload(file, file);
+  expect(document.body.textContent).toContain("Detected Setup 2");
+  expect(document.body.textContent).toContain(isDefense ? "Detected on" : "Detected off");
+  expect(apply).not.toHaveBeenCalled();
+  await press("Apply 4 ranks");
+  expect(apply).toHaveBeenCalledExactlyOnceWith({ vitality: 1, strength: 1, courage: 3, pierce: 2 }, 2, isDefense);
+});
+
+it("skips a different setup and lets the user copy to another slot without moving defense", async () => {
+  await render();
+  await press("Import screenshots");
+  vi.mocked(fetch).mockResolvedValueOnce(Response.json({ tree: "Defense", ranks: { vitality: 1 }, slot: 2, isDefense: true }))
+    .mockResolvedValueOnce(Response.json({ tree: "Offense", ranks: { strength: 2 }, slot: 3, isDefense: false }));
+  await upload(file, file);
+  expect(document.body.textContent).toContain("Setup 3 skipped");
+  expect(document.body.textContent).toContain("Detected on");
+  await set("setup", "1");
+  await press("Apply 1 rank");
+  expect(apply).toHaveBeenCalledExactlyOnceWith({ vitality: 1 }, 1, undefined);
+});
+
+it("preserves defense on disagreement and keeps the review open if switching is cancelled", async () => {
+  await render();
+  await press("Import screenshots");
+  vi.mocked(fetch).mockResolvedValueOnce(Response.json({ tree: "Defense", ranks: { vitality: 1 }, slot: 3, isDefense: true }))
+    .mockResolvedValueOnce(Response.json({ tree: "Offense", ranks: { strength: 2 }, slot: 3, isDefense: false }));
+  await upload(file, file);
+  expect(document.body.textContent).toContain("disagree on AW defense");
+  apply.mockReturnValueOnce(false);
+  await press("Apply 2 ranks");
+  expect(apply).toHaveBeenCalledWith({ vitality: 1, strength: 2 }, 3, undefined);
+  expect(URL.revokeObjectURL).not.toHaveBeenCalled();
+  await set("AW defense", "true");
+  await press("Apply 2 ranks");
+  expect(apply).toHaveBeenLastCalledWith({ vitality: 1, strength: 2 }, 3, true);
+  expect(URL.revokeObjectURL).toHaveBeenCalledTimes(2);
 });

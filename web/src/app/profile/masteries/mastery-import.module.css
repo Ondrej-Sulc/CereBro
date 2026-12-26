@@ -66,7 +66,18 @@
 .rank span { width: 22px; height: 22px; flex: none; mask: center / contain no-repeat; background: #ffa382; }
 .tree[data-tree="Defense"] .rank span { background: #82ceff; }
 .tree[data-tree="Proficiencies"] .rank span { background: #7be8bd; }
-.rank select { margin-left: auto; scroll-margin-top: 26dvh; color-scheme: dark; min-width: 88px; min-height: 42px; padding-inline: 8px; font-size: 16px; border: 1px solid #344763; background: #112036; border-radius: 8px; }
+.destination {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(132px, 38%);
+  gap: 12px;
+  padding-block: 15px;
+  border-bottom: 1px solid #25334b;
+}
+.destination label { display: grid; min-width: 0; gap: 5px; font-size: 13px; font-weight: 600; color: #e0e9fa; }
+.destination small { font-size: 12px; color: #a4b8d1; font-weight: 450; }
+.destination select { width: 100%; text-overflow: ellipsis; font-weight: 500; }
+.rank select { margin-left: auto; scroll-margin-top: 26dvh; }
+.panel select { color-scheme: dark; min-width: 88px; min-height: 42px; padding-inline: 8px; font-size: 16px; border: 1px solid #344763; background: #112036; border-radius: 8px; }
 .footer { flex-wrap: wrap; border-top: 1px solid #354766; padding-block: 12px; }
 .footer p { flex: 0 0 100%; }
 @media (min-width: 640px) {

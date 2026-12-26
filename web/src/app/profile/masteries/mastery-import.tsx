@@ -6,27 +6,37 @@ import { ArrowUpRight, Check, ImagePlus, LockKeyhole, ScanLine, X } from "lucide
 import Link from "next/link";
 import Image from "next/image";
 import { MASTERIES, type Mastery } from "@/lib/masteries/catalog";
+import type { MasteryPreset } from "@/lib/masteries/types";
 import controls from "./mastery-controls.module.css";
 import styles from "./mastery-import.module.css";
 
 type Ranks = Record<string, number>;
-type Props = { playerId: string; unlocked: boolean; apply: (ranks: Ranks) => void };
+export type ImportContext = {
+  slot: number;
+  presets: MasteryPreset[];
+  apply: (ranks: Ranks, destination: number, defense?: boolean) => boolean;
+};
+type Props = ImportContext & { playerId: string; unlocked: boolean };
+type Detection = { slot?: number; isDefense?: boolean };
 type Review = { tree: Mastery["tree"]; nodes: Mastery[]; preview: string };
 const formats = ["image/jpeg", "image/png", "image/webp"];
 
-export function MasteryImport({ playerId, unlocked, apply }: Props) {
+export function MasteryImport({ unlocked, ...context }: Props) {
   if (!unlocked) return <Link className={controls.control} href="/support" prefetch={false}
     aria-label="Import screenshots · Personal supporter" title="Import screenshots · Personal supporter">
     <LockKeyhole size={16} /><span>Import<span className={styles.fullLabel}> screenshots</span></span>
   </Link>;
-  return <Importer key={playerId} playerId={playerId} apply={apply} />;
+  return <Importer key={context.playerId} {...context} />;
 }
 
-function Importer({ playerId, apply }: Omit<Props, "unlocked">) {
+function Importer({ playerId, slot, presets, apply }: Omit<Props, "unlocked">) {
   const [open, setOpen] = useState(false);
   const [progress, setProgress] = useState("");
   const [reviews, setReviews] = useState<Review[]>([]);
   const [ranks, setRanks] = useState<Ranks>({});
+  const [detected, setDetected] = useState<Detection>({});
+  const [destination, setDestination] = useState(slot);
+  const [defense, setDefense] = useState<boolean>();
   const [issues, setIssues] = useState<string[]>([]);
   const input = useRef<HTMLInputElement>(null);
   const session = useRef<{ controller: AbortController; previews: string[] } | null>(null);
@@ -64,7 +74,9 @@ function Importer({ playerId, apply }: Omit<Props, "unlocked">) {
     session.current = { controller, previews };
     const accepted: Review[] = [];
     const warnings: string[] = [];
-    const detected: Ranks = {};
+    const scanned: Ranks = {};
+    let selected: number | undefined;
+    const defenseFlags = new Set<boolean>();
     for (const [index, file] of files.entries()) {
       if (controller.signal.aborted) return;
       const label = "Image " + (index + 1);
@@ -103,6 +115,11 @@ function Importer({ playerId, apply }: Omit<Props, "unlocked">) {
           continue;
         }
         const tree = nodes[0].tree;
+        const source = [1, 2, 3].includes(result.slot) ? result.slot : undefined;
+        if (source && selected && source !== selected) {
+          warnings.push(`${label} · Setup ${source} skipped. Import it separately from Setup ${selected}.`);
+          continue;
+        }
         if (accepted.some(review => review.tree === tree)) {
           warnings.push(label + " · Duplicate " + tree + " skipped. Kept the first scan.");
           continue;
@@ -110,7 +127,9 @@ function Importer({ playerId, apply }: Omit<Props, "unlocked">) {
         const preview = URL.createObjectURL(file);
         previews.push(preview);
         accepted.push({ tree, nodes, preview });
-        for (const node of nodes) detected[node.id] = result.ranks[node.id];
+        selected ??= source;
+        if (typeof result.isDefense === "boolean") defenseFlags.add(result.isDefense);
+        for (const node of nodes) scanned[node.id] = result.ranks[node.id];
       } catch {
         if (controller.signal.aborted) return;
         warnings.push(label + " · Couldn’t process this screenshot. Try again.");
@@ -119,7 +138,12 @@ function Importer({ playerId, apply }: Omit<Props, "unlocked">) {
     if (controller.signal.aborted) return;
     setProgress("");
     setReviews(accepted);
-    setRanks(detected);
+    setRanks(scanned);
+    if (defenseFlags.size > 1) warnings.push("Screenshots disagree on AW defense. Check the setting before applying.");
+    const isDefense = defenseFlags.size === 1 ? [...defenseFlags][0] : undefined;
+    setDetected({ slot: selected, isDefense });
+    setDestination(selected ?? slot);
+    setDefense(isDefense);
     setIssues(warnings);
   }
 
@@ -134,9 +158,35 @@ function Importer({ playerId, apply }: Omit<Props, "unlocked">) {
         </header>
         <div className={styles.body}>
           <Dialog.Description>
-            {reviews.length ? "Check each rank. Choose Skip to keep your current value. Locked and unreadable nodes are skipped."
-              : "Choose up to three full landscape screenshots, one per mastery tree. Keep the entire game screen visible."}
+            {reviews.length ? "Review the setup and ranks. Skip keeps the existing rank."
+              : "Choose up to three full landscape screenshots, one per tree from the same setup. Include the setup buttons and AW Defense Default checkbox."}
           </Dialog.Description>
+          {!!reviews.length && <div className={styles.destination}>
+            <label>Import into
+              <select aria-label="Import setup" value={destination} onChange={event => {
+                const next = Number(event.target.value);
+                setDestination(next);
+                // Copying ranks elsewhere shouldn't also move the defense assignment.
+                setDefense(next === (detected.slot ?? slot) ? detected.isDefense : undefined);
+              }}>
+                {[1, 2, 3].map(n => {
+                  const name = presets.find(preset => preset.slot === n)?.name;
+                  const label = "Setup " + n;
+                  return <option key={n} value={n}>{label}{name && name !== label ? " · " + name : ""}</option>;
+                })}
+              </select>
+              <small>{detected.slot ? "Detected Setup " + detected.slot : "Setup not detected"}</small>
+            </label>
+            <label>AW defense
+              <select aria-label="Import AW defense" value={defense === undefined ? "" : String(defense)}
+                onChange={event => setDefense(event.target.value === "" ? undefined : event.target.value === "true")}>
+                <option value="">Keep current</option>
+                <option value="true">On</option>
+                <option value="false">Off</option>
+              </select>
+              <small>{detected.isDefense === undefined ? "Unconfirmed" : detected.isDefense ? "Detected on" : "Detected off"}</small>
+            </label>
+          </div>}
           {!!issues.length && <ul className={styles.issues} role="alert">
             {issues.map(issue => <li key={issue}>{issue}</li>)}
           </ul>}
@@ -178,12 +228,11 @@ function Importer({ playerId, apply }: Omit<Props, "unlocked">) {
           </section>)}
         </div>
         {!!reviews.length && <footer className={styles.footer}>
-          <p>Changes stay in your draft until you save the setup.</p>
+          <p>Applies to the Setup {destination} draft. Save in the editor to confirm.</p>
           <button className={controls.control} type="button" onClick={reset}>Start over</button>
           <button className={controls.primary} type="button" disabled={!count} onClick={() => {
             if (!session.current || session.current.controller.signal.aborted) return;
-            apply(ranks);
-            dismiss();
+            if (apply(ranks, destination, defense)) dismiss();
           }}><Check size={16} /> Apply {count} {count === 1 ? "rank" : "ranks"}</button>
         </footer>}
         {progress && <Dialog.Close className={styles.cancel}>Cancel scan</Dialog.Close>}

@@ -33,7 +33,11 @@ afterEach(async () => {
 async function render(initialPresets: MasteryPreset[] = [preset], playerId = "active") {
   await act(async () => root.render(<MasteryEditor playerId={playerId} playerName="Test profile"
     initialPresets={initialPresets}
-    renderImport={apply => <button onClick={() => apply({ strength: 0, vitality: 3 })}>Import reviewed</button>} />));
+    renderImport={({ apply, slot }) => <>
+      <button onClick={() => apply({ strength: 0, vitality: 3 }, slot)}>Import reviewed</button>
+      <button onClick={() => apply({ strength: 3 }, 2, false)}>Import into 2</button>
+      <button onClick={() => apply({ strength: 4 }, 3, true)}>Import into 3</button>
+    </>} />));
 }
 function button(name: string) {
   const match = [...container.querySelectorAll("button")].find(el =>
@@ -270,4 +274,32 @@ it("keeps defense on the original when copying and hides Duplicate when full", a
   });
   expect(document.querySelector('[role="menu"]')?.textContent).toContain("Rename setup");
   expect(document.querySelector('[role="menu"]')?.textContent).not.toContain("Duplicate");
+});
+
+it("merges imported ranks into the detected slot, preserves skipped ranks and waits for save", async () => {
+  const war = { ...preset, slot: 2, id: "p2", name: "War", isDefense: true, ranks: { vitality: 2 } };
+  await render([preset, war]);
+  await click("Increase Strength");
+  vi.mocked(window.confirm).mockReturnValueOnce(false);
+  await click("Import into 2");
+  expect(field("Strength rank").value).toBe("2");
+  expect(button("Setup 2 · War · Defense")).toBeDefined();
+  await click("Import into 2");
+  expect(button("Setup 2 · War").getAttribute("aria-pressed")).toBe("true");
+  expect(button("Use for defense").getAttribute("aria-checked")).toBe("false");
+  expect(fetch).not.toHaveBeenCalled();
+  vi.mocked(fetch).mockResolvedValueOnce(Response.json({ error: "Conflict" }, { status: 409 }));
+  await click("Save setup");
+  expect(request()).toEqual({ method: "PUT", body: { playerId: "active", id: "p2", revision: 3,
+    name: "War", isDefense: false, ranks: { strength: 3, vitality: 2 } } });
+});
+
+it("imports into an empty slot without carrying over the original setup", async () => {
+  await render();
+  await click("Import into 3");
+  expect(button("Use for defense").getAttribute("aria-checked")).toBe("true");
+  expect(button("Setup 3 · 4 points · Defense").getAttribute("aria-pressed")).toBe("true");
+  expect(fetch).not.toHaveBeenCalled();
+  await click("Import reviewed");
+  expect(button("Use for defense").getAttribute("aria-checked")).toBe("true");
 });

@@ -9,6 +9,7 @@ import * as Menu from "@radix-ui/react-dropdown-menu";
 import controls from "./mastery-controls.module.css";
 import { MASTERIES } from "@/lib/masteries/catalog";
 import type { MasteryPreset } from "@/lib/masteries/types";
+import type { ImportContext } from "./mastery-import";
 import { MasteryTree, trees } from "./mastery-tree";
 import styles from "./mastery-editor.module.css";
 
@@ -23,7 +24,7 @@ type Props = {
   playerId: string;
   playerName: string;
   initialPresets: MasteryPreset[];
-  renderImport?: (apply: (ranks: Record<string, number>) => void) => ReactNode;
+  renderImport?: (context: ImportContext) => ReactNode;
 };
 
 function Comparison({ base, target, presets, onCompare, close }: {
@@ -153,6 +154,20 @@ function ProfileEditor({ playerId, playerName, initialPresets, renderImport }: P
     if (slot === nextSlot || (dirty && !window.confirm("Discard your unsaved mastery changes?"))) return;
     open(nextSlot, presets.find(preset => preset.slot === nextSlot));
   }
+  const applyImport: ImportContext["apply"] = (values, target, defense) => {
+    if (target !== slot) {
+      if (dirty && !window.confirm(`Discard your unsaved changes to Setup ${slot} and import into Setup ${target}?`)) return false;
+      const destination = presets.find(preset => preset.slot === target);
+      open(target, destination);
+    }
+    // Merge into the destination draft, including any saved ranks skipped in review.
+    setRanks(current => ({ ...current, ...values }));
+    if (defense !== undefined) setIsDefense(defense);
+    setCompareId("");
+    const first = MASTERIES.find(node => Object.hasOwn(values, node.id));
+    if (first) setNode(first);
+    return true;
+  };
   function duplicate() {
     if (!freeSlot) return;
     setSlot(freeSlot);
@@ -257,12 +272,7 @@ function ProfileEditor({ playerId, playerName, initialPresets, renderImport }: P
             onClick={() => setIsDefense(!isDefense)}>
             <span aria-hidden="true" /> Use for defense
           </button>
-          {renderImport?.(values => {
-            setRanks(current => ({ ...current, ...values }));
-            setCompareId("");
-            const first = MASTERIES.find(node => Object.hasOwn(values, node.id));
-            if (first) setNode(first);
-          })}
+          {renderImport?.({ slot, presets, apply: applyImport })}
           <Menu.Root>
             <Menu.Trigger aria-label="Setup actions" className={controls.control + " " + controls.square}>
               <Ellipsis size={20} />

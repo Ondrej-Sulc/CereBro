@@ -119,6 +119,75 @@ function readFraction(frame: Frame, node: Mastery, centerY: number, offset: numb
   if (best.score >= 0.56 && best.score - second.score > 0.045) return best.rank;
 }
 
+// At 720p the setup controls stay on this row even when the skill tree shifts.
+const controlsY = 568;
+
+function selectedBlue(r: number, g: number, b: number) {
+  return b > 115 && b > r + 65 && g > r + 32 && b > g + 15;
+}
+
+function readSlot(frame: Frame) {
+  const search = Math.round(frame.width / 6);
+  const first = match(frame, search - 5, controlsY - 6, 1, 3, search - 16);
+  if (first.score < 0.65) return;
+  const x = search + first.dx;
+  // The compact layout adds a fourth (+) button. Verify the three numbers
+  // before reading the blue fill below them, away from the gold corner.
+  const pitch = [56, 66].find(step => [2, 3].every(n =>
+    match(frame, x + step * (n - 1) - 5, controlsY - 6, n, 3).score >= 0.48));
+  if (!pitch) return;
+  let slot: 1 | 2 | 3 | undefined;
+  for (const n of [1, 2, 3] as const) {
+    let blue = 0, grey = 0;
+    for (let dx = -12; dx <= 12; dx++) {
+      const i = ((controlsY + 14) * frame.width + x + (n - 1) * pitch + dx) * 3;
+      const r = frame.rgb[i], g = frame.rgb[i + 1], b = frame.rgb[i + 2];
+      if (selectedBlue(r, g, b)) blue++;
+      if (g > 40 && g < 95 && Math.abs(r - g) < 15 && Math.abs(b - g) < 15) grey++;
+    }
+    if (blue >= 20) {
+      if (slot) return;
+      slot = n;
+    } else if (grey < 20) return;
+  }
+  return slot;
+}
+
+function readDefense(frame: Frame) {
+  // Find the 40px square next to the AW label. A dark background alone
+  // cannot establish that the checkbox is present and unchecked.
+  const at = (x: number, y: number) => frame.data[(controlsY + y) * frame.width + x];
+  for (let x = Math.ceil(frame.width / 2); x < frame.width - 330; x++) {
+    let border = 0;
+    for (const side of [-1, 1]) for (let i = -12; i <= 12; i += 3) {
+      const edge = x + side * 20;
+      if (Math.max(at(edge - 1, i), at(edge, i), at(edge + 1, i)) > 35 && at(x + side * 24, i) < 30) border++;
+      if (Math.max(at(x + i, side * 20), at(x + i, side * 21)) > 35 && at(x + i, side * 24) < 38) border++;
+    }
+    if (border < 32) continue;
+    let text = 0;
+    for (let dx = 28; dx < 64; dx++) for (let y = -10; y <= 10; y++) {
+      if (at(x + dx, y) > 160) text++;
+    }
+    if (text < 40) continue;
+    // A check descends from the left to a low joint and rises to the right.
+    // Reject X marks and solid fills which also light up those three regions.
+    let bright = 0, dark = 0, left = 0, bottom = 0, right = 0, opposite = 0;
+    for (let dx = -15; dx <= 15; dx++) for (let y = -15; y <= 15; y++) {
+      const g = at(x + dx, y);
+      if (g >= 8 && g < 55) dark++;
+      if (g < 115) continue;
+      bright++;
+      if (dx <= -7 && Math.abs(y) < 7) left++;
+      if (dx > -9 && dx < 3 && y >= 5) bottom++;
+      if (dx >= 5 && y <= -4) right++;
+      if ((dx < -6 && y < -7) || (dx > 6 && y > 7)) opposite++;
+    }
+    if (!bright && dark > 930) return false;
+    if (bright < 360 && opposite < 12 && left >= 12 && bottom >= 12 && right >= 12) return true;
+  }
+}
+
 const tabs = [
   { tree: "Offense", centerY: 3 },
   { tree: "Defense", centerY: 2.5 },
@@ -138,7 +207,7 @@ export async function readMasteryScreenshot(input: Buffer) {
     for (let y = 100; y <= 136; y += 6) for (let x = center - 110; x <= center + 110; x += 10) {
       const offset = (y * info.width + x) * 3;
       const [r, g, b] = [data[offset], data[offset + 1], data[offset + 2]];
-      if (b > 115 && b > r + 65 && g > r + 32 && b > g + 15) blue++;
+      if (selectedBlue(r, g, b)) blue++;
     }
     return blue >= 105;
   });
@@ -155,5 +224,7 @@ export async function readMasteryScreenshot(input: Buffer) {
     if (rank != null) ranks[node.id] = rank;
   }
   // Ignore isolated incidental matches and leave every uncertain rank untouched.
-  return Object.keys(ranks).length >= 2 ? { tree, ranks } : null;
+  if (Object.keys(ranks).length < 2) return null;
+  const slot = readSlot(frame), isDefense = readDefense(frame);
+  return { tree, ranks, ...(slot && { slot }), ...(isDefense != null && { isDefense }) };
 }

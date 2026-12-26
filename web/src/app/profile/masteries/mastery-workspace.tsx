@@ -10,7 +10,7 @@ export function MasteryWorkspace({ unlocked, ...editor }: {
   initialPresets: MasteryPreset[];
   unlocked: boolean;
 }) {
-  return <MasteryEditor {...editor} renderImport={apply => (
-    <MasteryImport playerId={editor.playerId} unlocked={unlocked} apply={apply} />
+  return <MasteryEditor {...editor} renderImport={context => (
+    <MasteryImport playerId={editor.playerId} unlocked={unlocked} {...context} />
   )} />;
 }
