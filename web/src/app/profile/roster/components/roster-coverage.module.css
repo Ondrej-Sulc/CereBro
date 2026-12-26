@@ -112,7 +112,8 @@
 .ideas .identity .supportLink { display: flex; gap: 3px; align-items: center; margin-top: 4px; font-weight: 600; color: var(--accent); }
 .complete { justify-content: space-between; font-size: 13px; min-height: 52px; padding-block: 4px; }
 .complete button { gap: 4px; min-height: 44px; font-weight: 600; white-space: nowrap; }
-.groups { display: grid; gap: 20px 32px; margin-top: 22px; }
+.guide { font-size: 12px; color: var(--muted); margin: 18px 0 12px; }
+.groups { display: grid; gap: 20px 32px; }
 .section { min-width: 0; }
 .section h3 { margin-bottom: 9px; gap: 8px; font-size: 16px; font-weight: 650; letter-spacing: -.02em; }
 .section h3 span { color: #97a8c0; font-size: 12px; font-weight: 500; }
@@ -123,19 +124,14 @@
 .glyph { display: grid; place-items: center; width: 30px; flex: none; color: #a9bbe3; }
 .name { flex: 1; min-width: 0; font-weight: 550; line-height: 1.35; overflow-wrap: anywhere; }
 .faces { flex: none; }
+.row .faces { width: 67px; justify-content: flex-end; }
 .portrait { flex: none; object-fit: cover; background: #122037; border-radius: 50%; border: 1px solid; }
 .faces .portrait + .portrait { margin-left: -7px; box-shadow: -2px 0 #070e1c; }
-.count {
-  font-variant-numeric: tabular-nums;
-  text-align: center;
-  color: var(--tone);
-  background: color-mix(in srgb, var(--tone) 10%, transparent);
-  font-size: 12px;
-  font-weight: 650;
-  min-width: 37px;
-  padding: 4px 5px;
-  border-radius: 7px;
-}
+.track { display: block; max-width: 240px; height: 4px; background: #233149; border-radius: 4px; margin-top: 7px; }
+.track > span { display: block; background: var(--tone); height: 100%; border-radius: inherit; }
+.count { font-variant-numeric: tabular-nums; text-align: right; min-width: 60px; line-height: 1.25; }
+.count strong { font-size: 15px; color: var(--tone); font-weight: 650; }
+.count small { display: block; white-space: nowrap; color: var(--muted); font-size: 12px; margin-top: 2px; }
 .chevron { color: #8498b7; flex: none; }
 .row[open] .chevron { transform: rotate(180deg); }
 .row[open] .name { color: #bfcdff; }
@@ -189,7 +185,8 @@
 .change { gap: 10px; padding-block: 10px; min-height: 52px; font-weight: 550; font-size: 13px; }
 .change + .change, .abilityLink { border-top: 1px solid #243752; }
 .change small { display: block; color: var(--muted); font-size: 12px; font-weight: 400; }
-.delta { margin-left: auto; gap: 6px; color: #abbcd4; font-variant-numeric: tabular-nums; }
+.delta { flex: none; flex-direction: column; align-items: flex-end; margin-left: auto; gap: 2px; color: #abbcd4; font-variant-numeric: tabular-nums; }
+.delta > span { display: flex; align-items: center; gap: 5px; }
 .delta strong { color: var(--tone); font-size: 15px; }
 .abilityLink { color: var(--accent); gap: 5px; font-size: 13px; font-weight: 600; min-height: 44px; }
 @media (hover: hover) {
@@ -199,9 +196,13 @@
 @media (max-width: 380px) {
   .row summary { gap: 7px; padding-inline: 0; }
   .name { font-size: 13px; }
+  .row .faces { width: 47px; }
   .row .faces .portrait:nth-child(3) { display: none; }
   .scope label { gap: 6px; padding-inline: 8px; }
   .ideas { padding-inline: 10px; gap: 9px; }
+}
+@media (max-width: 340px) {
+  .row .faces { display: none; }
 }
 @media (max-width: 600px) {
   .sheet.sheet {

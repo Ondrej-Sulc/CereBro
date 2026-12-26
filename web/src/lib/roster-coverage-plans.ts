@@ -56,8 +56,8 @@ export function coveragePlans(index: CoverageIndex, overview: CoverageRow[], sco
         champion: { name, slug, images, class: championClass } },
       targetRank, gaps,
       changes: changes.map(({ row, source, needsAwakening }) => {
-        const { key, kind, name, label, iconUrl, color } = row;
-        return { row: { key, kind, name, label, iconUrl, color }, before: row.matches.length, source, needsAwakening };
+        const { key, kind, name, label, iconUrl, color, eligible } = row;
+        return { row: { key, kind, name, label, iconUrl, color, eligible }, before: row.matches.length, source, needsAwakening };
       }),
     };
   });

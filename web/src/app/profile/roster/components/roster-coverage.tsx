@@ -6,7 +6,7 @@ import { ArrowUpRight, ChevronDown, ChevronRight, ChevronsUp, CircleHelp, Search
 import { useCollectionState } from "@/components/collections/collection-navigation";
 import { rosterChampionPageParams } from "@/lib/champion-page-state";
 import type { RosterFilterIndex } from "@/lib/roster-filtering";
-import { indexCoverage, inScope, minCoveragePicks, minInflicters, rosterCoverage, type CoverageRow, type CoveragePick, type CoverageScope } from "@/lib/roster-coverage";
+import { formatCoverage, indexCoverage, inScope, minCoveragePicks, minInflicters, rosterCoverage, type CoverageRow, type CoveragePick, type CoverageScope } from "@/lib/roster-coverage";
 import type { ProfileRosterEntry } from "../types";
 import { Portrait, CheckIcon } from "./coverage-icons";
 import { CoverageIdeas } from "./coverage-ideas";
@@ -14,7 +14,7 @@ import s from "./roster-coverage.module.css";
 
 const sections = { category: "Counters & utility", immunity: "Immunities", resistance: "Resistances", ability: "Abilities" };
 const filters = ["All", "Gaps", "One pick", "2+ picks"];
-const tier = (row: CoverageRow) => Math.min(row.matches.length + 1, 3);
+const tier = (row: CoverageRow) => row.coverage === null ? 0 : Math.min(row.matches.length + 1, 3);
 
 function Champions({ picks, title, category }: { picks: CoveragePick[]; title: string; category: boolean }) {
   const [limit, setLimit] = useState(5);
@@ -52,31 +52,32 @@ function CheckRow({ row }: { row: CoverageRow }) {
   const situational = row.relevance === "situational";
   const category = row.kind === "category";
   const owned = open ? row.alternatives.filter(p => !p.entry.isUnowned) : [];
-  const targets = open && count < 2 ? row.alternatives.filter(p => p.entry.isUnowned) : [];
+  const targets = open ? row.alternatives.filter(p => p.entry.isUnowned) : [];
   return (
     <details className={s.row} onToggle={event => setOpen(event.currentTarget.open)}>
-      <summary>
+      <summary data-tier={situational || row.coverage === null ? "neutral" : tier(row)}>
         <CheckIcon row={row} />
         <span className={s.name}>{category || row.kind === "immunity" ? row.name : row.label}
-          {situational && <small>{row.eligible === 1 ? "Only 1 eligible champion" :
-            row.eligible ? row.eligible + " eligible champions" : "None eligible at these settings"}</small>}
+          {row.coverage === null ? <small>No eligible champions</small> :
+            <span className={s.track} aria-hidden="true"><span style={{ width: row.coverage * 100 + "%" }} /></span>}
         </span>
         <span className={s.faces} aria-hidden="true">
           {row.matches.slice(0, 3).map(p => <Portrait key={p.entry.id} entry={p.entry} size={27} />)}
         </span>
-        <span className={s.count} data-tier={situational ? "neutral" : tier(row)}>
-          {count || (situational ? "0" : "Gap")}<span className="sr-only">{count === 1 ? " champion" : " champions"}</span>
+        <span className={s.count}>
+          <strong>{formatCoverage(row.coverage)}</strong>
+          {row.eligible > 0 && <small>{count} / {row.eligible}<span className="sr-only"> eligible champions ready</span></small>}
         </span>
         <ChevronDown className={s.chevron} size={16} aria-hidden="true" />
       </summary>
       {open && <div className={s.details}>
-        {row.relevance !== "lookup" && <p className={s.context}>
+        {row.eligible > 0 && <p className={s.context}>
           {situational && <strong>Situational · </strong>}
-          {row.eligible} {row.eligible === 1 ? "champion can" : "champions can"} qualify at these settings.
+          {count} of {row.eligible} eligible {row.eligible === 1 ? "champion" : "champions"} ready.
           {row.kind === "immunity" && <> {row.inflicters} {row.inflicters === 1 ? "champion is" : "champions are"} recorded as inflicting {row.name} across all rarities.</>}
         </p>}
-        <Champions picks={row.matches} title="In your roster" category={category} />
-        {!count && <p>No matching champion at these settings.</p>}
+        <Champions picks={row.matches} title="Ready in your roster" category={category} />
+        {!row.eligible && <p>Try a lower minimum rank or rarity to see possible picks.</p>}
         <Champions picks={owned} title="Other owned champions" category={category} />
         <Champions picks={targets} title="Champions to look for" category={category} />
       </div>}
@@ -136,7 +137,10 @@ export default function RosterCoverage({ index, playerId }: { playerId: string; 
   const rows = useMemo(() => rosterCoverage(catalog, scope, query, view), [catalog, scope, query, view]);
   const total = new Set(catalog.owned.filter(entry => inScope(entry, scope)).map(entry => entry.championId)).size;
   const counts = [rows.length, 0, 0, 0];
-  for (const row of rows) counts[tier(row)]++;
+  for (const row of rows) {
+    if (row.coverage !== null) counts[tier(row)]++;
+  }
+  const available = counts[1] + counts[2] + counts[3];
   const filtered = filter && !browsingSituational ? rows.filter(row => tier(row) === filter) : rows;
   const change = (next: CoverageScope) => { setScope(next); setFilter(0); };
   const search = (value: string) => { setQuery(value); setFilter(0); };
@@ -166,7 +170,7 @@ export default function RosterCoverage({ index, playerId }: { playerId: string; 
           {mode === "core" ? "Core coverage" : "Situational"}
         </button>)}
       </div>}
-      {browsingSituational && <p className={s.explanation}>For specific matchups. These checks don’t affect your score or upgrade ideas. Counts show picks in your roster.</p>}
+      {browsingSituational && <p className={s.explanation}>For specific matchups. These checks don’t affect your core score or upgrade ideas.</p>}
       {!total && <div className={s.empty} role="status">
         No champions meet both filters.
         <button type="button" className={s.more} onClick={() => change(allBuilds)}>Use all rarities and ranks</button>
@@ -177,8 +181,8 @@ export default function RosterCoverage({ index, playerId }: { playerId: string; 
       </div> : <>
         {!browsingSituational && <div className={s.report}>
           <div className={s.score} role="status">
-            <strong>{rows.length - counts[1]}<span> / {rows.length}</span></strong>
-            <span>{searching ? `covered · ${rows.length} matching ${rows.length === 1 ? "check" : "checks"}` : "core checks covered"}</span>
+            {available > 0 && <strong>{available - counts[1]}<span> / {available}</span></strong>}
+            <span>{searching ? `${available ? "covered" : "None eligible"} · ${rows.length} matching ${rows.length === 1 ? "check" : "checks"}` : "core checks covered by at least one pick"}</span>
           </div>
           <div className={s.bar} aria-hidden="true">
             {[1, 2, 3].map(n => counts[n] > 0 && <span key={n} data-tier={n} style={{ flex: counts[n] }} />)}
@@ -200,6 +204,7 @@ export default function RosterCoverage({ index, playerId }: { playerId: string; 
           {filter === 1 ? "No gaps in these checks." : "No checks in this group."}
           <button type="button" className={s.more} onClick={() => setFilter(0)}>Show all checks</button>
         </div>}
+        {!!filtered.length && <p className={s.guide}>Ready picks / eligible champions · Lowest coverage first</p>}
         <div className={s.groups} key={JSON.stringify([view, query, filter, scope])}>
           {Object.entries(sections).map(([kind, title]) =>
             <CheckGroup key={kind} title={title} rows={filtered.filter(row => row.kind === kind)} />)}
@@ -207,6 +212,7 @@ export default function RosterCoverage({ index, playerId }: { playerId: string; 
       </>}
       <details className={s.help}>
         <summary><CircleHelp size={15} aria-hidden="true" /> How coverage works</summary>
+        <p>Each percentage compares your ready picks with all distinct champions who have that ability or protection and can reach your chosen rarity and rank. For example, 3 ready picks out of 12 eligible champions is 25%. N/A means no champion qualifies, so the check doesn’t count as a gap.</p>
         <p>Core checks need at least {minCoveragePicks} distinct champions who can reach your settings, including champions you don’t own. Immunities also need to be on the general-purpose shortlist and have at least {minInflicters} champions recorded as inflicting that effect. This measures kit coverage, not how often you’ll face it.</p>
         <p>Situational checks stay out of your score and upgrade ideas. Search includes both groups, individual abilities and resistances.</p>
         <p>Each champion counts once per check, using the highest eligible rarity. A backup is a second distinct champion. Signature-only effects require awakening. Synergies and identified defender-only sources are excluded. Fight conditions still apply.</p>

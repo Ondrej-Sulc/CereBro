@@ -58,7 +58,7 @@ it.each(["monthly", "lifetime"])("sends only the scoped plan for %s supporters",
   const body = await response.json();
   expect(entries).toHaveBeenCalledWith({ id: "one", canManageAttackReservations: false });
   expect(body).toMatchObject({ access: "unlocked", plans: { owned: [
-    { targetRank: 3, gaps: 1, changes: [{ before: 0, source: "Bleed" }] },
+    { targetRank: 3, gaps: 1, changes: [{ before: 0, source: "Bleed", row: { eligible: 5 } }] },
   ] } });
   expect(body.plans.targets).toHaveLength(4);
   const [plan] = body.plans.owned;

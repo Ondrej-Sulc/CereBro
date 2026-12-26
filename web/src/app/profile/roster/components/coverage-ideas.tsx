@@ -4,7 +4,7 @@ import { ArrowRight, ArrowUpRight, ChevronDown, ChevronRight, LockKeyhole, X } f
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { rosterChampionPageParams } from "@/lib/champion-page-state";
 import type { coveragePlans } from "@/lib/roster-coverage-plans";
-import type { CoverageScope } from "@/lib/roster-coverage";
+import { formatCoverage, type CoverageScope } from "@/lib/roster-coverage";
 import { CheckIcon, Portrait } from "./coverage-icons";
 import s from "./roster-coverage.module.css";
 
@@ -47,8 +47,11 @@ function Plan({ plan, initialOpen }: { plan: CoveragePlan; initialOpen: boolean 
             <small>{[row.kind === "category" && source, needsAwakening && "Needs awakening"].filter(Boolean).join(" · ")}</small>
           </span>
           <span className={s.delta} data-tier={before + 2}>
-            {before}<ArrowRight size={14} aria-hidden="true" /><span className="sr-only"> to </span>
-            <strong>{before + 1}</strong><span className="sr-only"> picks</span>
+            <span>
+              {formatCoverage(before / row.eligible)}<ArrowRight size={14} aria-hidden="true" /><span className="sr-only"> to </span>
+              <strong>{formatCoverage((before + 1) / row.eligible)}</strong>
+            </span>
+            <small>{before + 1} / {row.eligible} <span className="sr-only">eligible champions</span></small>
           </span>
         </div>
       ))}

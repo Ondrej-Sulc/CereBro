@@ -5,7 +5,7 @@ import { expect, it, vi } from "vitest";
 import type { Champion } from "@/types/champion";
 import { createRosterFilterIndex } from "@/lib/roster-filtering";
 import { coveragePlans } from "@/lib/roster-coverage-plans";
-import { indexCoverage, rosterCoverage } from "@/lib/roster-coverage";
+import { formatCoverage, indexCoverage, rosterCoverage } from "@/lib/roster-coverage";
 import type { ProfileRosterEntry } from "../types";
 import RosterCoverage from "./roster-coverage";
 
@@ -47,6 +47,43 @@ const threats = Array.from({ length: 10 }, (_, i) => champion(50 + i, "Threat " 
 const catalogChampions = [hero, other, ...counters, ...threats];
 const index = createRosterFilterIndex([copy(hero, 7, 2), copy(hero, 6, 4, true)], catalogChampions);
 const data = indexCoverage(index);
+
+it("keeps unavailable, empty, partial and complete pools distinct when rounding percentages", () => {
+  expect([null, 0, 1 / 235, 234 / 235, 1].map(formatCoverage)).toEqual(["N/A", "0%", "0.4%", ">99%", "100%"]);
+});
+
+it("measures each aspect against distinct eligible champions, even when only some copies qualify", () => {
+  // Alpha owns two rarities and has duplicate Bleed links. Only the 6★ is awakened.
+  const rows = rosterCoverage(data, all, "");
+  expect(rows.find(row => row.name === "Bleed")).toMatchObject({ eligible: 6, coverage: 1 / 6 });
+  expect(rows.find(row => row.name === category)).toMatchObject({ eligible: 5, coverage: 1 / 5 });
+  expect(rows.find(row => row.name === "Poison")).toMatchObject({ eligible: 5, coverage: 0 });
+
+  const seven = { stars: 7, rank: 1 };
+  expect(rosterCoverage(data, seven, "Bleed immunity")[0]).toMatchObject({ eligible: 5, coverage: 1 / 5 });
+  expect(rosterCoverage(data, seven, "Miss")[0]).toMatchObject({ eligible: 5, coverage: 0 });
+  expect(rosterCoverage(data, { ...seven, rank: 3 }, "Bleed immunity")[0]).toMatchObject({ eligible: 5, coverage: 0 });
+  expect(rosterCoverage(data, seven, "Poison immunity")[0]).toMatchObject({ eligible: 0, coverage: null });
+});
+
+it("keeps exact search hits first, then sorts by coverage, larger pools on ties and unavailable effects last", () => {
+  const power = (...names: string[]) => names.map(name => effect(name ? "Power " + name : "Power"));
+  const pool = [
+    champion(1, "Alpha", power("", "Burn", "Drain", "Lock")),
+    champion(2, "Beta", power("Drain", "Lock")),
+    champion(3, "Gamma", power("Burn", "Drain", "Lock")),
+    champion(4, "Delta", power("Drain", "Lock")),
+    champion(5, "Epsilon", power("Drain")),
+    champion(6, "Zeta", power("Steal"), ["6"]),
+    champion(7, "Eta", power("Sting")),
+  ];
+  const catalog = indexCoverage(createRosterFilterIndex([copy(pool[0], 7, 1), copy(pool[1], 7, 1)], pool));
+  const rows = rosterCoverage(catalog, { stars: 7, rank: 1 }, "power");
+  expect(rows.map(row => [row.name, row.coverage])).toEqual([
+    ["Power", 1], ["Power Sting", 0], ["Power Drain", 2 / 5],
+    ["Power Lock", 2 / 4], ["Power Burn", 1 / 2], ["Power Steal", null],
+  ]);
+});
 
 it("keeps a unique counter out of the score and plans even for a widely inflicted effect", () => {
   const solo = champion(90, "Specialist", [bleed, bleed, effect("Unique", "ABILITY", "", ["Rare utility"])]);
@@ -104,10 +141,14 @@ it("lets players inspect niche checks without a gap warning or an upgrade reques
     await act(async () => root.render(<RosterCoverage playerId="one" index={roster} />));
     const focus = [...host.querySelectorAll("button")].find(button => button.textContent === "Situational")!;
     await act(async () => focus.click());
-    expect(host.textContent).toContain("Only 1 eligible champion");
+    const bleedRow = [...host.querySelectorAll("summary")].find(row => row.textContent?.includes("Bleed"))!;
+    expect(bleedRow.textContent).toContain("1 / 2");
+    expect(bleedRow.textContent).toContain("50%");
     expect(host.textContent).not.toContain("Gap");
     expect(host.textContent).not.toContain("checks covered");
     const poison = [...host.querySelectorAll("summary")].find(row => row.textContent?.includes("Poison"))!;
+    expect(poison.textContent).toContain("0 / 1");
+    expect(poison.textContent).toContain("0%");
     await act(async () => {
       poison.click();
       await new Promise(resolve => setTimeout(resolve, 0));
@@ -175,6 +216,11 @@ it("filters gaps, opens champion abilities and searches beyond the overview", as
     await act(async () => root.render(<RosterCoverage playerId="one" index={index} />));
     expect(host.querySelector('a[href="/support"]')?.textContent).toContain("Upgrade ideas");
     expect(host.querySelector('[aria-haspopup="dialog"]')).toBeNull();
+    const summary = (name: string) => [...host.querySelectorAll("summary")].find(row => row.textContent?.includes(name))?.textContent;
+    expect(summary("Bleed")).toContain("1 / 6");
+    expect(summary("Bleed")).toContain("17%");
+    expect(summary("Poison")).toContain("0 / 5");
+    expect(summary("Poison")).toContain("0%");
     const gaps = [...host.querySelectorAll("button")].find(b => b.textContent?.includes("Gaps"))!;
     expect(gaps.textContent).toContain("1");
     await act(async () => gaps.click());
@@ -193,6 +239,14 @@ it("filters gaps, opens champion abilities and searches beyond the overview", as
     expect(host.textContent).toContain("Poison resistance");
     expect(host.textContent).toContain("2 matching checks");
     expect(gaps.getAttribute("aria-pressed")).toBe("false");
+    expect(summary("Poison resistance")).toContain("100%");
+    const rarity = host.querySelector<HTMLSelectElement>('[aria-label="Minimum rarity"]')!;
+    await act(async () => {
+      rarity.value = "7";
+      rarity.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    expect(summary("Poison")).toContain("N/A");
+    expect(gaps.querySelector("strong")?.textContent).toBe("0");
   } finally {
     await act(async () => root.unmount());
     host.remove();
@@ -276,6 +330,7 @@ it("shows the proposed changes and separates owned upgrades from collection targ
     await act(async () => trigger.click());
     const dialog = document.querySelector('[role="dialog"]')!;
     expect(dialog.textContent).toContain("Vigilance · Needs awakening");
+    expect(dialog.querySelector("article")?.textContent).toMatch(/Bleed immunity.*0% to 17%.*1 \/ 6/);
     const preview = new URL(dialog.querySelector("a")!.href);
     expect(preview.pathname).toBe("/champions/alpha");
     expect(Object.fromEntries(preview.searchParams)).toMatchObject({ rarity: "7", rank: "3", sig: "1", tab: "abilities" });

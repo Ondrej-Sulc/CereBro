@@ -37,8 +37,19 @@ export type CoverageRow = Omit<Check, "kits"> & {
   matches: CoveragePick[];
   alternatives: CoveragePick[];
   eligible: number;
+  /** Share of distinct eligible champions ready now. Null means no build could qualify. */
+  coverage: number | null;
   relevance: "core" | "situational" | "lookup";
 };
+
+export function formatCoverage(share: number | null) {
+  if (share === null) return "N/A";
+  const percent = share * 100;
+  // Keep small gains visible and reserve 100% for a complete set.
+  if (percent > 0 && percent < 1) return percent.toFixed(1) + "%";
+  if (percent >= 99.5 && percent < 100) return ">99%";
+  return Math.round(percent) + "%";
+}
 
 export const byBuild = (a: ProfileRosterEntry, b: ProfileRosterEntry) =>
   b.stars - a.stars || b.rank - a.rank || b.sigLevel - a.sigLevel || a.champion.name.localeCompare(b.champion.name);
@@ -158,7 +169,8 @@ function coverageRow({ kits, ...check }: Check, scope: CoverageScope): CoverageR
   const core = eligible >= minCoveragePicks && (check.kind === "category" ||
     (check.kind === "immunity" && overviewImmunities.has(check.name) && (check.inflicters ?? 0) >= minInflicters));
   const relevance = check.kind === "ability" || check.kind === "resistance" ? "lookup" : core ? "core" : "situational";
-  return { ...check, eligible, relevance, matches: matches.sort(sort), alternatives: alternatives.sort(sort) };
+  const coverage = eligible ? matches.length / eligible : null;
+  return { ...check, eligible, coverage, relevance, matches: matches.sort(sort), alternatives: alternatives.sort(sort) };
 }
 
 function normalizeSearch(value: string) {
@@ -185,7 +197,7 @@ export function rosterCoverage(index: CoverageIndex, scope: CoverageScope, searc
         const priority = Number(exact(b)) - Number(exact(a));
         if (priority) return priority;
       }
-      if (!query && view === "situational") return a.label.localeCompare(b.label);
-      return a.matches.length - b.matches.length || (b.inflicters ?? 0) - (a.inflicters ?? 0) || a.label.localeCompare(b.label);
+      // Compare unrounded shares. When both are gaps, show the wider pool first.
+      return (a.coverage ?? 2) - (b.coverage ?? 2) || b.eligible - a.eligible || a.label.localeCompare(b.label);
     });
 }
