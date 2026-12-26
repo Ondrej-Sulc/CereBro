@@ -92,7 +92,21 @@ export class RosterLayoutService {
     const metadata = await sharp(imageBuffer).metadata();
     const imageWidth = metadata.width || 1000;
 
+    // The DRAFTED footer contains class counts that OCR can join into one
+    // number. Exclude it before a false anchor can change every card's size.
+    const footer = detections.slice(1).find(text =>
+      /\bDRAFTED\b/i.test(text.description ?? '') &&
+      (text.boundingPoly.vertices[0]?.y ?? 0) > (metadata.height ?? 0) / 2
+    );
+    const footerY = footer?.boundingPoly.vertices[0]?.y ?? Infinity;
     const piCandidates = detections.slice(1).filter((text) => {
+      const [start, , end] = text.boundingPoly.vertices;
+      if (!start || !end || (end.y ?? 0) >= footerY) return false;
+      // Ratings have at least three horizontal digits. Reject tall background
+      // marks even when the footer label is missing from the OCR response.
+      const width = (end.x ?? 0) - (start.x ?? 0);
+      const height = (end.y ?? 0) - (start.y ?? 0);
+      if (height <= 0 || width < height) return false;
       // Stripping punctuation would turn deck counts (30/30) and timers
       // (4:44) into plausible power ratings and distort the grid spacing.
       if (/\d\s*[:/]\s*\d/.test(text.description ?? '')) return false;

@@ -91,6 +91,33 @@ it('loads every class before the first classification using the exact packaged f
 });
 
 describe('RosterFeatureService ascension detection', () => {
+  it.each([
+    { format: 'PNG', digit: [
+      [103, 137, 136, 133, 84], [54, 67, 76, 181, 226], [28, 39, 41, 156, 232],
+      [60, 179, 183, 225, 154], [33, 43, 46, 159, 240], [162, 216, 219, 240, 219],
+    ] },
+    { format: 'JPEG', digit: [
+      [98, 144, 132, 126, 85], [53, 69, 74, 179, 222], [30, 47, 41, 158, 221],
+      [64, 160, 194, 220, 156], [40, 42, 43, 157, 227], [151, 217, 214, 235, 219],
+    ] },
+  ])('reads A3 when the top bar is dim on a six-column deck ($format)', async ({ digit }) => {
+    // Green channel of the 5 x 6 numeral on a 148px card. The top bar
+    // disappears at the usual brightness threshold on this scrolled row.
+    const bounds = { x: 0, y: 0, width: 148, height: 185 };
+    const raw = { width: 148, height: 185, channels: 4 as const };
+    const data = Buffer.alloc(raw.width * raw.height * 4);
+    for (let y = 0; y < 19; y++) {
+      for (let x = 0; x < 24; x++) {
+        const green = digit[y - 7]?.[x - 9] ?? 28;
+        const offset = ((155 + y) * raw.width + 115 + x) * 4;
+        data.set(x < 5 || x > 18 ? [215, 164, 48, 255] : [green, green, green, 255], offset);
+      }
+    }
+    const service = new RosterFeatureService();
+    expect(await service.identifyAscension(data, { raw }, { bounds, stars: 7 }))
+      .toEqual({ isAscended: true, ascensionLevel: 3 });
+  });
+
   it('returns no ascension when the badge is absent', async () => {
     const service = new RosterFeatureService();
     const { rawImage, rawOpts, cell } = await buildRawImageWithAscensionDigit();
