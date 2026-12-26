@@ -33,16 +33,46 @@ async function readJson<T>(url: string, signal: AbortSignal): Promise<T> {
   if (!response.ok) throw new Error(data.error || "The artwork library is temporarily unavailable.");
   return data;
 }
-function NativeImage({ id, fromSearch, curated, original = false, name, zoom = "fit" }: { id: string; fromSearch?: boolean; curated?: boolean; original?: boolean; name: string; zoom?: string }) {
+function NativeImage({ id, fromSearch, curated, fullPreview, original = false, name, zoom = "fit" }: { id: string; fromSearch?: boolean; curated?: boolean; fullPreview?: boolean; original?: boolean; name: string; zoom?: string }) {
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
   const [attempt, setAttempt] = useState(0);
   return <>
     {status === "loading" && <span className={styles.imageStatus} role="status">Loading image…</span>}
     {status === "error" ? <span className={styles.imageStatus}><ImageIcon size={22} /><span>Image unavailable</span>{original && <button onClick={() => { setStatus("loading"); setAttempt(n => n + 1); }}>Retry image</button>}</span> :
-      <img key={attempt} referrerPolicy="no-referrer" src={`/api/${curated ? "asset-catalog" : "game-artwork"}/${id}/${original ? "original" : "preview"}${attempt ? `?retry=${attempt}` : fromSearch ? "?fromSearch=1" : ""}`} alt={name} loading={original ? "eager" : "lazy"} decoding="async" onLoad={() => setStatus("ready")} onError={() => setStatus("error")}
+      <img key={attempt} referrerPolicy="no-referrer" src={`/api/${curated ? "asset-catalog" : "game-artwork"}/${id}/${original || fullPreview ? "original" : "preview"}${attempt ? `?retry=${attempt}` : fromSearch ? "?fromSearch=1" : ""}`} alt={name} loading={original ? "eager" : "lazy"} decoding="async" onLoad={() => setStatus("ready")} onError={() => setStatus("error")}
         className={`${styles.nativeImage} ${original ? styles.original : ""}`} style={{ opacity: status === "ready" ? 1 : 0, ...(original && zoom !== "fit" ? { maxWidth: "none", maxHeight: "none", width: `${Number(zoom)}%` } : {}) }} />}
   </>;
 }
+// A narrow icon still belongs in a regular cell. Reserve larger spans for artwork
+// with enough pixels to benefit from the extra space, including mixed searches.
+function thumbnailLayout(card: CatalogItem & { transparent: boolean }) {
+  const { width, height, bytes, transparent } = card;
+  const longEdge = Math.max(width, height);
+  if (longEdge <= 128 || (transparent && longEdge <= 256)) {
+    return { shape: "icon", aspectRatio: 1.22, fullPreview: false };
+  }
+  const ratio = width / height;
+  const shape = ratio < 0.78 ? "portrait" : ratio >= 1.55 ? "landscape" : "square";
+  // Previews stop at 128px on the long edge. Load modest originals lazily
+  // so a portrait doesn't have to be stretched from a 64px-wide preview.
+  const limit = shape === "portrait" ? 448 : 192;
+  const fullPreview = (!transparent || shape !== "square") && bytes <= limit * 1024 && longEdge <= 1024;
+  return { shape, aspectRatio: Math.max(0.5, Math.min(4, ratio)), fullPreview };
+}
+
+function galleryItems(items: ArtworkCard[], catalog?: ReturnType<typeof prepareCatalog>) {
+  // In two columns a portrait takes two rows on one side. Fill the open
+  // side in reading order before allowing another full-width landscape.
+  let openRows = 0;
+  return items.map(asset => {
+    const card = catalog?.byId.get(asset.id);
+    const layout = card && thumbnailLayout(card);
+    const wide = layout?.shape === "landscape" && openRows === 0;
+    if (!wide) openRows = Math.abs(openRows - (layout?.shape === "portrait" ? 2 : 1));
+    return { asset, card, layout, wide };
+  });
+}
+
 function Facts({ asset }: { asset: ArtworkCard }) {
   return <span className={styles.facts}>{asset.width} × {asset.height}<span>·</span>{asset.format}<span>·</span>{asset.transparent ? "Alpha" : "Opaque"}</span>;
 }
@@ -302,19 +332,31 @@ export function ArtworkBrowser({ items, admin, popular = [] }: { items?: Catalog
       {error ? <div className={styles.empty}><ImageIcon /><h3>Artwork is unavailable</h3><p>{error}</p><button onClick={() => setRetry(n => n + 1)}>Try again</button><button onClick={() => navigate(new URLSearchParams())}>Clear search</button></div> : !loading && result?.total === 0 ? <div className={styles.empty}><Search /><h3>{selectedFamily === "saved" && !tools.saved.length ? "No favorites yet" : "No matching artwork"}</h3>
           <p>{selectedFamily === "saved" && !tools.saved.length ? "Tap the heart on an image to save it in this browser." : "Try a shorter name or clear the current filters."}</p>{favorites && !tools.saved.length ? <button className={styles.primary} onClick={() => navigate(new URLSearchParams())}>Browse catalog</button> : <button className={styles.primary} onClick={resetSearch}>Clear filters</button>}
         {appliedQuery && (advancedCount || selectedFamily) && <button onClick={() => navigate(new URLSearchParams({ q: appliedQuery }))}>{catalog ? <>Search “{appliedQuery}” in the main catalog</> : <>Keep “{appliedQuery}” and remove filters</>}</button>}</div> :
-        <div className={styles.gallery} data-wide={!!catalog && ["backgrounds", "banners", "story", "videos", "posters", "guides"].includes(selectedFamily)} style={{ opacity: loading ? 0.5 : 1 }}>{result?.items.map(asset => {
-          const card = catalog?.byId.get(asset.id);
-          return <div key={asset.id} className={styles.tile}>
-          <button className={styles.card} disabled={loading} onClick={event => {
-          opener.current = event.currentTarget; selectionPushed.current = true;
-          const params = new URLSearchParams(searchParams.toString()); params.set("asset", asset.id); navigate(params);
-        }} aria-label={`Inspect ${asset.displayName || asset.name}, ${asset.width} by ${asset.height}, ${card ? collections[card.family] : asset.kind}`}><span className={styles.thumbnail} data-opaque={!!catalog && !asset.transparent}><NativeImage curated={!!catalog} id={asset.id} name={asset.name} /></span><span className={styles.cardInfo}><strong title={asset.displayName || asset.name}>{asset.displayName || asset.name}</strong><span className={styles.caption}>
-          {card ? card.part ? creatorParts[card.part] : collections[card.family] : asset.format} · {asset.width}×{asset.height}
-          {/^portrait_/i.test(asset.name) ? " · Portrait" : /^GachaChasePrize_/i.test(asset.name) ? " · Prize art" : ""}
-          {asset.match?.basis === "hint" && <span> · Hint</span>}
-        </span></span></button>
-          {card && <SaveButton tools={tools} card={card} />}
-        </div>; })}</div>}
+        <div className={styles.gallery} style={{ opacity: loading ? 0.5 : 1 }}>{galleryItems(result?.items ?? [], catalog).map(({ asset, card, layout, wide }) => {
+          const name = asset.displayName || asset.name;
+          const panel = card?.family === "story" && name.match(/^(.+) · (Panel \d+)$/);
+          const category = card ? card.part ? creatorParts[card.part] : collections[card.family] : asset.format;
+          return <div key={asset.id} className={styles.tile} data-shape={layout?.shape} data-mobile-wide={wide || undefined}>
+            <button className={styles.card} disabled={loading} onClick={event => {
+              opener.current = event.currentTarget; selectionPushed.current = true;
+              const params = new URLSearchParams(searchParams.toString()); params.set("asset", asset.id); navigate(params);
+            }} aria-label={`Inspect ${name}, ${asset.width} by ${asset.height}, ${card ? collections[card.family] : asset.kind}`}>
+              <span className={styles.thumbnail} data-opaque={!!catalog && !asset.transparent}
+                style={layout ? { aspectRatio: layout.aspectRatio } : undefined}>
+                <NativeImage curated={!!catalog} fullPreview={layout?.fullPreview} id={asset.id} name={asset.name} />
+              </span>
+              <span className={styles.cardInfo}>
+                <strong title={name}>{panel ? panel[2] : name}</strong>
+                <span className={styles.caption}>
+                  {panel ? panel[1] : <>{(!card || card.family !== selectedFamily || card.part) && category + " · "}{asset.width}×{asset.height}</>}
+                  {/^portrait_/i.test(asset.name) ? " · Portrait" : /^GachaChasePrize_/i.test(asset.name) ? " · Prize art" : ""}
+                  {asset.match?.basis === "hint" && <span> · Hint</span>}
+                </span>
+              </span>
+            </button>
+            {card && <SaveButton tools={tools} card={card} />}
+          </div>;
+        })}</div>}
       {result && result.total > result.pageSize && !error && <nav className={styles.pagination} aria-label="Asset pages"><button disabled={loading || result.page === 1} onClick={() => { const params = new URLSearchParams(searchParams.toString()); params.set("page", String(result.page - 1)); focusResults.current = true; navigate(params); }}><ChevronLeft size={16} /> Previous</button><span>Page {result.page} of {Math.ceil(result.total / result.pageSize)}</span><button disabled={loading || result.page * result.pageSize >= result.total} onClick={() => { const params = new URLSearchParams(searchParams.toString()); params.set("page", String(result.page + 1)); focusResults.current = true; navigate(params); }} >Next <ChevronRight size={16} /></button></nav>}
     </section>
     {result?.discovery?.status === "ready" && <details className={styles.coverage}><summary>About matches & coverage</summary><p>Each image can appear in several categories. {result.discovery.coverage?.registry} registry-linked / {result.discovery.coverage?.nativeId} assets with native champion IDs / {result.discovery.coverage?.unclassified.toLocaleString("en-US")} unclassified. <span>A hint is a suggested label based on a filename or category. Some effect icons are font glyphs with no verified PNG mapping.</span></p></details>}
@@ -333,11 +375,12 @@ export function ArtworkBrowser({ items, admin, popular = [] }: { items?: Catalog
         <button type="button" aria-label="Next artwork" onClick={() => step(1)} disabled={loading || current === result.items.length - 1}><ChevronRight size={18} /></button>
       </div>}
       <Dialog.Close className={styles.close} aria-label="Close inspector"><X size={21} /></Dialog.Close>
-      {selected && <Inspector key={selected} id={selected} fromSearch={!!catalog && !!appliedQuery && current >= 0} catalog={catalog} tools={tools} match={result?.items.find(item=>item.id===selected)?.match} />}
+      {selected && <Inspector key={selected} id={selected} step={step} fromSearch={!!catalog && !!appliedQuery && current >= 0} catalog={catalog} tools={tools} match={result?.items.find(item=>item.id===selected)?.match} />}
     </Dialog.Content></Dialog.Portal></Dialog.Root>
   </div>;
 }
-function Inspector({ id, match, catalog, tools, fromSearch }: {
+function Inspector({ id, match, catalog, tools, fromSearch, step }: {
+  step: (offset: number) => void;
   id: string; fromSearch: boolean; match?: ArtworkCard["match"]; catalog?: ReturnType<typeof prepareCatalog>; tools: ReturnType<typeof useCatalogTools>;
 }) {
   const card = catalog?.byId.get(id);
@@ -345,8 +388,9 @@ function Inspector({ id, match, catalog, tools, fromSearch }: {
   const asset = card ?? remote;
   const [failure, setError] = useState("");
   const error = catalog && !card ? "This image isn’t in the curated catalog." : failure;
-  const [background, setBackground] = useState("checker");
+  const [background, setBackground] = useState(card && !card.transparent ? "dark" : "checker");
   const [zoom, setZoom] = useState("fit");
+  const swipe = useRef<{ x: number; y: number } | null>(null);
   useEffect(() => {
     if (catalog) return;
     const controller = new AbortController();
@@ -356,7 +400,23 @@ function Inspector({ id, match, catalog, tools, fromSearch }: {
   return <>
     <div className={styles.inspectorHeading} aria-live="polite"><p className={styles.eyebrow}>{card ? (card.part ? "Creator assets · " + creatorParts[card.part] : collections[card.family]).toUpperCase() : asset?.kind === "loose" ? "LOOSE IMAGE" : asset?.kind.toUpperCase() || "ASSET"}</p><Dialog.Title>{match && match.basis !== "native" ? match.label : asset?.displayName || asset?.name || (error ? "Asset unavailable" : "Loading asset…")}</Dialog.Title><Dialog.Description>{asset ? <Facts asset={asset} /> : error || "Reading catalog details…"}</Dialog.Description></div>
     {asset && <>{asset.displayName && asset.displayName !== asset.name && <p className={styles.nativeName}>{asset.name}</p>}{match && <MatchInfo asset={{...asset,match}} />}{!catalog && <div className={styles.inspectorFamilies}>{asset.families?.map(f=><span key={f}>{familyLabels[f]}</span>)}</div>}<div className={styles.previewToolbar}><div role="group" aria-label="Preview background">{["checker", "light", "dark"].map(value => <button key={value} title={value === "checker" ? "Checkerboard" : value === "light" ? "Light" : "Dark"} aria-pressed={background === value} onClick={() => setBackground(value)}><span className={styles[value]} aria-hidden="true" /><span className={styles.swatchLabel}>{value === "checker" ? "Checkerboard" : value === "light" ? "Light" : "Dark"}</span></button>)}</div><label>Zoom<select value={zoom} onChange={event => setZoom(event.target.value)}><option value="fit">Fit · no upscale</option><option value="100">100% · native</option><option value="200">200%</option></select></label></div>
-      <div className={`${styles.previewStage} ${styles[background]}`}><div className={zoom === "fit" ? styles.fitCanvas : styles.zoomCanvas} style={zoom !== "fit" ? { width: asset.width * Number(zoom) / 100, minHeight: asset.height * Number(zoom) / 100 } : undefined}><NativeImage fromSearch={fromSearch} curated={!!catalog} id={id} original name={asset.name} zoom={zoom === "fit" ? "fit" : "100"} /></div></div>
+      <div className={`${styles.previewStage} ${styles[background]}`}
+        style={zoom === "fit" ? { touchAction: "pan-y pinch-zoom" } : undefined}
+        onTouchStart={event => {
+          const first = event.touches[0];
+          swipe.current = zoom === "fit" && event.touches.length === 1
+            ? { x: first.clientX, y: first.clientY } : null;
+        }}
+        onTouchCancel={() => { swipe.current = null; }}
+        onTouchEnd={event => {
+          const start = swipe.current;
+          swipe.current = null;
+          if (!start || zoom !== "fit" || event.touches.length) return;
+          const end = event.changedTouches[0];
+          const dx = end.clientX - start.x, dy = end.clientY - start.y;
+          if (Math.abs(dx) >= 48 && Math.abs(dx) > 2 * Math.abs(dy)) step(dx < 0 ? 1 : -1);
+        }}>
+        <div className={zoom === "fit" ? styles.fitCanvas : styles.zoomCanvas} style={zoom !== "fit" ? { width: asset.width * Number(zoom) / 100, minHeight: asset.height * Number(zoom) / 100 } : undefined}><NativeImage fromSearch={fromSearch} curated={!!catalog} id={id} original name={asset.name} zoom={zoom === "fit" ? "fit" : "100"} /></div></div>
       {card && <CreatorTools tools={tools} card={card} />}
       {"aliases" in asset && <><div className={styles.downloadRow}><p>{formatBytes(asset.bytes)} · {asset.kind === "loose" ? "Original encoding" : "Native decoded PNG"}</p><a href={`/api/game-artwork/${id}/original?download=1`} download className={styles.primary}><ArrowDownToLine size={16} />Download original</a></div>
       <details className={styles.provenance}><summary>Discovery, source evidence & hashes <span>{asset.aliasCount} aliases</span></summary><p>Registry use links are exact byte/reference joins. Native IDs match champion IDs. Hints come from filenames and categories. {asset.aliasCount > asset.aliases.length ? `Showing the first ${asset.aliases.length} aliases.` : ""}</p>{asset.identities && asset.identities.length>0 && <div className={styles.identityEvidence}><h3>Identity & artwork-use evidence ({asset.identityCount})</h3>{asset.identities.map((identity,i)=><div key={i}><strong>{identity.label}</strong><p>{basisLabels[identity.basis]} / {identity.domain} / {identity.id}</p><p>{identity.note}</p><code>{identity.reference}</code><small>Artwork binding: {identity.source}<br />Name: {identity.labelSource || identity.source}</small></div>)}{(asset.identityCount ?? 0)>asset.identities.length && <p>Showing the first {asset.identities.length} links.</p>}</div>}{asset.hints && <p>Usage hints: {asset.hints.map(h=>`${familyLabels[h.family]} (${h.rule})`).join("; ")}</p>}<dl><dt>Asset ID</dt><dd>{asset.id}</dd><dt>RGBA pixel SHA-256</dt><dd>{asset.pixelSha256}</dd><dt>Original byte SHA-256</dt><dd>{asset.blobSha256}</dd></dl>{asset.aliases.map((alias, i) => <div className={styles.alias} key={`${alias.objectId}-${i}`}><strong>{alias.name}</strong><p>{alias.source} / {alias.sourcePath}</p><p>{alias.path}</p><small>{alias.category} · {alias.evidence}</small><dl><dt>Source SHA-256</dt><dd>{alias.sourceSha256}</dd></dl></div>)}</details></>}

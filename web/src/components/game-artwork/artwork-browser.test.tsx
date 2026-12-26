@@ -128,6 +128,31 @@ it("browses curated collections and persists favorites without requesting the ad
   localStorage.clear();
 });
 
+it("sizes each catalog tile by its own artwork, including mixed orientations and small icons", async () => {
+  window.history.replaceState(null, "", "/assets");
+  const items = [
+    { id: "1".repeat(64), family: "story", name: "Act 5 Chapter 1 · Panel 2", width: 256, height: 512, format: "JPEG", bytes: 138412 },
+    { id: "2".repeat(64), family: "story", name: "Act 5 Chapter 1 · Panel 9", width: 2048, height: 1024, format: "JPEG", bytes: 1572864 },
+    { id: "3".repeat(64), family: "classes", name: "Mutant", width: 45, height: 84, bytes: 2304 },
+    { id: "4".repeat(64), family: "guides", name: "Tutorial", width: 256, height: 256, format: "JPEG", bytes: 31416 },
+    { id: "5".repeat(64), family: "guides", name: "Tutorial 2", width: 256, height: 256, format: "JPEG", bytes: 31416 },
+    { id: "6".repeat(64), family: "videos", name: "Video", width: 320, height: 180, format: "JPEG", bytes: 12345 },
+  ];
+  await act(async () => root.render(<ArtworkBrowser items={items} />));
+  const tiles = [...container.querySelectorAll<HTMLElement>("[data-shape]")];
+  expect(tiles.map(tile => tile.dataset.shape)).toEqual(["portrait", "landscape", "icon", "square", "square", "landscape"]);
+  expect(tiles[1].hasAttribute("data-mobile-wide")).toBe(false);
+  expect(tiles[5].hasAttribute("data-mobile-wide")).toBe(true);
+  const image = tiles[0].querySelector("img")!;
+  expect(image.getAttribute("loading")).toBe("lazy");
+  expect(image.getAttribute("src")).toBe("/api/asset-catalog/" + items[0].id + "/original");
+  expect(tiles[0].querySelector("strong")?.textContent).toBe("Panel 2");
+  expect(tiles[0].querySelector("button")?.getAttribute("aria-label")).toContain("Act 5 Chapter 1 · Panel 2");
+  expect(tiles[1].querySelector("img")?.getAttribute("src")).toBe("/api/asset-catalog/" + items[1].id + "/preview");
+  expect(tiles[2].querySelector("img")?.getAttribute("src")).toBe("/api/asset-catalog/" + items[2].id + "/preview");
+  expect(fetch).not.toHaveBeenCalled();
+});
+
 it("offers original and smaller PNGs, copy fallback and no internal evidence", async () => {
   window.history.replaceState(null, "", "/assets?asset=" + curated[0].id);
   await act(async () => root.render(<ArtworkBrowser items={curated} />));
@@ -248,4 +273,44 @@ it("keeps Creator assets separate and preserves search and filters across type c
   await click("Main catalog");
   expect(Object.fromEntries(new URLSearchParams(location.search))).toEqual({ q: "doom", format: "PNG" });
   expect(container.querySelector('[aria-label="Creator asset types"]')).toBeNull();
+});
+
+it("swipes through fitted art without hijacking scroll, zoom, or history", async () => {
+  const items = [1, 2].map(n => ({
+    id: String(n).repeat(64), name: "Act 5 Chapter 1 · Panel " + n,
+    family: "story", format: "JPEG", width: 256, height: 512, bytes: 42000,
+  }));
+  const url = (n: number) => "?family=story&asset=" + items[n].id;
+  window.history.replaceState(null, "", "/assets" + url(0));
+  const historySize = window.history.length;
+  const render = () => act(async () => root.render(<ArtworkBrowser items={items} />));
+  await render();
+  expect(document.querySelector('[role="dialog"] [title="Dark"]')?.getAttribute("aria-pressed")).toBe("true");
+  async function swipe(dx: number, dy: number, fingers = 1) {
+    const image = document.querySelector('[role="dialog"] img')!;
+    const start = { clientX: 140, clientY: 100 } as Touch;
+    const end = { clientX: 140 + dx, clientY: 100 + dy } as Touch;
+    await act(async () => {
+      image.dispatchEvent(new TouchEvent("touchstart", { bubbles: true, touches: Array(fingers).fill(start), changedTouches: [start] }));
+      image.dispatchEvent(new TouchEvent("touchend", { bubbles: true, changedTouches: [end] }));
+    });
+  }
+  await swipe(-50, 90);
+  await swipe(-100, 0, 2);
+  await swipe(-15, 0);
+  expect(location.search).toBe(url(0));
+  await swipe(-85, 10);
+  expect(location.search).toBe(url(1));
+  await render();
+  await swipe(85, 0);
+  expect(location.search).toBe(url(0));
+  await render();
+  const zoom = document.querySelector<HTMLSelectElement>('[role="dialog"] select')!;
+  await act(async () => {
+    zoom.value = "200";
+    zoom.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await swipe(-100, 0);
+  expect(location.search).toBe(url(0));
+  expect(window.history.length).toBe(historySize);
 });
