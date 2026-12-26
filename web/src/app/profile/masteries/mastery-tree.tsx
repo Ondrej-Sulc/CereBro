@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { ChevronDown, ImageIcon, Minus, Plus, Search, Shield, Sparkles, Swords, X, ZoomIn, ZoomOut } from "lucide-react";
 import { MASTERIES, type Mastery } from "@/lib/masteries/catalog";
 import { masteryEffect } from "@/lib/masteries/effects";
@@ -19,8 +19,20 @@ const byId = new Map(MASTERIES.map(node => [node.id, node]));
 const points = (nodes: readonly Mastery[], ranks: MasteryPreset["ranks"]) =>
   nodes.reduce((sum, node) => sum + (ranks[node.id] ?? 0), 0);
 
-function Token({ node }: { node: Mastery }) {
-  return <span aria-hidden="true" className={styles.token} data-frame={node.frame}>
+function Token({ node, rank }: { node: Mastery; rank?: number }) {
+  const token = useRef<HTMLSpanElement>(null);
+  const previous = useRef(rank);
+  useLayoutEffect(() => {
+    if (previous.current === rank) return;
+    previous.current = rank;
+    if (!window.matchMedia?.("(prefers-reduced-motion: no-preference)").matches) return;
+    token.current?.animate?.([
+      { transform: "scale(1)" },
+      { transform: "scale(1.12)", filter: "brightness(1.38)", offset: .28 },
+      { transform: "scale(1)" },
+    ], { duration: 340, easing: "ease-out" });
+  }, [rank]);
+  return <span ref={token} aria-hidden="true" className={styles.token} data-frame={node.frame}>
     <span style={{ maskImage: "url(/masteries/" + node.id + ".svg)" }} />
   </span>;
 }
@@ -77,6 +89,38 @@ const y = (node: Mastery) => {
   const last = first + (node.tree === "Defense" ? 5 : 6);
   return (node.y - first + 1.25) / (last - first + 2.5) * 100;
 };
+
+function MasteryLinks({ tree, ranks }: { tree: Mastery["tree"]; ranks: Props["ranks"] }) {
+  const id = useId();
+  const live = [], idle = [];
+  for (const [from, to] of MASTERY_PATHS[tree]) {
+    const a = byId.get(from)!, b = byId.get(to)!;
+    const active = !!ranks[from] && !!ranks[to];
+    const link = <line key={to} x1={x(a) + "%"} y1={y(a) + "%"} x2={x(b) + "%"} y2={y(b) + "%"} data-active={active} />;
+    if (active) live.push(link);
+    else idle.push(link);
+  }
+  // Every branch runs left to right. One gradient keeps the current in sync across forks.
+  return <svg className={styles.wires} aria-hidden="true">
+    {idle}
+    {!!live.length && <>
+      <defs>
+        <g id={id}>{live}</g>
+        <linearGradient id={id + "-flow"} gradientUnits="userSpaceOnUse" x2="50%" spreadMethod="repeat">
+          <stop stopColor="#52eaff" stopOpacity="0" />
+          <stop offset=".13" stopColor="#7bf9ff" stopOpacity=".45" />
+          <stop offset=".21" stopColor="#faffff" />
+          <stop offset=".26" stopColor="#a5ffff" stopOpacity="0" />
+          <animate attributeName="x1" from="0%" to="50%" dur="2.8s" repeatCount="indefinite" />
+          <animate attributeName="x2" from="50%" to="100%" dur="2.8s" repeatCount="indefinite" />
+        </linearGradient>
+      </defs>
+      <use href={"#" + id} className={styles.glow} />
+      <use href={"#" + id} className={styles.core} />
+      <use href={"#" + id} className={styles.current} stroke={"url(#" + id + "-flow)"} />
+    </>}
+  </svg>;
+}
 
 export function MasteryTree({ selected, select, ranks, setRank, review }: Props) {
   const [zoom, setZoom] = useState(false);
@@ -186,13 +230,7 @@ export function MasteryTree({ selected, select, ranks, setRank, review }: Props)
       </div>}
       <div ref={viewport} className={styles.viewport} inert={!!term}>
         <div className={styles.canvas} data-zoom={zoom}>
-          <svg className={styles.wires} aria-hidden="true">
-            {MASTERY_PATHS[tree].map(([from, to]) => {
-              const a = byId.get(from)!, b = byId.get(to)!;
-              return <line key={to} x1={x(a) + "%"} y1={y(a) + "%"} x2={x(b) + "%"} y2={y(b) + "%"}
-                data-active={!!ranks[from] && !!ranks[to]} />;
-            })}
-          </svg>
+          <MasteryLinks tree={tree} ranks={ranks} />
           {nodes.map(node => {
             const rank = ranks[node.id];
             const current = node.id === selected.id;
@@ -205,7 +243,7 @@ export function MasteryTree({ selected, select, ranks, setRank, review }: Props)
               title={label} aria-label={label} aria-pressed={current}
               data-state={rank == null ? "unknown" : rank === node.maxRank ? "max" : rank ? "invested" : "zero"}
               onClick={() => choose(node)} onKeyDown={event => onKey(event, node)}>
-              <Token node={node} />
+              <Token node={node} rank={rank} />
               {!unread && <span className={styles.badge}>{skipped ? "Skip" : (rank ?? "—") + "/" + node.maxRank}</span>}
             </button>;
           })}

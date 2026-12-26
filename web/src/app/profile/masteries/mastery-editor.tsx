@@ -3,11 +3,12 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   ArrowLeftRight, ArrowRight, Check, ChevronDown, Copy, GitCompareArrows,
-  Ellipsis, ListRestart, LockKeyhole, Pencil, ShieldCheck, Trash2, X,
+  Ellipsis, ListRestart, LockKeyhole, Pencil, ShieldCheck, Trash2, Undo2, X,
 } from "lucide-react";
 import * as Menu from "@radix-ui/react-dropdown-menu";
 import controls from "./mastery-controls.module.css";
 import { MASTERIES } from "@/lib/masteries/catalog";
+import { editMasteryRank, type MasteryDraft } from "@/lib/masteries/paths";
 import type { MasteryPreset } from "@/lib/masteries/types";
 import type { ImportContext } from "./mastery-import";
 import { MasteryTree, trees } from "./mastery-tree";
@@ -123,7 +124,7 @@ function ProfileEditor({ playerId, playerName, initialPresets, renderImport }: P
   const [slot, setSlot] = useState(initialPresets[0]?.slot ?? 1);
   const [name, setName] = useState(initialPresets[0]?.name ?? defaultName(1));
   const [isDefense, setIsDefense] = useState(initialPresets[0]?.isDefense ?? false);
-  const [ranks, setRanks] = useState<Ranks>(initialPresets[0]?.ranks ?? {});
+  const [{ ranks, allocation }, setDraft] = useState<MasteryDraft>({ ranks: initialPresets[0]?.ranks ?? {} });
   const [node, setNode] = useState(MASTERIES[0]);
   const [compareId, setCompareId] = useState("");
   const [pending, setPending] = useState(false);
@@ -145,7 +146,7 @@ function ProfileEditor({ playerId, playerName, initialPresets, renderImport }: P
     setSlot(nextSlot);
     setName(preset?.name ?? defaultName(nextSlot));
     setIsDefense(preset?.isDefense ?? false);
-    setRanks(preset?.ranks ?? {});
+    setDraft({ ranks: preset?.ranks ?? {} });
     setCompareId("");
     setNode(MASTERIES[0]);
     setError("");
@@ -161,7 +162,7 @@ function ProfileEditor({ playerId, playerName, initialPresets, renderImport }: P
       open(target, destination);
     }
     // Merge into the destination draft, including any saved ranks skipped in review.
-    setRanks(current => ({ ...current, ...values }));
+    setDraft(current => ({ ranks: { ...current.ranks, ...values } }));
     if (defense !== undefined) setIsDefense(defense);
     setCompareId("");
     const first = MASTERIES.find(node => Object.hasOwn(values, node.id));
@@ -171,6 +172,7 @@ function ProfileEditor({ playerId, playerName, initialPresets, renderImport }: P
   function duplicate() {
     if (!freeSlot) return;
     setSlot(freeSlot);
+    setDraft({ ranks });
     setIsDefense(false);
     setName((name.trim().slice(0, 41) || defaultName(slot)) + " (copy)");
     setRenaming(true);
@@ -179,12 +181,7 @@ function ProfileEditor({ playerId, playerName, initialPresets, renderImport }: P
     focusNameOnClose.current = true;
   }
   function setRank(id: string, value: number | undefined) {
-    setRanks(current => {
-      const next = { ...current };
-      if (value == null) delete next[id];
-      else next[id] = value;
-      return next;
-    });
+    setDraft(current => editMasteryRank(current, id, value));
   }
   async function persist(remove = false) {
     if (pending) return;
@@ -221,7 +218,7 @@ function ProfileEditor({ playerId, playerName, initialPresets, renderImport }: P
         setRenaming(false);
         setName(preset.name);
         setIsDefense(preset.isDefense);
-        setRanks(preset.ranks);
+        setDraft({ ranks: preset.ranks });
         setPresets(result.presets);
       }
     } catch {
@@ -234,7 +231,7 @@ function ProfileEditor({ playerId, playerName, initialPresets, renderImport }: P
   const unknown = MASTERIES.filter(item => item.tree === node.tree && ranks[item.id] == null);
   function fillZeros() {
     if (window.confirm("Set all " + unknown.length + " unknown " + node.tree + " ranks to 0?")) {
-      setRanks(current => ({ ...current, ...Object.fromEntries(unknown.map(item => [item.id, 0])) }));
+      setDraft({ ranks: { ...ranks, ...Object.fromEntries(unknown.map(item => [item.id, 0])) } });
     }
   }
 
@@ -327,8 +324,12 @@ function ProfileEditor({ playerId, playerName, initialPresets, renderImport }: P
       <footer className={styles.saveBar}>
         <div role="status">
           <strong>{total} {total === 1 ? "point" : "points"} <small>· {recorded}/{MASTERIES.length} recorded</small></strong>
-          <p>{pending ? "Updating…" : dirty ? "Unsaved changes" : updated ? "Saved " + updated : "Save at any time"}</p>
+          <p>{pending ? "Updating…" : allocation
+            ? allocation.added + (allocation.added === 1 ? " prerequisite added" : " prerequisites added")
+            : dirty ? "Unsaved changes" : updated ? "Saved " + updated : "Save at any time"}</p>
         </div>
+        {allocation && <button className={styles.undo} title="Undo path allocation" aria-label="Undo path allocation"
+          onClick={() => setDraft({ ranks: allocation.before })}><Undo2 size={17} /> Undo</button>}
         <button className={controls.primary} disabled={!dirty} onClick={() => persist()}><Check size={17} /> Save setup</button>
         {error && <p role="alert" className={styles.error}>{error}</p>}
       </footer>

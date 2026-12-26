@@ -1,6 +1,7 @@
 import type { Mastery } from "./catalog";
+import type { MasteryPreset } from "./types";
 
-// Visible lines in the game, ordered left to right. These do not enforce unlock rules.
+// Visible lines in the game, ordered left to right. Each child has one direct parent.
 export const MASTERY_PATHS: Record<Mastery["tree"], readonly (readonly [string, string])[]> = {
   Offense: [
     ["strength", "greater-strength"],
@@ -42,3 +43,33 @@ export const MASTERY_PATHS: Record<Mastery["tree"], readonly (readonly [string, 
     ["petrify", "pacify"],
   ],
 };
+
+const parentById = new Map(Object.values(MASTERY_PATHS).flat().map(([from, to]) => [to, from]));
+
+type Ranks = MasteryPreset["ranks"];
+export type MasteryDraft = {
+  ranks: Ranks;
+  allocation?: { id: string; before: Ranks; added: number };
+};
+
+// Only manual increases spend points on the path. Imports can be partial.
+export function editMasteryRank(draft: MasteryDraft, id: string, value: number | undefined): MasteryDraft {
+  const { ranks, allocation } = draft;
+  if (value === ranks[id]) return draft;
+  const next = { ...ranks };
+  if (value == null) delete next[id];
+  else next[id] = value;
+
+  if (value && value > (ranks[id] ?? 0)) {
+    let added = 0;
+    for (let parent = parentById.get(id); parent; parent = parentById.get(parent)) {
+      if (!next[parent]) {
+        next[parent] = 1;
+        added++;
+      }
+    }
+    if (added) return { ranks: next, allocation: { id, before: ranks, added } };
+  }
+  // Keep the entire path reversible while fine-tuning the same mastery.
+  return { ranks: next, allocation: allocation?.id === id ? allocation : undefined };
+}

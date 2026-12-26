@@ -84,7 +84,12 @@ it("creates a sparse preset, distinguishes zero from unknown and caps rank steps
   await click("Pierce · Unknown");
   await edit("Pierce rank", "3");
   expect(button("Increase Pierce").disabled).toBe(true);
-  await edit("Pierce rank", "");
+  expect(button("Offense").textContent).toContain("5 pts");
+  expect(container.textContent).toContain("2 prerequisites added");
+  await click("Undo path allocation");
+  expect(field("Pierce rank").value).toBe("");
+  expect(button("Strength · 0/9")).toBeDefined();
+  expect(button("Greater Strength · Unknown")).toBeDefined();
   await menuAction("Rename setup");
   await edit("Setup name", " ");
   await click("Save setup");
@@ -302,4 +307,25 @@ it("imports into an empty slot without carrying over the original setup", async 
   expect(fetch).not.toHaveBeenCalled();
   await click("Import reviewed");
   expect(button("Use for defense").getAttribute("aria-checked")).toBe("true");
+});
+
+it("allocates a full path from the stepper, supports undo and saves all added points", async () => {
+  await render([]);
+  await click("Precision · Unknown");
+  await click("Increase Precision");
+  await click("Increase Precision");
+  expect(button("Offense").textContent).toContain("6 pts");
+  expect(container.textContent).toContain("4 prerequisites added");
+  expect(container.querySelectorAll('line[data-active="true"]')).toHaveLength(4);
+  await click("Undo path allocation");
+  expect(button("Save setup").disabled).toBe(true);
+  await act(async () => {
+    button("Precision · Unknown").dispatchEvent(new KeyboardEvent("keydown", { key: "3", bubbles: true }));
+  });
+  const ranks = { strength: 1, "greater-strength": 1, pierce: 1, "lesser-precision": 1, precision: 3 };
+  const saved = { ...preset, ranks };
+  vi.mocked(fetch).mockResolvedValueOnce(Response.json({ preset: saved, presets: [saved] }));
+  await click("Save setup");
+  expect(request().body.ranks).toEqual(ranks);
+  expect(container.querySelector('[aria-label="Undo path allocation"]')).toBeNull();
 });

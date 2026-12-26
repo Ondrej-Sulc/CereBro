@@ -94,8 +94,13 @@
 .canvas[data-zoom=true] { min-width: max(625px, 145%); max-height: 430px; }
 .canvas[data-zoom=true] .node { --size: min(7.7cqw, 74px); }
 .wires { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-.wires line { stroke: #8d99af; stroke-width: 1.5; }
-.wires [data-active=true] { stroke: #befaff; stroke-width: 2.5; filter: drop-shadow(0 0 3px #23d9ff); }
+.wires [data-active=false] { stroke: #657693; stroke-width: 1.5; opacity: .8; }
+.glow { stroke: #00c8ff; stroke-width: 5; filter: blur(2px); opacity: .82; }
+.core { stroke: #85ecff; stroke-width: 2.5; }
+.current { stroke-width: 4; }
+@media (prefers-reduced-motion: reduce) {
+  .current { display: none; }
+}
 .node {
   position: absolute;
   transform: translate(-50%,-50%);
