@@ -156,10 +156,28 @@ it("preserves files across subscription checkout and submits only after the user
     });
 });
 
+it("reuses the selected preview during processing and releases the next batch on unmount", async () => {
+    mockImageProcessing();
+    let finish!: () => void;
+    vi.mocked(axios.post).mockReturnValueOnce(new Promise(resolve => {
+        finish = () => resolve({ data: { count: 1 } });
+    }));
+    await act(async () => root.render(<RosterUpdateForm quota={quota} />));
+    await choose(1);
+    const url = vi.mocked(URL.createObjectURL).mock.results[0].value;
+    await act(async () => button("Upload & Process").click());
+    const scanner = document.querySelector<HTMLElement>('[data-scan="roster"] [style]');
+    expect(scanner?.style.backgroundImage).toContain(url);
+    expect(URL.revokeObjectURL).not.toHaveBeenCalled();
+    await act(async () => finish());
+    expect(document.querySelector('[data-scan="roster"]')).toBeNull();
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith(url);
+    await choose(1);
+    await act(async () => root.render(null));
+    expect(URL.revokeObjectURL).toHaveBeenCalledTimes(2);
+});
+
 function mockImageProcessing() {
-    vi.spyOn(FileReader.prototype, "readAsDataURL").mockImplementation(function (this: FileReader) {
-        this.onload?.({ target: this } as ProgressEvent<FileReader>);
-    });
     vi.spyOn(HTMLImageElement.prototype, "src", "set").mockImplementation(function (this: HTMLImageElement) {
         queueMicrotask(() => this.dispatchEvent(new Event("load")));
     });

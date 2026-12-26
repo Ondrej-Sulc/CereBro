@@ -4,7 +4,6 @@ import { useState } from "react";
 import { RosterUpdateForm } from "@/components/RosterUpdateForm";
 import type { RosterScreenshotQuotaSummary } from "@/components/RosterUpdateForm";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Label } from "@/components/ui/label";
 import { UserCircle, Shield } from "lucide-react";
 
 interface PlayerOption {
@@ -22,7 +21,7 @@ interface RosterUpdateClientProps {
 export function RosterUpdateClient({ currentUser, allProfiles, allianceMembers, quota }: RosterUpdateClientProps) {
     const [targetPlayerId, setTargetPlayerId] = useState<string>(currentUser.id);
 
-    // Make sure the active user is at the top of the "Your Profiles" list
+    // Make sure the active user is at the top of the "Your profiles" list
     const sortedProfiles = [...allProfiles].sort((a, b) => {
         if (a.id === currentUser.id) return -1;
         if (b.id === currentUser.id) return 1;
@@ -32,15 +31,13 @@ export function RosterUpdateClient({ currentUser, allProfiles, allianceMembers, 
     const otherAllianceMembers = allianceMembers.filter(m => !allProfiles.some(p => p.id === m.id));
 
     return (
-        <div className="space-y-6">
-            <div className="max-w-md mx-auto bg-slate-900/80 p-5 rounded-xl border border-slate-800 shadow-xl backdrop-blur-sm relative overflow-hidden">
-                <div className="absolute top-0 left-0 w-1 h-full bg-gradient-to-b from-sky-500 to-indigo-500" />
-                <Label className="text-slate-300 mb-2 block font-semibold flex items-center gap-2">
-                    <UserCircle className="w-4 h-4 text-sky-400" />
-                    Updating Roster For
-                </Label>
+        <div className="rounded-2xl border border-slate-800 bg-[#0b1425] px-4 py-5 sm:p-6">
+            <div className="mb-5 flex items-center gap-3 border-b border-slate-800 pb-4">
+                <label htmlFor="roster-owner" className="flex shrink-0 items-center gap-2 text-sm text-slate-300">
+                    <UserCircle size={18} className="text-sky-300" aria-hidden /> Profile
+                </label>
                 <Select value={targetPlayerId} onValueChange={setTargetPlayerId}>
-                    <SelectTrigger className="w-full bg-slate-950 border-slate-700 h-12 text-base shadow-inner">
+                    <SelectTrigger id="roster-owner" className="h-11 min-w-0 flex-1 gap-1 rounded-lg border-slate-700 bg-slate-950/60 font-semibold [&>span]:truncate [&>svg]:shrink-0">
                         <SelectValue placeholder="Select profile" />
                     </SelectTrigger>
                     <SelectContent className="bg-slate-900 border-slate-800 text-slate-200">
@@ -62,7 +59,7 @@ export function RosterUpdateClient({ currentUser, allProfiles, allianceMembers, 
                             <SelectGroup>
                                 <SelectLabel className="text-amber-400 font-black uppercase tracking-widest text-[10px] mt-2 flex items-center gap-1.5">
                                     <Shield className="w-3 h-3" />
-                                    Alliance Members (Officer Access)
+                                    Alliance members
                                 </SelectLabel>
                                 {otherAllianceMembers.map(m => (
                                     <SelectItem key={m.id} value={m.id} className="cursor-pointer focus:bg-slate-800 py-2">
@@ -74,7 +71,6 @@ export function RosterUpdateClient({ currentUser, allProfiles, allianceMembers, 
                     </SelectContent>
                 </Select>
             </div>
-            
             <RosterUpdateForm key={targetPlayerId} targetPlayerId={targetPlayerId === currentUser.id ? undefined : targetPlayerId} quota={quota} />
         </div>
     );

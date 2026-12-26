@@ -1,5 +1,7 @@
 "use client";
 
+import { ScreenshotScanner } from "@/components/screenshot-scanner";
+
 import { useEffect, useRef, useState, type ClipboardEvent } from 'react';
 import { Camera, Check, ChevronDown, ImagePlus, Images, Loader2, ScanLine, ShieldCheck, TriangleAlert, X } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -28,7 +30,7 @@ function ScreenshotDialog({ onClose, attributeIcons }: { onClose: () => void; at
   const [reviewEntries, setReviewEntries] = useState(entries);
   const [revision, setRevision] = useState(prestige?.revision ?? '');
   const [busy, setBusy] = useState('');
-  const [progress, setProgress] = useState<{ completed:number; total:number } | null>(null);
+  const [progress, setProgress] = useState<{ completed:number; total:number; file:File } | null>(null);
   const [imageCount, setImageCount] = useState(0);
   const [errors, setErrors] = useState<string[]>([]);
   const [saved, setSaved] = useState(false);
@@ -73,10 +75,10 @@ function ScreenshotDialog({ onClose, attributeIcons }: { onClose: () => void; at
     if (files.some(file => file.size > 8*1024*1024)) { setErrors(['Use screenshots smaller than 8 MB each.']); return; }
     if (files.some(file => !['image/png','image/jpeg','image/webp'].includes(file.type))) { setErrors(['Use PNG, JPEG or WebP images.']); return; }
     operation.current = true;
-    setProgress({completed:0,total:files.length});
     try {
       for (const [index, file] of files.entries()) {
         if (!alive.current) break;
+        setProgress({completed:index,total:files.length,file});
         setBusy(`Reading screenshot ${index+1} of ${files.length}`);
         try {
           const form = new FormData(); form.set('profileId', profile.id); form.set('image', file);
@@ -95,7 +97,6 @@ function ScreenshotDialog({ onClose, attributeIcons }: { onClose: () => void; at
             return { ...row, fileName:file.name, imageUrl:url, ...selection, included:selection.choice !== null, skipped:false };
           })]);
           setImageCount(count => count+1);
-          setProgress({completed:index+1,total:files.length});
           // A later scan must not silently acknowledge edits made in another tab.
           if (rows.length === 0 && index === 0) { setRevision(result.inventory.prestige.revision); updateSnapshot(result.inventory); }
         } catch (cause) {
@@ -172,13 +173,13 @@ function ScreenshotDialog({ onClose, attributeIcons }: { onClose: () => void; at
               <a href={review.unmatched.length ? '#relic-review-unmatched' : undefined}><ScanLine size={18} /><strong>{review.unmatched.length}</strong><span>Manual entry</span></a>
             </div>
           </section>}
-          <label className={`${styles.upload} ${rows.length ? styles.uploadCompact : ''} ${busy ? styles.uploadBusy : ''}`}>
+          {progress ? <ScreenshotScanner kind="relics" source={progress.file} /> : <label className={`${styles.upload} ${rows.length ? styles.uploadCompact : ''} ${busy ? styles.uploadBusy : ''}`}>
             <span className={styles.uploadIcon}><ImagePlus size={rows.length ? 20 : 30} /></span>
             <span><strong>{rows.length ? 'Add more screenshots' : 'Paste your screenshots here'}</strong><span className={styles.pasteHint}>Press <kbd>Ctrl / ⌘</kbd> + <kbd>V</kbd> anywhere in this window, or <b>choose files</b></span><small>PNG, JPEG or WebP · up to 6 at once · 8 MB each</small></span>
             <input aria-label="Relic screenshots" type="file" accept="image/png,image/jpeg,image/webp" multiple disabled={!!busy} onChange={event => { const files = Array.from(event.target.files ?? []); event.target.value=''; void scan(files); }} />
-          </label>
-          {!rows.length && <p className={styles.uploadNote}>Keep each card’s name, stars and rating visible. Overlapping screenshots are fine. Uses your shared screenshot allowance.</p>}
-          {busy && <div className={styles.progress} role="status"><span><Loader2 size={16} className="animate-spin" />{busy}</span>{progress && <progress aria-label="Screenshot processing" value={progress.completed} max={progress.total} />}</div>}
+          </label>}
+          {!progress && !rows.length && <p className={styles.uploadNote}>Keep each card’s name, stars and rating visible. Overlapping screenshots are fine. Uses your shared screenshot allowance.</p>}
+          {busy && <div className={styles.progress} role="status"><span>{progress ? <ScanLine size={16} /> : <Loader2 size={16} className="animate-spin" />}{busy}</span>{progress && <progress aria-label="Screenshot processing" value={progress.completed} max={progress.total} />}</div>}
           {errors.map((error,index) => <p role="alert" key={index} className={styles.error}>{error}</p>)}
           {!!rows.length && <>
             <section id="relic-review-decisions" className={styles.section} aria-labelledby="relic-decision-heading">

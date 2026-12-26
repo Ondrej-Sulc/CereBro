@@ -1,5 +1,7 @@
 "use client";
 
+import { ScreenshotScanner } from "@/components/screenshot-scanner";
+
 import { useEffect, useRef, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { Check, ChevronDown, CircleAlert, ImagePlus, LockKeyhole, RotateCcw, ScanLine, X } from "lucide-react";
@@ -27,10 +29,7 @@ const formats = ["image/jpeg", "image/png", "image/webp"];
 
 function ScanPreview({ index, total, preview, trees }: ScanProgress) {
   return <>
-    <div className={styles.scanner} aria-hidden="true">
-      <div className={styles.capture} style={{ backgroundImage: `url("${preview}")` }} />
-      <div className={styles.beam} />
-    </div>
+    <ScreenshotScanner kind="masteries" source={preview} />
     <ol className={styles.queue} aria-label="Screenshot progress">
       {Array.from({ length: total }, (_, i) => {
         const tree = trees[i];
