@@ -308,6 +308,18 @@ it("keeps Undo when resetting a tree returns it to its saved zero ranks", async 
   expect(button("Save setup").disabled).toBe(false);
 });
 
+it("only credits the other setup's permanent unlocks when requested", async () => {
+  await render([preset, { ...preset, slot: 2, id: "p2", ranks: { despair: 2, "deep-wounds": 1 } }]);
+  await act(async () => container.querySelector<HTMLButtonElement>('button[aria-label^="Assassin ·"]')!.click());
+  const plan = container.querySelector("details:has([aria-label='Target unlock rank'])")!;
+  await act(async () => plan.querySelector("summary")!.click());
+  expect(plan.textContent).toContain("4 Carbonadium Cores + 4 Stony Cores");
+  await act(async () => plan.querySelector<HTMLInputElement>("input")!.click());
+  expect(plan.textContent).toContain("Still needed1 Carbonadium Core + 2 Stony Cores");
+  expect(plan.querySelectorAll('[data-muted="true"]')).toHaveLength(2);
+  expect(fetch).not.toHaveBeenCalled();
+});
+
 it("deletes only the selected preset after confirmation", async () => {
   await render([preset, { ...preset, slot: 3, id: "p2", name: "Other" }]);
   vi.mocked(window.confirm).mockReturnValueOnce(false);

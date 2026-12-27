@@ -100,12 +100,33 @@ it("separates rank benefits from costs and leaves fixed conditions unhighlighted
   expect(host.querySelector("dd")?.textContent).toContain("Each SP1 or SP2 costs 5% Health.");
 });
 
+it("previews the unlock path without changing the draft and resets it on selection", async () => {
+  await act(async () => root.render(<Tree initial={{}} />));
+  await tap("Double Edge");
+  expect(host.querySelector("summary")?.textContent).toContain("2 Carbonadium Cores");
+  await act(async () => host.querySelector("summary")!.click());
+  const target = host.querySelector<HTMLSelectElement>('[aria-label="Target unlock rank"]')!;
+  await act(async () => {
+    target.value = "3";
+    target.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  const plan = host.querySelector("details")!;
+  expect(plan.textContent).toContain("Summoner level 22");
+  expect(plan.textContent).toContain("15 points in earlier Offense masteries");
+  expect(plan.textContent).toContain("3 Stony Cores + 5 Carbonadium Cores");
+  await tap("Strength");
+  expect(host.querySelector("details")!.open).toBe(false);
+  expect(host.querySelector("summary")?.textContent).toContain("No unlock fee");
+  expect(edit).not.toHaveBeenCalled();
+});
+
 it("keeps review taps selection-only and distinguishes missing, skipped and zero ranks", async () => {
   const initial = { strength: 1, courage: 0, pierce: 2, precision: 0 };
   await act(async () => root.render(<Tree initial={initial} review={{
     before: { strength: 0, courage: 2, pierce: 2 }, scanned: { ...initial, recoil: 3 },
     preview: "blob:preview", tabPoints: { Offense: 0 },
   }} />));
+  expect(host.querySelector("details")).toBeNull();
   const marker = (name: string) => button(name).querySelector("[data-change]")?.textContent;
   expect(["Strength", "Courage", "Pierce", "Precision"].map(marker)).toEqual(["↑", "↓", "=", "+"]);
   expect(marker("Recoil")).toBeUndefined();

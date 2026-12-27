@@ -6,7 +6,15 @@ The builder has 20 Offense, 16 Defense and 19 Proficiencies nodes. Its data key 
 
 The editor checks the recorded ranks against the builder’s prerequisite paths and first-rank tree spending requirements. Extended Fury requires 4 Offense points. The later Offense and Defense branches require 15 points in their respective trees. The Proficiencies specialization branches require 11 points. Only reachable earlier branches contribute to an unlock. Points behind the same threshold cannot unlock one another.
 
-The point budget defaults to 61 based on the observed screenshots. Players can set a lower budget for all three setups of a profile in this browser. Unknown ranks contribute no points. The editor checks the merged draft after an import, flags missing prerequisites and overspending, and lets players save unfinished plans. It does not check the account’s level, unlocks or currency costs.
+The point budget defaults to 61 based on the observed screenshots. Players can set a lower budget for all three setups of a profile in this browser. Unknown ranks contribute no points. The editor checks the merged draft after an import, flags missing prerequisites and overspending, and lets players save unfinished plans.
+
+## First-time unlocks
+
+The selected mastery shows its own rank 1 price. Expand it to choose a target rank and see one-time costs for every rank through that target and rank 1 of each prerequisite. The summoner level is the highest requirement on that path. The earlier tree spending threshold is shown separately because the player chooses how to reach it. Point allocation, loadout switches and optional earlier purchases are excluded.
+
+The default estimate starts from scratch. Players can credit the highest rank recorded for each mastery across their profile’s three saved setups. This assumption is optional because a saved plan may be hypothetical and an unallocated mastery may already be unlocked. Draft changes and preview controls never change each other. CereBro does not have the account’s purchase history or inventory.
+
+The local price table uses the 27 December 2026 English Kabam builder data linked above. Match nodes by name, then read each level’s `reqLvl` and `unlock` quantities in ascending rank order. An empty unlock list is free. The separate `cost` list describes point allocation. Preserve explicit free rows and check all 55 rank caps against the editor catalog on refresh.
 
 ## Profile setups
 

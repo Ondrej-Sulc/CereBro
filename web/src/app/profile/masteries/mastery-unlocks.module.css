@@ -1,0 +1,58 @@
+.unlocks {
+  margin-top: 12px;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+  line-height: 1.45;
+}
+.unlocks summary, .heading, .saved, .unlocks li, .total {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.unlocks summary {
+  list-style: none;
+  cursor: pointer;
+  min-height: 46px;
+  padding-block: 8px;
+  color: var(--accent);
+  font-weight: 600;
+}
+.unlocks summary::-webkit-details-marker { display: none; }
+.unlocks svg { flex: none; }
+.unlocks[open] summary svg:last-child { transform: rotate(180deg); }
+.unlocks strong { text-align: right; font-weight: 650; color: #eef4ff; }
+.unlocks summary strong { margin-left: auto; max-width: 55%; }
+.item { display: inline-block; }
+.item + .item { margin-left: .25em; }
+.plan {
+  background: #070f1e;
+  border-radius: 12px;
+  padding: 14px;
+}
+.heading, .unlocks li, .total { justify-content: space-between; gap: 14px; }
+.heading h3 { font-weight: 650; font-size: 15px; }
+.heading label { position: relative; flex: none; }
+.heading select {
+  appearance: none;
+  padding: 0 30px 0 12px;
+  background: #121f34;
+  border: 1px solid #334661;
+  border-radius: 9px;
+  min-height: 44px;
+  font-weight: 600;
+}
+.heading svg { position: absolute; right: 9px; top: 50%; transform: translateY(-50%); pointer-events: none; }
+.saved { min-height: 44px; margin-top: 5px; cursor: pointer; color: #c1cfe3; }
+.saved input { accent-color: var(--accent); width: 16px; height: 16px; flex: none; }
+.plan p, .unlocks small { color: var(--muted); font-size: 12px; }
+.unlocks ol { margin: 10px 0; padding: 0; }
+.unlocks li { padding-block: 5px; color: #c1cfe3; }
+.unlocks li > span:last-child { max-width: 57%; text-align: right; }
+.unlocks li [data-muted=true] { color: var(--muted); }
+.total { padding: 11px 0 8px; border-top: 1px solid var(--line); font-weight: 600; }
+.total strong { color: var(--accent); max-width: 60%; }
+@media (max-width: 420px) {
+  .plan { padding: 12px; }
+  .unlocks summary { gap: 6px; }
+  .unlocks summary strong { max-width: 50%; }
+}

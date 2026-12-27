@@ -28,6 +28,10 @@ const gates = [
 ] as const;
 const gatedRoots = new Set<string>(gates.flatMap(gate => gate.roots));
 
+export function branchMinimum(root: string) {
+  return gates.find(gate => gate.roots.some(id => id === root))?.required;
+}
+
 export function validateMasteries(ranks: MasteryPreset["ranks"], budget = DEFAULT_MASTERY_BUDGET) {
   const { total, issues } = checkPaths(ranks);
   return { total, remaining: budget - total, issues };

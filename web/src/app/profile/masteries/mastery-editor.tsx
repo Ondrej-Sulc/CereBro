@@ -413,7 +413,7 @@ function ProfileEditor({ playerId, playerName, initialPresets, renderImport }: P
 
       {compare
         ? <Comparison presets={presets} onCompare={setCompareId} base={compare} target={{ name: (name.trim() || defaultName(slot)) + (dirty ? " (draft)" : ""), ranks }} close={() => setCompareId("")} />
-        : <MasteryTree key={slot} rankRef={rankRef} selected={node} select={setNode} ranks={ranks} setRank={setRank} />}
+        : <MasteryTree key={slot} rankRef={rankRef} selected={node} select={setNode} ranks={ranks} setRank={setRank} presets={presets} />}
 
       <footer className={styles.saveBar}>
         <MasteryBudget playerId={playerId} ranks={ranks} rankRef={rankRef} onSelect={target => {

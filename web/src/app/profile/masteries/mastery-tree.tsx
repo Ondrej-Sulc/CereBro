@@ -8,6 +8,7 @@ import { MASTERY_PATHS } from "@/lib/masteries/paths";
 import { masteryRequirement } from "@/lib/masteries/validation";
 import type { MasteryPreset } from "@/lib/masteries/types";
 import { rankChange, symbols } from "./mastery-import-comparison";
+import { MasteryUnlocks } from "./mastery-unlocks";
 import controls from "./mastery-controls.module.css";
 import styles from "./mastery-tree.module.css";
 import tokens from "@/components/masteries/mastery-token.module.css";
@@ -57,7 +58,8 @@ function RankEffects({ node, rank }: { node: Mastery; rank?: number }) {
   </dl>;
 }
 
-function RankEditor({ node, rank, review, canTap, set, rankRef, requirement }: {
+function RankEditor({ node, rank, review, canTap, set, rankRef, requirement, presets }: {
+  presets?: readonly MasteryPreset[];
   rankRef?: Props["rankRef"];
   requirement?: string;
   node: Mastery;
@@ -101,10 +103,12 @@ function RankEditor({ node, rank, review, canTap, set, rankRef, requirement }: {
       {rank !== scanned && <button onClick={() => set(scanned)}>Restore</button>}
       {rank != null && <button onClick={() => set(undefined)}>Skip</button>}
     </div> : <RankEffects node={node} rank={rank} />}
+    {!review && <MasteryUnlocks key={id} node={node} presets={presets} />}
   </section>;
 }
 
 type Props = {
+  presets?: readonly MasteryPreset[];
   selected: Mastery;
   select: (node: Mastery) => void;
   ranks: MasteryPreset["ranks"];
@@ -159,7 +163,7 @@ function MasteryLinks({ tree, ranks }: { tree: Mastery["tree"]; ranks: Props["ra
   </svg>;
 }
 
-export function MasteryTree({ selected, select, ranks, setRank, review, rankRef }: Props) {
+export function MasteryTree({ selected, select, ranks, setRank, review, rankRef, presets }: Props) {
   const descriptionId = useId();
   const [zoom, setZoom] = useState(false);
   const [query, setQuery] = useState("");
@@ -320,7 +324,7 @@ export function MasteryTree({ selected, select, ranks, setRank, review, rankRef 
       </div>
     </div>
     {setRank ? <RankEditor node={selected} rank={ranks[selected.id]} review={review} canTap={canTap} set={value => setRank(selected.id, value)}
-      rankRef={rankRef} requirement={review ? undefined : masteryRequirement(selected.id, ranks)} /> :
+      rankRef={rankRef} presets={presets} requirement={review ? undefined : masteryRequirement(selected.id, ranks)} /> :
       <section className={styles.details} aria-label="Selected mastery">
         <div className={styles.identity}>
           <Token node={selected} />
