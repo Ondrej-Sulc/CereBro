@@ -1,4 +1,5 @@
 import { useState } from "react";
+import Image from "next/image";
 import { ChevronDown, LockKeyholeOpen } from "lucide-react";
 import type { Mastery } from "@/lib/masteries/catalog";
 import type { MasteryPreset } from "@/lib/masteries/types";
@@ -7,17 +8,26 @@ import { masteryUnlockPlan } from "@/lib/masteries/unlocks";
 import { branchMinimum } from "@/lib/masteries/validation";
 import styles from "./mastery-unlocks.module.css";
 
-function price(cost: UnlockCost) {
-  const items = (Object.keys(cost) as (keyof UnlockCost)[]).map(key => {
+function resourceName(key: keyof UnlockCost, quantity: number) {
+  if (key === "units") return quantity === 1 ? "Unit" : "Units";
+  if (key === "carbonadium" || key === "stony") {
+    return resources[key] + (quantity === 1 ? " Core" : " Cores");
+  }
+  return resources[key];
+}
+
+function Price({ cost, showNames = false }: { cost: UnlockCost; showNames?: boolean }) {
+  const keys = Object.keys(cost) as (keyof UnlockCost)[];
+  if (!keys.length) return "No unlock fee";
+  return <span className={styles.price}>{keys.map((key, index) => {
     const quantity = cost[key]!;
-    if (key === "units") return quantity + (quantity === 1 ? " Unit" : " Units");
-    if (key === "carbonadium" || key === "stony") {
-      return quantity + " " + resources[key] + (quantity === 1 ? " Core" : " Cores");
-    }
-    return quantity + " × " + resources[key];
-  });
-  if (!items.length) return "No unlock fee";
-  return items.map((item, index) => <span className={styles.item} key={item}>{index > 0 && " + "}{item}</span>);
+    const name = resourceName(key, quantity);
+    return <span className={styles.item} key={key} title={name}>
+      {index > 0 && <span className="sr-only"> + </span>}
+      <Image unoptimized src={`/masteries/resources/${key}.webp`} width={26} height={26} alt="" />
+      <span>{quantity}<span className={showNames ? undefined : "sr-only"}> {name}</span></span>
+    </span>;
+  })}</span>;
 }
 
 export function MasteryUnlocks({ node, presets = [] }: { node: Mastery; presets?: readonly MasteryPreset[] }) {
@@ -31,7 +41,7 @@ export function MasteryUnlocks({ node, presets = [] }: { node: Mastery; presets?
     <summary>
       <LockKeyholeOpen size={15} aria-hidden />
       Rank 1 unlock
-      <strong>{price(unlockCosts[node.id][0][1])}</strong>
+      <strong><Price cost={unlockCosts[node.id][0][1]} /></strong>
       <ChevronDown size={16} aria-hidden />
     </summary>
     <div className={styles.plan}>
@@ -57,13 +67,13 @@ export function MasteryUnlocks({ node, presets = [] }: { node: Mastery; presets?
           {steps.map(step => <li key={step.id + step.rank}>
             <span>{step.name} <small>R{step.rank}</small></span>
             <span data-muted={step.covered || !Object.keys(step.cost).length}>
-              {step.covered ? "Already unlocked" : price(step.cost)}
+              {step.covered ? "Already unlocked" : <Price cost={step.cost} />}
             </span>
           </li>)}
         </ol>
         <div className={styles.total}>
           <span>{useSaved && hasSaved ? "Still needed" : "Path total"}</span>
-          <strong>{price(total)}</strong>
+          <strong><Price cost={total} showNames /></strong>
         </div>
       </div>
       <p>One-time unlocks only. Excludes point allocation{minimum ? " and the earlier masteries you choose to meet the point requirement" : ""}.</p>

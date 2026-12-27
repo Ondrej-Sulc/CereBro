@@ -22,8 +22,13 @@
 .unlocks[open] summary svg:last-child { transform: rotate(180deg); }
 .unlocks strong { text-align: right; font-weight: 650; color: #eef4ff; }
 .unlocks summary strong { margin-left: auto; max-width: 55%; }
-.item { display: inline-block; }
-.item + .item { margin-left: .25em; }
+.price, .item { display: flex; align-items: center; }
+.price { gap: 4px 14px; justify-content: flex-end; flex-wrap: wrap; font-variant-numeric: tabular-nums; }
+.item { gap: 4px; color: #eef4ff; font-weight: 650; font-size: 14px; }
+.item img { flex: none; width: 26px; height: 26px; }
+.total .price { flex-direction: column; align-items: flex-start; }
+.total .item { text-align: left; font-size: 13px; color: var(--accent); }
+.total .item img { width: 30px; height: 30px; }
 .plan {
   background: #070f1e;
   border-radius: 12px;

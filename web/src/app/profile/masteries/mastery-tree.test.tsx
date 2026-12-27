@@ -104,6 +104,7 @@ it("previews the unlock path without changing the draft and resets it on selecti
   await act(async () => root.render(<Tree initial={{}} />));
   await tap("Double Edge");
   expect(host.querySelector("summary")?.textContent).toContain("2 Carbonadium Cores");
+  expect(host.querySelector("summary img")?.getAttribute("src")).toBe("/masteries/resources/carbonadium.webp");
   await act(async () => host.querySelector("summary")!.click());
   const target = host.querySelector<HTMLSelectElement>('[aria-label="Target unlock rank"]')!;
   await act(async () => {
@@ -114,9 +115,13 @@ it("previews the unlock path without changing the draft and resets it on selecti
   expect(plan.textContent).toContain("Summoner level 22");
   expect(plan.textContent).toContain("15 points in earlier Offense masteries");
   expect(plan.textContent).toContain("3 Stony Cores + 5 Carbonadium Cores");
+  expect([...plan.querySelectorAll("strong img")].slice(-2).map(img => img.getAttribute("src"))).toEqual([
+    "/masteries/resources/stony.webp", "/masteries/resources/carbonadium.webp",
+  ]);
   await tap("Strength");
   expect(host.querySelector("details")!.open).toBe(false);
   expect(host.querySelector("summary")?.textContent).toContain("No unlock fee");
+  expect(host.querySelector("summary img")).toBeNull();
   expect(edit).not.toHaveBeenCalled();
 });
 

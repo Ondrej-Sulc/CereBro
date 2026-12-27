@@ -10,6 +10,8 @@ The point budget defaults to 61 based on the observed screenshots. Players can s
 
 ## First-time unlocks
 
+The nine 40px unlock icons in `web/public/masteries/resources` come from the [Academy builder stylesheet](https://playcontestofchampions.com/wp-content/themes/mcoc/dist/styles/app.05e28ded8ef808b9c455.css). The silver key maps to the Carbonadium core (the source filename spells it `carbodanium`) and the stone key maps to Stony. The other resources use the matching class or Units icon. Keep these local WebP files aligned with the resource keys.
+
 The selected mastery shows its own rank 1 price. Expand it to choose a target rank and see one-time costs for every rank through that target and rank 1 of each prerequisite. The summoner level is the highest requirement on that path. The earlier tree spending threshold is shown separately because the player chooses how to reach it. Point allocation, loadout switches and optional earlier purchases are excluded.
 
 The default estimate starts from scratch. Players can credit the highest rank recorded for each mastery across their profile’s three saved setups. This assumption is optional because a saved plan may be hypothetical and an unallocated mastery may already be unlocked. Draft changes and preview controls never change each other. CereBro does not have the account’s purchase history or inventory.
