@@ -1,12 +1,12 @@
 "use client";
 
 import type { Alliance, Player } from "@prisma/client";
-import { ArrowLeft, ChevronDown, MapPin, Share2, Upload } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, ChevronDown, MapPin, Share2, Upload } from "lucide-react";
 import Link from "next/link";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { PlayerProfileHeader, PlayerProfileMetric, profileActionClass, profilePrimaryActionClass } from "@/components/player-profile-ui";
+import { PlayerMasteriesLink, PlayerProfileHeader, PlayerProfileMetric, profileActionClass, profilePrimaryActionClass } from "@/components/player-profile-ui";
 import { cn } from "@/lib/utils";
 
 type RosterPlayer = Player & { alliance: Alliance | null };
@@ -58,7 +58,8 @@ export function RosterProfileHeader({ player, profiles, personal, showUpload, to
             {showUpload && (
                 <Link href="/profile/update" className={profilePrimaryActionClass}><Upload className="size-4" aria-hidden="true" /> Update roster</Link>
             )}
-            <Link href={personal ? "/profile" : "/player/" + player.id} className={profileActionClass}>
+            {personal && <PlayerMasteriesLink viewer={player} player={player} />}
+            <Link href={personal ? "/profile" : "/player/" + player.id} className={cn(profileActionClass, personal && "hidden sm:inline-flex")}>
                 <ArrowLeft className="size-4" aria-hidden="true" /> {personal ? "My profile" : "Player profile"}
             </Link>
             {onShare && (
@@ -88,13 +89,18 @@ export function RosterProfileHeader({ player, profiles, personal, showUpload, to
                         <AvatarImage src={player.avatar || undefined} alt="" />
                         <AvatarFallback className="rounded-xl bg-indigo-400/15 font-semibold">{player.ingameName.slice(0, 2).toUpperCase()}</AvatarFallback>
                     </Avatar>
-                    <div className="min-w-0">
-                        <h2 className="break-words text-xl font-bold leading-tight tracking-tight text-white sm:text-2xl">{player.ingameName}</h2>
+                    <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-2">
+                            <h2 className="min-w-0 break-words text-xl font-bold leading-tight tracking-tight text-white sm:text-2xl">{player.ingameName}</h2>
+                            <Link href="/profile" className="inline-flex min-h-10 shrink-0 items-center gap-1 rounded-sm text-xs font-medium text-indigo-200 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300 sm:hidden">
+                                My profile <ArrowUpRight className="size-3.5" aria-hidden="true" />
+                            </Link>
+                        </div>
                         <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-300">{details}</div>
                     </div>
                 </div>
                 {metrics}
-                <div className="flex flex-wrap items-center gap-2">{actions}</div>
+                <div className="flex flex-wrap items-center gap-2 max-sm:[&>a]:flex-auto max-sm:[&>a]:px-2 max-[360px]:[&>a>svg]:hidden">{actions}</div>
             </div>
         );
     }
