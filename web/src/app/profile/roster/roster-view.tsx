@@ -759,7 +759,8 @@ export function RosterView({
       )}
 
       {personalTeam && mode === "team" && player && (
-        <StrongestTeam roster={roster} prestige={prestigeMap} ranks={collectives.ranks} />
+        <StrongestTeam key={player.id} roster={roster} prestige={prestigeMap} ranks={collectives.ranks}
+          loading={isLoadingRecommendations && Object.keys(prestigeMap).length === 0} />
       )}
       {mode === "roster" && (
         <>

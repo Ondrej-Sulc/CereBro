@@ -17,7 +17,7 @@ function RosterTools({ roster, initialCollectives, playerId, showTeam = true }: 
   return (
     <>
       <RosterCollectives playerId={playerId} {...collectives} />
-      {showTeam && <StrongestTeam roster={roster} prestige={{}} ranks={collectives.ranks} />}
+      {showTeam && <StrongestTeam roster={roster} prestige={Object.fromEntries(roster.map(c => [c.id, 30000]))} ranks={collectives.ranks} />}
     </>
   );
 }
@@ -107,6 +107,14 @@ it("keeps lineup locks when adjusting, disabling and resetting collective ranks"
     expect(host.querySelectorAll('[aria-label^="Lock "]')).toHaveLength(5);
     await click(host.querySelector<HTMLButtonElement>('[aria-label^="Lock sentinel"]')!);
     expect(host.querySelector('[aria-label^="Unlock sentinel"]')).toBeTruthy();
+    expect(host.textContent).toContain("Leaderboard estimate");
+    expect(host.textContent).toContain("150,000 prestige");
+    await click(button("Compare with Collectives"));
+    expect(host.textContent).toContain("Class bonuses included");
+    expect(host.textContent).not.toContain("150,000 prestige");
+    expect(host.querySelector('[aria-label^="Unlock sentinel"]')).toBeTruthy();
+    await click(button("Back to leaderboard"));
+    expect(host.textContent).toContain("150,000 prestige");
     expect(host.textContent).not.toContain("Choose champions");
     expect(host.querySelector('[aria-label="Strongest team"] [aria-label="Class Collectives"]')).toBeNull();
     await click(host.querySelector<HTMLButtonElement>('[aria-label="Class Collectives"]')!);
@@ -148,7 +156,8 @@ it("keeps lineup locks when adjusting, disabling and resetting collective ranks"
     });
     await act(async () => root.render(<RosterTools roster={partial} {...profile} />));
     await act(async () => { vi.runOnlyPendingTimers(); });
-    expect(host.textContent).toContain("Bonus PI for wolverine_weaponx");
+    expect(host.textContent).toContain("Bonus PI for");
+    expect(host.querySelector('[aria-label*="wolverine_weaponx"][aria-label*="bonus unknown"]')).toBeTruthy();
     expect(host.textContent).toContain("known synergy PI");
     expect(host.querySelectorAll('[aria-label^="Lock "]')).toHaveLength(5);
   } finally {

@@ -153,7 +153,7 @@ export function RosterCollectives({ playerId, settings, setSettings, totals, ran
               );
             })}
           </div>
-          <p>“Est.” marks a rank based on an estimated threshold. These ranks affect Strongest Team’s PI estimates.</p>
+          <p>“Est.” marks a rank based on an estimated threshold. Strongest Team uses these ranks only when comparing Class Collectives.</p>
         </div>
         {saveError && <p className={s.saveError} role="alert">{saveError}</p>}
         <div className={s.bottom}>

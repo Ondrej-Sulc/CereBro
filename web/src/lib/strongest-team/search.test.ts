@@ -4,7 +4,7 @@ import { candidates, type Candidate } from "./model";
 import { classRanks, collectivePoints, estimateRank } from "./collectives";
 import { search, shortlist } from "./search";
 
-function row(gameId: string, pi: number, rank = 4, ascensionLevel = 0, stars = 7, cls = "TECH") {
+function row(gameId: string, prestige: number, rank = 4, ascensionLevel = 0, stars = 7, cls = "TECH") {
   return {
     id: gameId + stars,
     championId: gameId,
@@ -13,8 +13,12 @@ function row(gameId: string, pi: number, rank = 4, ascensionLevel = 0, stars = 7
     rank,
     ascensionLevel,
     sigLevel: 200,
-    powerRating: pi,
-  } as unknown as ProfileRosterEntry;
+    powerRating: 60000,
+    prestige,
+  } as unknown as ProfileRosterEntry & { prestige: number };
+}
+function projected(rows: ReturnType<typeof row>[]) {
+  return candidates(rows, Object.fromEntries(rows.map(r => [r.id, r.prestige])));
 }
 function solve(pool: Candidate[], size = 5, locked = 0) {
   const iter = search(pool, locked, size);
@@ -24,17 +28,14 @@ function solve(pool: Candidate[], size = 5, locked = 0) {
 }
 describe("Strongest team", () => {
   it("finds synergy partners outside the top 40 without including much lower ranks", () => {
-    const [filler] = candidates([row("sentinel", 50000)], {}, {}, {});
+    const [filler] = projected([row("sentinel", 50000)]);
     const others = Array.from({ length: 40 }, (_, i) => ({
       ...filler,
       tier: "filler" + i,
       entry: { ...filler.entry, id: "filler" + i },
     }));
-    const [low, magik, kushala] = candidates(
+    const [low, magik, kushala] = projected(
       [row("kingpin", 60000, 2), row("magik", 49999), row("kushala", 49998, 3)],
-      {},
-      {},
-      {},
     );
     const { pool } = shortlist([low, ...others, magik, kushala], {}, 2);
     expect(pool).toHaveLength(42);
@@ -43,7 +44,7 @@ describe("Strongest team", () => {
     expect(result.baseline?.members).toEqual(others.slice(0, 2));
   });
   it("compares nearby rarities and expands through the entire rank required to fill the team", () => {
-    const heroes = candidates(
+    const heroes = projected(
       [
         row("kingpin", 50000, 3),
         row("nova", 48000, 5, 1, 6),
@@ -51,9 +52,6 @@ describe("Strongest team", () => {
         row("magik", 46000, 5, 0, 6),
         row("kushala", 30000, 2, 0, 6),
       ],
-      {},
-      {},
-      {},
     );
     expect(shortlist(heroes, {}, 2).pool).toEqual(heroes.slice(0, 2));
     expect(shortlist(heroes, {}, 3).pool).toEqual(heroes.slice(0, 4));
@@ -72,11 +70,8 @@ describe("Strongest team", () => {
       "gladiator",
       "captainbritain",
     ];
-    const heroes = candidates(
+    const heroes = projected(
       names.map((name, i) => row(name, 50000 - i * 95)),
-      {},
-      {},
-      {},
     );
     expect(heroes).toHaveLength(names.length);
     for (const [size, locked] of [
@@ -140,29 +135,32 @@ describe("Strongest team", () => {
     expect(classRanks({ SCIENCE: 53067 }, { SCIENCE: 16 }, false).SCIENCE).toBe(16);
     expect(classRanks({ SCIENCE: 53067 }, { SCIENCE: 16 }, true).SCIENCE).toBe(0);
   });
-  it("reproduces the live sample estimate and its breakdown", () => {
+  it("ranks by ascended prestige plus synergies even when roster PI favors another team", () => {
     const rows = [
-      row("kingpin", 62175, 5, 0, 7, "SKILL"),
-      row("nova", 55900, 4, 1, 7, "COSMIC"),
-      row("phoenix_dark", 55376, 4, 0, 7, "COSMIC"),
-      row("sentinel", 54046),
-      row("jeangrey_current", 53558, 4, 0, 7, "MUTANT"),
-      row("patriot", 55434, 4, 1, 7, "SKILL"),
-      row("yelenabelova", 55377, 4, 0, 7, "SKILL"),
+      row("highevolutionary", 43120, 4, 3, 7, "SCIENCE"),
+      row("lizard", 39090, 4, 2, 7, "SCIENCE"),
+      row("maestro_trophy", 38760, 4, 2, 7, "COSMIC"),
+      row("abomination_immortal", 38750, 4, 2, 7, "SCIENCE"),
+      row("spiderman_pavitr", 36690, 4, 1, 7, "MYSTIC"),
+      row("phoenix_dark", 34040, 4, 0, 7, "COSMIC"),
+      row("jeangrey_current", 32300, 4, 0, 7, "MUTANT"),
     ];
-    const pool = candidates(rows, {}, { TECH: 15, SKILL: 17, COSMIC: 17, MUTANT: 15 }, {});
+    rows[6].sigLevel = 160;
+    rows[6].powerRating = 99000;
+    const pool = projected(rows);
     const result = solve(pool);
     expect(result.count).toBe(21);
-    expect(result.teams[0]).toMatchObject({ total: 293565, solo: 281055 });
-    expect(result.teams[0].active.reduce((s, a) => s + a.gain, 0)).toBe(12510);
-    const restricted = shortlist(pool, { patriot7: "lock", sentinel7: "exclude" });
+    expect(result.teams[0]).toMatchObject({ total: 196410, solo: 196410 });
+    expect(result.teams[1]).toMatchObject({ total: 195748, solo: 187310 });
+    expect(result.teams[1].active.reduce((s, a) => s + a.gain, 0)).toBe(8438);
+    const restricted = shortlist(pool, { phoenix_dark7: "lock", spiderman_pavitr7: "exclude" });
     expect(solve(restricted.pool, 5, restricted.locked).count).toBe(5);
-    expect(restricted.pool[0].entry.id).toBe("patriot7");
-    expect(restricted.pool.some((c) => c.entry.id === "sentinel7")).toBe(false);
+    expect(restricted.pool[0].entry.id).toBe("phoenix_dark7");
+    expect(restricted.pool.some((c) => c.entry.id === "spiderman_pavitr7")).toBe(false);
   });
   it("retains a missing owner and partner, crediting only recipients with rating components", () => {
     for (const [first, second] of [["wolverine_weaponx", "sabretooth"], ["wolverine_weaponx", "frankencastle"], ["isophyne", "gladiator"]]) {
-      const pool = candidates([row(first, 51000), row(second, 48000)], {}, {}, {});
+      const pool = projected([row(first, 51000), row(second, 48000)]);
       const team = solve(pool, 2).teams[0];
       expect(team).toMatchObject({ solo: 99000, unknownGains: [true, false] });
       expect(team.gains[1]).toBeGreaterThan(0);
@@ -171,31 +169,32 @@ describe("Strongest team", () => {
     }
   });
   it("keeps an active rule even if its only recipient has unknown components", () => {
-    const team = solve(candidates([row("isophyne", 45000), row("imperiosa", 42000)], {}, {}, {}), 2).teams[0];
+    const team = solve(projected([row("isophyne", 45000), row("imperiosa", 42000)]), 2).teams[0];
     expect(team.active).toContainEqual(expect.objectContaining({ partial: true, gain: 0 }));
     expect(team.unknownGains).toEqual([true, false]);
   });
-  it("retains recorded or prestige-only builds when the catalog lags", () => {
+  it("retains prestige-only builds when the catalog lags", () => {
     const pool = candidates([row("unmapped", 12000), row("isophyne", 0), row("unused", 50000, 4, 0, 5)],
-      { isophyne7: 11000 }, { TECH: 17 }, {});
+      { unmapped7: 12000, isophyne7: 11000, unused5: 50000 }, { TECH: 17 });
     expect(pool).toMatchObject([
-      { missingTier: true, solo: 12000, source: "roster", hp: null },
-      { missingTier: false, solo: 11000, source: "estimated", attack: null },
+      { missingTier: true, solo: 12000, hp: null },
+      { missingTier: false, solo: 11000, attack: null },
     ]);
   });
   it("includes the corrected Hercules and supplemental Platinumpool components", () => {
-    const pool = candidates([row("hercules", 50000), row("hercules", 40000, 5, 0, 6),
-      row("deadpool_platinum", 30000), row("deadpool_platinum", 20000, 5, 0, 6)], {}, {}, {});
+    const pool = projected([row("hercules", 50000), row("hercules", 40000, 5, 0, 6),
+      row("deadpool_platinum", 30000), row("deadpool_platinum", 20000, 5, 0, 6)]);
     expect(pool).toMatchObject([{ hp: 11152, attack: 13805 }, { hp: 6109, attack: 7532 },
       { hp: 13554, attack: 10485 }, { hp: 7423, attack: 5721 }]);
   });
-  it("allows manual ratings and skips unsupported or unowned builds", () => {
-    const rows = [row("kingpin", 0), row("unmapped", 0), { ...row("sentinel", 55000), isUnowned: true }];
-    expect(candidates(rows, { kingpin7: 30000 }, {}, {})).toMatchObject([
-      { source: "estimated", solo: 30000 },
-    ]);
-    const pool = candidates(rows, { kingpin7: 30000 }, {}, { kingpin7: 50000 });
-    expect(pool).toMatchObject([{ source: "entered", solo: 50000 }]);
-    expect(solve(pool).teams).toEqual([]);
+  it("never fills a missing prestige value with roster PI, including in the comparison", () => {
+    const rows = [row("kingpin", 0), row("nova", 0), { ...row("sentinel", 55000), isUnowned: true }];
+    const prestige = { kingpin7: 30000, sentinel7: 55000 };
+    expect(candidates(rows, {})).toEqual([]);
+    expect(candidates(rows, prestige)).toMatchObject([{ solo: 30000 }]);
+    const comparison = candidates(rows, prestige, { TECH: 17 });
+    expect(comparison).toHaveLength(1);
+    expect(comparison[0].solo).toBeGreaterThan(30000);
+    expect(comparison[0].solo).toBeLessThan(60000);
   });
 });

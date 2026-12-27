@@ -94,7 +94,29 @@
   font-size: 17px;
 }
 .headline {
-  padding: 10px 0 16px;
+  padding: 10px 0 4px;
+}
+.scoring {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  column-gap: 12px;
+  margin-bottom: 12px;
+  color: var(--quiet);
+  font-size: 12px;
+}
+.scoring button,
+.about a {
+  color: var(--accent);
+  font-weight: 600;
+}
+.scoring button {
+  min-height: 36px;
+}
+.scoring button:hover,
+.about a:hover {
+  text-decoration: underline;
 }
 .eyebrow {
   display: block;
