@@ -1,5 +1,6 @@
 import type { ProfileRosterEntry } from "@/app/profile/roster/types";
 import { readAbilitySource, EFFECT_DIRECTION_LABELS } from "@cerebro/core/domain/ability-source";
+import { resistanceLabel } from "@cerebro/core/domain/champion-resistance";
 import { formatGameText } from "@cerebro/core/domain/champion-ability-text/renderer";
 import { getGameEffectColors, projectResistanceLinks, summarizeChampionKitSource } from "./champion-kit";
 import { getMaxRank } from "./championHelper";
@@ -16,7 +17,7 @@ const overviewImmunities = new Set([
 ]);
 
 type Kind = "category" | "immunity" | "resistance" | "ability";
-type Source = { name: string; activation: string; signature: boolean };
+type Source = { name: string; activation: string; signature: boolean; reduction?: string };
 type Builds = { copies: ProfileRosterEntry[]; availableStars: readonly number[] };
 type ChampionKit = Builds & { sources: Source[] };
 type Check = {
@@ -88,7 +89,8 @@ export function indexCoverage(index: RosterFilterIndex<ProfileRosterEntry>): Cov
       }
       if (!isSoloAttackSource(condition)) continue;
       const activation = summarizeChampionKitSource(condition);
-      const source = { name, activation, signature: activation === "Signature ability" };
+      const source = { name, activation, signature: activation === "Signature ability",
+        reduction: link.resistance && resistanceLabel(link.resistance) };
       function add(kind: Kind, effect: string, label: string) {
         const key = kind + ":" + label;
         let kit = memberships.get(key);
@@ -173,7 +175,7 @@ function coverageRow({ kits, ...check }: Check, scope: CoverageScope): CoverageR
   return { ...check, eligible, coverage, relevance, matches: matches.sort(sort), alternatives: alternatives.sort(sort) };
 }
 
-function normalizeSearch(value: string) {
+export function normalizeSearch(value: string) {
   return value.toLowerCase().replace(/[- ]+/g, " ").trim()
     .replace(/\b(?:immune|immunities)\b/g, "immunity")
     .replace(/\b(?:resist|resistant|resistances)\b/g, "resistance")

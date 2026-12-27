@@ -19,7 +19,11 @@
 .heading h2 { font-size: 21px; font-weight: 650; letter-spacing: -.035em; }
 .heading span, .help { font-size: 12px; color: var(--muted); }
 .tools { margin: 14px 0; display: grid; gap: 8px; }
-.views { display: flex; gap: 22px; border-bottom: 1px solid var(--line); margin-bottom: 14px; }
+.views { display: flex; gap: clamp(8px, 3vw, 22px); border-bottom: 1px solid var(--line); margin: 8px 0 14px; }
+.tools[data-finder=true] { grid-template-columns: minmax(0, 1fr); margin-bottom: 0; }
+@media (max-width: 420px) {
+  .views { justify-content: space-between; gap: 4px; font-size: 13px; }
+}
 .views button { min-height: 44px; padding: 0 2px; color: var(--muted); font-weight: 600; border-bottom: 2px solid transparent; }
 .views button[aria-pressed=true] { border-color: var(--accent); color: #e2e8ff; }
 .explanation, .context { color: var(--muted); font-size: 13px; line-height: 1.55; }

@@ -5,6 +5,7 @@ import { expect, it, vi } from "vitest";
 import type { Champion } from "@/types/champion";
 import { createRosterFilterIndex } from "@/lib/roster-filtering";
 import { coveragePlans } from "@/lib/roster-coverage-plans";
+import { counterOptions, indexCounters, matchingCounters } from "@/lib/roster-counters";
 import { formatCoverage, indexCoverage, rosterCoverage } from "@/lib/roster-coverage";
 import type { ProfileRosterEntry } from "../types";
 import RosterCoverage from "./roster-coverage";
@@ -47,6 +48,81 @@ const threats = Array.from({ length: 10 }, (_, i) => champion(50 + i, "Threat " 
 const catalogChampions = [hero, other, ...counters, ...threats];
 const index = createRosterFilterIndex([copy(hero, 7, 2), copy(hero, 6, 4, true)], catalogChampions);
 const data = indexCoverage(index);
+
+async function openReport(host: HTMLElement) {
+  const report = [...host.querySelectorAll("button")].find(b => b.textContent === "Core coverage")!;
+  await act(async () => report.click());
+}
+
+it("intersects owned builds before deduplicating rarities, including signature and resistance conditions", () => {
+  const builds = indexCounters(data);
+  const find = (label: string) => data.checks.find(c => c.label === label)!;
+  const immune = find("Bleed immunity");
+  const miss = find(category);
+  const poison = find("Poison resistance");
+  expect(matchingCounters(builds, all, [immune]).map(m => m.entry.stars)).toEqual([7]);
+  const matches = matchingCounters(builds, all, [immune, miss, poison]);
+  expect(matches.map(m => m.entry.stars)).toEqual([6]);
+  expect(matches[0].sources.get(miss.key)).toMatchObject({ name: "Vigilance", signature: true });
+  expect(matches[0].sources.get(poison.key)?.reduction).toBe("100% potency reduction");
+  expect(matchingCounters(builds, { ...all, stars: 7 }, [immune, miss])).toEqual([]);
+  expect(matchingCounters(builds, { ...all, rank: 5 }, [miss])).toEqual([]);
+  expect(matchingCounters(builds, all, [immune, find("Poison immunity")])).toEqual([]);
+  expect(counterOptions(data.checks, [immune], "bleed immune")).toEqual([]);
+  expect(counterOptions(data.checks, [], "shock immune")).toEqual([]);
+  expect(counterOptions(data.checks, [], "stun immune")).toEqual([]);
+  expect(counterOptions(data.checks, [], "poison resistant")[0]).toBe(poison);
+});
+
+it("finds combined counters for free, previews remaining counts and recovers from zero matches", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const host = document.createElement("div");
+  document.body.appendChild(host);
+  const root = createRoot(host);
+  const api = vi.fn();
+  vi.stubGlobal("fetch", api);
+  const press = async (label: string) => {
+    const b = [...host.querySelectorAll("button")].find(el => (el.getAttribute("aria-label") ?? el.textContent) === label)!;
+    await act(async () => b.click());
+  };
+  const search = async (term: string) => {
+    const field = host.querySelector("input")!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field, term);
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  };
+  try {
+    await act(async () => root.render(<RosterCoverage playerId="one" index={index} />));
+    await press("Add Bleed immunity, 1 match");
+    expect(host.querySelector("a")?.textContent).toContain("7★");
+    await search("miss");
+    await press("Add Miss Counters, 1 match");
+    const link = host.querySelector("a")!;
+    expect(link.textContent).toContain("Vigilance · Signature ability");
+    expect(new URL(link.href).searchParams.get("rarity")).toBe("6");
+    const rarity = host.querySelector<HTMLSelectElement>('[aria-label="Minimum rarity"]')!;
+    await act(async () => {
+      rarity.value = "7";
+      rarity.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    expect(host.textContent).toContain("No exact matches");
+    await press("Use all rarities and ranks 1 match");
+    expect(host.querySelector("a")?.textContent).toContain("6★");
+    await search("poison");
+    await press("Add Poison immunity, 0 matches");
+    expect(host.textContent).toContain("No exact matches");
+    await press("Remove Poison immunity 1 match");
+    expect(host.textContent).toContain("1 match");
+    await press("Clear all");
+    expect(host.textContent).toContain("Combine requirements");
+    expect(api).not.toHaveBeenCalled();
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+    vi.unstubAllGlobals();
+  }
+});
 
 it("keeps unavailable, empty, partial and complete pools distinct when rounding percentages", () => {
   expect([null, 0, 1 / 235, 234 / 235, 1].map(formatCoverage)).toEqual(["N/A", "0%", "0.4%", ">99%", "100%"]);
@@ -214,6 +290,7 @@ it("filters gaps, opens champion abilities and searches beyond the overview", as
   vi.stubGlobal("fetch", vi.fn(async () => Response.json({ access: "locked" })));
   try {
     await act(async () => root.render(<RosterCoverage playerId="one" index={index} />));
+    await openReport(host);
     expect(host.querySelector('a[href="/support"]')?.textContent).toContain("Upgrade ideas");
     expect(host.querySelector('[aria-haspopup="dialog"]')).toBeNull();
     const summary = (name: string) => [...host.querySelectorAll("summary")].find(row => row.textContent?.includes(name))?.textContent;
@@ -319,6 +396,7 @@ it("shows the proposed changes and separates owned upgrades from collection targ
   }));
   try {
     await act(async () => root.render(<RosterCoverage playerId="one" index={roster} />));
+    await openReport(host);
     const rank = host.querySelector<HTMLSelectElement>('[aria-label="Minimum rank"]')!;
     await act(async () => {
       rank.value = "3";
@@ -358,6 +436,7 @@ it("keeps the overview working during an outage and retries without showing a pa
   const root = createRoot(host);
   try {
     await act(async () => root.render(<RosterCoverage playerId="one" index={index} />));
+    await openReport(host);
     expect(host.textContent).toContain("checks covered");
     expect(host.querySelector('a[href="/support"]')).toBeNull();
     const retry = [...host.querySelectorAll("button")].find(b => b.textContent === "Retry")!;

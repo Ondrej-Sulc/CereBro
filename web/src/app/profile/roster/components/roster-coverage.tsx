@@ -10,6 +10,7 @@ import { formatCoverage, indexCoverage, inScope, minCoveragePicks, minInflicters
 import type { ProfileRosterEntry } from "../types";
 import { Portrait, CheckIcon } from "./coverage-icons";
 import { CoverageIdeas } from "./coverage-ideas";
+import { CounterFinder } from "./counter-finder";
 import s from "./roster-coverage.module.css";
 
 const sections = { category: "Counters & utility", immunity: "Immunities", resistance: "Resistances", ability: "Abilities" };
@@ -130,11 +131,11 @@ export default function RosterCoverage({ index, playerId }: { playerId: string; 
   const [scope, setScope] = useCollectionState("coverageScope", allBuilds);
   const [query, setQuery] = useCollectionState("coverageQuery", "");
   const [filter, setFilter] = useCollectionState("coverageFilter", 0);
-  const [view, setView] = useCollectionState<"core" | "situational">("coverageView", "core");
+  const [view, setView] = useCollectionState<"finder" | "core" | "situational">("coverageView", "finder");
   const input = useRef<HTMLInputElement>(null);
   const searching = Boolean(query.trim());
   const browsingSituational = !searching && view === "situational";
-  const rows = useMemo(() => rosterCoverage(catalog, scope, query, view), [catalog, scope, query, view]);
+  const rows = useMemo(() => view === "finder" ? [] : rosterCoverage(catalog, scope, query, view), [catalog, scope, query, view]);
   const total = new Set(catalog.owned.filter(entry => inScope(entry, scope)).map(entry => entry.championId)).size;
   const counts = [rows.length, 0, 0, 0];
   for (const row of rows) {
@@ -155,21 +156,22 @@ export default function RosterCoverage({ index, playerId }: { playerId: string; 
         <h2>Roster coverage</h2>
         <span>{total} {total === 1 ? "champion" : "champions"}</span>
       </div>
-      <div className={s.tools}>
+      <div className={s.views} role="group" aria-label="Coverage focus">
+        {(["finder", "core", "situational"] as const).map(mode => <button key={mode} type="button" aria-pressed={view === mode}
+          onClick={() => { setView(mode); search(""); }}>
+          {mode === "finder" ? "Counter finder" : mode === "core" ? "Core coverage" : "Situational"}
+        </button>)}
+      </div>
+      <div className={s.tools} data-finder={view === "finder"}>
         <ScopeControls scope={scope} change={change} />
-        <div className={s.search}>
+        {view !== "finder" && <div className={s.search}>
           <Search size={17} aria-hidden="true" />
           <input ref={input} aria-label="Search effects and categories" placeholder="Search effects and categories"
             value={query} onChange={event => search(event.target.value)} />
           {query && <button aria-label="Clear search" type="button" onClick={() => { search(""); input.current?.focus(); }}><X size={17} /></button>}
-        </div>
+        </div>}
       </div>
-      {!searching && <div className={s.views} role="group" aria-label="Coverage focus">
-        {(["core", "situational"] as const).map(mode => <button key={mode} type="button" aria-pressed={view === mode}
-          onClick={() => { setView(mode); setFilter(0); }}>
-          {mode === "core" ? "Core coverage" : "Situational"}
-        </button>)}
-      </div>}
+      {view === "finder" ? <CounterFinder catalog={catalog} scope={scope} resetScope={() => change(allBuilds)} /> : <>
       {browsingSituational && <p className={s.explanation}>For specific matchups. These checks don’t affect your core score or upgrade ideas.</p>}
       {!total && <div className={s.empty} role="status">
         No champions meet both filters.
@@ -218,6 +220,7 @@ export default function RosterCoverage({ index, playerId }: { playerId: string; 
         <p>Each champion counts once per check, using the highest eligible rarity. A backup is a second distinct champion. Signature-only effects require awakening. Synergies and identified defender-only sources are excluded. Fight conditions still apply.</p>
         <p>Supporter upgrade ideas show which champions could meet your filters. Previews use the minimum qualifying rank and signature level 1 for a new awakening. They never change your roster.</p>
       </details>
+      </>}
     </section>
   );
 }
