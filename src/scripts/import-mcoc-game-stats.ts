@@ -43,6 +43,7 @@ function printReport(report: McocGameStatsImportReport) {
   printList('Game ID conflicts', report.conflicts);
   printList('Champion.gameId values to set', report.gameIdsToSet);
   printList('Name mismatches for review', report.nameMismatches);
+  printList('Strongest Team rating coverage', report.teamRatingWarnings);
   console.log(`Prestige delta distribution: ${JSON.stringify(report.prestigeDeltas)}`);
   console.log(`Can write: ${report.canWrite ? 'yes' : 'no'}`);
   if (report.written) {

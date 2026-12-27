@@ -1,5 +1,5 @@
 import type { ProfileRosterEntry } from "@/app/profile/roster/types";
-import data from "./ratings.json";
+import data from "@cerebro/core/data/team-ratings/ratings.json";
 import type { Ranks } from "./settings";
 export { classList, type Ranks } from "./settings";
 
@@ -21,8 +21,9 @@ export type Candidate = {
   entry: ProfileRosterEntry;
   tier: string;
   tags: string[];
-  hp: number;
-  attack: number;
+  hp: number | null;
+  attack: number | null;
+  missingTier: boolean;
   solo: number;
   source: "entered" | "roster" | "estimated";
 };
@@ -47,26 +48,32 @@ export function candidates(rows: ProfileRosterEntry[], prestige: Ratings, ranks:
     const tier = champion.gameId + "_t" + stars;
     const hero = tiers[tier],
       stats = hero?.stats[rank];
-    if (entry.isUnowned || champion.isPlayable === false || !stats || seen.has(tier)) continue;
+    if (entry.isUnowned || champion.isPlayable === false || !champion.gameId ||
+        (stars !== 6 && stars !== 7) || rank < 1 || rank >= stars || seen.has(tier)) continue;
+    const recorded = powerRating && powerRating > 0 ? powerRating : null;
+    const solo = edits[id] ?? recorded;
+    const hasStats = stats?.[0] > 0 && stats[1] > 0;
+    if (!hasStats && !solo && !(prestige[id] > 0)) continue;
     seen.add(tier);
     const collective = ranks[champion.class] ?? 0;
     const [, healthBoost, attackBoost] = boosts.findLast(([start]) => start <= collective) ?? boosts[0];
     const factor = stars === 6 ? 122 : 108;
     const base = (n: number) => Math.ceil((n * factor ** ascensionLevel) / 100 ** ascensionLevel);
-    const baseHp = base(stats[0]),
-      baseAtk = base(stats[1]);
-    const hp = Math.ceil((baseHp * (100 + healthBoost)) / 100),
-      attack = Math.ceil((baseAtk * (100 + attackBoost)) / 100);
+    const baseHp = hasStats ? base(stats[0]) : 0,
+      baseAtk = hasStats ? base(stats[1]) : 0;
+    const hp = hasStats ? Math.ceil((baseHp * (100 + healthBoost)) / 100) : null,
+      attack = hasStats ? Math.ceil((baseAtk * (100 + attackBoost)) / 100) : null;
     // Prestige includes ascension and signature. Only add the Collective delta when PI is missing.
-    const fallback = (prestige[id] > 0 ? prestige[id] : baseHp + baseAtk) + hp + attack - baseHp - baseAtk;
-    const recorded = powerRating && powerRating > 0 ? powerRating : null;
+    const fallback = (prestige[id] > 0 ? prestige[id] : baseHp + baseAtk) +
+      (hp ?? 0) + (attack ?? 0) - baseHp - baseAtk;
     pool.push({
       entry,
       tier,
-      tags: hero.tags,
+      tags: hero?.tags ?? [champion.gameId],
+      missingTier: !hero,
       hp,
       attack,
-      solo: edits[id] ?? recorded ?? fallback,
+      solo: solo ?? fallback,
       source: edits[id] != null ? "entered" : recorded ? "roster" : "estimated",
     });
   }
@@ -83,6 +90,8 @@ export function bonus(hero: Candidate, rule: Rule) {
       health += h;
       attack += a;
     }
+  if (!health && !attack) return 0;
+  if (hero.hp == null || hero.attack == null) return null;
   const scaled = (value: number, weight: number) =>
     Math.ceil(Math.fround(value * Math.fround(+weight.toFixed(6))));
   return scaled(hero.hp, health) + scaled(hero.attack, attack);

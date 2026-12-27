@@ -26,6 +26,7 @@ import s from "./strongest-team.module.css";
 
 const TEAM_SIZE = 5;
 const fmt = (n: number) => n.toLocaleString("en-US");
+const delta = (n: number) => (n >= 0 ? "+" : "") + fmt(n);
 const name = (c: Candidate) => c.entry.champion.name;
 const label = (c: Candidate) => name(c) + " " + c.entry.stars + "★";
 const tint = (c: Candidate) =>
@@ -83,6 +84,8 @@ export default function StrongestTeam({
   const index = selection && selection.result === result ? selection.index : 0;
   const best = result?.teams[0],
     team = result?.teams[index];
+  const partial = team?.unknownGains.some(Boolean);
+  const incomplete = pool.filter((c) => c.hp == null);
   function toggleLock(id: string) {
     const next = { ...picks };
     if (next[id]) delete next[id];
@@ -118,7 +121,7 @@ export default function StrongestTeam({
                 </div>
                 <div className={s.addition}>
                   <span>{fmt(team.solo)} solo PI</span>
-                  <strong>+{fmt(team.total - team.solo)} synergy PI</strong>
+                  <strong>{delta(team.total - team.solo)} {partial ? "known " : ""}synergy PI</strong>
                 </div>
               </div>
               <div className={s.lineup}>
@@ -131,7 +134,8 @@ export default function StrongestTeam({
                       onClick={() => toggleLock(c.entry.id)}
                       aria-pressed={held}
                       aria-label={
-                        (held ? "Unlock " : "Lock ") + label(c) + ", " + fmt(c.solo + team.gains[i]) + " PI"
+                        (held ? "Unlock " : "Lock ") + label(c) + ", " + fmt(c.solo + team.gains[i]) + " PI" +
+                        (team.unknownGains[i] ? ", bonus unknown" : "")
                       }
                     >
                       <span className={s.art}>
@@ -149,7 +153,7 @@ export default function StrongestTeam({
                         {c.source === "estimated" ? "~" : ""}
                         {fmt(c.solo + team.gains[i])}
                       </b>
-                      <span className={s.gain}>+{fmt(team.gains[i])}</span>
+                      <span className={s.gain}>{team.unknownGains[i] ? "?" : delta(team.gains[i])}</span>
                     </button>
                   );
                 })}
@@ -166,6 +170,18 @@ export default function StrongestTeam({
                   </button>
                 )}
               </div>
+              {partial && (
+                <p className={s.notice}>
+                  Bonus PI for {team.members.filter((_, i) => team.unknownGains[i]).map(label).join(", ")} is
+                  unknown. The total includes only bonuses we can calculate.
+                </p>
+              )}
+              {team.members.some(c => c.missingTier) && (
+                <p className={s.notice}>Some champion links are missing. This lineup may have more synergies.</p>
+              )}
+              {team.members.some(c => c.hp == null && c.source === "estimated") && (
+                <p className={s.notice}>Some estimates use prestige alone. Add roster PI to include account bonuses.</p>
+              )}
               <h3 className={s.sectionTitle}>
                 <Link2 />
                 PI synergies
@@ -183,7 +199,7 @@ export default function StrongestTeam({
                       {label(a.owner)} + {label(a.partner)}
                     </small>
                   </div>
-                  <b>+{fmt(a.gain)}</b>
+                  <b>{a.partial ? (a.gain ? delta(a.gain) + " known" : "Unknown") : delta(a.gain)}</b>
                 </div>
               ))}
             </div>
@@ -210,7 +226,7 @@ export default function StrongestTeam({
                     </span>
                     <span>
                       <b>{fmt(t.total)}</b>
-                      <small>{i ? fmt(t.total - best.total) + " PI" : "Best"}</small>
+                      <small>{i ? fmt(t.total - best.total) + " PI" : "Best"}{t.unknownGains.some(Boolean) && " · Partial"}</small>
                     </span>
                   </button>
                 );
@@ -241,7 +257,7 @@ export default function StrongestTeam({
           6★ R5 alongside 7★ R1, or 7★ R2 if ascended. Different rarities can team up.
         </p>
         <p>
-          Solo PI comes from your roster. When missing, we use prestige or base stats with class bonuses.
+          Solo PI comes from your roster. When missing, we use prestige or base stats and add class bonuses where possible.
           This can miss masteries, relics and other account bonuses.
         </p>
         <p>
@@ -249,6 +265,12 @@ export default function StrongestTeam({
           affecting PI are listed. Rounding and the December 2026 catalog can affect close results. A higher
           PI doesn’t guarantee a better matchup.
         </p>
+        {incomplete.length > 0 && (
+          <p>
+            Missing rating components for {incomplete.map(label).join(", ")}. These champions can still
+            activate bonuses for teammates. We skip any gains we can’t calculate, which may affect the order.
+          </p>
+        )}
         {missing > 0 && <p>{missing} owned 6★ or 7★ entries lack rating data and were skipped.</p>}
       </details>
     </section>
