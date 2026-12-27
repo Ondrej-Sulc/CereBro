@@ -28,6 +28,7 @@ describe('glossary rendered behavior', () => {
     const detail = <GlossaryDetailView data={{ ...sourceCardDetail(), effect: recorded }}/>;
     for (const page of [catalog, detail]) {
       const doc = documentFor(renderToStaticMarkup(page));
+      expect(doc.querySelector('a[href="/glossary/guides/bleed"]')?.textContent).toBe(page === catalog ? 'Effect guides' : 'Counter guide');
       expect(doc.querySelector('[data-variant=badge] > img')?.getAttribute('src')).toBe('/api/game-icons/glossary-icons/bleed.svg');
       const override = documentFor(renderToStaticMarkup(
         <EffectIconProvider overrides={{ Bleed: { symbol: 'attack', modifier: 'up' } }}>{page}</EffectIconProvider>
@@ -40,6 +41,7 @@ describe('glossary rendered behavior', () => {
     const data = sourceCardDetail();
     data.effect = { ...effect, name: 'constructor', iconUrl: '/recorded.svg' };
     const detail = documentFor(renderToStaticMarkup(<GlossaryDetailView data={data}/>));
+    expect(detail.querySelector('a[href^="/glossary/guides/"]')).toBeNull();
     expect(detail.querySelector('header [data-variant=badge] > img')?.getAttribute('src')).toBe('/recorded.svg');
   });
   it('passes the full scoped autocomplete projection and exact current return state to search', () => {

@@ -2,6 +2,12 @@
 
 Standalone, read-only `/glossary` and `/glossary/[id]` pages. Effect glossary is a secondary public catalog in the deployed direct-navigation Header: desktop Explore and the phone menu's Explore group. Champions stays first, alliance tools follow, and Relics retains its collection behavior. Crystals is the first Explore destination. No schema, migration, manifest, auth, roster or saved-observation changes are required.
 
+## Effect guides
+
+The glossary links to `/glossary/guides/bleed` and individual effects link to their matching guide when available. The website serves a reviewed snapshot. It needs no database changes. Each poster shows one primary source per champion. The interactive details also show other sources, with one required pick from each teammate group. Unconfirmed resistance values read “See kit”.
+
+After generating and reviewing a full batch in the CereBro HQ infographic generator, run `node scripts/import-effect-guides.mjs "<generator directory>"` in the repository root. The importer reads the catalog, roster snapshot and PNGs. Commit `web/public/effect-guides` and `web/src/lib/data/effect-guides.json` together so the portrait targets match the pictures. Run `pnpm exec vitest run web/src/app/glossary` before publishing.
+
 ## Category-first browsing (12 November 2026)
 
 All actual effect categories are exposed as compact, counted navigation tiles above secondary search on phones and desktop. Neutral icons and a task-based order keep related control categories together; Self and Opponent appear as secondary labels. Canonical category IDs, names and membership counts remain intact. All effects is a tile in the same grid. Category links reset pagination, retain the current search, and jump to the results. All effects removes only the category, and Clear search retains it. Counts remain full-catalog membership counts (which can overlap), while the result total reflects both active filters. No category, definition, palette or champion-source data is inferred or changed.

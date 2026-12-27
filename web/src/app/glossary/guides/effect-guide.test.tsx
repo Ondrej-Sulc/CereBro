@@ -1,0 +1,72 @@
+// @vitest-environment jsdom
+import { act } from "react";
+import { createRoot } from "react-dom/client";
+import { afterEach, expect, it, vi } from "vitest";
+import { guides, guideForEffect, guideProps } from "@/lib/data/effect-guides";
+import { EffectGuide } from "./effect-guide";
+
+vi.mock("next/link", () => ({
+  default: ({ children, href, onClick }: React.ComponentProps<"a">) => <a href={href} onClick={onClick}>{children}</a>,
+}));
+
+afterEach(() => vi.unstubAllGlobals());
+
+it("keeps poster targets and all alternate activation groups attached to their own counter", () => {
+  expect(new Set(guides.map(g => g.slug)).size).toBe(guides.length);
+  for (const guide of guides) {
+    const { portraits, titles } = guideProps(guide);
+    expect(new Set(guide.entries.map(e => e.name)).size).toBe(guide.entries.length);
+    for (const entry of guide.entries) {
+      const [x,y,width,height] = entry.rect;
+      expect(x >= 0 && y >= 0 && width > 0 && height > 0 && x + width <= 1080 && y + height <= 1920).toBe(true);
+      expect(portraits[entry.name]).toBeTruthy();
+      for (const c of entry.conditions) {
+        expect(titles[c.group]).toBeTruthy();
+        expect(c.kind).not.toBe("duration");
+        expect(c.needs.length > 0).toBe(c.group === 2 || c.group === 5);
+        for (const team of c.needs) {
+          expect(team.length).toBeGreaterThan(0);
+          expect(team).not.toContain(entry.name);
+          expect(team.every(name => portraits[name])).toBe(true);
+        }
+      }
+    }
+  }
+  const sources = (effect: string, name: string) => guideForEffect(effect)!.entries.find(e => e.name === name)!.conditions;
+  expect(sources("Bleed", "Galan")[0].needs).toEqual([["Purgatory"], ["Dormammu", "Magik", "Mephisto", "The Hood"]]);
+  expect(sources("Bleed", "Magik")[0].needs).toEqual([["Purgatory"]]);
+  expect(sources("Bleed", "Purgatory")[0].needs).toEqual([["Dormammu", "Magik", "Mephisto", "The Hood"]]);
+  expect(sources("Nullify", "Human Torch (Victorious)")[0].needs.map(s => s.length)).toEqual([1,1,1]);
+  expect(sources("Stagger", "Crossbones").map(c => c.needs.length).sort()).toEqual([1,2]);
+});
+
+it("shows partner names, separate choices and a link to the source from a portrait", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const el = document.createElement("div");
+  document.body.append(el);
+  const root = createRoot(el);
+  const guide = guideForEffect("Bleed")!;
+  try {
+    await act(async () => root.render(<EffectGuide {...guideProps(guide)} />));
+    expect(el.querySelectorAll("figure button")).toHaveLength(guide.entries.length);
+    expect(el.querySelector("a[download]")?.getAttribute("href")).toBe("/effect-guides/bleed.webp");
+    const toggle = el.querySelector<HTMLButtonElement>('#counter-list button[aria-pressed]')!;
+    await act(async () => toggle.click());
+    const galan = Array.from(el.querySelectorAll<HTMLButtonElement>('#counter-list button')).find(b => b.textContent?.startsWith("Galan"))!;
+    expect(galan.querySelectorAll("img")).toHaveLength(6);
+    expect(el.querySelector("#counter-list")?.textContent).not.toContain("Arnim Zola");
+    await act(async () => el.querySelector<HTMLButtonElement>('[aria-label="Zoom poster"]')!.click());
+    expect(el.querySelector("figure")?.getAttribute("data-zoom")).toBe("true");
+    await act(async () => el.querySelector<HTMLButtonElement>('button[aria-label^="Galan ·"]')!.click());
+    const dialog = document.querySelector('[role="dialog"]')!;
+    expect(dialog.textContent).toContain("Required teammate");
+    expect(dialog.textContent).toContain("Choose one");
+    expect(dialog.querySelectorAll("img")).toHaveLength(6);
+    expect(dialog.querySelector("a")?.getAttribute("href")).toBe("/glossary/" + guide.id + "?group=IMMUNITY&q=Galan");
+    await act(async () => dialog.querySelector<HTMLButtonElement>('[aria-label="Close champion details"]')!.click());
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+  } finally {
+    await act(async () => root.unmount());
+    el.remove();
+  }
+});

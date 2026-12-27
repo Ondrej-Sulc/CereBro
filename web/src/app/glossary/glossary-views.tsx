@@ -1,4 +1,6 @@
 import Link from 'next/link';
+import { Images } from 'lucide-react';
+import { guideForEffect } from '@/lib/data/effect-guides';
 import { ArrowLeft, ArrowRight, BookOpen, ChevronDown, ChevronRight, Info, Search, SlidersHorizontal } from 'lucide-react';
 import type { CSSProperties, ReactNode } from 'react';
 import { EFFECT_DIRECTION_LABELS, EFFECT_FORM_LABELS } from '@cerebro/core/domain/ability-source';
@@ -35,7 +37,10 @@ export function GlossaryCatalogView({ data }: { data: GlossaryCatalog }) {
     <div className={styles.catalog}>
       <GlossaryQueryProvider initialQuery={filters.q}>
         <div className={styles.tools}>
-          <h1>Effect glossary</h1>
+          <div className={styles.guideHeading}>
+            <h1>Effect glossary</h1>
+            <Link prefetch={false} href="/glossary/guides/bleed" className={styles.guideLink}><Images size={16} aria-hidden />Effect guides</Link>
+          </div>
           <GlossarySearchForm options={data.searchOptions} initialQuery={filters.q} categoryId={filters.category}
             returnTo={`${currentPage}#effects-results`}
             clearHref={`${glossaryQuery('/glossary', filters, { q: '', page: 1 })}#effects-results`}/>
@@ -73,8 +78,12 @@ export function GlossaryCatalogView({ data }: { data: GlossaryCatalog }) {
 
 export function GlossaryDetailView({ data }: { data: GlossaryDetail }) {
   const { effect, filters } = data;
+  const guide = guideForEffect(effect.name);
   return <GlossaryShell effect={effect}>
-    <Link className={styles.backLink} href={filters.returnTo || '/glossary'}><ArrowLeft size={16} aria-hidden="true" />Effect glossary</Link>
+    <div className={styles.guideHeading}>
+      <Link className={styles.backLink} href={filters.returnTo || '/glossary'}><ArrowLeft size={16} aria-hidden="true" />Effect glossary</Link>
+      {guide && <Link prefetch={false} href={'/glossary/guides/' + guide.slug} className={styles.guideLink}><Images size={16} aria-hidden />Counter guide</Link>}
+    </div>
     <header className={styles.detailHero}><EffectIcon effect={effect} size={60} /><div><h1>{effect.name}</h1><div className={styles.detailCategories}>{effect.categories.map(category => <Link key={category.id} href={`/glossary?category=${category.id}`}><EffectGlyph kind="category" name={category.name} size={12}/>{category.name}</Link>)}</div></div></header>
     <p className={styles.definition}>{effect.description || 'No definition is recorded for this effect yet.'}</p>
     <ChampionResults data={data} />

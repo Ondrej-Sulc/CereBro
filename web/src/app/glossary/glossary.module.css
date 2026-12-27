@@ -3,6 +3,11 @@
 
 .catalog{max-width:1180px;margin:-12px auto 0}
 .tools{position:relative}
+.guideHeading{display:flex;align-items:center;justify-content:space-between;gap:6px 12px;flex-wrap:wrap;margin-bottom:12px}
+.guideHeading .backLink,.tools .guideHeading h1{margin:0}
+.guideLink{display:inline-flex;align-items:center;gap:6px;color:#88dfff;font-size:13px;font-weight:600;min-height:40px}
+.guideLink:hover{text-decoration:underline}
+@media(min-width:960px){.catalog .guideHeading{margin:0}.tools .guideHeading h1{font-size:27px}}
 .tools h1{font-size:23px;line-height:28px;letter-spacing:-.75px;font-weight:700;color:#eff5ff;margin-bottom:12px}
 .categories{margin:8px 0 10px}
 .browseResults{min-width:0;scroll-margin-top:calc(var(--site-header-height) + 188px)}
