@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { EffectGlyph } from "@/components/effect-glyph";
 import Link from "next/link";
 import { ArrowLeft, ArrowUpRight, ChevronDown, ChevronLeft, ChevronRight, Download, Search, UsersRound, X, ZoomIn, ZoomOut } from "lucide-react";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
@@ -11,23 +12,57 @@ type Props = ReturnType<typeof guideProps>;
 type Entry = Guide["entries"][number];
 const href = (slug: string) => "/glossary/guides/" + slug;
 
+function effectAccent(effect: string) {
+  if (/Bleed|Rupture|Armor|Crush/.test(effect)) return "#ff786e";
+  if (/Poison|Regeneration|Wither|Heal Block/.test(effect)) return "#75df95";
+  if (/Incinerate|Flame|Stun|Fury|Power Burn/.test(effect)) return "#ffb453";
+  if (/Nullify|Stagger|Buff|Fate Seal|Neutralize|Degen/.test(effect)) return "#c297ff";
+  return "#70cfff";
+}
+
 function GuidePicker({ guide, index }: Pick<Props, "guide" | "index">) {
   const [query, setQuery] = useState("");
+  const [open, setOpen] = useState(false);
+  const picker = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    function dismiss(event: Event) {
+      if (picker.current && !picker.current.contains(event.target as Node)) picker.current.open = false;
+    }
+    document.addEventListener("pointerdown", dismiss);
+    document.addEventListener("focusin", dismiss);
+    return () => {
+      document.removeEventListener("pointerdown", dismiss);
+      document.removeEventListener("focusin", dismiss);
+    };
+  }, [open]);
   const q = query.trim().toLowerCase();
   const matches = index.filter(g => g.effect.toLowerCase().includes(q) || g.search.includes(q));
   const position = index.findIndex(g => g.slug === guide.slug);
-  return <div className={styles.picker}>
-    <Link prefetch={false} aria-label="Previous effect" href={href(index[(position + index.length - 1) % index.length].slug)}><ChevronLeft size={18}/></Link>
-    <details onKeyDown={event => {
+  const previous = index[(position + index.length - 1) % index.length];
+  const next = index[(position + 1) % index.length];
+  const immunity = guide.entries.filter(e => e.conditions[0].group < 3).length;
+  const resistance = guide.entries.length - immunity;
+  const accent = effectAccent(guide.effect);
+  return <div className={styles.picker} style={{ "--tint": accent } as CSSProperties}>
+    <Link prefetch={false} aria-label={"Previous effect, " + previous.effect} title={previous.effect} href={href(previous.slug)}><ChevronLeft size={20}/></Link>
+    <details ref={picker} onToggle={event => setOpen(event.currentTarget.open)} onKeyDown={event => {
       if (event.key === "Escape") {
         event.currentTarget.open = false;
         event.currentTarget.querySelector("summary")?.focus();
       }
-    }} onBlur={event => {
-      if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
     }}>
-      <summary>{guide.effect}<ChevronDown size={16}/></summary>
-      <div className={styles.menu}>
+      <summary aria-label={"Choose effect, " + guide.effect}>
+        <span className={styles.emblem}>
+          <EffectGlyph name={guide.effect} iconUrl={guide.iconUrl} color={accent} variant="badge" size={44} />
+        </span>
+        <span className={styles.identity}>
+          <small>Guide {position + 1} of {index.length}</small>
+          <strong>{guide.effect}</strong>
+        </span>
+        <ChevronDown size={17} className={styles.caret}/>
+      </summary>
+      {open && <div className={styles.menu}>
         <label className={styles.search}>
           <Search size={16}/>
           <input type="search" aria-label="Find a guide by effect or champion" placeholder="Effect or champion" value={query} onChange={event => setQuery(event.target.value)} />
@@ -36,13 +71,19 @@ function GuidePicker({ guide, index }: Pick<Props, "guide" | "index">) {
           {matches.map(g => <Link prefetch={false} key={g.slug} href={href(g.slug)}
             aria-current={g.slug === guide.slug ? "page" : undefined}
             onClick={event => { if (g.slug === guide.slug) event.currentTarget.closest("details")?.removeAttribute("open"); }}>
-            {g.effect}<span>{g.count}</span>
+            <EffectGlyph name={g.effect} iconUrl={g.iconUrl} color={effectAccent(g.effect)} variant="badge" size={28} />
+            {g.effect}<span className={styles.count}>{g.count}</span>
           </Link>)}
           {!matches.length && <p>No matching guides.</p>}
         </nav>
-      </div>
+      </div>}
     </details>
-    <Link prefetch={false} aria-label="Next effect" href={href(index[(position + 1) % index.length].slug)}><ChevronRight size={18}/></Link>
+    <Link prefetch={false} aria-label={"Next effect, " + next.effect} title={next.effect} href={href(next.slug)}><ChevronRight size={20}/></Link>
+    <div className={styles.breakdown}>
+      {immunity > 0 && <span><b>{immunity}</b> Immunity</span>}
+      {resistance > 0 && <span><b>{resistance}</b> Resistance</span>}
+      <Link href={"/glossary/" + guide.id}>Glossary <ArrowUpRight size={14}/></Link>
+    </div>
   </div>;
 }
 
@@ -74,7 +115,7 @@ export function EffectGuide({ guide, index, portraits, titles, date }: Props) {
       <aside className={styles.side}>
         <GuidePicker guide={guide} index={index} />
         <div className={styles.meta}>
-          <Link href={"/glossary/" + guide.id}>{guide.entries.length} {guide.entries.length === 1 ? "champion" : "champions"} · Full glossary entry <ArrowUpRight size={14}/></Link>
+          <strong>{guide.entries.length} {guide.entries.length === 1 ? "champion" : "champions"}</strong>
           <button type="button" aria-expanded={showList} aria-controls="counter-list" onClick={() => setShowList(!showList)}>
             <UsersRound size={15}/>{showList ? "Hide list" : "Show list"}
           </button>

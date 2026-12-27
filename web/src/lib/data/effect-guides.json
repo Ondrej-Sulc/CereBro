@@ -293,6 +293,7 @@
       "effect": "Ability Accuracy Modification",
       "id": 950,
       "slug": "ability-accuracy-modification",
+      "iconUrl": null,
       "entries": [
         {
           "name": "Shuri",
@@ -1235,6 +1236,7 @@
       "effect": "Ability Accuracy Reduction",
       "id": 947,
       "slug": "ability-accuracy-reduction",
+      "iconUrl": null,
       "entries": [
         {
           "name": "Shuri",
@@ -1992,6 +1994,7 @@
       "effect": "Ability Power Rate Reduction",
       "id": 938,
       "slug": "ability-power-rate-reduction",
+      "iconUrl": null,
       "entries": [
         {
           "name": "Adam Warlock",
@@ -2017,6 +2020,7 @@
       "effect": "Armor Break",
       "id": 699,
       "slug": "armor-break",
+      "iconUrl": "https://storage.googleapis.com/champion-images/mcoc/glossary-icons/armor_break.svg",
       "entries": [
         {
           "name": "Sentinel",
@@ -2341,6 +2345,7 @@
       "effect": "Armor Shatter",
       "id": 931,
       "slug": "armor-shatter",
+      "iconUrl": null,
       "entries": [
         {
           "name": "Thing",
@@ -2456,6 +2461,7 @@
       "effect": "Armor Shattered",
       "id": 700,
       "slug": "armor-shattered",
+      "iconUrl": "https://storage.googleapis.com/champion-images/mcoc/glossary-icons/armor_shattered.svg",
       "entries": [
         {
           "name": "Thing (Victorious)",
@@ -2481,6 +2487,7 @@
       "effect": "Bleed",
       "id": 706,
       "slug": "bleed",
+      "iconUrl": "https://storage.googleapis.com/champion-images/mcoc/glossary-icons/bleed.svg",
       "entries": [
         {
           "name": "Arnim Zola",
@@ -4303,6 +4310,7 @@
       "effect": "Bleed Ability Accuracy Reduction",
       "id": 1010,
       "slug": "bleed-ability-accuracy-reduction",
+      "iconUrl": null,
       "entries": [
         {
           "name": "White Tiger",
@@ -4332,6 +4340,7 @@
       "effect": "Bleed Duration Reduction",
       "id": 2979,
       "slug": "bleed-duration-reduction",
+      "iconUrl": null,
       "entries": [
         {
           "name": "White Tiger",
@@ -4361,6 +4370,7 @@
       "effect": "Buff Duration Reduction",
       "id": 2953,
       "slug": "buff-duration-reduction",
+      "iconUrl": null,
       "entries": [
         {
           "name": "Spider-Woman (Jessica Drew)",
@@ -4386,6 +4396,7 @@
       "effect": "Buff Potency Modification",
       "id": 2971,
       "slug": "buff-potency-modification",
+      "iconUrl": null,
       "entries": [
         {
           "name": "Thanos (Deathless)",
@@ -4411,6 +4422,7 @@
       "effect": "Buffs",
       "id": 944,
       "slug": "buffs",
+      "iconUrl": null,
       "entries": [
         {
           "name": "Cassie Lang",
@@ -4584,6 +4596,7 @@
       "effect": "Coldsnap",
       "id": 718,
       "slug": "coldsnap",
+      "iconUrl": "https://storage.googleapis.com/champion-images/mcoc/glossary-icons/coldsnap.svg",
       "entries": [
         {
           "name": "Sentinel",
@@ -5121,6 +5134,7 @@
       "effect": "Combat Power Rate Modification",
       "id": 951,
       "slug": "combat-power-rate-modification",
+      "iconUrl": null,
       "entries": [
         {
           "name": "Arnim Zola",
@@ -5164,6 +5178,7 @@
       "effect": "Combat Power Rate Reduction",
       "id": 962,
       "slug": "combat-power-rate-reduction",
+      "iconUrl": null,
       "entries": [
         {
           "name": "High Evolutionary",
@@ -5207,6 +5222,7 @@
       "effect": "Concussion",
       "id": 725,
       "slug": "concussion",
+      "iconUrl": "https://storage.googleapis.com/champion-images/mcoc/glossary-icons/concussion.svg",
       "entries": [
         {
           "name": "Shocker",
@@ -5286,6 +5302,7 @@
       "effect": "Critical Rating",
       "id": 2611,
       "slug": "critical-rating",
+      "iconUrl": null,
       "entries": [
         {
           "name": "M.O.D.O.K.",
@@ -5311,6 +5328,7 @@
       "effect": "Crush",
       "id": 734,
       "slug": "crush",
+      "iconUrl": "https://storage.googleapis.com/champion-images/mcoc/glossary-icons/crush.svg",
       "entries": [
         {
           "name": "Solvarch",
@@ -5336,6 +5354,7 @@
       "effect": "Daunted Duration Reduction",
       "id": 3033,
       "slug": "daunted-duration-reduction",
+      "iconUrl": null,
       "entries": [
         {
           "name": "Shatterstar",
@@ -5361,6 +5380,7 @@
       "effect": "Death Immunity",
       "id": 740,
       "slug": "death-immunity",
+      "iconUrl": "https://storage.googleapis.com/champion-images/mcoc/glossary-icons/death_immunity.svg",
       "entries": [
         {
           "name": "Black Widow (Claire Voyant)",
@@ -5404,6 +5424,7 @@
       "effect": "Debuff Duration Modification",
       "id": 3024,
       "slug": "debuff-duration-modification",
+      "iconUrl": null,
       "entries": [
         {
           "name": "Pixie",
@@ -5429,6 +5450,7 @@
       "effect": "Debuff Duration Reduction",
       "id": 2639,
       "slug": "debuff-duration-reduction",
+      "iconUrl": null,
       "entries": [
         {
           "name": "Arcade",
@@ -5454,6 +5476,7 @@
       "effect": "Debuffs",
       "id": 1028,
       "slug": "debuffs",
+      "iconUrl": null,
       "entries": [
         {
           "name": "Taskmaster",
@@ -5574,6 +5597,7 @@
       "effect": "Defensive Ability Accuracy Reduction",
       "id": 939,
       "slug": "defensive-ability-accuracy-reduction",
+      "iconUrl": null,
       "entries": [
         {
           "name": "Cyclops (Blue Team)",
@@ -5617,6 +5641,7 @@
       "effect": "Degeneration",
       "id": 744,
       "slug": "degeneration",
+      "iconUrl": "https://storage.googleapis.com/champion-images/mcoc/glossary-icons/degen.svg",
       "entries": [
         {
           "name": "Lady Deathstrike",
@@ -5950,6 +5975,7 @@
       "effect": "Delirium",
       "id": 746,
       "slug": "delirium",
+      "iconUrl": "https://storage.googleapis.com/champion-images/mcoc/glossary-icons/delirium.svg",
       "entries": [
         {
           "name": "Ruby Thursday",
@@ -5993,6 +6019,7 @@
       "effect": "Disintegrate",
       "id": 2112,
       "slug": "disintegrate",
+      "iconUrl": "https://storage.googleapis.com/champion-images/mcoc/glossary-icons/disintegrate.svg",
       "entries": [
         {
           "name": "Imperiosa",
@@ -6018,6 +6045,7 @@
       "effect": "Disintegration",
       "id": 751,
       "slug": "disintegration",
+      "iconUrl": null,
       "entries": [
         {
           "name": "Doctor Doom (Stellar-Forged)",
@@ -6050,6 +6078,7 @@
       "effect": "Disorient",
       "id": 752,
       "slug": "disorient",
+      "iconUrl": "https://storage.googleapis.com/champion-images/mcoc/glossary-icons/disorient.svg",
       "entries": [
         {
           "name": "Colossus (Age of Apocalypse)",
@@ -6093,6 +6122,7 @@
       "effect": "Enervate",
       "id": 763,
       "slug": "enervate",
+      "iconUrl": "https://storage.googleapis.com/champion-images/mcoc/glossary-icons/enervate.svg",
       "entries": [
         {
           "name": "Annihilus",
@@ -6136,6 +6166,7 @@
       "effect": "Evade Ability Accuracy Reduction",
       "id": 989,
       "slug": "evade-ability-accuracy-reduction",
+      "iconUrl": null,
       "entries": [
         {
           "name": "Nightcrawler",
@@ -6179,6 +6210,7 @@
       "effect": "Exhaustion",
       "id": 766,
       "slug": "exhaustion",
+      "iconUrl": "https://storage.googleapis.com/champion-images/mcoc/glossary-icons/exhaustion.svg",
       "entries": [
         {
           "name": "Emma Frost",
@@ -6204,6 +6236,7 @@
       "effect": "Falter",
       "id": 769,
       "slug": "falter",
+      "iconUrl": "https://storage.googleapis.com/champion-images/mcoc/glossary-icons/falter.svg",
       "entries": [
         {
           "name": "Prowler",
@@ -6247,6 +6280,7 @@
       "effect": "Fate Seal",
       "id": 937,
       "slug": "fate-seal",
+      "iconUrl": "https://storage.googleapis.com/champion-images/mcoc/glossary-icons/fateseal.svg",
       "entries": [
         {
           "name": "Omega Sentinel",
@@ -6595,6 +6629,7 @@
       "effect": "Fatigue",
       "id": 771,
       "slug": "fatigue",
+      "iconUrl": "https://storage.googleapis.com/champion-images/mcoc/glossary-icons/fatigue.svg",
       "entries": [
         {
           "name": "Bullseye",
@@ -6638,6 +6673,7 @@
       "effect": "Frostbite",
       "id": 780,
       "slug": "frostbite",
+      "iconUrl": "https://storage.googleapis.com/champion-images/mcoc/glossary-icons/frostbite.svg",
       "entries": [
         {
           "name": "Sentinel",
@@ -7077,6 +7113,7 @@
       "effect": "Heal Block",
       "id": 788,
       "slug": "heal-block",
+      "iconUrl": "https://storage.googleapis.com/champion-images/mcoc/glossary-icons/heal_block.svg",
       "entries": [
         {
           "name": "Gorr",
@@ -7246,6 +7283,7 @@
       "effect": "Incinerate",
       "id": 794,
       "slug": "incinerate",
+      "iconUrl": "https://storage.googleapis.com/champion-images/mcoc/glossary-icons/incinerate.svg",
       "entries": [
         {
           "name": "Jack O'Lantern",
@@ -8305,6 +8343,7 @@
       "effect": "Infuriate",
       "id": 799,
       "slug": "infuriate",
+      "iconUrl": "https://storage.googleapis.com/champion-images/mcoc/glossary-icons/infuriate.svg",
       "entries": [
         {
           "name": "Kindred",
@@ -8348,6 +8387,7 @@
       "effect": "Intimidate",
       "id": 806,
       "slug": "intimidate",
+      "iconUrl": "https://storage.googleapis.com/champion-images/mcoc/glossary-icons/intimidate.svg",
       "entries": [
         {
           "name": "Kindred",
@@ -8391,6 +8431,7 @@
       "effect": "Neuroshock",
       "id": 813,
       "slug": "neuroshock",
+      "iconUrl": "https://storage.googleapis.com/champion-images/mcoc/glossary-icons/neuroshock.svg",
       "entries": [
         {
           "name": "The Maker",
@@ -8434,6 +8475,7 @@
       "effect": "Neutralize",
       "id": 814,
       "slug": "neutralize",
+      "iconUrl": "https://storage.googleapis.com/champion-images/mcoc/glossary-icons/neutralize.svg",
       "entries": [
         {
           "name": "High Evolutionary",
@@ -8545,6 +8587,7 @@
       "effect": "Nova Flame",
       "id": 820,
       "slug": "nova-flame",
+      "iconUrl": "https://storage.googleapis.com/champion-images/mcoc/glossary-icons/nova_flame.svg",
       "entries": [
         {
           "name": "Iceman",
@@ -8588,6 +8631,7 @@
       "effect": "Nullify",
       "id": 821,
       "slug": "nullify",
+      "iconUrl": "https://storage.googleapis.com/champion-images/mcoc/glossary-icons/nullify.svg",
       "entries": [
         {
           "name": "Civil Warrior",
@@ -9098,6 +9142,7 @@
       "effect": "Offensive Combat Power Rate",
       "id": 822,
       "slug": "offensive-combat-power-rate",
+      "iconUrl": null,
       "entries": [
         {
           "name": "Gwenom",
@@ -9141,6 +9186,7 @@
       "effect": "Petrify",
       "id": 829,
       "slug": "petrify",
+      "iconUrl": "https://storage.googleapis.com/champion-images/mcoc/glossary-icons/petrify.svg",
       "entries": [
         {
           "name": "Doctor Doom (Stellar-Forged)",
@@ -9202,6 +9248,7 @@
       "effect": "Physical Thorns",
       "id": 995,
       "slug": "physical-thorns",
+      "iconUrl": null,
       "entries": [
         {
           "name": "Jean Grey",
@@ -9227,6 +9274,7 @@
       "effect": "Plasma Build Up Damage",
       "id": 2632,
       "slug": "plasma-build-up-damage",
+      "iconUrl": null,
       "entries": [
         {
           "name": "Havok",
@@ -9252,6 +9300,7 @@
       "effect": "Poison",
       "id": 837,
       "slug": "poison",
+      "iconUrl": "https://storage.googleapis.com/champion-images/mcoc/glossary-icons/poison.svg",
       "entries": [
         {
           "name": "Arnim Zola",
@@ -10880,6 +10929,7 @@
       "effect": "Power Burn",
       "id": 838,
       "slug": "power-burn",
+      "iconUrl": "https://storage.googleapis.com/champion-images/mcoc/glossary-icons/power_burn.svg",
       "entries": [
         {
           "name": "Doombot (Cosmic)",
@@ -11269,6 +11319,7 @@
       "effect": "Power Burn Damage",
       "id": 2469,
       "slug": "power-burn-damage",
+      "iconUrl": null,
       "entries": [
         {
           "name": "Phyla-Vell",
@@ -11294,6 +11345,7 @@
       "effect": "Power Drain",
       "id": 841,
       "slug": "power-drain",
+      "iconUrl": "https://storage.googleapis.com/champion-images/mcoc/glossary-icons/power_drain.svg",
       "entries": [
         {
           "name": "Beta Ray Bill",
@@ -11737,6 +11789,7 @@
       "effect": "Power Lock",
       "id": 844,
       "slug": "power-lock",
+      "iconUrl": "https://storage.googleapis.com/champion-images/mcoc/glossary-icons/power_lock.svg",
       "entries": [
         {
           "name": "Galan",
@@ -11906,6 +11959,7 @@
       "effect": "Power Manipulation",
       "id": 845,
       "slug": "power-manipulation",
+      "iconUrl": "https://storage.googleapis.com/champion-images/mcoc/glossary-icons/power_manipulation.svg",
       "entries": [
         {
           "name": "Nameless Grandmaster",
@@ -11931,6 +11985,7 @@
       "effect": "Power Rate Reduction",
       "id": 984,
       "slug": "power-rate-reduction",
+      "iconUrl": null,
       "entries": [
         {
           "name": "Nameless Grandmaster",
@@ -11956,6 +12011,7 @@
       "effect": "Power Steal",
       "id": 847,
       "slug": "power-steal",
+      "iconUrl": "https://storage.googleapis.com/champion-images/mcoc/glossary-icons/power_steal.svg",
       "entries": [
         {
           "name": "Sauron",
@@ -12168,6 +12224,7 @@
       "effect": "Power Sting",
       "id": 848,
       "slug": "power-sting",
+      "iconUrl": "https://storage.googleapis.com/champion-images/mcoc/glossary-icons/power_sting.svg",
       "entries": [
         {
           "name": "Doctor Bong",
@@ -12319,6 +12376,7 @@
       "effect": "Precision",
       "id": 850,
       "slug": "precision",
+      "iconUrl": "https://storage.googleapis.com/champion-images/mcoc/glossary-icons/precision.svg",
       "entries": [
         {
           "name": "Shuri",
@@ -12362,6 +12420,7 @@
       "effect": "Purify",
       "id": 855,
       "slug": "purify",
+      "iconUrl": "https://storage.googleapis.com/champion-images/mcoc/glossary-icons/purify.svg",
       "entries": [
         {
           "name": "Shatterstar",
@@ -12387,6 +12446,7 @@
       "effect": "Regeneration Rate Modification",
       "id": 954,
       "slug": "regeneration-rate-modification",
+      "iconUrl": null,
       "entries": [
         {
           "name": "Lady Deathstrike",
@@ -12556,6 +12616,7 @@
       "effect": "Regeneration Rate Reduction",
       "id": 969,
       "slug": "regeneration-rate-reduction",
+      "iconUrl": null,
       "entries": [
         {
           "name": "Mister Sinister",
@@ -12671,6 +12732,7 @@
       "effect": "Reversed Controls",
       "id": 867,
       "slug": "reversed-controls",
+      "iconUrl": null,
       "entries": [
         {
           "name": "Jack O'Lantern",
@@ -13184,6 +13246,7 @@
       "effect": "Root",
       "id": 870,
       "slug": "root",
+      "iconUrl": "https://storage.googleapis.com/champion-images/mcoc/glossary-icons/root.svg",
       "entries": [
         {
           "name": "Nameless Grandmaster",
@@ -13209,6 +13272,7 @@
       "effect": "Rupture",
       "id": 872,
       "slug": "rupture",
+      "iconUrl": "https://storage.googleapis.com/champion-images/mcoc/glossary-icons/rupture.svg",
       "entries": [
         {
           "name": "High Evolutionary",
@@ -13364,6 +13428,7 @@
       "effect": "Shock",
       "id": 877,
       "slug": "shock",
+      "iconUrl": "https://storage.googleapis.com/champion-images/mcoc/glossary-icons/shock.svg",
       "entries": [
         {
           "name": "Nebula",
@@ -14137,6 +14202,7 @@
       "effect": "Slow",
       "id": 880,
       "slug": "slow",
+      "iconUrl": "https://storage.googleapis.com/champion-images/mcoc/glossary-icons/slow.svg",
       "entries": [
         {
           "name": "Ultron",
@@ -14180,6 +14246,7 @@
       "effect": "Special Lock",
       "id": 888,
       "slug": "special-lock",
+      "iconUrl": "https://storage.googleapis.com/champion-images/mcoc/glossary-icons/special_lock.svg",
       "entries": [
         {
           "name": "Doctor Doom (Stellar-Forged)",
@@ -14419,6 +14486,7 @@
       "effect": "Spectre",
       "id": 890,
       "slug": "spectre",
+      "iconUrl": "https://storage.googleapis.com/champion-images/mcoc/glossary-icons/spectre.svg",
       "entries": [
         {
           "name": "Franken-Castle",
@@ -14444,6 +14512,7 @@
       "effect": "Stagger",
       "id": 892,
       "slug": "stagger",
+      "iconUrl": "https://storage.googleapis.com/champion-images/mcoc/glossary-icons/stagger.svg",
       "entries": [
         {
           "name": "Civil Warrior",
@@ -14722,6 +14791,7 @@
       "effect": "Stun",
       "id": 932,
       "slug": "stun",
+      "iconUrl": "https://storage.googleapis.com/champion-images/mcoc/glossary-icons/stun.svg",
       "entries": [
         {
           "name": "Iron Man (Infamous)",
@@ -15538,6 +15608,7 @@
       "effect": "Stun Duration Modification",
       "id": 2796,
       "slug": "stun-duration-modification",
+      "iconUrl": null,
       "entries": [
         {
           "name": "Karolina Dean",
@@ -15563,6 +15634,7 @@
       "effect": "Stun Duration Reduction",
       "id": 1938,
       "slug": "stun-duration-reduction",
+      "iconUrl": null,
       "entries": [
         {
           "name": "Cable",
@@ -15664,6 +15736,7 @@
       "effect": "Taunt",
       "id": 900,
       "slug": "taunt",
+      "iconUrl": "https://storage.googleapis.com/champion-images/mcoc/glossary-icons/taunt.svg",
       "entries": [
         {
           "name": "Mister Sinister",
@@ -15689,6 +15762,7 @@
       "effect": "Wither",
       "id": 928,
       "slug": "wither",
+      "iconUrl": "https://storage.googleapis.com/champion-images/mcoc/glossary-icons/wither.svg",
       "entries": [
         {
           "name": "Punisher",

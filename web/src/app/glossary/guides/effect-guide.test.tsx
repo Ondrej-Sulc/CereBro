@@ -3,10 +3,12 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
 import { guides, guideForEffect, guideProps } from "@/lib/data/effect-guides";
+import { resolveEffectIcon } from "@/lib/effect-icons";
 import { EffectGuide } from "./effect-guide";
 
 vi.mock("next/link", () => ({
-  default: ({ children, href, onClick }: React.ComponentProps<"a">) => <a href={href} onClick={onClick}>{children}</a>,
+  default: (props: React.ComponentProps<"a">) =>
+    <a href={props.href} onClick={props.onClick} aria-current={props["aria-current"]}>{props.children}</a>,
 }));
 
 afterEach(() => vi.unstubAllGlobals());
@@ -14,6 +16,7 @@ afterEach(() => vi.unstubAllGlobals());
 it("keeps poster targets and all alternate activation groups attached to their own counter", () => {
   expect(new Set(guides.map(g => g.slug)).size).toBe(guides.length);
   for (const guide of guides) {
+    expect(resolveEffectIcon({ name: guide.effect, iconUrl: guide.iconUrl }).source).not.toBe("generic");
     const { portraits, titles } = guideProps(guide);
     expect(new Set(guide.entries.map(e => e.name)).size).toBe(guide.entries.length);
     for (const entry of guide.entries) {
@@ -48,6 +51,18 @@ it("shows partner names, separate choices and a link to the source from a portra
   const guide = guideForEffect("Bleed")!;
   try {
     await act(async () => root.render(<EffectGuide {...guideProps(guide)} />));
+    const picker = el.querySelector("details")!;
+    expect(new URL(picker.querySelector<HTMLImageElement>("summary img")!.src).pathname).toBe("/api/game-icons/glossary-icons/bleed.svg");
+    expect(el.querySelector("aside")?.textContent).toContain("69 Immunity25 Resistance");
+    expect(picker.querySelector("nav")).toBeNull();
+    await act(async () => {
+      picker.open = true;
+      picker.dispatchEvent(new Event("toggle"));
+    });
+    expect(picker.querySelectorAll("nav [data-effect-icon]")).toHaveLength(guides.length);
+    expect(picker.querySelector("nav a[aria-current]")?.getAttribute("href")).toBe("/glossary/guides/bleed");
+    await act(async () => document.body.dispatchEvent(new Event("pointerdown", { bubbles: true })));
+    expect(picker.open).toBe(false);
     expect(el.querySelectorAll("figure button")).toHaveLength(guide.entries.length);
     expect(el.querySelector("a[download]")?.getAttribute("href")).toBe("/effect-guides/bleed.webp");
     const toggle = el.querySelector<HTMLButtonElement>('#counter-list button[aria-pressed]')!;

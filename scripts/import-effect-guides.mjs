@@ -10,7 +10,8 @@ assert(source, "Pass the path to the Effect Guides Generator directory");
 const root = fileURLToPath(new URL("../web/", import.meta.url));
 const dir = join(root, "public/effect-guides");
 const { titles, guides } = JSON.parse(await readFile(join(source, "catalog.json"), "utf8"));
-const { roster, date } = JSON.parse(await readFile(join(source, "snapshot.json"), "utf8"));
+const { roster, date, rows } = JSON.parse(await readFile(join(source, "snapshot.json"), "utf8"));
+const icons = new Map(rows.filter(r => r.icon).map(r => [r.effectId, r.icon]));
 assert(guides.length && new Set(guides.map(g => g.slug)).size === guides.length);
 const portraits = {};
 function portrait(name) {
@@ -34,7 +35,9 @@ const records = guides.map(g => {
     portrait(name);
     return { name, rect, conditions: [entry, ...other].map(condition) };
   });
-  return { effect: g.effect, id: g.effectId, slug: g.slug, entries };
+  const iconUrl = icons.get(g.effectId) ?? null;
+  assert(!iconUrl || iconUrl.startsWith("https://storage.googleapis.com/champion-images/mcoc/glossary-icons/"));
+  return { effect: g.effect, id: g.effectId, slug: g.slug, iconUrl, entries };
 });
 await mkdir(dir, { recursive: true });
 for (const { slug } of records) {
