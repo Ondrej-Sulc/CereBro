@@ -33,6 +33,7 @@ export type RosterPrestigeInsightRosterEntry = {
 };
 
 export type RosterPrestigeRow = {
+    ratingSum?: number | null;
     championId: number;
     rarity: number;
     rank: number;
@@ -100,6 +101,7 @@ export type RosterPrestigeInsights = {
     top30Average: number;
     top30Cutoff: number;
     prestigeMap: Record<string, number>;
+    teamRatingMap?: Record<string, number>;
     recommendations: RosterPrestigeRankUpInsight[];
     sigRecommendations: RosterPrestigeSigInsight[];
     potentialRecommendations: RosterPrestigePotentialInsight[];
@@ -146,8 +148,15 @@ export function calculateRosterPrestigeInsights(
     });
 
     const rosterPrestigeMap: Record<string, number> = {};
+    const teamRatingMap: Record<string, number> = {};
     rosterWithPrestige.forEach(r => {
         rosterPrestigeMap[r.id] = r.prestige;
+        if (r.stars >= 6 && r.prestige > 0) {
+            teamRatingMap[r.id] = prestigeProjector.projectTeamRating({
+                championId: r.championId, rarity: r.stars, rank: r.rank,
+                sigLevel: r.sigLevel || 0, ascensionLevel: r.ascensionLevel,
+            });
+        }
     });
 
     rosterWithPrestige.sort((a, b) => b.prestige - a.prestige);
@@ -380,6 +389,7 @@ export function calculateRosterPrestigeInsights(
         top30Average,
         top30Cutoff,
         prestigeMap: rosterPrestigeMap,
+        teamRatingMap,
         recommendations,
         sigRecommendations,
         potentialRecommendations,

@@ -3,6 +3,7 @@ import type { ProfileRosterEntry } from "@/app/profile/roster/types";
 import { candidates, type Candidate } from "./model";
 import { classRanks, collectivePoints, estimateRank } from "./collectives";
 import { search, shortlist } from "./search";
+import { calculateRosterPrestigeInsights } from "../roster-prestige-insights";
 
 function row(gameId: string, prestige: number, rank = 4, ascensionLevel = 0, stars = 7, cls = "TECH") {
   return {
@@ -27,6 +28,37 @@ function solve(pool: Candidate[], size = 5, locked = 0) {
   return result.value;
 }
 describe("Strongest team", () => {
+  it("reproduces the recorded leaderboard score with signature, ascension, Collectives and final rounding", () => {
+    const builds = [
+      row("kingpin", 38870, 5, 0, 7, "SKILL"),
+      row("nova", 35850, 4, 1, 7, "COSMIC"),
+      row("phoenix_dark", 34040, 4, 0, 7, "COSMIC"),
+      row("mistersinister", 32650, 4, 0, 7, "MUTANT"),
+      row("jeangrey_current", 32300, 4, 0, 7, "MUTANT"),
+    ].map((r, i) => ({
+      ...r, championId: i + 1, sigLevel: i === 4 ? 160 : 200,
+      champion: { ...r.champion, name: r.id, tags: [] },
+    }));
+    const endpoints = [
+      [29220, 29510, 29512, 38870, 38866],
+      [24190, 25250, 25255, 33190, 33190],
+      [24300, 26260, 26258, 34040, 34038],
+      [23620, 25010, 25009, 32650, 32646],
+      [24950, 25450, 25446, 33430, 33431],
+    ].flatMap(([base, first, low, max, high], i) => [
+      { sig: 0, prestige: base }, { sig: 1, prestige: first, ratingSum: low },
+      { sig: 200, prestige: max, ratingSum: high },
+    ].map(endpoint => ({ ...endpoint, championId: i + 1, rank: builds[i].rank, rarity: 7 })));
+    const { prestigeMap, teamRatingMap } = calculateRosterPrestigeInsights(builds, endpoints, {
+      targetRank: 5, sigBudget: 0, rankClassFilter: [], sigClassFilter: [], rankSagaFilter: false, sigSagaFilter: false,
+    });
+    expect(builds.map(r => prestigeMap[r.id])).toEqual(builds.map(r => r.prestige));
+    const pool = candidates(builds, teamRatingMap!, { SKILL: 17, COSMIC: 17, MUTANT: 15 });
+    const team = solve(pool).teams[0];
+    expect(team).toMatchObject({ total: 216820, solo: 203330, rounding: 3 });
+    expect(team.members.map((c, i) => c.solo + team.gains[i])).toEqual([48910, 44630, 43200, 40160, 39920]);
+    expect(team.solo + team.active.reduce((s, a) => s + a.gain, 0) + team.rounding).toBe(team.total);
+  });
   it("finds synergy partners outside the top 40 without including much lower ranks", () => {
     const [filler] = projected([row("sentinel", 50000)]);
     const others = Array.from({ length: 40 }, (_, i) => ({
@@ -35,7 +67,7 @@ describe("Strongest team", () => {
       entry: { ...filler.entry, id: "filler" + i },
     }));
     const [low, magik, kushala] = projected(
-      [row("kingpin", 60000, 2), row("magik", 49999), row("kushala", 49998, 3)],
+      [row("kingpin", 60000, 2), row("magik", 49990), row("kushala", 49980, 3)],
     );
     const { pool } = shortlist([low, ...others, magik, kushala], {}, 2);
     expect(pool).toHaveLength(42);
@@ -151,7 +183,7 @@ describe("Strongest team", () => {
     const result = solve(pool);
     expect(result.count).toBe(21);
     expect(result.teams[0]).toMatchObject({ total: 196410, solo: 196410 });
-    expect(result.teams[1]).toMatchObject({ total: 195748, solo: 187310 });
+    expect(result.teams[1]).toMatchObject({ total: 195750, solo: 187310 });
     expect(result.teams[1].active.reduce((s, a) => s + a.gain, 0)).toBe(8438);
     const restricted = shortlist(pool, { phoenix_dark7: "lock", spiderman_pavitr7: "exclude" });
     expect(solve(restricted.pool, 5, restricted.locked).count).toBe(5);

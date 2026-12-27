@@ -80,10 +80,11 @@ export default function StrongestTeam({
 }) {
   const [picks, setPicks] = useCollectionState<Picks>("teamLocks", {});
   const [selection, setSelection] = useState<{ result: Result; index: number }>();
-  const [compareClasses, setCompareClasses] = useState(false);
+  const [omitClasses, setOmitClasses] = useState(false);
   const canCompare = Object.values(ranks).some(rank => rank > 0);
-  const comparison = compareClasses && canCompare ? ranks : undefined;
-  const possible = useMemo(() => candidates(roster, prestige, comparison), [roster, prestige, comparison]);
+  const comparing = omitClasses && canCompare;
+  const appliedRanks = !comparing && canCompare ? ranks : undefined;
+  const possible = useMemo(() => candidates(roster, prestige, appliedRanks), [roster, prestige, appliedRanks]);
   const { pool, locked } = useMemo(() => shortlist(possible, picks, TEAM_SIZE), [possible, picks]);
   const result = useTeams(pool, locked);
   const index = selection && selection.result === result ? selection.index : 0;
@@ -121,24 +122,23 @@ export default function StrongestTeam({
               <div className={s.headline}>
                 <div aria-live="polite">
                   <span className={s.eyebrow}>
-                    {comparison ? "With Collectives · What if" : "Leaderboard estimate"}
+                    {comparing ? "Without Collectives" : "Leaderboard estimate"}
                   </span>
                   <h2>{fmt(team.total)}</h2>
                 </div>
                 <div className={s.addition}>
-                  <span>{fmt(team.solo)} {comparison ? "base + class PI" : "prestige"}</span>
+                  <span>{fmt(team.solo)} {appliedRanks ? "base + class PI" : "prestige"}</span>
                   <strong>{delta(team.total - team.solo)} {partial ? "known " : ""}synergy PI</strong>
                 </div>
               </div>
               <div className={s.scoring}>
-                <span>{index ? "Lineup " + (index + 1) : "Best lineup"} · {comparison ? "Class bonuses included" : "No masteries or boosts"}</span>
+                <span>{index ? "Lineup " + (index + 1) : "Best lineup"} · {appliedRanks ? "Class bonuses included" : "No masteries or boosts"}</span>
                 {canCompare && (
-                  <button type="button" onClick={() => setCompareClasses(!comparison)}>
-                    {comparison ? "Back to leaderboard" : "Compare with Collectives"}
+                  <button type="button" onClick={() => setOmitClasses(!comparing)}>
+                    {comparing ? "Back to leaderboard" : "Compare without Collectives"}
                   </button>
                 )}
               </div>
-              {comparison && <p className={s.notice}>This comparison uses your class ranks. Kabam hasn’t confirmed whether they count on the leaderboard.</p>}
               <div className={s.lineup}>
                 {team.members.map((c, i) => {
                   const held = picks[c.entry.id] === "lock";
@@ -192,7 +192,7 @@ export default function StrongestTeam({
               {team.members.some(c => c.missingTier) && (
                 <p className={s.notice}>Some champion links are missing. This lineup may have more synergies.</p>
               )}
-              {comparison && team.members.some(c => c.hp == null && ranks[c.entry.champion.class]) && (
+              {appliedRanks && team.members.some(c => c.hp == null && ranks[c.entry.champion.class]) && (
                 <p className={s.notice}>Some class bonuses could not be calculated. Those champions use prestige alone.</p>
               )}
               <h3 className={s.sectionTitle}>
@@ -215,6 +215,7 @@ export default function StrongestTeam({
                   <b>{a.partial ? (a.gain ? delta(a.gain) + " known" : "Unknown") : delta(a.gain)}</b>
                 </div>
               ))}
+              {team.rounding !== 0 && <p className={s.notice}>Per-champion rounding · {delta(team.rounding)} PI</p>}
             </div>
             <aside className={s.compare}>
               <h3>Compare lineups</h3>
@@ -275,9 +276,9 @@ export default function StrongestTeam({
           masteries, boosts and bound relic PI. Your recorded score may differ until you use the team.
         </p>
         <p>
-          We use max level for each rank, with your signature and ascension. Class Collectives are excluded by
-          default because their leaderboard effect is unverified. Comparing them reruns the search with your
-          class ranks. Rounding and missing bonuses can affect close results.
+          We assume max level at each rank and use your signature, ascension and Class Collective ranks.
+          Check your ranks against the game if your roster is incomplete. Estimated class bonuses and
+          rounding can affect close results.
         </p>
         {incomplete.length > 0 && (
           <p>

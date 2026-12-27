@@ -214,6 +214,9 @@ describe("Juggernaut precision from game rating components", () => {
       ...row, championId: 1, champion: { gameId },
     })));
     expect(projector.project({ championId: 1, rarity: 7, rank, sigLevel })).toBe(expected);
+    const build = { championId: 1, rarity: 7, rank };
+    expect(projector.projectTeamRating({ ...build, sigLevel: 1 })).toBe(low);
+    expect(projector.projectTeamRating({ ...build, sigLevel: 200, ascensionLevel: 1 })).toBeCloseTo(high * 1.08);
   });
 
   it.each([null, 31335])("ignores incomplete or mismatched component pairs (%s)", ratingSum => {
@@ -225,5 +228,10 @@ describe("Juggernaut precision from game rating components", () => {
       stat: { rarity: 7, rank: 4, prestige: 22240 }, gameId: "juggernaut", prestigeData,
     });
     expect(curve[140].prestige).toBe(31772);
+    const projector = createMcocPrestigeProjector([
+      { rarity: 7, rank: 4, sig: 0, prestige: 22240, championId: 1 },
+      ...prestigeData.map(row => ({ ...row, championId: 1 })),
+    ]);
+    expect(projector.projectTeamRating({ championId: 1, rarity: 7, rank: 4, sigLevel: 1 })).toBe(24040);
   });
 });

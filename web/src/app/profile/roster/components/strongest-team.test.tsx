@@ -108,13 +108,13 @@ it("keeps lineup locks when adjusting, disabling and resetting collective ranks"
     await click(host.querySelector<HTMLButtonElement>('[aria-label^="Lock sentinel"]')!);
     expect(host.querySelector('[aria-label^="Unlock sentinel"]')).toBeTruthy();
     expect(host.textContent).toContain("Leaderboard estimate");
-    expect(host.textContent).toContain("150,000 prestige");
-    await click(button("Compare with Collectives"));
     expect(host.textContent).toContain("Class bonuses included");
     expect(host.textContent).not.toContain("150,000 prestige");
+    await click(button("Compare without Collectives"));
+    expect(host.textContent).toContain("150,000 prestige");
     expect(host.querySelector('[aria-label^="Unlock sentinel"]')).toBeTruthy();
     await click(button("Back to leaderboard"));
-    expect(host.textContent).toContain("150,000 prestige");
+    expect(host.textContent).toContain("Class bonuses included");
     expect(host.textContent).not.toContain("Choose champions");
     expect(host.querySelector('[aria-label="Strongest team"] [aria-label="Class Collectives"]')).toBeNull();
     await click(host.querySelector<HTMLButtonElement>('[aria-label="Class Collectives"]')!);
