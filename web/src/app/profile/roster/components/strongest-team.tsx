@@ -71,14 +71,19 @@ export default function StrongestTeam({
   roster,
   prestige,
   ranks,
+  loading = false,
 }: {
   roster: ProfileRosterEntry[];
   prestige: Ratings;
   ranks: Ranks;
+  loading?: boolean;
 }) {
   const [picks, setPicks] = useCollectionState<Picks>("teamLocks", {});
   const [selection, setSelection] = useState<{ result: Result; index: number }>();
-  const possible = useMemo(() => candidates(roster, prestige, ranks, {}), [roster, prestige, ranks]);
+  const [compareClasses, setCompareClasses] = useState(false);
+  const canCompare = Object.values(ranks).some(rank => rank > 0);
+  const comparison = compareClasses && canCompare ? ranks : undefined;
+  const possible = useMemo(() => candidates(roster, prestige, comparison), [roster, prestige, comparison]);
   const { pool, locked } = useMemo(() => shortlist(possible, picks, TEAM_SIZE), [possible, picks]);
   const result = useTeams(pool, locked);
   const index = selection && selection.result === result ? selection.index : 0;
@@ -97,17 +102,18 @@ export default function StrongestTeam({
     possible.length;
   return (
     <section className={s.root} aria-label="Strongest team">
-      <div className={s.layout} aria-busy={!result}>
-        {!result ? (
+      <div className={s.layout} aria-busy={loading || !result}>
+        {loading || !result ? (
           <div className={s.empty} role="status">
-            Comparing teams…
+            {loading ? "Loading champion prestige…" : "Comparing teams…"}
           </div>
         ) : !team || !best ? (
           <div className={s.empty}>
             <h3>
               {pool.length} of {TEAM_SIZE} champions available
             </h3>
-            <p>Add more 6★ or 7★ champions with a known build to your roster.</p>
+            <p>{missing > 0 ? "Prestige is unavailable for " + missing + " eligible builds. Check your roster or try again." :
+              "Add more 6★ or 7★ champions with a known build to your roster."}</p>
           </div>
         ) : (
           <>
@@ -115,15 +121,24 @@ export default function StrongestTeam({
               <div className={s.headline}>
                 <div aria-live="polite">
                   <span className={s.eyebrow}>
-                    {index ? "Lineup " + (index + 1) : "Best lineup"} · Estimated PI
+                    {comparison ? "With Collectives · What if" : "Leaderboard estimate"}
                   </span>
                   <h2>{fmt(team.total)}</h2>
                 </div>
                 <div className={s.addition}>
-                  <span>{fmt(team.solo)} solo PI</span>
+                  <span>{fmt(team.solo)} {comparison ? "base + class PI" : "prestige"}</span>
                   <strong>{delta(team.total - team.solo)} {partial ? "known " : ""}synergy PI</strong>
                 </div>
               </div>
+              <div className={s.scoring}>
+                <span>{index ? "Lineup " + (index + 1) : "Best lineup"} · {comparison ? "Class bonuses included" : "No masteries or boosts"}</span>
+                {canCompare && (
+                  <button type="button" onClick={() => setCompareClasses(!comparison)}>
+                    {comparison ? "Back to leaderboard" : "Compare with Collectives"}
+                  </button>
+                )}
+              </div>
+              {comparison && <p className={s.notice}>This comparison uses your class ranks. Kabam hasn’t confirmed whether they count on the leaderboard.</p>}
               <div className={s.lineup}>
                 {team.members.map((c, i) => {
                   const held = picks[c.entry.id] === "lock";
@@ -150,7 +165,6 @@ export default function StrongestTeam({
                         {name(c)}
                       </span>
                       <b>
-                        {c.source === "estimated" ? "~" : ""}
                         {fmt(c.solo + team.gains[i])}
                       </b>
                       <span className={s.gain}>{team.unknownGains[i] ? "?" : delta(team.gains[i])}</span>
@@ -161,7 +175,6 @@ export default function StrongestTeam({
               <div className={s.hint}>
                 <span>
                   Tap a champion to {locked ? "lock or release" : "lock"} them.
-                  {team.members.some((c) => c.source === "estimated") ? " ~ Estimated solo PI." : ""}
                 </span>
                 {locked > 0 && (
                   <button onClick={() => setPicks({})}>
@@ -179,8 +192,8 @@ export default function StrongestTeam({
               {team.members.some(c => c.missingTier) && (
                 <p className={s.notice}>Some champion links are missing. This lineup may have more synergies.</p>
               )}
-              {team.members.some(c => c.hp == null && c.source === "estimated") && (
-                <p className={s.notice}>Some estimates use prestige alone. Add roster PI to include account bonuses.</p>
+              {comparison && team.members.some(c => c.hp == null && ranks[c.entry.champion.class]) && (
+                <p className={s.notice}>Some class bonuses could not be calculated. Those champions use prestige alone.</p>
               )}
               <h3 className={s.sectionTitle}>
                 <Link2 />
@@ -257,13 +270,14 @@ export default function StrongestTeam({
           6★ R5 alongside 7★ R1, or 7★ R2 if ascended. Different rarities can team up.
         </p>
         <p>
-          Solo PI comes from your roster. When missing, we use prestige or base stats and add class bonuses where possible.
-          This can miss masteries, relics and other account bonuses.
+          <a href="https://help.kabamsupport.com/hc/en-us/articles/360052204932-Leaderboards" target="_blank" rel="noopener noreferrer">Kabam’s leaderboard</a> records teams used in battle.
+          This estimates your best possible score from champion prestige and PI synergies. It excludes
+          masteries, boosts and bound relic PI. Your recorded score may differ until you use the team.
         </p>
         <p>
-          Synergy PI uses max-level stats for your rank, ascension and Class Collectives. Only synergies
-          affecting PI are listed. Rounding and the December 2026 catalog can affect close results. A higher
-          PI doesn’t guarantee a better matchup.
+          We use max level for each rank, with your signature and ascension. Class Collectives are excluded by
+          default because their leaderboard effect is unverified. Comparing them reruns the search with your
+          class ranks. Rounding and missing bonuses can affect close results.
         </p>
         {incomplete.length > 0 && (
           <p>
@@ -271,7 +285,7 @@ export default function StrongestTeam({
             activate bonuses for teammates. We skip any gains we can’t calculate, which may affect the order.
           </p>
         )}
-        {missing > 0 && <p>{missing} owned 6★ or 7★ entries lack rating data and were skipped.</p>}
+        {!loading && missing > 0 && <p>{missing} owned 6★ or 7★ entries lack prestige data and were skipped.</p>}
       </details>
     </section>
   );
