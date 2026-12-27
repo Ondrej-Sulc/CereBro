@@ -1,8 +1,6 @@
 import type { ProfileRosterEntry } from "@/app/profile/roster/types";
-import { recruitFamilies } from "@cerebro/core/domain/champion-recruits";
 import data from "./ratings.json";
-import schedule from "./collectives.json";
-import { classList, type Ranks } from "./settings";
+import type { Ranks } from "./settings";
 export { classList, type Ranks } from "./settings";
 
 type Tier = { stats: Record<number, number[]>; tags: string[] };
@@ -18,74 +16,6 @@ type Rule = {
 const tiers: Record<string, Tier> = data.tiers;
 export const rules = data.rules as unknown as Rule[];
 export type Ratings = Record<string, number>;
-const observed: Record<number, number | null> = schedule.pointsToReach;
-const inferred: Ratings = schedule.inferred;
-const ownership: Ratings = schedule.ownership;
-const rankBonus: Record<number, number[]> = schedule.rankBonusFromRankOne;
-
-// Permanent class points already include these champions. The temporal event
-// also required Service Records, so roster ownership cannot predict its rank.
-export function recruitProgress(rows: ProfileRosterEntry[]) {
-  const owned = new Set<string>();
-  for (const { champion, stars, isUnowned } of rows) {
-    if (isUnowned || stars !== 2 || champion.isPlayable === false || !champion.gameId) continue;
-    if (champion.tags?.some((tag) => tag.name === "Recruit")) owned.add(champion.gameId);
-  }
-  const families = recruitFamilies.map(({ name, gameIds }) => ({
-    name,
-    classes: classList.filter((cls) => owned.has(gameIds[cls])),
-  }));
-  return {
-    families,
-    count: families.reduce((total, family) => total + family.classes.length, 0),
-    total: families.length * classList.length,
-    classPointsPerRecruit: ownership[2],
-  };
-}
-
-// Each champion contributes once, using the highest owned rarity across the full profile.
-export function collectivePoints(rows: ProfileRosterEntry[]) {
-  const best = new Map<number, ProfileRosterEntry>();
-  for (const entry of rows) {
-    if (entry.isUnowned || entry.champion.isPlayable === false || !ownership[entry.stars]) continue;
-    if ((best.get(entry.championId)?.stars ?? 0) < entry.stars) best.set(entry.championId, entry);
-  }
-  const totals: Ranks = {};
-  for (const { stars, rank, champion, ascensionLevel, sigLevel } of best.values()) {
-    const points = ownership[stars] + (rankBonus[stars]?.[rank - 1] ?? 0);
-    const { signatureCap, pointsPerSignatureLevel, ascensionBonusFromZero } = schedule.sevenStar;
-    const extra =
-      stars === 7
-        ? Math.max(0, Math.min(sigLevel || 0, signatureCap)) * pointsPerSignatureLevel +
-          (ascensionBonusFromZero[ascensionLevel] ?? 0)
-        : 0;
-    totals[champion.class] = (totals[champion.class] ?? 0) + points + extra;
-  }
-  return totals;
-}
-
-export function estimateRank(points: number) {
-  let rank = 1,
-    min = 1,
-    max = 25;
-  for (let i = 2; i <= 25; i++) {
-    const target = observed[i];
-    if (points >= (target ?? inferred[i])) rank = i;
-    if (target == null) continue;
-    if (points >= target) min = i;
-    else {
-      max = i - 1;
-      break;
-    }
-  }
-  return { rank, min, max, estimated: min !== max };
-}
-
-export function classRanks(totals: Ranks, overrides: Ranks, locked: boolean): Ranks {
-  return Object.fromEntries(
-    classList.map((cls) => [cls, locked ? 0 : (overrides[cls] ?? estimateRank(totals[cls] ?? 0).rank)]),
-  );
-}
 
 export type Candidate = {
   entry: ProfileRosterEntry;

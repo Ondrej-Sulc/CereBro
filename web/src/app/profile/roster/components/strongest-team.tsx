@@ -4,35 +4,24 @@ import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import Image from "next/image";
 import {
   ArrowRightLeft,
-  Check,
   ChevronRight,
-  ChevronDown,
   Crown,
-  Layers3,
   Link2,
   LockKeyhole,
   LockKeyholeOpen,
   RotateCcw,
-  X,
 } from "lucide-react";
-import { Dialog, DialogTrigger, DialogContent, DialogTitle, DialogDescription, DialogClose } from "@/components/ui/dialog";
 import { useCollectionState } from "@/components/collections/collection-navigation";
 import { getChampionImageUrlOrPlaceholder } from "@/lib/championHelper";
 import { getChampionClassColors } from "@/lib/championClassHelper";
 import {
   candidates,
-  classList,
-  classRanks,
-  collectivePoints,
-  estimateRank,
-  recruitProgress,
   type Candidate,
   type Ratings,
 } from "@/lib/strongest-team/model";
-import type { CollectiveChange, CollectiveSettings } from "@/lib/strongest-team/settings";
+import type { Ranks } from "@/lib/strongest-team/settings";
 import { search, shortlist, type Picks, type Result } from "@/lib/strongest-team/search";
 import type { ProfileRosterEntry } from "../types";
-import { CLASS_ICONS } from "../constants";
 import s from "./strongest-team.module.css";
 
 const TEAM_SIZE = 5;
@@ -51,47 +40,6 @@ function Portrait({ c, large = false }: { c: Candidate; large?: boolean }) {
       height={large ? 200 : 44}
       unoptimized
     />
-  );
-}
-
-function RecruitCollective({ roster }: { roster: ProfileRosterEntry[] }) {
-  const { families, count, total, classPointsPerRecruit } = useMemo(() => recruitProgress(roster), [roster]);
-  return (
-    <details className={s.recruits}>
-      <summary>
-        Recruit Collective
-        <span>{count}/{total} owned</span>
-        <ChevronDown />
-      </summary>
-      <table aria-label="Recruit ownership by class">
-        <thead>
-          <tr>
-            <th scope="col">2★ Recruits</th>
-            {classList.map((cls) => (
-              <th scope="col" key={cls}>
-                <Image src={CLASS_ICONS[cls]} width={18} height={18} alt={cls[0] + cls.slice(1).toLowerCase()} />
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {families.map(({ name, classes }) => (
-            <tr key={name}>
-              <th scope="row">{name}</th>
-              {classList.map((cls) => (
-                <td key={cls} aria-label={classes.includes(cls) ? "Owned" : "Missing"}>
-                  {classes.includes(cls) ? <Check /> : "–"}
-                </td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      <p>
-        Each recruit adds {classPointsPerRecruit} points to its class above. The limited-time Recruit Collective
-        also required Service Records from Recruit Tower, so its rank can’t be calculated from your roster alone.
-      </p>
-    </details>
   );
 }
 
@@ -121,55 +69,20 @@ function useTeams(pool: Candidate[], locked: number) {
 export default function StrongestTeam({
   roster,
   prestige,
-  playerId,
-  initialCollectives = { enabled: true, overrides: {} },
+  ranks,
 }: {
   roster: ProfileRosterEntry[];
   prestige: Ratings;
-  playerId: string;
-  initialCollectives?: CollectiveSettings;
+  ranks: Ranks;
 }) {
-  const [settings, setSettings] = useCollectionState("teamCollectives", initialCollectives);
-  const [saving, setSaving] = useState(false);
-  const [saveError, setSaveError] = useState("");
-  const { overrides } = settings;
-  const below = !settings.enabled;
-
-  async function saveCollectives(change: CollectiveChange) {
-    if (saving) return;
-    setSaving(true);
-    setSaveError("");
-    try {
-      const response = await fetch("/api/profile/roster/collectives", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ playerId, change }),
-      });
-      if (response.status === 409) {
-        setSaveError("Your active profile changed. Refresh before editing ranks.");
-        return;
-      }
-      if (!response.ok) throw new Error("Save failed");
-      setSettings(await response.json());
-    } catch {
-      setSaveError("Couldn’t save Class Collectives. Please try again.");
-    } finally {
-      setSaving(false);
-    }
-  }
   const [picks, setPicks] = useCollectionState<Picks>("teamLocks", {});
   const [selection, setSelection] = useState<{ result: Result; index: number }>();
-  const totals = useMemo(() => collectivePoints(roster), [roster]);
-  const possible = useMemo(
-    () => candidates(roster, prestige, classRanks(totals, overrides, below), {}),
-    [roster, prestige, totals, overrides, below],
-  );
+  const possible = useMemo(() => candidates(roster, prestige, ranks, {}), [roster, prestige, ranks]);
   const { pool, locked } = useMemo(() => shortlist(possible, picks, TEAM_SIZE), [possible, picks]);
   const result = useTeams(pool, locked);
   const index = selection && selection.result === result ? selection.index : 0;
   const best = result?.teams[0],
     team = result?.teams[index];
-  const count = Object.keys(overrides).length;
   function toggleLock(id: string) {
     const next = { ...picks };
     if (next[id]) delete next[id];
@@ -181,107 +94,6 @@ export default function StrongestTeam({
     possible.length;
   return (
     <section className={s.root} aria-label="Strongest team">
-      <Dialog>
-        <DialogTrigger className={s.settings}>
-          <Layers3 />
-          Class Collectives
-          <span>{below ? "Off" : count ? count + " custom" : "Auto"}</span>
-          <ChevronRight />
-        </DialogTrigger>
-        <DialogContent className={s.sheet}>
-          <div className={s.row}>
-            <DialogTitle>Class Collectives</DialogTitle>
-            {count > 0 && !below && (
-              <button className={s.reset} aria-label="Reset to auto" disabled={saving} onClick={() => saveCollectives({ reset: true })}>
-                <RotateCcw />
-                Reset
-              </button>
-            )}
-            <DialogClose aria-label="Close">
-              <X />
-            </DialogClose>
-          </div>
-          <div className={s.scroll}>
-            <DialogDescription>
-              Tap a class to change its rank. Changes save to this profile.
-            </DialogDescription>
-            <button
-              className={s.bonuses}
-              role="switch"
-              aria-checked={!below}
-              aria-label="Use class bonuses"
-              disabled={saving}
-              onClick={() => saveCollectives({ enabled: below })}
-            >
-              <span>
-                Use class bonuses
-                <small>Turn off if you’re below Cavalier.</small>
-              </span>
-              <span className={s.switchTrack} />
-            </button>
-            <div className={s.classes}>
-              {classList.map((cls) => {
-                const points = totals[cls] ?? 0;
-                const auto = estimateRank(points);
-                const title = cls[0] + cls.slice(1).toLowerCase();
-                const manual = overrides[cls];
-                const rank = below ? 0 : (manual ?? auto.rank);
-                return (
-                  <label
-                    key={cls}
-                    className={s.collective}
-                    data-custom={!below && manual != null}
-                    style={{ "--class": getChampionClassColors(cls).color } as CSSProperties}
-                  >
-                    <span className={s.className}>
-                      <Image src={CLASS_ICONS[cls]} width={24} height={24} alt="" />
-                      {title}
-                      <ChevronDown />
-                    </span>
-                    <span className={s.rank}>
-                      {rank ? "Rank " + rank : "Off"}
-                      {!below && <small>{manual != null ? "Custom" : auto.estimated ? "Est." : "Auto"}</small>}
-                    </span>
-                    <small>{fmt(points)} pts</small>
-                    <select
-                      aria-label={title + " active rank"}
-                      disabled={below || saving}
-                      value={below ? "0" : (manual ?? "")}
-                      onChange={(e) => saveCollectives({
-                        className: cls,
-                        rank: e.target.value === "" ? null : Number(e.target.value),
-                      })}
-                    >
-                      <option value="">
-                        Auto · {auto.estimated ? "Ranks " + auto.min + "–" + auto.max : "Rank " + auto.rank}
-                      </option>
-                      <option value="0">Off</option>
-                      {Array.from({ length: 25 }, (_, i) => (
-                        <option value={i + 1} key={i}>
-                          Rank {i + 1}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                );
-              })}
-            </div>
-            <RecruitCollective roster={roster} />
-          </div>
-          {saveError && <p className={s.saveError} role="alert">{saveError}</p>}
-          <div className={s.bottom}>
-            <span aria-live="polite">
-              <small>Estimated team PI</small>
-              {!result ? "Comparing…" : best ? fmt(best.total) : "Too few champions"}
-            </span>
-            <DialogClose disabled={saving}>
-              <Check />
-              {saving ? "Saving…" : "Done"}
-            </DialogClose>
-          </div>
-        </DialogContent>
-      </Dialog>
-      {saveError && <p className={s.saveError}>{saveError}</p>}
       <div className={s.layout} aria-busy={!result}>
         {!result ? (
           <div className={s.empty} role="status">
@@ -431,10 +243,6 @@ export default function StrongestTeam({
         <p>
           Solo PI comes from your roster. When missing, we use prestige or base stats with class bonuses.
           This can miss masteries, relics and other account bonuses.
-        </p>
-        <p>
-          Automatic Class Collective ranks count only the highest rarity you own for each champion and
-          assume you claimed every upgrade. “Est.” marks a rank based on an estimated threshold.
         </p>
         <p>
           Synergy PI uses max-level stats for your rank, ascension and Class Collectives. Only synergies

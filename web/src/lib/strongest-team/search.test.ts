@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ProfileRosterEntry } from "@/app/profile/roster/types";
-import { candidates, classRanks, collectivePoints, estimateRank, recruitProgress, type Candidate } from "./model";
+import { candidates, type Candidate } from "./model";
+import { classRanks, collectivePoints, estimateRank } from "./collectives";
 import { search, shortlist } from "./search";
 
 function row(gameId: string, pi: number, rank = 4, ascensionLevel = 0, stars = 7, cls = "TECH") {
@@ -120,15 +121,7 @@ describe("Strongest team", () => {
       return entry;
     }));
     const complete = [...recruits, recruits[0]];
-    expect(recruitProgress(complete)).toMatchObject({ count: 30, total: 30, classPointsPerRecruit: 10 });
     expect(collectivePoints(complete)).toEqual({ COSMIC: 50, TECH: 50, MUTANT: 50, SKILL: 50, SCIENCE: 50, MYSTIC: 50 });
-    expect(recruitProgress([
-      { ...recruits[0], isUnowned: true },
-      { ...recruits[1], stars: 3 },
-      { ...recruits[2], champion: { ...recruits[2].champion, isPlayable: false } },
-      { ...recruits[3], champion: { ...recruits[3].champion, gameId: "doombot_superior" } },
-      recruits[4], recruits[4],
-    ])).toMatchObject({ count: 1, total: 30 });
   });
   it("labels inferred intervals and respects manual and locked ranks", () => {
     for (const [rank, target] of [
