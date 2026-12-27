@@ -4,31 +4,46 @@ import { createRoot } from "react-dom/client";
 import { it, expect, vi } from "vitest";
 import StrongestTeam from "./strongest-team";
 import type { ProfileRosterEntry } from "../types";
+import { RosterCollectives, useRosterCollectives } from "./roster-collectives";
+import type { CollectiveSettings } from "@/lib/strongest-team/settings";
 
-it("shows owned and missing recruits even without a team or active class bonuses", async () => {
+function RosterTools({ roster, initialCollectives, playerId, showTeam = true }: {
+  roster: ProfileRosterEntry[];
+  initialCollectives: CollectiveSettings;
+  playerId: string;
+  showTeam?: boolean;
+}) {
+  const collectives = useRosterCollectives(roster, initialCollectives);
+  return (
+    <>
+      <RosterCollectives playerId={playerId} {...collectives} />
+      {showTeam && <StrongestTeam roster={roster} prestige={{}} ranks={collectives.ranks} />}
+    </>
+  );
+}
+
+it("shows all six class ranks before opening Strongest Team and counts recruits like any other champion", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const host = document.createElement("div");
   document.body.appendChild(host);
   const root = createRoot(host);
   const roster = [{
-    championId: 1,
-    stars: 2,
-    rank: 1,
+    championId: 1, stars: 2, rank: 1,
     champion: { gameId: "doombot_tech", class: "TECH", tags: [{ id: 641, name: "Recruit" }] },
   }] as ProfileRosterEntry[];
   try {
     await act(async () => root.render(
-      <StrongestTeam roster={roster} prestige={{}} playerId="owner" initialCollectives={{ enabled: false, overrides: {} }} />,
+      <RosterTools roster={roster} playerId="owner" initialCollectives={{ enabled: true, overrides: { TECH: 12 } }} showTeam={false} />,
     ));
-    await act(async () => host.querySelector("button")!.click());
-    const table = document.querySelector<HTMLTableElement>('table[aria-label="Recruit ownership by class"]')!;
-    const summary = table.closest("details")!.querySelector("summary")!;
-    expect(summary.textContent).toContain("1/30 owned");
-    await act(async () => summary.click());
-    expect(table.querySelectorAll('td[aria-label="Missing"]')).toHaveLength(29);
-    const cell = table.querySelector<HTMLTableCellElement>('td[aria-label="Owned"]')!;
-    expect(cell.parentElement?.querySelector("th")?.textContent).toBe("Doombot");
-    expect(table.rows[0].cells[cell.cellIndex].querySelector("img")?.alt).toBe("Tech");
+    const trigger = host.querySelector<HTMLButtonElement>('button[aria-label="Class Collectives"]')!;
+    expect(trigger.querySelectorAll("img")).toHaveLength(6);
+    expect(trigger.textContent).toContain("Tech12");
+    expect(host.querySelector('[aria-label="Strongest team"]')).toBeNull();
+    await act(async () => trigger.click());
+    expect(document.querySelectorAll("select")).toHaveLength(6);
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain("10 pts");
+    expect(document.body.textContent).not.toContain("Recruit Collective");
+    expect(document.body.textContent).not.toContain("Too few champions");
   } finally {
     await act(async () => root.unmount());
     host.remove();
@@ -76,14 +91,14 @@ it("keeps lineup locks when adjusting, disabling and resetting collective ranks"
   const button = (text: string) =>
     Array.from(document.querySelectorAll("button")).find((el) => el.textContent?.startsWith(text))!;
   try {
-    await act(async () => root.render(<StrongestTeam {...profile} roster={roster.slice(0, 4)} prestige={{}} />));
+    await act(async () => root.render(<RosterTools {...profile} roster={roster.slice(0, 4)} />));
     await act(async () => {
       vi.runOnlyPendingTimers();
     });
     expect(host.textContent).toContain("4 of 5 champions available");
     expect(host.textContent).toContain("Add more 6★ or 7★ champions");
     expect(host.textContent).not.toContain("Best lineup");
-    await act(async () => root.render(<StrongestTeam {...profile} roster={roster} prestige={{}} />));
+    await act(async () => root.render(<RosterTools {...profile} roster={roster} />));
     await act(async () => {
       vi.runOnlyPendingTimers();
     });
@@ -93,7 +108,8 @@ it("keeps lineup locks when adjusting, disabling and resetting collective ranks"
     await click(host.querySelector<HTMLButtonElement>('[aria-label^="Lock sentinel"]')!);
     expect(host.querySelector('[aria-label^="Unlock sentinel"]')).toBeTruthy();
     expect(host.textContent).not.toContain("Choose champions");
-    await click(button("Class Collectives"));
+    expect(host.querySelector('[aria-label="Strongest team"] [aria-label="Class Collectives"]')).toBeNull();
+    await click(host.querySelector<HTMLButtonElement>('[aria-label="Class Collectives"]')!);
     expect(document.querySelectorAll("select")).toHaveLength(6);
     const rank = document.querySelector<HTMLSelectElement>('[aria-label="Tech active rank"]')!;
     expect(rank.value).toBe("15");
@@ -103,6 +119,7 @@ it("keeps lineup locks when adjusting, disabling and resetting collective ranks"
       rank.dispatchEvent(new Event("change", { bubbles: true }));
     });
     expect(rank.value).toBe("17");
+    expect(host.querySelector('[aria-label="Class Collectives"]')?.textContent).toContain("Tech17");
     expect(JSON.parse(patch.mock.calls[0][1].body)).toEqual({
       playerId: "owner", change: { className: "TECH", rank: 17 },
     });

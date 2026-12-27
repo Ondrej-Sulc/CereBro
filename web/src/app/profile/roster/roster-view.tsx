@@ -3,6 +3,7 @@
 import { useState, useMemo, forwardRef, HTMLAttributes, useCallback, useEffect, useTransition, useRef, type ReactNode } from "react";
 import { ChampionClass } from "@prisma/client";
 import { useToast } from "@/hooks/use-toast";
+import { RosterCollectives, useRosterCollectives } from "./components/roster-collectives";
 import type { CollectiveSettings } from "@/lib/strongest-team/settings";
 import { ascensionEligibilityHref } from "@/lib/roster-ascension-filter";
 import { useAscensionEligibilityFilter } from "@/hooks/use-ascension-eligibility-filter";
@@ -249,6 +250,7 @@ export function RosterView({
   const [editingItem, setEditingItem] = useState<ProfileRosterEntry | null>(null);
   const [quickItem, setQuickItem] = useState<ProfileRosterEntry | null>(null);
   const personalTools = enablePrestigeInsights && !targetPlayerId && effectiveCanEdit && isCollectionScreen;
+  const collectives = useRosterCollectives(personalTools ? roster : null, initialCollectives);
   const initialMode: RosterMode = personalTools && initialCoverage ? "coverage" :
     personalTools && initialStrongestTeam ? "team" :
     enablePrestigeInsights && initialShowInsights ? "prestige" : "roster";
@@ -722,6 +724,7 @@ export function RosterView({
           <p className="mt-3 text-slate-400">Browse all playable champions, filter by class, tags, abilities, and immunities.</p>
         </header>
       )}
+      {personalTools && player && <RosterCollectives key={player.id} playerId={player.id} {...collectives} />}
       {profileTools}
 
       {enablePrestigeInsights && (
@@ -763,7 +766,7 @@ export function RosterView({
       )}
 
       {personalTools && mode === "team" && player && (
-        <StrongestTeam roster={roster} prestige={prestigeMap} playerId={player.id} initialCollectives={initialCollectives} />
+        <StrongestTeam roster={roster} prestige={prestigeMap} ranks={collectives.ranks} />
       )}
       {personalTools && mode === "coverage" && player && (
         <RosterCoverage key={player.id} playerId={player.id} index={filterIndex} />
