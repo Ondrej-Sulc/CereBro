@@ -45,6 +45,18 @@ const assigned = {
   defender: { id: 1, name: "Nick Fury", class: "SKILL" },
 } as FightWithNode;
 
+it("clears a mastery independently of other fight edits and hides editing in read-only mode", () => {
+  const fight = { ...assigned, masteryRequirements: [{ id: "recoil", rank: 0, mode: "disabled" as const }] };
+  render("fight", "Original", 0, fight);
+  const remove = '[aria-label="Remove Recoil requirement"]';
+  act(() => document.querySelector<HTMLButtonElement>(remove)!.click());
+  expect(save).toHaveBeenCalledExactlyOnceWith({ id: "fight", warId: "war", battlegroup: 1, nodeId: 4, masteryRequirements: [] });
+  render("fight", "Original", 0, fight, true);
+  expect(document.body.textContent).toContain("Must be off");
+  expect(document.querySelector(remove)).toBeNull();
+  expect(document.querySelector('[aria-label="Add mastery requirement"]')).toBeNull();
+});
+
 it("keeps the attempt action with the death counter and blocks it while the count is pending", () => {
   render("fight", "Original", 0, assigned);
   const result = document.querySelector('[aria-label="Fight result"]')!;

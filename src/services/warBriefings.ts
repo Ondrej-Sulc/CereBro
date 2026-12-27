@@ -10,7 +10,7 @@ export function briefingSourceSelect(battlegroup?: number) {
       select: {
         id: true, battlegroup: true, nodeId: true, node: { select: { nodeNumber: true } },
         playerId: true, player: { select: { ingameName: true } },
-        attackerId: true, defenderId: true, notes: true,
+        attackerId: true, defenderId: true, notes: true, masteryRequirements: true,
         prefightChampions: { select: { playerId: true, championId: true, player: { select: { ingameName: true } } } },
       },
     },

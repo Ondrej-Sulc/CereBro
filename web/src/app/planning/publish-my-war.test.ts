@@ -91,6 +91,19 @@ it("requires a fresh confirmation for a changed plan and rechecks authorization"
   expect(mocks.remove).not.toHaveBeenCalled();
 });
 
+it("rechecks fight mastery rules on confirmation and publishes only the reviewed requirements", async () => {
+  const first = await review(target);
+  expect(mocks.plan.mock.calls[0][0].select.fights.select.masteryRequirements).toBe(true);
+  const masteryRequirements = [{ id: "recoil", rank: 0, mode: "disabled" }];
+  mocks.plan.mockResolvedValue({ ...plan, fights: [{ ...fight, masteryRequirements }, plan.fights[1]] });
+  const revised = await review({ ...target, confirmation: first.confirmation });
+  expect(revised.confirmation).not.toBe(first.confirmation);
+  expect(await publishMyWar({ ...target, confirmation: revised.confirmation })).toEqual({ published: true });
+  const [a, b] = mocks.insert.mock.calls[0][0].data;
+  expect(a.snapshot.fights[0].masteryRequirements).toEqual(masteryRequirements);
+  expect(b.snapshot.fights[0]).not.toHaveProperty("masteryRequirements");
+});
+
 it("shows removal before revoking a previous briefing with no remaining assignments", async () => {
   mocks.plan.mockResolvedValue({ ...plan, fights: [] });
   expect(await publishMyWar(target)).toHaveProperty("error");

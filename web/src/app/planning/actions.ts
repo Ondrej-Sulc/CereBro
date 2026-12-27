@@ -2,6 +2,7 @@
 
 import { z } from "zod";
 import { getMatchupVideos } from "@/lib/data/my-war";
+import { parseMasteryRequirements } from "@/lib/masteries/war";
 import type { Matchup } from "@/lib/war-briefing";
 import { buildBriefings, publicationState } from '@cerebro/core/domain/war-briefing';
 import { briefingSourceSelect } from '@cerebro/core/services/warBriefings';
@@ -438,6 +439,17 @@ export const updateWarFight = withActionContext('updateWarFight', async (updated
       }
   }
 
+  // Only an explicit empty list clears the rules. Other edits may come from
+  // a planner who has not yet polled the latest requirements.
+  let masteryRequirements: Prisma.InputJsonArray | undefined;
+  if (rest.masteryRequirements !== undefined) {
+      try {
+          masteryRequirements = parseMasteryRequirements(rest.masteryRequirements);
+      } catch {
+          return { success: false, error: "Invalid mastery requirements." };
+      }
+  }
+
   if (rest.playerId && targetWar.mapType === WarMapType.STANDARD && targetNodeNumber !== null) {
       const existingPlayerFights = await prisma.warFight.findMany({
           where: {
@@ -466,6 +478,7 @@ export const updateWarFight = withActionContext('updateWarFight', async (updated
       playerId: rest.playerId,
       death: rest.death,
       notes: rest.notes,
+      masteryRequirements,
       prefightChampions: prefightUpdates ? {
           deleteMany: {}, 
           create: prefightUpdates.map(p => ({
@@ -496,6 +509,7 @@ export const updateWarFight = withActionContext('updateWarFight', async (updated
                 playerId: rest.playerId,
                 death: rest.death ?? 0,
                 notes: rest.notes,
+                masteryRequirements,
                 prefightChampions: prefightUpdates ? {
                     create: prefightUpdates.map(p => ({
                         championId: p.championId,
@@ -525,6 +539,7 @@ export const updateWarFight = withActionContext('updateWarFight', async (updated
                     playerId: rest.playerId,
                     death: rest.death ?? 0,
                     notes: rest.notes,
+                    masteryRequirements,
                     prefightChampions: prefightUpdates ? {
                         create: prefightUpdates.map(p => ({
                             championId: p.championId,

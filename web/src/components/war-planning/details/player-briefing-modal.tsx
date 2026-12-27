@@ -11,6 +11,7 @@ import type { War } from "@prisma/client";
 import type { ExtraChampion } from "../hooks/use-war-planning";
 import type { MatchVideo } from "@/lib/data/my-war";
 import { briefingTeam, fightRoute, type Matchup } from "@/lib/war-briefing";
+import { useWarMasteries } from "../mastery-context";
 import { WarBriefing } from "../my-war/briefing";
 import { WarRouteArt } from "../my-war/summary";
 import styles from "../my-war/briefing.module.css";
@@ -82,6 +83,7 @@ export const PlayerBriefingModal = ({
     const { toast } = useToast();
     const { getPlayerColor } = usePlayerColor();
     const [isDownloading, setIsDownloading] = useState(false);
+    const checkMasteries = useWarMasteries();
 
     const playerFights = useMemo(() => {
         if (!player) return [];
@@ -170,7 +172,7 @@ export const PlayerBriefingModal = ({
     const fights = playerFights.map(f => ({
         id: f.id, battlegroup: f.battlegroup, node: f.node.nodeNumber,
         route: fightRoute(f.node.nodeNumber, war.mapType),
-        attacker: f.attacker, defender: f.defender, notes: f.notes,
+        attacker: f.attacker, defender: f.defender, notes: f.notes, masteryRequirements: f.masteryRequirements,
         modifiers: getActiveModifiers(f.node.allocations, war),
         prefights: (f.prefightChampions ?? []).map(pf => ({
             name: pf.name, provider: pf.player?.ingameName ?? null,
@@ -245,6 +247,7 @@ export const PlayerBriefingModal = ({
                 </div>
                 <div className={styles.scroller}>
                     <WarBriefing planner fights={fights} team={assignedChampions} prefights={tasks} roster={player.roster}
+                        masteryCheck={checkMasteries(player.id)}
                         videos={videos} conflicts={conflicts} teamLimit={war.mapType === "BIG_THING" ? 2 : 3}
                         onRemoveExtra={isReadOnly ? undefined : onRemoveExtra}>
                         {!isReadOnly && onAddExtra && (

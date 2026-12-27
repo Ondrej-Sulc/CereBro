@@ -65,6 +65,16 @@ it("returns a bodyless private 304 only for a matching authorized representation
   expect(await changed.json()).toMatchObject([{ death: 1 }]);
 });
 
+it("refreshes mastery rules on the next poll and normalizes legacy fights", async () => {
+  const first = await read();
+  expect(await first.json()).toMatchObject([{ masteryRequirements: [] }]);
+  const masteryRequirements = [{ id: "recoil", rank: 0, mode: "disabled" }];
+  mocks.db.warFight.findMany.mockResolvedValue([{ ...fight, masteryRequirements }]);
+  const changed = await read(first.headers.get("etag")!);
+  expect(changed.status).toBe(200);
+  expect(await changed.json()).toMatchObject([{ masteryRequirements }]);
+});
+
 it("rechecks recording visibility and alliance membership before considering the validator", async () => {
   const tag = (await read()).headers.get("etag")!;
   mocks.actor.mockResolvedValue({ ...viewer, id: "teammate" });

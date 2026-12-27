@@ -909,6 +909,7 @@ model WarFight {
   contribution      Int?
   attemptRevision   Int             @default(0)
   notes             String?
+  masteryRequirements Json?
   prefightChampions FightPrefight[]
   attacker          Champion?       @relation("AttackerRelation", fields: [attackerId], references: [id])
   defender          Champion?       @relation("DefenderRelation", fields: [defenderId], references: [id])

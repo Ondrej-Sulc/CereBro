@@ -9,6 +9,8 @@ import { getChampionImageUrlOrPlaceholder } from '@/lib/championHelper';
 import { ExtraChampion } from "../hooks/use-war-planning";
 import { Champion, ChampionImages } from "@/types/champion";
 import { usePlayerColor } from "../player-color-context";
+import { useWarMasteries } from "../mastery-context";
+import { MasteryBadge } from "../mastery-check";
 import { getChampionClassColors } from "@/lib/championClassHelper";
 import { getPathInfo } from "@cerebro/core/data/war-planning/path-logic";
 
@@ -124,6 +126,7 @@ export const PlayerListContent = ({
     return stats;
   }, [currentFights, extraChampions, currentBattlegroup, champions]);
 
+  const checkMasteries = useWarMasteries();
   const sortedPlayers = useMemo(() => {
       return [...players]
         .filter(p => p.battlegroup === currentBattlegroup)
@@ -198,6 +201,7 @@ export const PlayerListContent = ({
                 <span className={styles.route}>
                   {fights > 0 && <span><Swords size={13}/>{fights}</span>}
                   {prefights > 0 && <span title="Prefights"><Zap size={12}/>{prefights}</span>}
+                  <MasteryBadge check={checkMasteries(player.id)} />
                   <span>{route}</span>
                 </span>
                 {count > 0 && (

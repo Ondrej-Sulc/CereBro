@@ -5,6 +5,7 @@ import logger from "@/lib/logger";
 import { getFromCache } from '@/lib/cache';
 import { getUserPlayerWithAlliance } from '@/lib/auth-helpers';
 import { withRouteContext } from "@/lib/with-request-context";
+import { readMasteryRequirements } from "@/lib/masteries/war";
 import { getFightRecordings, canViewFightRecording } from '@cerebro/core/domain/war-recordings';
 
 // Polls need portraits and tactics, not the catalog's ability and resistance trees.
@@ -95,6 +96,7 @@ export const GET = withRouteContext(async (request) => {
 
         return {
             ...fight,
+            masteryRequirements: readMasteryRequirements(f.masteryRequirements),
             videoId: videos[0]?.id || null,
             videoIds: videos.map(video => video.id),
             type: "attack",

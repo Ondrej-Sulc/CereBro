@@ -16,6 +16,13 @@ const txFake = vi.hoisted(() => ({
 
 const prismaFake = vi.hoisted(() => ({
   $transaction: vi.fn(),
+  warFight: {
+    findUnique: vi.fn(),
+    findFirst: vi.fn(),
+    create: vi.fn(),
+    update: vi.fn(),
+  },
+  warNode: { findUnique: vi.fn() },
   war: {
     findUnique: vi.fn(),
     update: vi.fn(),
@@ -62,7 +69,59 @@ vi.mock("@cerebro/core/config", () => ({ config: { BOT_TOKEN: "test-token" } }))
 vi.mock("@cerebro/core/services/mapImageService", () => ({ MapImageService: vi.fn() }));
 vi.mock("next/cache", () => cacheFake);
 
-import { createWar, removeExtraChampion, removeWarBan, updateWarStatus } from "./actions";
+import { createWar, removeExtraChampion, removeWarBan, updateWarFight, updateWarStatus } from "./actions";
+
+describe("fight mastery requirements", () => {
+  const war = { id: "w", allianceId: "a", alliance: { id: "a" }, warNumber: 1 };
+  const fight = { id: "f", war, node: { nodeNumber: 1 }, attemptCount: 1 };
+  const masteryRequirements = [
+    { id: "willpower", mode: "required", rank: 2 },
+    { id: "recoil", mode: "disabled", rank: 0 },
+  ];
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    authHelpersFake.getUserPlayerWithAlliance.mockResolvedValue({ allianceId: "a" });
+    permissionsFake.canPlanAllianceWar.mockReturnValue(true);
+    prismaFake.warFight.findUnique.mockResolvedValue(fight);
+    prismaFake.warFight.findFirst.mockResolvedValue(null);
+    prismaFake.warNode.findUnique.mockResolvedValue(fight.node);
+    prismaFake.war.findUnique.mockResolvedValue(war);
+  });
+
+  it("distinguishes replacing rules, editing only notes and explicitly clearing", async () => {
+    await updateWarFight({ id: "f", masteryRequirements });
+    await updateWarFight({ id: "f", notes: "Wait" });
+    await updateWarFight({ id: "f", masteryRequirements: [] });
+    expect(prismaFake.warFight.update.mock.calls.map(([args]) => args.data.masteryRequirements))
+      .toEqual([masteryRequirements, undefined, []]);
+  });
+
+  it.each([null, 1])("saves rules on a newly assigned node in war %s", async warNumber => {
+    prismaFake.war.findUnique.mockResolvedValue({ ...war, warNumber });
+    const result = await updateWarFight({ warId: war.id, nodeId: 7, battlegroup: 1, masteryRequirements });
+    expect(result.success).toBe(true);
+    expect(prismaFake.warFight.create.mock.calls[0][0].data.masteryRequirements).toEqual(masteryRequirements);
+  });
+
+  it("rejects malformed or out-of-range rules before writing any changes", async () => {
+    for (const invalid of [null, 1, [{ id: "recoil", mode: "required", rank: 4 }]]) {
+      expect(await updateWarFight({ id: "f", masteryRequirements: invalid, notes: "Wait" }))
+        .toEqual({ success: false, error: "Invalid mastery requirements." });
+    }
+    expect(prismaFake.warFight.update).not.toHaveBeenCalled();
+  });
+
+  it("does not allow unrelated alliances, non-planners or secondary attempts", async () => {
+    permissionsFake.canPlanAllianceWar.mockReturnValueOnce(false);
+    expect((await updateWarFight({ id: "f", masteryRequirements })).success).toBe(false);
+    authHelpersFake.getUserPlayerWithAlliance.mockResolvedValueOnce({ allianceId: "other" });
+    expect((await updateWarFight({ id: "f", masteryRequirements })).success).toBe(false);
+    prismaFake.warFight.findUnique.mockResolvedValueOnce({ ...fight, attemptOfId: "main" });
+    expect((await updateWarFight({ id: "f", masteryRequirements })).success).toBe(false);
+    expect(prismaFake.warFight.update).not.toHaveBeenCalled();
+  });
+});
 
 function buildCreateWarForm(overrides: {
   season?: string;

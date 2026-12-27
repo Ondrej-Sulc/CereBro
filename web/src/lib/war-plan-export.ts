@@ -1,6 +1,7 @@
 import { War, WarDefensePlan, WarMapType } from "@prisma/client";
 import { FightWithNode, PlacementWithNode, PlayerWithRoster } from "@cerebro/core/data/war-planning/types";
 import { getPathInfo, getPathLabel } from "@cerebro/core/data/war-planning/path-logic";
+import { describeRule } from "./masteries/war";
 
 // ─── Shared helpers ───────────────────────────────────────────────────────────
 
@@ -44,6 +45,7 @@ export function exportBattlegroupText(
     if (label) extras.push(`[${label}]`);
     const prefights = fight.prefightChampions?.map(pf => pf.name) ?? [];
     if (prefights.length > 0) extras.push(`🔮 Pf: ${prefights.join(", ")}`);
+    if (fight.masteryRequirements?.length) extras.push("Masteries · " + fight.masteryRequirements.map(describeRule).join(", "));
     if (fight.notes) extras.push(`📝 "${fight.notes}"`);
 
     const tail = extras.length > 0 ? `  ${extras.join("  ")}` : "";
@@ -133,6 +135,7 @@ export function exportBattlegroupMarkdown(
         const extras: string[] = [];
         const prefights = fight.prefightChampions?.map(pf => pf.name) ?? [];
         if (prefights.length > 0) extras.push(`🔮 Pf: ${prefights.map(mdCell).join(", ")}`);
+        if (fight.masteryRequirements?.length) extras.push("Masteries · " + fight.masteryRequirements.map(describeRule).join(", "));
         if (fight.notes) extras.push(`📝 *${mdCell(fight.notes)}*`);
         lines.push(`| ${node} | ${path} | ${player} | ${matchup} | ${extras.join(" · ")} |`);
       }
@@ -172,6 +175,7 @@ export function exportBattlegroupMarkdown(
       const extras: string[] = [];
       const prefights = fight.prefightChampions?.map(pf => pf.name) ?? [];
       if (prefights.length > 0) extras.push(`🔮 Pf: ${prefights.map(mdCell).join(", ")}`);
+      if (fight.masteryRequirements?.length) extras.push("Masteries · " + fight.masteryRequirements.map(describeRule).join(", "));
       if (fight.notes) extras.push(`📝 *${mdCell(fight.notes)}*`);
       lines.push(`| ${node} | ${label} | ${player} | ${matchup} | ${extras.join(" · ")} |`);
     }
@@ -249,6 +253,7 @@ export function exportPlayerText(
         lines.push(`  🔮 Prefight:  ${pfStrs.join(", ")}`);
       }
 
+      if (fight.masteryRequirements?.length) lines.push("  Masteries · " + fight.masteryRequirements.map(describeRule).join(", "));
       if (fight.notes) lines.push(`  📝 Notes:     ${fight.notes}`);
     }
     lines.push("");
@@ -343,6 +348,7 @@ export function exportPlayerMarkdown(
         lines.push(`🔮 Prefight: ${pfStrs.join(", ")}`);
       }
 
+      if (fight.masteryRequirements?.length) lines.push("Masteries · " + fight.masteryRequirements.map(describeRule).join(", "));
       if (fight.notes) lines.push(`📝 Notes: *${mdCell(fight.notes)}*`);
       lines.push("");
     }

@@ -1,0 +1,32 @@
+.badge, .advice, .rules small { --tone: #b6c8e1; }
+.badge[data-tone=match], .advice[data-tone=match], .rules small[data-tone=match] { --tone: #7be8bd; }
+.badge[data-tone=warning], .advice[data-tone=warning], .rules small[data-tone=warning] { --tone: #ffcb82; }
+.badge {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: 4px;
+  color: var(--tone);
+  font-size: 12px;
+  font-weight: 600;
+}
+.badge svg { flex: none; color: inherit; }
+.advice {
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--tone) 25%, #172338);
+  background: color-mix(in srgb, var(--tone) 5%, #081224);
+  color: #c4d2e7;
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.advice strong, .rules li { display: flex; align-items: center; gap: 8px; }
+.advice strong { font-size: 14px; color: var(--tone); }
+.advice svg { flex: none; }
+.advice p, .advice p span, .advice a { display: block; margin-top: 4px; }
+.advice a { color: #addbff; font-weight: 600; padding-block: 4px; }
+.rules { display: grid; gap: 6px; margin-block: 12px; }
+.rules li { font-size: 13px; font-weight: 550; color: #e0e7ff; }
+.rules small { color: var(--tone); font-size: 12px; margin-left: auto; white-space: nowrap; }
+.icon { flex: none; width: 19px; height: 19px; mask: center / contain no-repeat; background: #b5c3ff; }

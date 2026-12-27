@@ -6,6 +6,12 @@ import { z } from "zod";
 const prefight = z.object({
   championId: z.number(), playerId: z.string().nullable(), provider: z.string().nullable(),
 });
+const masteryRequirements = z.array(z.object({
+  id: z.string().min(1),
+  rank: z.number().int().nonnegative(),
+  mode: z.enum(["required", "recommended", "disabled"]),
+}).refine(rule => rule.mode === "disabled" ? rule.rank === 0 : rule.rank > 0));
+
 export const briefingSchema = z.object({
   season: z.number(), warNumber: z.number().nullable(), tier: z.number(),
   enemy: z.string().nullable(), mapType: z.enum(["STANDARD", "BIG_THING"]),
@@ -13,6 +19,7 @@ export const briefingSchema = z.object({
     id: z.string(), nodeId: z.number(), node: z.number(),
     attackerId: z.number().nullable(), defenderId: z.number().nullable(),
     notes: z.string().nullable(), prefights: z.array(prefight),
+    masteryRequirements: masteryRequirements.optional(),
   })),
   tasks: z.array(z.object({ championId: z.number(), node: z.number(), target: z.string().nullable() })),
   extras: z.array(z.number()),
@@ -23,6 +30,7 @@ type Assignment = {
   id: string; battlegroup: number; playerId: string | null; player: { ingameName: string } | null;
   nodeId: number; node: { nodeNumber: number }; notes: string | null;
   attackerId: number | null; defenderId: number | null;
+  masteryRequirements?: unknown;
   prefightChampions: { playerId: string | null; player: { ingameName: string } | null; championId: number }[];
 };
 
@@ -53,9 +61,13 @@ export function buildBriefings(war: BriefingSource, bg: number) {
       championId: p.championId, playerId: p.playerId, provider: p.player?.ingameName ?? null,
     })).sort((a, b) => a.championId - b.championId);
     if (f.playerId) {
+      // Prisma returns JSON. Copy only the rules, never the player's current setup.
+      const rules = masteryRequirements.parse(f.masteryRequirements ?? []);
       plan(f.playerId).fights.push({
         id: f.id, nodeId: f.nodeId, node, attackerId: f.attackerId, defenderId: f.defenderId,
         notes: f.notes?.trim() || null, prefights,
+        // Keep pre-mastery fingerprints stable for assignments without rules.
+        ...(rules.length ? { masteryRequirements: rules } : {}),
       });
     }
     for (const p of prefights) {
