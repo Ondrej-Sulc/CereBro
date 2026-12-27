@@ -1,6 +1,7 @@
 import type { ProfileRosterEntry } from "@/app/profile/roster/types";
 import data from "@cerebro/core/data/team-ratings/ratings.json";
 import type { Ranks } from "./settings";
+import { roundPrestigeToGameDisplay } from "../mcoc-prestige";
 export { classList, type Ranks } from "./settings";
 
 type Tier = { stats: Record<number, number[]>; tags: string[] };
@@ -24,6 +25,7 @@ export type Candidate = {
   hp: number | null;
   attack: number | null;
   missingTier: boolean;
+  rawSolo: number;
   solo: number;
 };
 
@@ -40,7 +42,7 @@ const boosts = [
   [21, 24, 18],
 ];
 // The leaderboard excludes masteries and boosts. Never substitute a roster screenshot's
-// powerRating for prestige. Only the optional comparison supplies Collective ranks.
+// powerRating for the signature-adjusted rating.
 export function candidates(rows: ProfileRosterEntry[], prestige: Ratings, ranks: Ranks = {}) {
   const pool: Candidate[] = [];
   const seen = new Set<string>();
@@ -63,8 +65,10 @@ export function candidates(rows: ProfileRosterEntry[], prestige: Ratings, ranks:
       baseAtk = hasStats ? base(stats[1]) : 0;
     const hp = hasStats ? Math.ceil((baseHp * (100 + healthBoost)) / 100) : null,
       attack = hasStats ? Math.ceil((baseAtk * (100 + attackBoost)) / 100) : null;
-    // Prestige already includes signature and ascension. Add only the modeled class delta.
-    const classBonus = (hp ?? 0) + (attack ?? 0) - baseHp - baseAtk;
+    // Estimate the signature-adjusted split from this rank's health/attack mix.
+    // Both sides of the ratio already include ascension, as does the input rating.
+    const rawSolo = hp != null && attack != null
+      ? solo * ((hp + attack) / (baseHp + baseAtk)) : solo;
     pool.push({
       entry,
       tier,
@@ -72,7 +76,8 @@ export function candidates(rows: ProfileRosterEntry[], prestige: Ratings, ranks:
       missingTier: !hero,
       hp,
       attack,
-      solo: solo + classBonus,
+      rawSolo,
+      solo: roundPrestigeToGameDisplay(rawSolo),
     });
   }
   return pool.sort((a, b) => b.solo - a.solo || a.tier.localeCompare(b.tier));

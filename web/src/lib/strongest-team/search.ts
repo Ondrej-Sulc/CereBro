@@ -1,4 +1,5 @@
 import { bonus, rules, type Candidate } from "./model";
+import { roundPrestigeToGameDisplay } from "../mcoc-prestige";
 
 export type PickMode = "lock" | "exclude";
 export type Picks = Record<string, PickMode>;
@@ -9,6 +10,7 @@ export type Lineup = {
   unknownGains: boolean[];
   solo: number;
   total: number;
+  rounding: number;
   active: Activation[];
 };
 export type Result = { teams: Lineup[]; count: number; poolSize: number; baseline: Lineup | null };
@@ -136,12 +138,18 @@ export function* search(pool: Candidate[], locked: number, size: number): Genera
         }
       }
     }
-    const total = solo + totalGain;
+    let total = solo;
+    for (let i = 0; i < size; i++) {
+      const member = pool[indices[i]];
+      gains[i] = roundPrestigeToGameDisplay(member.rawSolo + gains[i]) - member.solo;
+      total += gains[i];
+    }
     if (teams.length < 5 || total > teams[4].total) {
       const lineup = {
         members: indices.map((i) => pool[i]),
         solo,
         total,
+        rounding: total - solo - totalGain,
         gains: gains.slice(),
         unknownGains: unknownGains.slice(),
         active: active.slice(),
@@ -199,7 +207,9 @@ export function* search(pool: Candidate[], locked: number, size: number): Genera
     }
   }
   const initial = links[size - locked];
-  let fixed = 0;
+  // Bounds use rounded solo scores and unrounded bonuses. Allow for up to
+  // five PI in each direction per member before pruning any branch.
+  let fixed = size * 10;
   for (let i = 0; i < locked; i++) {
     fixed += pool[i].solo + initial[i];
     for (let j = i + 1; j < n; j++) initial[j] += bounds[i][j];

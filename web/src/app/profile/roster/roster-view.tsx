@@ -146,6 +146,7 @@ interface RosterViewProps {
   top30Average: number;
   top30Cutoff: number;
   prestigeMap: Record<string, number>;
+  teamRatingMap?: Record<string, number>;
   catalogPrestigeByChampionId?: Record<number, number>;
   recommendations?: Recommendation[];
   sigRecommendations?: SigRecommendation[];
@@ -196,6 +197,7 @@ RosterGridList.displayName = "RosterGridList";
 
 interface ApiRosterResponse {
   prestigeMap: Record<string, number>;
+  teamRatingMap?: Record<string, number>;
   recommendations: Recommendation[];
   sigRecommendations: SigRecommendation[];
   potentialRecommendations: PotentialRecommendation[];
@@ -205,6 +207,7 @@ interface ApiRosterResponse {
 
 export function RosterView({
   variant = "roster",
+  teamRatingMap: initialTeamRatingMap,
   initialRoster, allChampions, player = null, profiles = [], top30Average: initialTop30Average, prestigeMap: initialPrestigeMap, catalogPrestigeByChampionId = {}, recommendations: initialRecommendations, sigRecommendations: initialSigRecommendations, potentialRecommendations: initialPotentialRecommendations,
   simulationTargetRank, initialSigBudget = 0, initialRankClassFilter, initialSigClassFilter,
   initialRankSagaFilter, initialSigSagaFilter, initialSigAwakenedOnly,
@@ -263,6 +266,7 @@ export function RosterView({
 
   // Data State (Client-Side Fetching)
   const [clientPrestigeMap, setPrestigeMap] = useState<Record<string, number>>(initialPrestigeMap);
+  const [clientTeamRatingMap, setTeamRatingMap] = useState(initialTeamRatingMap);
   const [clientRecommendations, setRecommendations] = useState<Recommendation[]>(initialRecommendations || []);
   const [clientSigRecommendations, setSigRecommendations] = useState<SigRecommendation[]>(initialSigRecommendations || []);
   const [clientPotentialRecommendations, setPotentialRecommendations] = useState<PotentialRecommendation[]>(initialPotentialRecommendations || []);
@@ -327,6 +331,7 @@ export function RosterView({
 
   const usePropsData = lastFetchedParams.current === currentParams || lastFetchedParams.current === null;
   const prestigeMap = usePropsData ? initialPrestigeMap : clientPrestigeMap;
+  const teamRatingMap = usePropsData ? initialTeamRatingMap : clientTeamRatingMap;
   const recommendations = usePropsData ? (initialRecommendations || []) : clientRecommendations;
   const sigRecommendations = usePropsData ? (initialSigRecommendations || []) : clientSigRecommendations;
   const potentialRecommendations = usePropsData ? (initialPotentialRecommendations || []) : clientPotentialRecommendations;
@@ -385,6 +390,7 @@ export function RosterView({
 
         const data = await res.json() as ApiRosterResponse;
         setPrestigeMap(data.prestigeMap);
+        setTeamRatingMap(data.teamRatingMap);
         setRecommendations(data.recommendations);
         setSigRecommendations(data.sigRecommendations);
         setPotentialRecommendations(data.potentialRecommendations);
@@ -766,7 +772,7 @@ export function RosterView({
       )}
 
       {personalTools && mode === "team" && player && (
-        <StrongestTeam key={player.id} roster={roster} prestige={prestigeMap} ranks={collectives.ranks}
+        <StrongestTeam key={player.id} roster={roster} prestige={teamRatingMap ?? prestigeMap} ranks={collectives.ranks}
           loading={isLoadingRecommendations && Object.keys(prestigeMap).length === 0} />
       )}
       {personalTools && mode === "coverage" && player && (

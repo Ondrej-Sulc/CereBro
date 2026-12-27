@@ -159,6 +159,7 @@ async function RosterContent({ searchParams }: { searchParams: Awaited<RosterPag
     options: insightOptions,
     insights: {
       prestigeMap,
+      teamRatingMap,
       recommendations,
       sigRecommendations,
       potentialRecommendations,
@@ -197,6 +198,7 @@ async function RosterContent({ searchParams }: { searchParams: Awaited<RosterPag
           top30Average={top30Average || player.championPrestige || 0}
           top30Cutoff={top30Cutoff}
           prestigeMap={prestigeMap}
+          teamRatingMap={teamRatingMap}
           recommendations={recommendations}
           sigRecommendations={sigRecommendations}
           potentialRecommendations={potentialRecommendations}

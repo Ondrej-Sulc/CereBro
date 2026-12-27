@@ -174,7 +174,15 @@ function baseProjection(data: McocPrestigeEndpoint[], stat: McocPrestigeStat, ga
     }
   }
 
-  return (sig: number) => {
+  return (sig: number, forTeam = false) => {
+    // Strongest Team still has class and synergy bonuses to apply. Keep the
+    // component totals here, preserving the game's endpoints for prestige.
+    if (forTeam && base != null) {
+      const unawakened = at(0)?.ratingSum;
+      if (sig === 0 && unawakened != null && unawakened > 0 && Math.abs(unawakened - base) <= 5) return unawakened;
+      if (precise && sig === 1) return low;
+      if (precise && sig === maxSig) return high;
+    }
     if (base == null || sig === 0) return base;
     if (sig === maxSig && max != null && max >= (first ?? base)) return max;
     if (first == null) return base;
@@ -224,6 +232,12 @@ export function createMcocPrestigeProjector(prestigeData: Array<McocPrestigeEndp
   }
 
   return {
+    projectTeamRating({ championId, rarity, rank, sigLevel, ascensionLevel = 0 }: McocPrestigeLookupInput) {
+      const rows = rowsByChampionTier.get(prestigeLookupKey(championId, rarity, rank)) ?? [];
+      const project = baseProjection(rows, { rarity, rank, prestige: null });
+      return (project(clampSigForRarity(sigLevel, rarity), true) ?? 0)
+        * ascensionPrestigeMultiplierForRarity(rarity, ascensionLevel);
+    },
     project({
       championId,
       rarity,
