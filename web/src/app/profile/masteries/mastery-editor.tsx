@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import {
-  ArrowLeftRight, ArrowRight, Check, ChevronDown, Copy, GitCompareArrows,
+  ArrowRight, Check, Copy, GitCompareArrows,
   Ellipsis, ListRestart, Pencil, RotateCcw, ShieldCheck, Trash2, Undo2, Users, X,
 } from "lucide-react";
 import * as Menu from "@radix-ui/react-dropdown-menu";
@@ -13,12 +13,12 @@ import { editMasteryRank, type MasteryDraft } from "@/lib/masteries/paths";
 import type { MasteryPreset } from "@/lib/masteries/types";
 import type { ImportContext } from "./mastery-import";
 import { MasteryTree, trees } from "./mastery-tree";
+import { MasteryComparison, type ComparisonSetup } from "./mastery-comparison";
 import { MasteryBudget } from "./mastery-budget";
 import { defaultName, setupFor, slots, useMasteryDrafts } from "./mastery-drafts";
 import styles from "./mastery-editor.module.css";
 
 type Ranks = MasteryPreset["ranks"];
-type Node = (typeof MASTERIES)[number];
 const points = (ranks: Ranks) => MASTERIES.reduce((sum, node) => sum + (ranks[node.id] ?? 0), 0);
 const endpoint = "/api/profile/masteries";
 
@@ -72,68 +72,6 @@ function RefundDialog({ proposal, confirm, close, focusUndo }: {
   </AlertDialog.Root>;
 }
 
-function Comparison({ base, target, presets, onCompare, close }: {
-  presets: MasteryPreset[];
-  onCompare: (id: string) => void;
-  base: MasteryPreset;
-  target: Pick<MasteryPreset, "name" | "ranks">;
-  close: () => void;
-}) {
-  const [reverse, setReverse] = useState(false);
-  const [changesOnly, setChangesOnly] = useState(true);
-  const [from, to] = reverse ? [target, base] : [base, target];
-  const known = MASTERIES.filter(node => from.ranks[node.id] != null && to.ranks[node.id] != null);
-  const missing = MASTERIES.filter(node => (from.ranks[node.id] == null) !== (to.ranks[node.id] == null));
-  const changed = known.filter(node => from.ranks[node.id] !== to.ranks[node.id]);
-  function list(nodes: readonly Node[]) {
-    return <ul>{nodes.map(({ id, name }) => {
-      const a = from.ranks[id], b = to.ranks[id];
-      const delta = a == null || b == null ? null : b - a;
-      return <li key={id} className={styles.row}>
-        {name}
-        <span className={styles.delta}>
-          {a ?? "Unknown"} <ArrowRight size={14} aria-label="to" /> {b ?? "Unknown"}
-          {!!delta && <strong data-increase={delta > 0}>{delta > 0 ? "+" : ""}{delta}</strong>}
-        </span>
-      </li>;
-    })}</ul>;
-  }
-  const picker = <label className={controls.control + " " + styles.picker}>
-    <select aria-label="Compare with" value={base.id} onChange={event => onCompare(event.target.value)}>
-      {presets.map(preset => <option key={preset.id} value={preset.id}>{preset.name}</option>)}
-    </select>
-    <ChevronDown size={16} />
-  </label>;
-  return <section className={styles.compare} aria-label="Compare setups">
-    <div className={styles.line}>
-      <h2>Compare setups</h2>
-      <button className={controls.control} onClick={close}><X size={15} /> Close</button>
-    </div>
-    <div className={styles.direction}>
-      {reverse ? <span>{target.name}</span> : picker}
-      <button className={controls.control + " " + controls.square} aria-label="Reverse comparison" onClick={() => setReverse(!reverse)}><ArrowLeftRight size={18} /></button>
-      {reverse ? picker : <span>{target.name}</span>}
-    </div>
-    <div className={styles.line}>
-      <p>{changed.length} changed · {known.length} comparable</p>
-      <label><input type="checkbox" checked={changesOnly} onChange={event => setChangesOnly(event.target.checked)} /> Changes only</label>
-    </div>
-    {changesOnly && !changed.length && <p className={styles.note}>
-      {known.length ? "All comparable ranks match." : "These setups have no recorded ranks in common."}
-    </p>}
-    {trees.map(({ name }) => {
-      const rows = (changesOnly ? changed : known).filter(node => node.tree === name);
-      return rows.length > 0 && <section key={name} data-tree={name}>
-        <h3>{name}</h3>{list(rows)}
-      </section>;
-    })}
-    {missing.length > 0 && <details>
-      <summary>Missing ranks · {missing.length}</summary>
-      {list(missing)}
-    </details>}
-  </section>;
-}
-
 function useWarnBeforeLeaving(dirty: boolean) {
   useEffect(() => {
     if (!dirty) return;
@@ -184,7 +122,8 @@ function ProfileEditor({ playerId, playerName, initialPresets, renderImport }: P
   const undoButton = useRef<HTMLButtonElement>(null);
   const rankRef = useRef<HTMLSelectElement>(null);
   const [node, setNode] = useState(MASTERIES[0]);
-  const [compareId, setCompareId] = useState("");
+  const [comparing, setComparing] = useState(false);
+  const actionsButton = useRef<HTMLButtonElement>(null);
   const [pending, setPending] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const [error, setError] = useState("");
@@ -192,7 +131,15 @@ function ProfileEditor({ playerId, playerName, initialPresets, renderImport }: P
   const focusNameOnClose = useRef(false);
   const defense = presets.find(preset => preset.isDefense);
   const freeSlot = slots.find(n => !drafts[n] && !presets.some(preset => preset.slot === n));
-  const compare = presets.find(preset => preset.id === compareId);
+  const choices: ComparisonSetup[] = [...presets];
+  for (const n of slots) {
+    const entry = drafts[n];
+    if (entry) choices.push({
+      id: "draft-" + n, slot: n, draft: true,
+      name: entry.name.trim() || defaultName(n), ranks: entry.draft.ranks,
+    });
+  }
+  const current = choices.find(choice => choice.slot === slot && !!choice.draft === dirty) ?? choices[0];
   useWarnBeforeLeaving(slots.some(n => drafts[n]?.temporary));
 
   function update(change: Partial<ReturnType<typeof setupFor>>) {
@@ -205,14 +152,12 @@ function ProfileEditor({ playerId, playerName, initialPresets, renderImport }: P
     setSlot(slot);
     write(slot);
     setRenaming(false);
-    setCompareId("");
     setError("");
   }
 
   function open(nextSlot: number) {
     setRenaming(drafts[nextSlot]?.name.trim() === "");
     setSlot(nextSlot);
-    setCompareId("");
     setNode(MASTERIES[0]);
     setError("");
   }
@@ -222,7 +167,6 @@ function ProfileEditor({ playerId, playerName, initialPresets, renderImport }: P
     else setSlot(target);
     write(target, { name: destination.name, isDefense: defense ?? destination.isDefense,
       draft: { ranks: { ...destination.draft.ranks, ...values } } });
-    setCompareId("");
     const first = MASTERIES.find(node => Object.hasOwn(values, node.id));
     if (first) setNode(first);
     return true;
@@ -232,7 +176,6 @@ function ProfileEditor({ playerId, playerName, initialPresets, renderImport }: P
     setSlot(freeSlot);
     write(freeSlot, { draft: { ranks }, isDefense: false, name: (name.trim().slice(0, 41) || defaultName(slot)) + " (copy)" });
     setRenaming(true);
-    setCompareId("");
     setError("");
     focusNameOnClose.current = true;
   }
@@ -357,12 +300,13 @@ function ProfileEditor({ playerId, playerName, initialPresets, renderImport }: P
           </button>
           {renderImport?.({ slot, presets, drafts, apply: applyImport })}
           <Menu.Root>
-            <Menu.Trigger aria-label="Setup actions" className={controls.control + " " + controls.square}>
+            <Menu.Trigger ref={actionsButton} aria-label="Setup actions" className={controls.control + " " + controls.square}>
               <Ellipsis size={20} />
             </Menu.Trigger>
             <Menu.Portal>
               <Menu.Content align="end" sideOffset={6} collisionPadding={10} className={styles.menu}
                 onCloseAutoFocus={event => {
+                  if (comparing) event.preventDefault();
                   if (focusNameOnClose.current) {
                     focusNameOnClose.current = false;
                     event.preventDefault();
@@ -375,13 +319,11 @@ function ProfileEditor({ playerId, playerName, initialPresets, renderImport }: P
                   focusNameOnClose.current = true;
                 }}><Pencil /> Rename setup</Menu.Item>
                 {saved && freeSlot && <Menu.Item onSelect={duplicate}><Copy /> Duplicate</Menu.Item>}
-                {presets.length > 0 && <Menu.Item onSelect={() => {
-                  setCompareId((presets.find(p => p.slot !== slot) ?? presets[0]).id);
-                }}><GitCompareArrows /> Compare setups</Menu.Item>}
-                {!compare && unknown.length > 0 && <Menu.Item onSelect={fillZeros}>
+                {choices.length > 1 && <Menu.Item onSelect={() => setComparing(true)}><GitCompareArrows /> Compare setups</Menu.Item>}
+                {unknown.length > 0 && <Menu.Item onSelect={fillZeros}>
                   <ListRestart /> Set unknown {node.tree} ranks to 0
                 </Menu.Item>}
-                {!compare && invested.length > 0 && <Menu.Item onSelect={resetTree}>
+                {invested.length > 0 && <Menu.Item onSelect={resetTree}>
                   <RotateCcw /> Reset {node.tree} tree
                 </Menu.Item>}
                 {dirty && <Menu.Item onSelect={discard}><Undo2 /> Discard draft</Menu.Item>}
@@ -411,15 +353,10 @@ function ProfileEditor({ playerId, playerName, initialPresets, renderImport }: P
           <p role="status" className={styles.transfer}>Saving will replace Setup {defense.slot} as your defense setup.</p>}
       </aside>
 
-      {compare
-        ? <Comparison presets={presets} onCompare={setCompareId} base={compare} target={{ name: (name.trim() || defaultName(slot)) + (dirty ? " (draft)" : ""), ranks }} close={() => setCompareId("")} />
-        : <MasteryTree key={slot} rankRef={rankRef} selected={node} select={setNode} ranks={ranks} setRank={setRank} presets={presets} />}
+      <MasteryTree key={slot} rankRef={rankRef} selected={node} select={setNode} ranks={ranks} setRank={setRank} presets={presets} />
 
       <footer className={styles.saveBar}>
-        <MasteryBudget playerId={playerId} ranks={ranks} rankRef={rankRef} onSelect={target => {
-          setCompareId("");
-          setNode(target);
-        }}>
+        <MasteryBudget playerId={playerId} ranks={ranks} rankRef={rankRef} onSelect={setNode}>
           {pending ? "Updating…" : local?.temporary ? "Unsaved · storage unavailable" : removal ? removal.refunded + (removal.refunded === 1 ? " point refunded" : " points refunded") : allocation
             ? allocation.added + (allocation.added === 1 ? " prerequisite added" : " prerequisites added")
             : dirty ? "Draft on this device" : updated ? "Saved " + updated : "Save at any time"}
@@ -430,6 +367,8 @@ function ProfileEditor({ playerId, playerName, initialPresets, renderImport }: P
         {error && <p role="alert" className={styles.error}>{error}</p>}
       </footer>
     </fieldset>
+    {comparing && <MasteryComparison setups={choices} current={current}
+      close={() => setComparing(false)} returnFocus={() => actionsButton.current?.focus()} />}
     {proposal && <RefundDialog proposal={proposal} confirm={() => setDraft(proposal)} close={() => setProposal(undefined)}
       focusUndo={() => undoButton.current?.focus({ preventScroll: true })} />}
   </div>;

@@ -41,7 +41,7 @@ async function render(initialPresets: MasteryPreset[] = [preset], playerId = "ac
     </>} />));
 }
 function button(name: string) {
-  const match = [...container.querySelectorAll("button")].find(el =>
+  const match = [...(document.querySelector('[role="dialog"]') ?? container).querySelectorAll("button")].find(el =>
     el.getAttribute("aria-label") === name || el.textContent?.trim().startsWith(name));
   if (!match) throw new Error("Missing button " + name);
   return match;
@@ -58,7 +58,7 @@ async function menuAction(name: string) {
   await act(async () => item.click());
 }
 function field(name: string) {
-  const el = container.querySelector<HTMLInputElement | HTMLSelectElement>('[aria-label="' + name + '"]');
+  const el = (document.querySelector('[role="dialog"]') ?? container).querySelector<HTMLInputElement | HTMLSelectElement>('[aria-label="' + name + '"]');
   if (!el) throw new Error("Missing field " + name);
   return el;
 }
@@ -190,14 +190,22 @@ it("duplicates a preset independently and compares changes both ways", async () 
   await click("Courage · 0/3");
   await edit("Courage rank", "");
   await menuAction("Compare setups");
-  await edit("Compare with", preset.id);
-  expect(container.textContent).toContain("1 changed · 2 comparable");
-  expect(container.textContent).toContain("+1");
-  expect(container.textContent).toContain("Missing ranks · 1");
-  expect(container.textContent).not.toContain("Pierce");
+  const dialog = document.querySelector('[role="dialog"]')!;
+  expect(field("From setup").value).toBe(preset.id);
+  expect(field("To setup").value).toBe("draft-2");
+  expect(button("Changes").textContent).toBe("Changes 1");
+  expect(button("All known").textContent).toBe("All known 2");
+  expect(button("Missing").textContent).toBe("Missing 1");
+  expect(dialog.textContent).toContain("+1");
+  expect(dialog.textContent).not.toContain("Pierce");
   await click("Reverse comparison");
-  expect(container.textContent).toContain("-1");
-  await click("Close");
+  expect(dialog.textContent).toContain("-1");
+  await click("All known");
+  expect(dialog.textContent).toContain("Pierce");
+  await click("Missing");
+  expect(dialog.textContent).toContain("Courage");
+  expect([...dialog.querySelectorAll("td")].map(cell => cell.textContent)).toEqual(["—", "0", ""]);
+  await click("Close comparison");
   const ranks = { strength: 2, pierce: 2 };
   const copy = { ...preset, slot: 2, id: "p2", name: "Defense build", ranks };
   vi.mocked(fetch).mockResolvedValueOnce(Response.json({ preset: copy, presets: [preset, copy] }));
@@ -554,4 +562,39 @@ it("allocates a full path from the stepper, supports undo and saves all added po
   await click("Save setup");
   expect(request().body.ranks).toEqual(ranks);
   expect(container.querySelector('[aria-label="Undo path allocation"]')).toBeNull();
+});
+
+it("lets either side change independently without editing the selected setup", async () => {
+  const second = { ...preset, slot: 2, id: "p2", name: "Normal", ranks: { strength: 4 } };
+  const third = { ...preset, slot: 3, id: "p3", name: "Defense", ranks: { strength: 4 } };
+  await render([preset, second, third]);
+  await menuAction("Compare setups");
+  const dialog = document.querySelector('[role="dialog"]')!;
+  expect(dialog.textContent).toContain("-3");
+  await edit("To setup", third.id);
+  expect(dialog.textContent).toContain("match");
+  expect(dialog.textContent).not.toContain("Missing");
+  await edit("From setup", preset.id);
+  expect(dialog.textContent).toContain("+3");
+  await edit("From setup", third.id);
+  expect(field("To setup").value).toBe(preset.id);
+  expect(dialog.textContent).toContain("-3");
+  await click("Close comparison");
+  expect(field("Strength rank").value).toBe("1");
+  expect(button("Save setup").disabled).toBe(true);
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it("compares the open draft against its own saved ranks first", async () => {
+  const second = { ...preset, slot: 2, id: "p2", name: "Defense" };
+  await render([preset, second]);
+  await click("Setup 2");
+  await click("Increase Strength");
+  await menuAction("Compare setups");
+  expect(field("From setup").value).toBe(second.id);
+  expect(field("To setup").value).toBe("draft-2");
+  await click("Close comparison");
+  expect(field("Strength rank").value).toBe("2");
+  expect(button("Save setup").disabled).toBe(false);
+  expect(fetch).not.toHaveBeenCalled();
 });
