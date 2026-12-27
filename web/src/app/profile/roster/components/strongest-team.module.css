@@ -40,6 +40,11 @@
   display: block;
   font-size: 12px;
 }
+.root .notice {
+  color: #fed598;
+  line-height: 1.5;
+  margin-bottom: 8px;
+}
 .headline,
 .hint,
 .baseline,

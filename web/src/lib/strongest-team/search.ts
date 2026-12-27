@@ -2,10 +2,11 @@ import { bonus, rules, type Candidate } from "./model";
 
 export type PickMode = "lock" | "exclude";
 export type Picks = Record<string, PickMode>;
-export type Activation = { name: string; owner: Candidate; partner: Candidate; gain: number };
+export type Activation = { name: string; owner: Candidate; partner: Candidate; gain: number; partial: boolean };
 export type Lineup = {
   members: Candidate[];
   gains: number[];
+  unknownGains: boolean[];
   solo: number;
   total: number;
   active: Activation[];
@@ -31,7 +32,7 @@ export function shortlist(sorted: Candidate[], picks: Picks, size = 5) {
 // Precompute every qualifying owner/partner edge once. Multiple partners may
 // trigger the same row, and unique rows also share an activation across owners.
 function* edges(pool: Candidate[], size: number) {
-  type Edge = { key: number; name: string; owner: number; partner: number; gains: number[] };
+  type Edge = { key: number; name: string; owner: number; partner: number; gains: number[]; unknown: boolean[] };
   const index = new Map(pool.map((c, i) => [c.tier, i]));
   const pairs = pool.map(() => new Array<Edge[] | undefined>(pool.length));
   const keys = new Map<string, number>();
@@ -47,8 +48,11 @@ function* edges(pool: Candidate[], size: number) {
       yield 0;
       work = 0;
     }
-    const gains = pool.map((c) => bonus(c, rule));
-    if (!gains.some(Boolean)) continue;
+    const amounts = pool.map((c) => bonus(c, rule));
+    if (amounts.every((v) => v === 0)) continue;
+    // Rank by the known portion only. A missing recipient can still enable the entire rule.
+    const gains = amounts.map((v) => v ?? 0);
+    const unknown = amounts.map((v) => v == null);
     const best = gains
       .map((_, i) => i)
       .filter((i) => gains[i] > 0)
@@ -77,6 +81,7 @@ function* edges(pool: Candidate[], size: number) {
             owner,
             partner,
             gains,
+            unknown,
           });
         }
     }
@@ -96,10 +101,12 @@ export function* search(pool: Candidate[], locked: number, size: number): Genera
   for (let k = 1; k <= size - locked; k++) count = (count * (n - locked - k + 1)) / k;
   let scored = 0;
   const gains = new Array<number>(size);
+  const unknownGains = new Array<boolean>(size);
   const active: Activation[] = [];
   function score() {
     scored++;
     gains.fill(0);
+    unknownGains.fill(false);
     active.length = 0;
     let solo = 0,
       totalGain = 0;
@@ -113,14 +120,19 @@ export function* search(pool: Candidate[], locked: number, size: number): Genera
           if (seen[edge.key] === scored) continue;
           seen[edge.key] = scored;
           let gain = 0;
+          let partial = false;
           for (let pos = 0; pos < size; pos++) {
+            if (edge.unknown[indices[pos]]) {
+              partial = true;
+              unknownGains[pos] = true;
+            }
             const value = edge.gains[indices[pos]];
             gains[pos] += value;
             gain += value;
           }
           totalGain += gain;
-          if (gain)
-            active.push({ name: edge.name, owner: pool[edge.owner], partner: pool[edge.partner], gain });
+          if (gain || partial)
+            active.push({ name: edge.name, owner: pool[edge.owner], partner: pool[edge.partner], gain, partial });
         }
       }
     }
@@ -131,6 +143,7 @@ export function* search(pool: Candidate[], locked: number, size: number): Genera
         solo,
         total,
         gains: gains.slice(),
+        unknownGains: unknownGains.slice(),
         active: active.slice(),
       };
       teams.push(lineup);

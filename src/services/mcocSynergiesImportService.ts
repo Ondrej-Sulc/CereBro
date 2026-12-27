@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { auditTeamLinks } from '../domain/team-rating-coverage';
 import { Prisma, PrismaClient } from '@prisma/client';
 
 const strings = z.array(z.string().min(1));
@@ -79,6 +80,7 @@ export function prepareMcocSynergiesImport(input: McocSynergiesFile, champions: 
       linkedSynergies: linkedIds.size, ownerChampions: owners.size, memberLinks: members.length,
       unmatchedTiers: [...unknownTiers].sort(), filteredTemplateTiers: [...filteredTiers].sort(),
       unsupportedGroupedRequirements: groupedIds,
+      teamRatingWarnings: auditTeamLinks(data),
       canWrite: owners.size > 0 && groupedIds.length === 0,
     },
   };

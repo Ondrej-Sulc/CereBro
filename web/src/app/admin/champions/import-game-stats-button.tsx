@@ -170,6 +170,7 @@ function ImportResultsDialog({
           <ResultList title="Blocked Matches" items={[...report.ambiguous, ...report.conflicts]} />
           <ResultList title="Game IDs Set" items={report.gameIdsToSet} />
           <ResultList title="Name Mismatches" items={report.nameMismatches} />
+          <ResultList title="Strongest Team rating coverage" items={report.teamRatingWarnings} />
         </div>
       </DialogContent>
     </Dialog>

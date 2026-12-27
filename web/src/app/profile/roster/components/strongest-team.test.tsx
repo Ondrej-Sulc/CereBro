@@ -142,6 +142,15 @@ it("keeps lineup locks when adjusting, disabling and resetting collective ranks"
     expect(host.querySelector('[aria-label^="Unlock sentinel"]')).toBeTruthy();
     await click(button("Clear locks"));
     expect(host.querySelectorAll('[aria-label^="Lock "]')).toHaveLength(5);
+    const ids = ["wolverine_weaponx", "sabretooth"];
+    const partial = roster.map((entry, i) => i >= ids.length ? entry : {
+      ...entry, id: ids[i], champion: { ...entry.champion, gameId: ids[i], name: ids[i] },
+    });
+    await act(async () => root.render(<RosterTools roster={partial} {...profile} />));
+    await act(async () => { vi.runOnlyPendingTimers(); });
+    expect(host.textContent).toContain("Bonus PI for wolverine_weaponx");
+    expect(host.textContent).toContain("known synergy PI");
+    expect(host.querySelectorAll('[aria-label^="Lock "]')).toHaveLength(5);
   } finally {
     await act(async () => root.unmount());
     host.remove();

@@ -160,8 +160,37 @@ describe("Strongest team", () => {
     expect(restricted.pool[0].entry.id).toBe("patriot7");
     expect(restricted.pool.some((c) => c.entry.id === "sentinel7")).toBe(false);
   });
+  it("retains a missing owner and partner, crediting only recipients with rating components", () => {
+    for (const [first, second] of [["wolverine_weaponx", "sabretooth"], ["wolverine_weaponx", "frankencastle"], ["isophyne", "gladiator"]]) {
+      const pool = candidates([row(first, 51000), row(second, 48000)], {}, {}, {});
+      const team = solve(pool, 2).teams[0];
+      expect(team).toMatchObject({ solo: 99000, unknownGains: [true, false] });
+      expect(team.gains[1]).toBeGreaterThan(0);
+      expect(team.total).toBe(99000 + team.gains[1]);
+      expect(team.active.some(a => a.partial)).toBe(true);
+    }
+  });
+  it("keeps an active rule even if its only recipient has unknown components", () => {
+    const team = solve(candidates([row("isophyne", 45000), row("imperiosa", 42000)], {}, {}, {}), 2).teams[0];
+    expect(team.active).toContainEqual(expect.objectContaining({ partial: true, gain: 0 }));
+    expect(team.unknownGains).toEqual([true, false]);
+  });
+  it("retains recorded or prestige-only builds when the catalog lags", () => {
+    const pool = candidates([row("unmapped", 12000), row("isophyne", 0), row("unused", 50000, 4, 0, 5)],
+      { isophyne7: 11000 }, { TECH: 17 }, {});
+    expect(pool).toMatchObject([
+      { missingTier: true, solo: 12000, source: "roster", hp: null },
+      { missingTier: false, solo: 11000, source: "estimated", attack: null },
+    ]);
+  });
+  it("includes the corrected Hercules and supplemental Platinumpool components", () => {
+    const pool = candidates([row("hercules", 50000), row("hercules", 40000, 5, 0, 6),
+      row("deadpool_platinum", 30000), row("deadpool_platinum", 20000, 5, 0, 6)], {}, {}, {});
+    expect(pool).toMatchObject([{ hp: 11152, attack: 13805 }, { hp: 6109, attack: 7532 },
+      { hp: 13554, attack: 10485 }, { hp: 7423, attack: 5721 }]);
+  });
   it("allows manual ratings and skips unsupported or unowned builds", () => {
-    const rows = [row("kingpin", 0), row("unmapped", 12000), { ...row("sentinel", 55000), isUnowned: true }];
+    const rows = [row("kingpin", 0), row("unmapped", 0), { ...row("sentinel", 55000), isUnowned: true }];
     expect(candidates(rows, { kingpin7: 30000 }, {}, {})).toMatchObject([
       { source: "estimated", solo: 30000 },
     ]);

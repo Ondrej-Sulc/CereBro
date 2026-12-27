@@ -1,4 +1,5 @@
 import { PrismaClient } from '@prisma/client';
+import { auditTeamRatings } from '../domain/team-rating-coverage';
 import { normalizeChampionName } from '../utils/championHelper';
 
 export type ChampionRecord = {
@@ -72,6 +73,7 @@ export type McocGameStatsImportReport = {
   conflicts: string[];
   gameIdsToSet: string[];
   nameMismatches: string[];
+  teamRatingWarnings: string[];
   prestigeDeltas: Record<string, number>;
   canWrite: boolean;
   written?: {
@@ -253,7 +255,8 @@ function countRows(data: GameStatsFile) {
 
 function summarizeReport(
   data: GameStatsFile,
-  matches: Map<string, MatchResult>
+  matches: Map<string, MatchResult>,
+  catalog: Parameters<typeof auditTeamRatings>[0]
 ): McocGameStatsImportReport {
   const counts = countRows(data);
   const methodCounts = new Map<string, number>();
@@ -319,6 +322,7 @@ function summarizeReport(
     conflicts,
     gameIdsToSet,
     nameMismatches,
+    teamRatingWarnings: auditTeamRatings(catalog, data),
     prestigeDeltas: Object.fromEntries([...prestigeDeltas.entries()].sort((a, b) => a[0] - b[0])),
     canWrite: ambiguous.length === 0 && conflicts.length === 0,
   };
@@ -457,7 +461,7 @@ export async function importMcocGameStats(
   options: { write?: boolean } = {}
 ): Promise<McocGameStatsImportReport> {
   const champions = await prisma.champion.findMany({
-    select: { id: true, name: true, shortName: true, gameId: true },
+    select: { id: true, name: true, shortName: true, gameId: true, isPlayable: true, obtainable: true },
   });
   const indexes = buildIndexes(champions);
   const matches = new Map<string, MatchResult>();
@@ -466,7 +470,7 @@ export async function importMcocGameStats(
     matches.set(champion.gameId, matchChampion(champion, indexes));
   }
 
-  const report = summarizeReport(data, matches);
+  const report = summarizeReport(data, matches, champions);
 
   if (!options.write) return report;
 

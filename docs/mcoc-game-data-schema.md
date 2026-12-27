@@ -300,6 +300,39 @@ model GameGlossaryTerm {
 
 Description `glossary` nodes reference `GameGlossaryTerm.id`.
 
+## Strongest Team ratings
+
+The stats and synergy import reports include non-blocking `teamRatingWarnings`.
+Review these during each game update. Stats checks flag missing tiers, missing ranks
+and incoming components that differ from the shipped file. Synergy checks compare
+active owner and partner lists. A changed game hash also requires a rebuild because
+the synergy snapshot references modifiers stored separately in the game bundle.
+
+Use the matching game bundle, synergy export, protobuf schema and extraction tools
+(`parse_bcg.py` and `mcoc_protobuf.py`). Export a catalog JSON with `champions`
+(id, gameId, isPlayable, obtainable) and `stats` (championId, tierId, rarity, rank,
+level, healthRating, attackRating) from the reviewed catalog.
+
+```sh
+python -B scripts/export-team-ratings.py --tools <tools-dir> --schema <schema.json> --bcg <bundle.bin> --synergies <synergies.json> --catalog <catalog.json> --out <temporary.json>
+node scripts/build-team-ratings.mjs <temporary.json>
+node scripts/build-team-ratings.mjs <temporary.json> --check
+```
+
+Review the diff in `src/data/team-ratings/ratings.json`. Check mode fails on drift
+and lists incomplete ranks. Keep tier identities, tags and links even when rank
+components are absent. An unknown bonus is excluded from the estimate and flagged
+on the affected lineup. Never infer the split from a player's solo PI.
+
+The optional Platinumpool data in `scripts/team-rating-supplements.json` stores
+[unascended base rating, health fraction, max level] from [AuntM.ai](https://www.auntm.ai/champions/deadpool_platinum/).
+Round base times health fraction to obtain the health component and assign the
+remainder to attack. This reproduced both components for 1,921 comparison builds.
+Checked all 11 ranks against [MCOC Vault](https://www.mcocvault.com/champions/deadpool_platinum)
+and the prestige catalog. At 6★ R4 and 7★ R2 the unrounded source was five PI
+higher at signatures 0 and 1, with matching displayed values and signature 200.
+These supplements apply only to the optimizer. Captured components take precedence.
+
 ## Implementation Order
 
 1. Add canonical `mcoc_game_stats.json` exporter in the extraction project.
