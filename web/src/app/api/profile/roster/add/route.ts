@@ -1,4 +1,7 @@
 import { prisma } from "@/lib/prisma";
+import { isChampionObtainableAs } from "@/lib/champion-obtainable";
+import { getMaxRank } from "@/lib/championHelper";
+import { maxSigForRarity } from "@/lib/mcoc-prestige";
 import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
@@ -122,10 +125,16 @@ export const POST = withRouteContext(async (req: Request) => {
       effectivePlayerId = data.targetPlayerId;
     }
 
-    const champion = await prisma.champion.findUnique({ where: { id: data.championId }, select: { gameId: true, isPlayable: true } });
+    const champion = await prisma.champion.findUnique({ where: { id: data.championId }, select: { gameId: true, isPlayable: true, obtainable: true } });
     if (!champion) return NextResponse.json({ error: "Champion not found" }, { status: 404 });
     if (!champion.isPlayable) {
       return NextResponse.json({ error: "Only playable champions can be added to a roster" }, { status: 400 });
+    }
+    if (champion.obtainable.length && !isChampionObtainableAs(champion, data.stars)) {
+      return NextResponse.json({ error: "Champion unavailable at this rarity" }, { status: 400 });
+    }
+    if (data.rank > getMaxRank(data.stars) || data.sigLevel > maxSigForRarity(data.stars)) {
+      return NextResponse.json({ error: "Rank or signature exceeds this rarity's limit" }, { status: 400 });
     }
     const maxLevel = getChampionAscension(champion.gameId, data.stars)?.maxLevel ?? null;
     let newRoster;

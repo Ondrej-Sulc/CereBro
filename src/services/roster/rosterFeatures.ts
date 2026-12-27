@@ -97,16 +97,23 @@ export class RosterFeatureService {
   }
 
   public async identifyClass(rawImage: Buffer, rawOpts: RawImageOptions, cell: GridCell): Promise<ChampionClass | undefined> {
+    const { x, y, width, height } = cell.bounds;
+    return this.identifyClassInRegion(rawImage, rawOpts, {
+      x: Math.round(x + width * CONFIG.CLASS_ICON_RATIO.x),
+      y: Math.round(y + height * CONFIG.CLASS_ICON_RATIO.y),
+      width: Math.round(width * CONFIG.CLASS_ICON_RATIO.width),
+      height: Math.round(height * CONFIG.CLASS_ICON_RATIO.height),
+    }, cell);
+  }
+
+  public async identifyClassInRegion(
+    rawImage: Buffer, rawOpts: RawImageOptions, region: GridCell['bounds'], cell?: GridCell
+  ): Promise<ChampionClass | undefined> {
     try {
       await this.iconsReady;
-      const { x, y, width, height } = cell.bounds;
+      const { x: left, y: top, width: w, height: h } = region;
       const imgW = rawOpts.raw.width;
       const imgH = rawOpts.raw.height;
-
-      const left = Math.round(x + (width * CONFIG.CLASS_ICON_RATIO.x));
-      const top = Math.round(y + (height * CONFIG.CLASS_ICON_RATIO.y));
-      const w = Math.round(width * CONFIG.CLASS_ICON_RATIO.width);
-      const h = Math.round(height * CONFIG.CLASS_ICON_RATIO.height);
       
       if (left < 0 || top < 0 || left + w > imgW || top + h > imgH) {
             return undefined;
@@ -157,10 +164,9 @@ export class RosterFeatureService {
         }
       }
 
-      cell.debugInfo = {
+      if (cell) cell.debugInfo = {
         ...cell.debugInfo,
         classHue: avgHue.toFixed(1),
-        // @ts-ignore
         classMatch: { bestMatch, minHueDiff: minHueDiff.toFixed(1) }
       };
 

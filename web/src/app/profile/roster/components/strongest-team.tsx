@@ -25,6 +25,7 @@ import {
   classRanks,
   collectivePoints,
   estimateRank,
+  recruitProgress,
   type Candidate,
   type Ratings,
 } from "@/lib/strongest-team/model";
@@ -50,6 +51,47 @@ function Portrait({ c, large = false }: { c: Candidate; large?: boolean }) {
       height={large ? 200 : 44}
       unoptimized
     />
+  );
+}
+
+function RecruitCollective({ roster }: { roster: ProfileRosterEntry[] }) {
+  const { families, count, total, classPointsPerRecruit } = useMemo(() => recruitProgress(roster), [roster]);
+  return (
+    <details className={s.recruits}>
+      <summary>
+        Recruit Collective
+        <span>{count}/{total} owned</span>
+        <ChevronDown />
+      </summary>
+      <table aria-label="Recruit ownership by class">
+        <thead>
+          <tr>
+            <th scope="col">2★ Recruits</th>
+            {classList.map((cls) => (
+              <th scope="col" key={cls}>
+                <Image src={CLASS_ICONS[cls]} width={18} height={18} alt={cls[0] + cls.slice(1).toLowerCase()} />
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {families.map(({ name, classes }) => (
+            <tr key={name}>
+              <th scope="row">{name}</th>
+              {classList.map((cls) => (
+                <td key={cls} aria-label={classes.includes(cls) ? "Owned" : "Missing"}>
+                  {classes.includes(cls) ? <Check /> : "–"}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p>
+        Each recruit adds {classPointsPerRecruit} points to its class above. The limited-time Recruit Collective
+        also required Service Records from Recruit Tower, so its rank can’t be calculated from your roster alone.
+      </p>
+    </details>
   );
 }
 
@@ -224,6 +266,7 @@ export default function StrongestTeam({
                 );
               })}
             </div>
+            <RecruitCollective roster={roster} />
           </div>
           {saveError && <p className={s.saveError} role="alert">{saveError}</p>}
           <div className={s.bottom}>

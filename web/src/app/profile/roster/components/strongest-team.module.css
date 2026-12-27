@@ -27,6 +27,7 @@
 }
 .root button:focus-visible,
 .root summary:focus-visible,
+.recruits summary:focus-visible,
 .sheet button:focus-visible,
 .sheet select:focus-visible {
   outline: 2px solid #aebeff;
@@ -486,6 +487,53 @@
 }
 .bonuses[aria-checked="false"] + .classes {
   opacity: .58;
+}
+.recruits {
+  margin-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.recruits summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  cursor: pointer;
+  font-weight: 600;
+}
+.recruits summary::-webkit-details-marker {
+  display: none;
+}
+.recruits summary span {
+  margin-left: auto;
+  color: var(--accent);
+  font-size: 13px;
+}
+.recruits[open] summary svg {
+  transform: rotate(180deg);
+}
+.recruits table {
+  width: 100%;
+  table-layout: fixed;
+  font-size: 13px;
+  color: var(--quiet);
+  text-align: center;
+  margin-bottom: 10px;
+}
+.recruits th:first-child {
+  text-align: left;
+  width: 102px;
+  font-weight: 500;
+  padding-block: 6px;
+}
+.recruits tbody th {
+  color: #edf4ff;
+}
+.recruits tr {
+  border-bottom: 1px solid var(--line);
+}
+.recruits table :is(img, svg) {
+  margin: auto;
+  color: var(--mint);
 }
 .sheet .row .reset {
   margin-left: auto;

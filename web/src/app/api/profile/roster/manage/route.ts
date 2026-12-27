@@ -1,3 +1,5 @@
+import { getMaxRank } from "@/lib/championHelper";
+import { maxSigForRarity } from "@/lib/mcoc-prestige";
 import { prisma } from "@/lib/prisma";
 import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
@@ -50,6 +52,10 @@ export const PUT = withRouteContext(async (req: Request) => {
       player.allianceId === rosterEntry.player.allianceId;
     if (!isOwner && !player.isBotAdmin && !isOfficerSameAlliance) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
+    }
+
+    if ((rank !== undefined && rank > getMaxRank(rosterEntry.stars)) || (sigLevel !== undefined && sigLevel > maxSigForRarity(rosterEntry.stars))) {
+      return NextResponse.json({ error: "Rank or signature exceeds this rarity's limit" }, { status: 400 });
     }
 
     if (!isOwner) {

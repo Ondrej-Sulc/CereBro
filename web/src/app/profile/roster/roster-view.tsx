@@ -38,7 +38,7 @@ import { PrestigeChartModal } from "./components/modals/prestige-chart-modal";
 import { useDeepMemo } from "@/hooks/use-deep-memo";
 import { switchProfile } from "../actions";
 import { reportClientError } from "@/lib/observability/client";
-import { loadRosterAddDefaults, normalizeRosterAddDefaults, saveRosterAddDefaults } from "@/lib/roster-add-defaults";
+import { loadRosterAddDefaults, normalizeRosterAddDefaults, rosterBuildForSelection, saveRosterAddDefaults } from "@/lib/roster-add-defaults";
 import { createRosterFilterIndex, filterRosterWithFacets } from "@/lib/roster-filtering";
 import type { RosterEffectOption, ProtectionOption } from "@/lib/roster-kit-options";
 import type { EffectForm, EffectDirection } from "@cerebro/core/domain/ability-source";
@@ -521,15 +521,18 @@ export function RosterView({
 
   const handleOpenAddChampion = () => {
     const defaults = loadRosterAddDefaults(newChampion);
-    setNewChampion(current => ({ ...current, ...defaults }));
+    setNewChampion(current => current.championId === null ? { ...current, ...defaults } : current);
     setIsAddingChampion(true);
   };
 
   const handleNewChampionChange = (next: typeof newChampion) => {
-    const defaults = normalizeRosterAddDefaults(next);
-    const identityChanged = next.championId !== newChampion.championId || defaults.stars !== newChampion.stars;
+    const selectionChanged = next.championId !== newChampion.championId;
+    const defaults = selectionChanged
+      ? rosterBuildForSelection({ ...loadRosterAddDefaults(next), sigLevel: next.sigLevel }, playableChampions.find(c => c.id === next.championId))
+      : normalizeRosterAddDefaults(next);
+    const identityChanged = selectionChanged || defaults.stars !== newChampion.stars;
     setNewChampion({ ...next, ...defaults, ...normalizeRosterAscensionState(identityChanged ? {} : next) });
-    if (defaults.stars !== newChampion.stars || defaults.rank !== newChampion.rank) {
+    if (!selectionChanged && (defaults.stars !== newChampion.stars || defaults.rank !== newChampion.rank)) {
       saveRosterAddDefaults(defaults);
     }
   };

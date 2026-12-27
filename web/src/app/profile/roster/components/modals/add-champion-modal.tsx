@@ -9,7 +9,7 @@ import { getChampionClassColors } from "@/lib/championClassHelper";
 import { cn } from "@/lib/utils";
 import Image from "next/image";
 import { maxSigForRarity } from "@/lib/mcoc-prestige";
-import { normalizeRosterAddDefaults, ROSTER_ADD_STARS } from "@/lib/roster-add-defaults";
+import { normalizeRosterAddDefaults, rosterStarChoices } from "@/lib/roster-add-defaults";
 import { RosterAscensionControl } from "@/components/roster-ascension-control";
 
 interface NewChampionFormData {
@@ -33,6 +33,7 @@ interface AddChampionModalProps {
 
 export function AddChampionModal({ open, onOpenChange, allChampions, onAdd, newChampion, onNewChampionChange }: AddChampionModalProps) {
     const selectedChampion = allChampions.find(c => c.id === newChampion.championId);
+    const starChoices = rosterStarChoices(selectedChampion);
     const classColors = selectedChampion ? getChampionClassColors(selectedChampion.class) : null;
     const heroUrl = selectedChampion ? getChampionImageUrl(selectedChampion.images, 'full', 'hero') : null;
 
@@ -129,11 +130,11 @@ export function AddChampionModal({ open, onOpenChange, allChampions, onAdd, newC
                     {/* Controls */}
                     <div className="px-4 pb-4 space-y-4">
                         {/* Stars & Rank */}
-                        <div className="grid grid-cols-2 gap-4">
+                        <div className={cn("grid gap-4", starChoices.length <= 4 && "grid-cols-2")}>
                             <div className="space-y-1.5">
                                 <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest">Stars</p>
                                 <div className="flex gap-1">
-                                    {ROSTER_ADD_STARS.map(s => (
+                                    {starChoices.map(s => (
                                         <button
                                             key={s}
                                             onClick={() => handleStarChange(s)}

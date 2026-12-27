@@ -13,6 +13,7 @@ export interface ChampionGridCell {
   championName?: string;
   champion?: ChampionData;
   powerRating?: string;
+  ratingBounds?: Vertex[];
   isAwakened?: boolean;
   isAscended?: boolean;
   ascensionLevel?: number;

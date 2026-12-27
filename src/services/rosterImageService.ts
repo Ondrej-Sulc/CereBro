@@ -88,7 +88,9 @@ export class RosterImageService {
 
     // 3. Pre-fetch Champions for detected classes
     const detectedClasses = new Set(grid.map(c => c.class).filter(c => c !== undefined));
-    await Promise.all(Array.from(detectedClasses).map(c => this.championService.getChampionsByClass(c!)));
+    await Promise.all(Array.from(detectedClasses).map(c => this.championService.getChampionsByClass(
+      c!, grid.some(cell => cell.class === c && cell.stars === 2)
+    )));
 
     const t5 = performance.now(); // Champion Fetch done
 
@@ -124,7 +126,10 @@ export class RosterImageService {
         }
 
         if (cell.stars && cell.rank && cell.powerRating) {
-            const key = `${cell.stars}-${cell.rank}`;
+            // Prestige is measured at max level. A freshly pulled 2-star
+            // recruit can sit below its rank's minimum until leveled up.
+            const floorRank = cell.stars === 2 ? cell.rank - 1 : cell.rank;
+            const key = `${cell.stars}-${floorRank}`;
             const minPrestige = prestigeThresholds.get(key);
             // If the detected PI is significantly lower than the minimum possible base prestige, it's likely a parsing error (e.g. 7* detected as 4*)
             if (minPrestige && cell.powerRating < (minPrestige * PRESTIGE_TOLERANCE)) {

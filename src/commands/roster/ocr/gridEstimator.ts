@@ -1,5 +1,4 @@
 import sharp from "sharp";
-import { prisma } from "../../../services/prismaService";
 import { ChampionGridCell, OcrResult } from "./types";
 import { mergeOcrResults } from "./ocrProcessing";
 import logger from "../../../services/loggerService";
@@ -190,6 +189,7 @@ export async function estimateGrid(
       ],
       championName: champ.name,
       powerRating: champ.rating,
+      ratingBounds: champ.ratingBounds,
     };
 
     const grid: ChampionGridCell[][] = [[singleCell]];
@@ -336,21 +336,12 @@ export async function estimateGrid(
         );
       grid[bestCell.r][bestCell.c].championName = champ.name;
       grid[bestCell.r][bestCell.c].powerRating = champ.rating;
+      grid[bestCell.r][bestCell.c].ratingBounds = champ.ratingBounds;
     } else {
       if (debugMode)
         logger.warn(
           `[DEBUG] Could not find a grid cell for champion '${champ.name}'.`
         );
-    }
-  }
-
-  const allChampions = await prisma.champion.findMany();
-
-  for (let r = 0; r < grid.length; r++) {
-    for (let c = 0; c < grid[r].length; c++) {
-      const cell = grid[r][c];
-      if (cell.championName) {
-      }
     }
   }
 

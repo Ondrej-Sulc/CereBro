@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem, DropdownMenuCheckboxItem, DropdownMenuLabel, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
+import { rosterRarityOptions } from "@/lib/roster-add-defaults";
 import type { ChampionClass } from "@prisma/client";
 import type { RosterSortField, SortDirection } from "../types";
 import type { EffectForm, EffectDirection } from "@cerebro/core/domain/ability-source";
@@ -166,8 +167,10 @@ export function RosterFilters(props: SharedRosterFiltersProps) {
         </div>
       </div>
 
-      <div className="flex items-center gap-2 sm:hidden">
-        <ChoiceGroup label="Rarity" options={[7, 6, 5].map(value => ({ value, label: `${value}★` }))} values={p.filterStars} onChange={p.onFilterStarsChange} counts={p.facetCounts?.stars} compact />
+      <div className="flex flex-wrap items-center gap-2 sm:hidden">
+        <div className="w-full [&>div>button]:flex-1">
+          <ChoiceGroup label="Rarity" options={rosterRarityOptions} values={p.filterStars} onChange={p.onFilterStarsChange} counts={p.facetCounts?.stars} compact />
+        </div>
         <MobileClassFilter values={p.filterClasses} onChange={p.onFilterClassesChange} counts={p.facetCounts?.classes} />
         <MoreFiltersButton expanded={expanded} panelId={`${panelId}-mobile`} count={advancedCount} onToggle={() => setExpanded(!expanded)} compact buttonRef={mobileFilterButton} />
       </div>
@@ -191,7 +194,7 @@ export function RosterFilters(props: SharedRosterFiltersProps) {
       </div>}
 
       <div className="hidden flex-wrap items-center gap-x-4 gap-y-2 sm:flex">
-        <div className="flex items-center gap-2"><span className="hidden text-[11px] text-slate-500 xl:inline">Rarity</span><ChoiceGroup label="Rarity" options={[7, 6, 5].map(value => ({ value, label: `${value}★` }))} values={p.filterStars} onChange={p.onFilterStarsChange} counts={p.facetCounts?.stars} dense />
+        <div className="flex items-center gap-2"><span className="hidden text-[11px] text-slate-500 xl:inline">Rarity</span><ChoiceGroup label="Rarity" options={rosterRarityOptions} values={p.filterStars} onChange={p.onFilterStarsChange} counts={p.facetCounts?.stars} dense />
           {p.catalogEligibility && <AscensionEligibilityFilter value={p.ascensionEligible} onChange={p.onAscensionEligibleChange} />}
         </div>
         <ClassChoices values={p.filterClasses} onChange={p.onFilterClassesChange} counts={p.facetCounts?.classes} inline />
