@@ -103,7 +103,7 @@ function RankEditor({ node, rank, review, canTap, set, rankRef, requirement, pre
       {rank !== scanned && <button onClick={() => set(scanned)}>Restore</button>}
       {rank != null && <button onClick={() => set(undefined)}>Skip</button>}
     </div> : <RankEffects node={node} rank={rank} />}
-    {!review && <MasteryUnlocks key={id} node={node} presets={presets} />}
+    {!review && <MasteryUnlocks key={id} node={node} rank={rank} presets={presets} />}
   </section>;
 }
 

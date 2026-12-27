@@ -197,12 +197,12 @@
   grid-auto-columns: minmax(0, 1fr);
   gap: 16px;
   margin-top: 12px;
-  color: #c1cfe3;
-  font-size: 14px;
+  color: #d3def0;
+  font-size: 15px;
   line-height: 1.5;
 }
 .effects div + div { border-left: 1px solid var(--line); padding-left: 16px; }
-.effects dt { color: var(--muted); font-size: 12px; font-weight: 650; margin-bottom: 2px; }
+.effects dt { color: #afc1dc; font-size: 13px; font-weight: 600; margin-bottom: 4px; }
 .effects div + div dt { color: var(--accent); }
 .effects strong { font-weight: 700; color: #76e3c2; }
 .effects strong[data-cost=true] { color: #ffcd92; }

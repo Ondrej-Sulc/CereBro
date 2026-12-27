@@ -103,8 +103,8 @@ it("separates rank benefits from costs and leaves fixed conditions unhighlighted
 it("previews the unlock path without changing the draft and resets it on selection", async () => {
   await act(async () => root.render(<Tree initial={{}} />));
   await tap("Double Edge");
-  expect(host.querySelector("summary")?.textContent).toContain("2 Carbonadium Cores");
-  expect(host.querySelector("summary img")?.getAttribute("src")).toBe("/masteries/resources/carbonadium.webp");
+  expect(host.querySelector("ol li:last-child")?.textContent).toContain("2 Carbonadium Cores");
+  expect(host.querySelector("summary")?.textContent).toContain("3 Stony Cores + 3 Carbonadium Cores");
   await act(async () => host.querySelector("summary")!.click());
   const target = host.querySelector<HTMLSelectElement>('[aria-label="Target unlock rank"]')!;
   await act(async () => {
@@ -115,13 +115,31 @@ it("previews the unlock path without changing the draft and resets it on selecti
   expect(plan.textContent).toContain("Summoner level 22");
   expect(plan.textContent).toContain("15 points in earlier Offense masteries");
   expect(plan.textContent).toContain("3 Stony Cores + 5 Carbonadium Cores");
-  expect([...plan.querySelectorAll("strong img")].slice(-2).map(img => img.getAttribute("src"))).toEqual([
+  expect([...plan.querySelectorAll('[aria-live="polite"] img')].map(img => img.getAttribute("src"))).toEqual([
     "/masteries/resources/stony.webp", "/masteries/resources/carbonadium.webp",
   ]);
   await tap("Strength");
   expect(host.querySelector("details")!.open).toBe(false);
   expect(host.querySelector("summary")?.textContent).toContain("No unlock fee");
   expect(host.querySelector("summary img")).toBeNull();
+  expect(edit).not.toHaveBeenCalled();
+});
+
+it("estimates the equipped rank by default and lets players preview a cheaper rank independently", async () => {
+  await act(async () => root.render(<Tree initial={{ "deep-wounds": 5 }} />));
+  await tap("Deep Wounds");
+  const plan = host.querySelector("details")!;
+  const target = plan.querySelector<HTMLSelectElement>('[aria-label="Target unlock rank"]')!;
+  expect(target.value).toBe("5");
+  expect(plan.querySelector("summary")?.textContent).toContain("7 Carbonadium Cores + 10 Stony Cores");
+  expect(plan.querySelector("details")!.open).toBe(false);
+  await act(async () => {
+    target.value = "1";
+    target.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  expect(plan.querySelector("summary")?.textContent).toContain("3 Carbonadium Cores + 2 Stony Cores");
+  expect(plan.querySelectorAll("li")).toHaveLength(2);
+  expect(host.querySelector<HTMLSelectElement>('[aria-label="Deep Wounds rank"]')!.value).toBe("5");
   expect(edit).not.toHaveBeenCalled();
 });
 

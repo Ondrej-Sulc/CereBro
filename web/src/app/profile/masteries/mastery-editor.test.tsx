@@ -315,7 +315,8 @@ it("only credits the other setup's permanent unlocks when requested", async () =
   await act(async () => plan.querySelector("summary")!.click());
   expect(plan.textContent).toContain("4 Carbonadium Cores + 4 Stony Cores");
   await act(async () => plan.querySelector<HTMLInputElement>("input")!.click());
-  expect(plan.textContent).toContain("Still needed1 Carbonadium Core + 2 Stony Cores");
+  expect(plan.textContent).toContain("Still needed");
+  expect(plan.querySelector('[aria-live="polite"]')?.textContent).toBe("1 Carbonadium Core + 2 Stony Cores");
   expect(plan.querySelectorAll('[data-muted="true"]')).toHaveLength(2);
   expect(fetch).not.toHaveBeenCalled();
 });
