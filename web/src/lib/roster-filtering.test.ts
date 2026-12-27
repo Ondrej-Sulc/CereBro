@@ -230,6 +230,15 @@ describe("contextual roster facets", () => {
     expect(filterRosterWithFacets(index, { ...filters, minResistancePotency: 90 }).counts.immunities.Bleed).toBe(1);
   });
 
+  it("counts both owned and missing class variants at two stars", () => {
+    const first = champion(1, { obtainable: ["2"] });
+    const second = champion(2, { obtainable: ["2"] });
+    const index = createRosterFilterIndex([owned(first, 2, 3, 0)], [first, second]);
+    const result = filterRosterWithFacets(index, { ...defaults, stars: [2] });
+    expect(result.entries.map(entry => entry.id)).toEqual(["1-2", "unowned-2-2"]);
+    expect(result.counts.stars).toEqual({ 2: 2 });
+  });
+
   it("rebuilds missing-rarity entries for each rarity alternative and retains owned progression rules", () => {
     const first = champion(1, { obtainable: ["5", "6"] });
     const second = champion(2, { obtainable: ["7"] });

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { loadRosterAddDefaults, normalizeRosterAddDefaults, saveRosterAddDefaults } from "./roster-add-defaults";
+import { loadRosterAddDefaults, normalizeRosterAddDefaults, rosterBuildForSelection, rosterStarChoices, saveRosterAddDefaults } from "./roster-add-defaults";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -26,7 +26,9 @@ describe("manual roster add defaults", () => {
     [[], { stars: 6, rank: 1 }],
     ["7R4", { stars: 6, rank: 1 }],
     [{ stars: "7", rank: "4" }, { stars: 6, rank: 1 }],
-    [{ stars: 3, rank: 99 }, { stars: 6, rank: 5 }],
+    [{ stars: 0, rank: 99 }, { stars: 6, rank: 5 }],
+    [{ stars: 3, rank: 99 }, { stars: 3, rank: 4 }],
+    [{ stars: 2, rank: 5 }, { stars: 2, rank: 3 }],
     [{ stars: 7, rank: 6 }, { stars: 7, rank: 6 }],
     [{ stars: 6, rank: 6 }, { stars: 6, rank: 5 }],
     [{ stars: 5, rank: -2 }, { stars: 5, rank: 1 }],
@@ -35,6 +37,14 @@ describe("manual roster add defaults", () => {
     [{ stars: Number.NaN, rank: Infinity }, { stars: 6, rank: 1 }],
   ])("normalizes malformed or unsupported preferences and rank limits: %j", (input, expected) => {
     expect(normalizeRosterAddDefaults(input)).toEqual(expected);
+  });
+
+  it("fits a saved high-rarity build to a recruit without changing the saved preference", () => {
+    const saved = { stars: 7, rank: 5, sigLevel: 200 };
+    const recruit = { obtainable: ["2"] };
+    expect(rosterStarChoices(recruit)).toEqual([2]);
+    expect(rosterBuildForSelection(saved, recruit)).toEqual({ stars: 2, rank: 3, sigLevel: 99 });
+    expect(rosterBuildForSelection(saved, { obtainable: ["6", "7"] })).toEqual({ stars: 7, rank: 5, sigLevel: 200 });
   });
 
   it("is safe without a browser and preserves session defaults when storage is blocked", () => {

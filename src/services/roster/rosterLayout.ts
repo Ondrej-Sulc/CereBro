@@ -99,6 +99,7 @@ export class RosterLayoutService {
       (text.boundingPoly.vertices[0]?.y ?? 0) > (metadata.height ?? 0) / 2
     );
     const footerY = footer?.boundingPoly.vertices[0]?.y ?? Infinity;
+    const rankLabels = detections.slice(1).filter(d => /^(?:Rank\b|Rank\d|R\d)/i.test(d.description ?? ''));
     const piCandidates = detections.slice(1).filter((text) => {
       const [start, , end] = text.boundingPoly.vertices;
       if (!start || !end || (end.y ?? 0) >= footerY) return false;
@@ -112,7 +113,17 @@ export class RosterLayoutService {
       if (/\d\s*[:/]\s*\d/.test(text.description ?? '')) return false;
       const cleanText = text.description?.replace(/[^\d]/g, '');
       const value = parseInt(cleanText || '0', 10);
-      return value > CONFIG.MIN_PI_VALUE;
+      if (value > CONFIG.MIN_PI_VALUE) return true;
+      // Low-rank 2-star cards can have less than 300 PI. Require their
+      // Rank line just above the number so Sig. 200 cannot become an anchor.
+      if (!/^\d{3}$/.test(text.description?.trim() ?? '') || value < 100) return false;
+      return rankLabels.some(label => {
+        const [left, , bottom] = label.boundingPoly.vertices;
+        if (!left || !bottom) return false;
+        const dx = (start.x ?? 0) - (left.x ?? 0);
+        const gap = (start.y ?? 0) - (bottom.y ?? 0);
+        return dx >= -height && dx <= 3 * height && gap >= -0.25 * height && gap <= height;
+      });
     });
 
     logger.info({ candidateCount: piCandidates.length }, "PI Candidates Found");

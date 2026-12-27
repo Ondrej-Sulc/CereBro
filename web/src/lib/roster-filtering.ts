@@ -4,6 +4,7 @@ import type { Champion } from "@/types/champion";
 import type { ProfileRosterEntry } from "@/app/profile/roster/types";
 import { getObtainableStarLevels, isChampionObtainableAs } from "./champion-obtainable";
 import { getRosterAscensionLevel } from "./roster-ascension-filter";
+import { ROSTER_ADD_STARS } from "./roster-add-defaults";
 import { prepareRosterKit, matchesPreparedRosterKitFilters, type PreparedRosterKit, type RosterKitFilters, type RosterKitLink } from "./roster-kit";
 import { matchesChampionScope, type ChampionScope } from "./champion-catalog-scope";
 import { matchesQuestGateChampionFilter, type QuestGateChampionFilter } from "./game-quests/gate-champion-filter";
@@ -190,7 +191,7 @@ export function filterRosterWithFacets<T extends FilterableRosterEntry>(index: R
   }
 
   // Changing rarity also changes which missing owned rarities produce an unowned card.
-  for (const rarity of [7, 6, 5]) {
+  for (const rarity of ROSTER_ADD_STARS) {
     const candidate = { ...filters, stars: [rarity] };
     for (const item of index.base([rarity], filters.showUnowned)) {
       if (matchesBasic(item, candidate, search) && matchesTags(item, candidate)

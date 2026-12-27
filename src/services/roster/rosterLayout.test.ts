@@ -56,6 +56,25 @@ function rankAndSignature(x: number, signature: string) {
 }
 
 describe('RosterLayoutService', () => {
+  it('accepts 2-star PI below 301 without anchoring to signature levels', async () => {
+    const image = await sharp({ create: { width: 2000, height: 922, channels: 3, background: '#222' } }).png().toBuffer();
+    const detections = [
+      detection('combined OCR text', 0, 0, 2000),
+      ...[194, 205, 270, 300].flatMap((pi, i) => [
+        detection('Rank', 167 + i * 160, 260, 38, 13),
+        detection('1', 208 + i * 160, 260, 9, 13),
+        detection('Sig.', 225 + i * 160, 260, 24, 13),
+        detection('200', 255 + i * 160, 260, 34, 13),
+        detection(String(pi), 190 + i * 160, 280, 44, 16),
+      ]),
+      detection('215', 1000, 280, 44, 16),
+    ];
+    const { grid, avgColDist } = await new RosterLayoutService().estimateGridFromBG(detections, image);
+    expect(avgColDist).toBe(160);
+    expect(grid.map(cell => cell.powerRating)).toEqual([194, 205, 270, 300]);
+    expect(grid.map(cell => cell.rank)).toEqual([1, 1, 1, 1]);
+  });
+
   it.each([true, false])('ignores background text and deck counters before measuring columns (footer visible: %s)', async footer => {
     const image = await sharp({ create: { width: 2000, height: 922, channels: 3, background: '#222' } }).png().toBuffer();
     const ratings = ['53576', '53356', '53331', '53306', '52926', '52867'];

@@ -16,7 +16,7 @@ beforeEach(() => {
   vi.resetAllMocks()
   mocks.player.mockResolvedValue({ id: "owner", allianceId: null })
   mocks.target.mockResolvedValue({ id: "target", allianceId: "alliance" })
-  mocks.champion.mockResolvedValue({ id: 1, gameId: "gwenom", isPlayable: true })
+  mocks.champion.mockResolvedValue({ id: 1, gameId: "gwenom", isPlayable: true, obtainable: ["6", "7"] })
   mocks.existing.mockResolvedValue(null)
   mocks.upsert.mockResolvedValue({ id: "roster", isAscended: true, ascensionLevel: 1, champion: { gameId: "gwenom" } })
   mocks.rule.mockReturnValue({ maxLevel: 2 })
@@ -35,10 +35,19 @@ it.each([
     expect(response.status).toBe(400)
     expect(await response.json()).toEqual({ error: "Only playable champions can be added to a roster" })
   }
-  expect(mocks.champion).toHaveBeenCalledWith({ where: { id: 1 }, select: { gameId: true, isPlayable: true } })
+  expect(mocks.champion).toHaveBeenCalledWith({ where: { id: 1 }, select: { gameId: true, isPlayable: true, obtainable: true } })
   expect(mocks.existing).not.toHaveBeenCalled()
   expect(mocks.upsert).not.toHaveBeenCalled()
   expect(mocks.rule).not.toHaveBeenCalled()
+})
+
+it("only saves a recruit at an obtainable rarity, rank and signature", async () => {
+  mocks.champion.mockResolvedValue({ gameId: "hnchpl_cos", isPlayable: true, obtainable: ["2"] })
+  for (const invalid of [{ stars: 7 }, { stars: 2, rank: 4 }, { stars: 2, sigLevel: 100 }]) {
+    expect((await POST(request(invalid))).status).toBe(400)
+  }
+  expect(mocks.upsert).not.toHaveBeenCalled()
+  expect((await POST(request({ stars: 2, rank: 3, sigLevel: 99, isAwakened: true }))).status).toBe(200)
 })
 
 it("keeps a missing champion distinct from an ineligible champion", async () => {

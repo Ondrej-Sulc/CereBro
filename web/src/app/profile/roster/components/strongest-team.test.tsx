@@ -5,6 +5,37 @@ import { it, expect, vi } from "vitest";
 import StrongestTeam from "./strongest-team";
 import type { ProfileRosterEntry } from "../types";
 
+it("shows owned and missing recruits even without a team or active class bonuses", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const host = document.createElement("div");
+  document.body.appendChild(host);
+  const root = createRoot(host);
+  const roster = [{
+    championId: 1,
+    stars: 2,
+    rank: 1,
+    champion: { gameId: "doombot_tech", class: "TECH", tags: [{ id: 641, name: "Recruit" }] },
+  }] as ProfileRosterEntry[];
+  try {
+    await act(async () => root.render(
+      <StrongestTeam roster={roster} prestige={{}} playerId="owner" initialCollectives={{ enabled: false, overrides: {} }} />,
+    ));
+    await act(async () => host.querySelector("button")!.click());
+    const table = document.querySelector<HTMLTableElement>('table[aria-label="Recruit ownership by class"]')!;
+    const summary = table.closest("details")!.querySelector("summary")!;
+    expect(summary.textContent).toContain("1/30 owned");
+    await act(async () => summary.click());
+    expect(table.querySelectorAll('td[aria-label="Missing"]')).toHaveLength(29);
+    const cell = table.querySelector<HTMLTableCellElement>('td[aria-label="Owned"]')!;
+    expect(cell.parentElement?.querySelector("th")?.textContent).toBe("Doombot");
+    expect(table.rows[0].cells[cell.cellIndex].querySelector("img")?.alt).toBe("Tech");
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+    vi.unstubAllGlobals();
+  }
+});
+
 it("keeps lineup locks when adjusting, disabling and resetting collective ranks", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const saved = (enabled: boolean, tech?: number) =>

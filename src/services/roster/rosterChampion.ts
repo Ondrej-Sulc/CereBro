@@ -9,6 +9,7 @@ import { ChampionClass, Champion } from '@prisma/client';
 import { downloadImage } from '../../commands/roster/ocr/imageUtils.js';
 import { CONFIG } from './rosterConfig.js';
 import { GridCell } from './types.js';
+import { isClassRecruit } from '../../domain/champion-recruits.js';
 
 interface ChampionPortrait {
   champion: Champion;
@@ -54,7 +55,7 @@ export class RosterChampionService {
       // Avoids Sharp overhead entirely for this step.
       const portraitHash = this.computePortraitHashJS(rawImage, imgW, imgH, left, top, w, h);
        
-      const candidates = await this.getChampionsByClass(cell.class);
+      const candidates = await this.getChampionsByClass(cell.class, cell.stars === 2);
 
       const ranked = candidates.map(candidate => ({
         candidate, distance: this.compareHashes(portraitHash, candidate.hash),
@@ -97,7 +98,7 @@ export class RosterChampionService {
     }
   }
 
-  public async getChampionsByClass(championClass: ChampionClass): Promise<ChampionPortrait[]> {
+  public async getChampionsByClass(championClass: ChampionClass, includeRecruits = false): Promise<ChampionPortrait[]> {
     let championsInDb = this.classCache.get(championClass);
     
     if (!championsInDb) {
@@ -111,6 +112,7 @@ export class RosterChampionService {
     const cachedResults: ChampionPortrait[] = [];
 
     for (const champion of championsInDb) {
+        if (!includeRecruits && isClassRecruit(champion)) continue;
         const cached = this.championCache.get(champion.name);
         if (cached) {
             cachedResults.push(cached);

@@ -1,4 +1,5 @@
 import type { ProfileRosterEntry } from "@/app/profile/roster/types";
+import { recruitFamilies } from "@cerebro/core/domain/champion-recruits";
 import data from "./ratings.json";
 import schedule from "./collectives.json";
 import { classList, type Ranks } from "./settings";
@@ -21,6 +22,26 @@ const observed: Record<number, number | null> = schedule.pointsToReach;
 const inferred: Ratings = schedule.inferred;
 const ownership: Ratings = schedule.ownership;
 const rankBonus: Record<number, number[]> = schedule.rankBonusFromRankOne;
+
+// Permanent class points already include these champions. The temporal event
+// also required Service Records, so roster ownership cannot predict its rank.
+export function recruitProgress(rows: ProfileRosterEntry[]) {
+  const owned = new Set<string>();
+  for (const { champion, stars, isUnowned } of rows) {
+    if (isUnowned || stars !== 2 || champion.isPlayable === false || !champion.gameId) continue;
+    if (champion.tags?.some((tag) => tag.name === "Recruit")) owned.add(champion.gameId);
+  }
+  const families = recruitFamilies.map(({ name, gameIds }) => ({
+    name,
+    classes: classList.filter((cls) => owned.has(gameIds[cls])),
+  }));
+  return {
+    families,
+    count: families.reduce((total, family) => total + family.classes.length, 0),
+    total: families.length * classList.length,
+    classPointsPerRecruit: ownership[2],
+  };
+}
 
 // Each champion contributes once, using the highest owned rarity across the full profile.
 export function collectivePoints(rows: ProfileRosterEntry[]) {

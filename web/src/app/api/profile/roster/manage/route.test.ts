@@ -34,6 +34,14 @@ beforeEach(() => {
   mocks.rule.mockReturnValue({ maxLevel: 2 });
 });
 
+it('rejects rank and signature edits beyond two-star limits', async () => {
+  mocks.findUnique.mockResolvedValue({ id: 'qa-roster', playerId: 'qa-player', stars: 2, champion: { gameId: 'hnchpl_cos' } });
+  for (const change of [{ rank: 4 }, { sigLevel: 100 }]) {
+    expect((await PUT(request('PUT', { id: 'qa-roster', ...change }))).status).toBe(400);
+  }
+  expect(mocks.update).not.toHaveBeenCalled();
+});
+
 describe('roster ascension writes', () => {
   it('edits a legacy ascended6-star row without clearing its observed level', async () => {
     mocks.findUnique.mockResolvedValue({ id: 'qa-roster', playerId: 'qa-player', stars: 6, isAscended: true, ascensionLevel: 1, champion: { gameId: 'hulk' }, player: { allianceId: null } });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ProfileRosterEntry } from "@/app/profile/roster/types";
-import { candidates, classRanks, collectivePoints, estimateRank, type Candidate } from "./model";
+import { candidates, classRanks, collectivePoints, estimateRank, recruitProgress, type Candidate } from "./model";
 import { search, shortlist } from "./search";
 
 function row(gameId: string, pi: number, rank = 4, ascensionLevel = 0, stars = 7, cls = "TECH") {
@@ -107,6 +107,28 @@ describe("Strongest team", () => {
     ];
     expect(collectivePoints(rows)).toEqual({ TECH: 1670 + 1870 });
     expect(collectivePoints(rows.reverse())).toEqual({ TECH: 3540 });
+  });
+  it("counts all 30 two-star recruit variants once in their permanent classes", () => {
+    const classes = ["cosmic", "tech", "mutant", "skill", "science", "mystic"];
+    const short = ["cos", "tch", "mut", "skl", "sci", "mys"];
+    const recruits = classes.flatMap((cls, i) => [
+      "antivenomoid_" + cls, "doombot_" + cls, "hnchpl_" + short[i], "sentinelbot_" + cls, "symbioid_" + short[i],
+    ].map((id) => {
+      const entry = row(id, 0, 3, 0, 2, cls.toUpperCase());
+      entry.sigLevel = 99;
+      entry.champion.tags = [{ id: 641, name: "Recruit" }];
+      return entry;
+    }));
+    const complete = [...recruits, recruits[0]];
+    expect(recruitProgress(complete)).toMatchObject({ count: 30, total: 30, classPointsPerRecruit: 10 });
+    expect(collectivePoints(complete)).toEqual({ COSMIC: 50, TECH: 50, MUTANT: 50, SKILL: 50, SCIENCE: 50, MYSTIC: 50 });
+    expect(recruitProgress([
+      { ...recruits[0], isUnowned: true },
+      { ...recruits[1], stars: 3 },
+      { ...recruits[2], champion: { ...recruits[2].champion, isPlayable: false } },
+      { ...recruits[3], champion: { ...recruits[3].champion, gameId: "doombot_superior" } },
+      recruits[4], recruits[4],
+    ])).toMatchObject({ count: 1, total: 30 });
   });
   it("labels inferred intervals and respects manual and locked ranks", () => {
     for (const [rank, target] of [

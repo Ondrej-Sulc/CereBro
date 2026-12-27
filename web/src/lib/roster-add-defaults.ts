@@ -1,7 +1,23 @@
 import { getMaxRank } from "./championHelper";
+import { getObtainableStarLevels } from "./champion-obtainable";
+import { maxSigForRarity } from "./mcoc-prestige";
 
 const STORAGE_KEY = "cerebro:roster-add-defaults";
-export const ROSTER_ADD_STARS = [4, 5, 6, 7];
+export const ROSTER_ADD_STARS = [2, 3, 4, 5, 6, 7];
+export const rosterRarityOptions = [...ROSTER_ADD_STARS].reverse().map(value => ({ value, label: `${value}★` }));
+
+export function rosterStarChoices(champion?: { obtainable: string[] }) {
+  const choices = champion?.obtainable?.length
+    ? getObtainableStarLevels(champion).filter(stars => ROSTER_ADD_STARS.includes(stars))
+    : [];
+  return choices.length ? choices : ROSTER_ADD_STARS;
+}
+
+export function rosterBuildForSelection(input: RosterAddDefaults & { sigLevel: number }, champion?: { obtainable: string[] }) {
+  const choices = rosterStarChoices(champion);
+  const stars = choices.includes(input.stars) ? input.stars : choices[choices.length - 1];
+  return { ...normalizeRosterAddDefaults({ stars, rank: input.rank }), sigLevel: Math.min(input.sigLevel, maxSigForRarity(stars)) };
+}
 
 export interface RosterAddDefaults {
   stars: number;

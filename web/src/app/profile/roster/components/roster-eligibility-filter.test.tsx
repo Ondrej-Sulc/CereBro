@@ -113,6 +113,20 @@ it("keeps the sort field and one-click reversal in sync across the split control
   expect(desktop.querySelector('button[aria-label="Reverse sort to Newest first"]')).toBeTruthy();
 });
 
+it("keeps the two-star shortcut in sync with the mobile filter sheet", async () => {
+  mobile = true;
+  await render(false, true);
+  const recruitFilter = (scope: ParentNode) => [...scope.querySelectorAll<HTMLButtonElement>('[aria-label="Rarity"] button')]
+    .find(item => item.textContent?.startsWith("2★"))!;
+  const shortcut = recruitFilter(document);
+  await click(shortcut);
+  await click(document.querySelector<HTMLButtonElement>('button[aria-controls$="-mobile"]')!);
+  const inSheet = recruitFilter(document.querySelector('[role="dialog"]')!);
+  expect(inSheet.getAttribute("aria-pressed")).toBe("true");
+  await click(inSheet);
+  expect(shortcut.getAttribute("aria-pressed")).toBe("false");
+});
+
 it("keeps the one-click ownership toggle in sync with the mobile filter sheet", async () => {
   mobile = true;
   await render(false, true);

@@ -8,7 +8,7 @@ import { downloadImage, drawDebugBoundsOnImage } from "./imageUtils";
 import { processOcrDetections } from "./ocrProcessing";
 import { estimateGrid } from "./gridEstimator";
 import { solveShortNames, isChampionAwakened } from "./championIdentifier";
-import Fuse from "fuse.js";
+import { matchRosterNames } from "./rosterNames.js";
 import { getGoogleVisionService } from "../../../services/googleVisionService.js";
 import logger from "../../../services/loggerService.js";
 import { normalizeRosterAscensionState } from "../../../domain/roster-ascension-state.js";
@@ -84,23 +84,7 @@ export async function processRosterScreenshot(
 
   // 5. Identify champions in grid
   const allChampions = await prisma.champion.findMany({ where: { isPlayable: true } });
-  const fuse = new Fuse(allChampions, {
-    keys: ["name", "shortName"],
-    includeScore: true,
-    threshold: 0.4,
-  });
-
-  for (let r = 0; r < grid.length; r++) {
-    for (let c = 0; c < grid[r].length; c++) {
-      const cell = grid[r][c];
-      if (cell.championName) {
-        const results = fuse.search(cell.championName);
-        if (results.length > 0) {
-          cell.championName = results[0].item.shortName;
-        }
-      }
-    }
-  }
+  await matchRosterNames(grid, allChampions, stars, imageBuffer);
 
   if (debugMode) {
     console.log(
@@ -110,7 +94,7 @@ export async function processRosterScreenshot(
 
   // 6. Solve ambiguous short names
   if (debugMode) logger.debug(logContext, "Solving ambiguous short names");
-  grid = await solveShortNames(grid, imageBuffer);
+  grid = await solveShortNames(grid, imageBuffer, allChampions);
   if (debugMode) logger.debug(logContext, "Short names solved");
 
   // 7. Final pass for awakened status

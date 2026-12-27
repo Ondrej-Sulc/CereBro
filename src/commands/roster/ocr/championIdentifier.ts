@@ -1,5 +1,4 @@
 import sharp from "sharp";
-import { prisma } from "../../../services/prismaService";
 import { getChampionImageUrl } from "../../../utils/championHelper";
 import { Champion, Roster } from "@prisma/client";
 import logger from "../../../services/loggerService";
@@ -22,7 +21,8 @@ import {
 
 export async function solveShortNames(
   grid: ChampionGridCell[][],
-  imageBuffer: Buffer
+  imageBuffer: Buffer,
+  allChampions: Champion[]
 ): Promise<ChampionGridCell[][]> {
   // --- Constants for tuning the image-based short name solving ---
   // The ratio of the cell height to crop from the bottom to isolate the portrait.
@@ -34,7 +34,6 @@ export async function solveShortNames(
   // The width ratio for the inner portrait hash.
   const INNER_PORTRAIT_WIDTH_RATIO = 1 - INNER_PORTRAIT_CROP_RATIO * 2;
 
-  const allChampions = await prisma.champion.findMany();
   const championsByShortName = allChampions.reduce((acc, champ) => {
     if (!acc[champ.shortName]) {
       acc[champ.shortName] = [];
