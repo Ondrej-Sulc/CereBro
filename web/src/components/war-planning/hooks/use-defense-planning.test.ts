@@ -27,6 +27,28 @@ function Probe() {
 async function render() {
   await act(async () => { KonvaRenderer.updateContainer(createElement(Probe), root, null); });
 }
+
+function trackReads() {
+  const reads: RequestInit[] = [];
+  const respond = vi.fn(async () => Response.json(rows, { headers: { ETag: '"first"' } }));
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
+    if (url.includes('/nodes?')) return Response.json(nodes);
+    reads.push(init);
+    return respond();
+  });
+  return { reads, respond, validator: () => new Headers(reads.at(-1)?.headers).get('if-none-match') };
+}
+
+async function tick(ms = 5000) {
+  await act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+}
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>(done => { resolve = done; });
+  return { promise, resolve };
+}
+
 beforeEach(() => {
   vi.useFakeTimers();
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
@@ -43,6 +65,119 @@ afterEach(async () => {
   await act(async () => { KonvaRenderer.updateContainer(null, root, null); });
   vi.useRealTimers();
   vi.unstubAllGlobals();
+});
+
+describe('defense placement polling', () => {
+  it('pauses while hidden, accepts an empty change and drops a missing validator', async () => {
+    const { reads, respond, validator } = trackReads();
+    await render();
+    expect(validator()).toBeNull();
+    vi.stubGlobal('document', { hidden: true });
+    await tick(10000);
+    expect(reads).toHaveLength(1);
+    vi.stubGlobal('document', { hidden: false });
+    respond.mockResolvedValueOnce(Response.json([]));
+    await tick();
+    expect(validator()).toBe('"first"');
+    expect(current.allPlacements).toEqual([]);
+    await tick();
+    expect(validator()).toBeNull();
+    expect(current.allPlacements).toHaveLength(10);
+  });
+
+  it('waits for a slow response, then recovers from a stalled body and ignores its late result', async () => {
+    const { reads, respond, validator } = trackReads();
+    const body = deferred<PlacementWithNode[]>();
+    const stalled = Response.json([], { headers: { ETag: '"late"' } });
+    vi.spyOn(stalled, 'json').mockReturnValue(body.promise);
+    respond.mockResolvedValueOnce(stalled);
+    await render();
+    await tick(10000);
+    expect(reads).toHaveLength(1);
+    expect(current.loadingPlacements).toBe(true);
+    await tick(10000);
+    expect(reads[0].signal?.aborted).toBe(true);
+    expect(current.loadingPlacements).toBe(false);
+    await act(async () => { body.resolve([]); });
+    expect(current.allPlacements).toHaveLength(10);
+    await tick();
+    expect(validator()).toBe('"first"');
+  });
+
+  it('rejects a previous plan lifetime even after switching back', async () => {
+    const { reads, respond, validator } = trackReads();
+    const late = deferred<Response>();
+    await render();
+    respond.mockReturnValueOnce(late.promise);
+    await tick();
+    props.planId = 'other';
+    rows = [];
+    await render();
+    expect(validator()).toBeNull();
+    expect(reads[1].signal?.aborted).toBe(true);
+    props.planId = 'big';
+    await render();
+    expect(validator()).toBeNull();
+    await act(async () => { late.resolve(Response.json([placement(1)])); });
+    expect(current.allPlacements).toEqual([]);
+  });
+
+  it('preserves a completed edit against an older read, then accepts fresh teammate edits', async () => {
+    const { respond, validator } = trackReads();
+    const late = deferred<Response>();
+    await render();
+    respond.mockReturnValueOnce(late.promise);
+    await tick();
+    await act(async () => { await current.handleSavePlacement({ id: rows[0].id, defenderId: 8 }); });
+    await act(async () => { late.resolve(Response.json(rows, { headers: { ETag: '"stale"' } })); });
+    expect(current.currentPlacements.find(p => p.nodeId === 1001)?.defenderId).toBe(8);
+    rows[0].defenderId = 9;
+    await tick();
+    expect(validator()).toBeNull();
+    expect(current.currentPlacements[0].defenderId).toBe(9);
+    await tick();
+    expect(validator()).toBe('"first"');
+  });
+
+  it('keeps pending creations local to their BG across overlapping edits, then adopts the real ID', async () => {
+    const { validator } = trackReads();
+    rows = [placement(1, 2)];
+    const saving = deferred<void>();
+    props.updatePlacement = vi.fn().mockReturnValueOnce(saving.promise);
+    await render();
+    await act(async () => { void current.handleSavePlacement({ nodeId: 1001, defenderId: 8 }); });
+    const id = current.currentPlacements[0].id;
+    expect(id).toMatch(/^temp-/);
+    await act(async () => { await current.handleSavePlacement({ id, defenderId: 9 }); });
+    expect(props.updatePlacement).toHaveBeenLastCalledWith({
+      id: undefined, planId: 'big', battlegroup: 1, nodeId: 1001, defenderId: 9,
+    });
+    rows[0].defenderId = 10;
+    await tick();
+    expect(validator()).toBeNull();
+    expect(current.currentPlacements[0]).toMatchObject({ id, defenderId: 9 });
+    expect(current.allPlacements.find(p => p.battlegroup === 2)?.defenderId).toBe(10);
+    await act(async () => { saving.resolve(); });
+    rows.push({ ...placement(1), defenderId: 9 });
+    await tick();
+    expect(validator()).toBeNull();
+    expect(current.currentPlacements.map(p => p.id)).toEqual(['bg1-node1']);
+  });
+
+  it('reloads unconditionally on a rejected save and supersedes an older poll', async () => {
+    const { reads, respond, validator } = trackReads();
+    const late = deferred<Response>();
+    props.updatePlacement = vi.fn().mockRejectedValue(new Error('Rejected'));
+    await render();
+    respond.mockReturnValueOnce(late.promise);
+    await tick();
+    await act(async () => { await current.handleSavePlacement({ nodeId: 1001, defenderId: 9 }); });
+    expect(reads[1].signal?.aborted).toBe(true);
+    expect(validator()).toBeNull();
+    await act(async () => { late.resolve(Response.json([])); });
+    expect(current.currentPlacements[0].defenderId).toBe(7);
+    expect(current.error).toContain('Rejected');
+  });
 });
 
 describe('Big Thing defense node scope', () => {
