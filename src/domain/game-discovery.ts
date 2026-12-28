@@ -15,7 +15,7 @@ export const rewardSourcesHref = (type: string, token: string) => `/rewards?${ne
 export function matchesDiscoveryQuery(text: string, query: string) {
   const normalize = (value: string) => value.normalize("NFKD").toLocaleLowerCase("en").replace(/[^a-z0-9]/g, "");
   const normalized = normalize(text);
-  return query.trim().split(/\s+/).filter(Boolean).every(term => normalized.includes(normalize(term)));
+  return query.split(/\s+/).filter(Boolean).every(term => normalized.includes(normalize(term)));
 }
 export const discoverySections: DiscoverySection[] = ["Story", "Special", "Class Tower", "Challenge Tower", "Event Tower"];
 export type PackedGameDiscovery = Omit<GameDiscovery, "nodes" | "rewards"> & {
@@ -36,9 +36,10 @@ export function packDiscovery(data: GameDiscovery): PackedGameDiscovery {
     rewards: Object.fromEntries(Object.entries(data.rewards).map(([key, reward]) => [key, { ...reward, sources: reward.sources.map(r => [locationId(r), scopeId(r.scope), r.quantity, r.minQuantity ?? null, r.maxQuantity ?? null]) }])) };
 }
 export function discoveryResults<T extends DiscoveryLocation>(rows: T[], filters: { q?: string; section?: string; scope?: string; page?: string }) {
+  const query = filters.q?.trim();
   const matched = rows.filter(row => (!filters.section || row.section === filters.section)
     && (!filters.scope || ("scope" in row && row.scope === filters.scope))
-    && matchesDiscoveryQuery(`${row.title} ${row.context}`, filters.q ?? ""));
+    && (!query || matchesDiscoveryQuery(`${row.title} ${row.context}`, query)));
   const pages = Math.max(1, Math.ceil(matched.length / 20));
   const requested = Number(filters.page);
   const page = Math.min(pages, Number.isSafeInteger(requested) && requested > 0 ? requested : 1);
