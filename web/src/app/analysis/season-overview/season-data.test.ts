@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getSeasonData } from "./season-data";
 import { clearCache } from "../../../lib/cache";
 
-const db = vi.hoisted(() => ({ warFight: { aggregate: vi.fn() }, war: { findMany: vi.fn(), groupBy: vi.fn() }, warTactic: { findMany: vi.fn() } }));
+const db = vi.hoisted(() => ({ warFight: { aggregate: vi.fn() }, war: { findMany: vi.fn() }, warTactic: { findMany: vi.fn() }, $queryRaw: vi.fn() }));
 const viewer = vi.hoisted(() => ({ getUserPlayerWithAlliance: vi.fn() }));
 vi.mock("@/lib/prisma", () => ({ prisma: db }));
 vi.mock("@/lib/auth-helpers", () => viewer);
@@ -17,7 +17,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   clearCache("", true);
   db.warFight.aggregate.mockResolvedValue({ _sum: { attemptRevision: null } });
-  db.war.groupBy.mockResolvedValue([]);
+  db.$queryRaw.mockResolvedValue([]);
   db.warTactic.findMany.mockResolvedValue([]);
   viewer.getUserPlayerWithAlliance.mockResolvedValue({ allianceId: "my-alliance" });
 });

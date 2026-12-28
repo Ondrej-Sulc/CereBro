@@ -1,6 +1,5 @@
 import { prisma } from "@/lib/prisma";
 import { getFromCache } from "@/lib/cache";
-import { getNodeTypeMultiplier } from "@cerebro/core/data/war-planning/path-logic";
 
 const BAYESIAN_PRIOR_WEIGHT = 10;
 const MIN_DIFFICULTY = 0.6;
@@ -15,7 +14,9 @@ export interface DifficultyRatings {
   defenders: Map<number, number>;
 }
 
-interface RawStat {
+interface DifficultyStat {
+  nodeNumber: number | null;
+  defenderId: number | null;
   fights: number;
   deaths: number;
 }
@@ -35,66 +36,32 @@ function bayesianSmooth(observed: number, sampleSize: number): number {
  */
 export async function getGlobalDifficulties(warTier: number): Promise<DifficultyRatings> {
   return getFromCache(`global-difficulties-tier-${warTier}`, 3600, async () => {
-    // Find alliances with enough completed wars to be trustworthy
-    const qualifiedAlliances = await prisma.war.groupBy({
-      by: ['allianceId'],
-      where: {
-        status: 'FINISHED',
-        warNumber: { not: null },
-      },
-      _count: { id: true },
-      having: {
-        id: { _count: { gte: MIN_ALLIANCE_WARS } },
-      },
-    });
+    // Qualify alliances across all tiers before selecting this tier's fights.
+    // GROUPING SETS returns independent totals per node and per defender.
+    // Retries add deaths without increasing the number of assignments.
+    const stats = await prisma.$queryRaw<DifficultyStat[]>`
+      WITH finished_wars AS (
+        SELECT id, "warTier", COUNT(*) OVER (PARTITION BY "allianceId") AS war_count
+        FROM "War"
+        WHERE status = 'FINISHED' AND "warNumber" IS NOT NULL
+      )
+      SELECT n."nodeNumber", f."defenderId",
+             COUNT(*) FILTER (WHERE f."attemptOfId" IS NULL OR f."attemptOfId" = '')::float8 AS fights,
+             COALESCE(SUM(f.death), 0)::float8 AS deaths
+      FROM finished_wars w
+      JOIN "WarFight" f ON f."warId" = w.id
+      LEFT JOIN "WarNode" n ON n.id = f."nodeId"
+      WHERE w.war_count >= ${MIN_ALLIANCE_WARS}
+        AND w."warTier" = ${warTier}
+        AND f."playerId" IS NOT NULL
+      GROUP BY GROUPING SETS ((n."nodeNumber"), (f."defenderId"))
+    `;
 
-    const qualifiedAllianceIds = qualifiedAlliances.map(a => a.allianceId);
-
-    if (qualifiedAllianceIds.length === 0) {
-      return { nodes: new Map(), defenders: new Map() };
-    }
-
-    // Fetch all fights from qualifying wars at this tier
-    const fights = await prisma.warFight.findMany({
-      where: {
-        war: {
-          status: 'FINISHED',
-          warNumber: { not: null },
-          warTier: warTier,
-          allianceId: { in: qualifiedAllianceIds },
-        },
-        player: { isNot: null },
-      },
-      select: {
-        death: true,
-        attemptOfId: true,
-        nodeId: true,
-        defenderId: true,
-        node: { select: { nodeNumber: true } },
-      },
-    });
-
-    // Aggregate node stats
-    const nodeRawStats = new Map<number, RawStat>();
-    const defenderRawStats = new Map<number, RawStat>();
-
-    for (const fight of fights) {
-      const deathValue = fight.death ?? 0;
-
-      if (fight.node) {
-        const nodeNum = fight.node.nodeNumber;
-        const stat = nodeRawStats.get(nodeNum) ?? { fights: 0, deaths: 0 };
-        if (!fight.attemptOfId) stat.fights++;
-        stat.deaths += deathValue;
-        nodeRawStats.set(nodeNum, stat);
-      }
-
-      if (fight.defenderId) {
-        const stat = defenderRawStats.get(fight.defenderId) ?? { fights: 0, deaths: 0 };
-        if (!fight.attemptOfId) stat.fights++;
-        stat.deaths += deathValue;
-        defenderRawStats.set(fight.defenderId, stat);
-      }
+    const nodeRawStats = new Map<number, DifficultyStat>();
+    const defenderRawStats = new Map<number, DifficultyStat>();
+    for (const stat of stats) {
+      if (stat.nodeNumber !== null) nodeRawStats.set(stat.nodeNumber, stat);
+      if (stat.defenderId) defenderRawStats.set(stat.defenderId, stat);
     }
 
     // Compute average death rate across all nodes
