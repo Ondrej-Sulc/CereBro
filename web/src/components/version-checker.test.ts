@@ -101,6 +101,19 @@ describe("deployment updates", () => {
     expect(reload).toHaveBeenCalledTimes(1);
   });
 
+  it("recovers on the next successful poll after a dropped request and a 503", async () => {
+    request.mockRejectedValueOnce(new TypeError("offline"))
+      .mockResolvedValueOnce(Response.json({ version: "next" }, { status: 503 }));
+    await vi.advanceTimersByTimeAsync(2 * pollMs);
+    expect(reload).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(pollMs);
+    expect(request).toHaveBeenCalledTimes(3);
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(captureDeploymentMismatchReload).toHaveBeenCalledExactlyOnceWith({
+      source: "version_checker_poll", client_version: "current", server_version: "next",
+    });
+  });
+
   it("keeps polling visible tabs even without a version header", async () => {
     request.mockResolvedValueOnce(Response.json({ version: "next" }));
     await vi.advanceTimersByTimeAsync(pollMs);
