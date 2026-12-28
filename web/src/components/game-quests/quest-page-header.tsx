@@ -8,7 +8,7 @@ import type {MenuArtwork} from "@cerebro/core/domain/game-quests/menu-art";
 import type {QuestPortrait} from "@/lib/game-quests/presentation";
 import { hierarchyLabel, type QuestMap, type QuestSummary } from "@cerebro/core/domain/game-quests";
 import { questDifficulty } from "@cerebro/core/domain/game-quests/browse";
-import { questCatalog } from "@cerebro/core/data/game-quests";
+import { questCatalog } from "@cerebro/core/data/game-quests/readers";
 import { permanentData,getBossPreview } from "@cerebro/core/data/game-quests/permanent";
 import styles from "./quest-page-header.module.css";
 import { questEncounterPortrait } from "./quest-portrait";
