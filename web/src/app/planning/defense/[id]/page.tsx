@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { Prisma } from "@prisma/client";
-import DefenseDetailsClient from "@/components/war-planning/defense-details-client";
+import DefensePlanner from "./defense-planner";
+import { encodePlannerRosters } from "@/lib/planner-rosters";
 import { updateDefensePlacement } from "../../defense-actions";
 import { getCachedChampions } from "@/lib/data/champions";
 import FormPageBackground from "@/components/FormPageBackground";
@@ -131,12 +132,12 @@ export default async function DefenseDetailsPage({ params }: DefenseDetailsPageP
   return (
     <>
       <FormPageBackground />
-      <DefenseDetailsClient
+      <DefensePlanner
         plan={plan}
         planId={id}
         updatePlacement={updateDefensePlacement}
         champions={champions}
-        players={allianceMembers}
+        players={encodePlannerRosters(allianceMembers)}
         availableTags={tags}
         latestHistorySeason={historySeasons[0] ?? null}
         isOfficer={canPlan}
