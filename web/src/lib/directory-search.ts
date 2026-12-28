@@ -197,6 +197,18 @@ export function paginate<T>(items: T[], page: number, pageSize: number) {
   return items.slice(start, start + pageSize);
 }
 
+export function sortDirectoryMatches<T>(
+  rows: readonly T[],
+  rank: (row: T) => number,
+  name: (row: T) => string,
+) {
+  const compareNames = new Intl.Collator(undefined, { sensitivity: "base" }).compare;
+  return rows
+    .map(row => ({ row, rank: rank(row) }))
+    .sort((a, b) => a.rank - b.rank || compareNames(name(a.row), name(b.row)))
+    .map(({ row }) => row);
+}
+
 export function bestTextMatchRank(query: string, values: Array<string | null | undefined>) {
   const normalizedQuery = normalizeSearchText(query);
   if (!normalizedQuery) return 0;
