@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const db = vi.hoisted(() => ({
+    $transaction: vi.fn(),
+    $queryRaw: vi.fn(),
     questEncounter: { findMany: vi.fn(), create: vi.fn() },
     champion: { findFirst: vi.fn() },
     nodeModifier: { findMany: vi.fn(), findFirst: vi.fn(), create: vi.fn() },
@@ -25,6 +27,8 @@ const links = () => db.questEncounterNode.upsert.mock.calls.map(([args]) => args
 describe("bulk quest node import", () => {
     beforeEach(() => {
         vi.resetAllMocks();
+        db.$transaction.mockImplementation(edit => edit(db));
+        db.$queryRaw.mockResolvedValue([{ id: "quest" }]);
         db.questEncounter.findMany.mockResolvedValue([
             { id: "first", sequence: 1, defender: { name: "Alpha" } },
             { id: "second", sequence: 3, defender: { name: "Alpha" } },
@@ -96,6 +100,8 @@ describe("bulk quest node import", () => {
         db.questEncounter.create.mockResolvedValue({ id: "created", defender: null });
         db.nodeModifier.findFirst.mockResolvedValue({ id: "match" });
         await run(entry(["A", "Beta"], "Unknown"), entry(["A", "B%"]), entry(["Health", "Warning"]));
+        expect(db.$transaction).toHaveBeenCalledTimes(1);
+        expect(db.$queryRaw).toHaveBeenCalledWith(expect.anything(), "quest");
         expect(db.questEncounter.create).toHaveBeenCalledWith(expect.objectContaining({
             data: { questPlanId: "quest", sequence: 4, defenderId: null, recommendedTags: [] },
         }));

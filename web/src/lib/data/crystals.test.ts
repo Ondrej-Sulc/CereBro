@@ -98,8 +98,8 @@ it("opens one complete catalog by default, with all main pools first in recommen
 it("reuses default grouping across pages and rebuilds availability at UTC midnight", async ({ onTestFinished }) => {
   vi.useFakeTimers({ toFake: ["Date"] })
   onTestFinished(() => { vi.useRealTimers() })
-  // The 2026 Banquet is included through January 4.
-  vi.setSystemTime(new Date("2027-01-04T23:59:59Z"))
+  // The 2025 Banquet is included through January 2.
+  vi.setSystemTime(new Date("2026-01-02T23:59:59Z"))
   const before = await loadCrystalCatalog({})
   const group = vi.spyOn(browseGroups, "groupCrystalEditions")
   onTestFinished(() => { group.mockRestore() })
@@ -112,9 +112,9 @@ it("reuses default grouping across pages and rebuilds availability at UTC midnig
   expect((await loadCrystalCatalog({})).rows).toEqual(before.rows)
   expect(group).toHaveBeenCalledTimes(1)
 
-  vi.setSystemTime(new Date("2027-01-05T00:00:00Z"))
+  vi.setSystemTime(new Date("2026-01-03T00:00:00Z"))
   const after = await loadCrystalCatalog({})
-  expect(after.availabilityAsOf).toBe("2027-01-05")
+  expect(after.availabilityAsOf).toBe("2026-01-03")
   const current = (data: typeof before) => data.availabilityFilters.find(filter => filter.id === "current_event")!.count
   expect(current(after)).toBeLessThan(current(before))
   expect(group).toHaveBeenCalledTimes(2)
