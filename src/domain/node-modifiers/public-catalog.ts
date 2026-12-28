@@ -1,5 +1,7 @@
 import { createHash } from "node:crypto"
 
+const modifierNameCollator = new Intl.Collator("en", { numeric: true, sensitivity: "base" })
+
 export interface PublicCuratedModifier { id: string; name: string; description: string }
 export const publicCuratedModifierSelect = { id: true, name: true, description: true } as const
 export interface GameModifierRecord {
@@ -32,12 +34,12 @@ export function browsePublicModifiers(curated: PublicCuratedModifier[], game: Ga
   const curatedRows: PublicModifierCard[] = catalog === "game" || gameOnly ? [] : curated.filter(row => !q || `${row.name} ${row.description}`.toLowerCase().includes(q)).map(row =>
     ({ id: row.id, name: row.name, text: row.description, origin: "curated", href: `/nodes/curated/${encodeURIComponent(row.id)}` }))
   const gameRows: PublicModifierCard[] = catalog === "curated" ? [] : game.filter(row => {
-    const search = [row.id, ...row.names, ...row.texts].join(" ").toLowerCase()
-    return (!q || search.includes(q)) && (!(filters.source || filters.target) || row.assignmentContexts.some(context =>
+    if (q && ![row.id, ...row.names, ...row.texts].join(" ").toLowerCase().includes(q)) return false
+    return (!(filters.source || filters.target) || row.assignmentContexts.some(context =>
       (!filters.source || context.source === filters.source) && (!filters.target || context.target === filters.target))) &&
       (!filters.binding || (filters.binding === "missing" ? row.missing : filters.binding === "complete" && !row.missing))
   }).map(row => ({ id: row.id, name: row.name, text: row.text, origin: "game", href: `/nodes/${encodeURIComponent(row.id)}`, iconKey: row.iconKey, questCount: row.questCount }))
-  const rows = [...curatedRows, ...gameRows].sort((a, b) => a.name.localeCompare(b.name, "en", { numeric: true, sensitivity: "base" }) ||
+  const rows = [...curatedRows, ...gameRows].sort((a, b) => modifierNameCollator.compare(a.name, b.name) ||
     (a.origin === b.origin ? 0 : a.origin === "curated" ? -1 : 1) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
   const pages = Math.max(1, Math.ceil(rows.length / pageSize)), requested = Number(filters.page)
   const page = Math.min(pages, Math.max(1, Number.isSafeInteger(requested) ? requested : 1))
