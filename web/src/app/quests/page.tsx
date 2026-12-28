@@ -1,7 +1,7 @@
 import { TowerDiscovery } from "@/components/game-towers/tower-discovery";
 import Link from "next/link";
 import type { Metadata } from "next";
-import { questCatalog, searchQuests } from "@cerebro/core/data/game-quests";
+import { questCatalog, searchQuests } from "@cerebro/core/data/game-quests/readers";
 import { permanentData } from "@cerebro/core/data/game-quests/permanent";
 import { getGroupMenuArtwork } from "@cerebro/core/data/game-quests/menu-art";
 import { storyActs, storyChapters } from "@cerebro/core/domain/game-quests/browse";

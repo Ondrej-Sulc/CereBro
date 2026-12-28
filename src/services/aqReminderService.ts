@@ -65,10 +65,13 @@ async function sendReminderPing(
 async function checkAqStatuses(client: Client) {
   const allStates = await getAllStates();
   const now = DateTime.utc();
+  const active: { state: AQState; allianceId: string }[] = [];
+  const allianceIds = new Set<string>();
 
   for (const state of allStates) {
     if (state.status !== "active") continue;
 
+    // Older states lack an alliance ID. Resolve it without changing the saved state.
     let allianceId = state.allianceId;
     if (!allianceId) {
       const schedule = await prisma.aQSchedule.findFirst({
@@ -81,15 +84,20 @@ async function checkAqStatuses(client: Client) {
 
     if (!allianceId) continue;
 
-    const alliance = await prisma.alliance.findUnique({
-      where: { id: allianceId },
-      include: { aqReminderSettings: true },
-    });
+    active.push({ state, allianceId });
+    allianceIds.add(allianceId);
+  }
 
-    if (!alliance) continue;
+  if (!allianceIds.size) return;
+  const settings = await prisma.aQReminderSettings.findMany({
+    where: { allianceId: { in: [...allianceIds] } },
+  });
+  const settingsByAlliance = new Map(
+    settings.map((row) => [row.allianceId, row])
+  );
 
-    const { aqReminderSettings } = alliance;
-
+  for (const { state, allianceId } of active) {
+    const aqReminderSettings = settingsByAlliance.get(allianceId);
     if (!aqReminderSettings) continue;
 
     let stateNeedsSaving = false;
@@ -175,6 +183,7 @@ export function initializeAqReminders(client: Client) {
   // Run every 5 minutes
   cron.schedule("*/5 * * * *", () => checkAqStatuses(client), {
     timezone: config.TIMEZONE,
+    noOverlap: true,
   });
   logger.info("[AQReminder] Service initialized.");
 }

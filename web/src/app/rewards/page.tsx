@@ -8,7 +8,7 @@ import { projectRewardRow } from "@/lib/game-quests/presentation";
 import { DiscoveryLocations } from "@/components/discovery/discovery-locations";
 import { RewardItemOverlay } from "@/components/reward-item-overlay";
 import { RewardSearch, type RewardSearchOption } from "@/components/discovery/reward-search";
-import { rankRewardSearchOptions, rewardSearchLabel } from "@/components/discovery/reward-search-ranking";
+import { createRewardSearchRanker, rewardSearchLabel } from "@/components/discovery/reward-search-ranking";
 import styles from "@/components/discovery/discovery.module.css";
 import finder from "@/components/discovery/reward-finder.module.css";
 
@@ -21,6 +21,25 @@ function readableRewardName(name: string) {
     ? word
     : word.split(/([-’'])/).map(part => part.charAt(0) + part.slice(1).toLocaleLowerCase("en")).join(""));
 }
+
+function buildFinderCatalog() {
+  const allEntries = listDiscoverableRewards().map(reward => {
+    const view = projectRewardRow(reward.sample, "", "lookup");
+    const option: RewardSearchOption = { key: rewardIdentity(reward.type, reward.token), name: readableRewardName(view.name), href: rewardSourcesHref(reward.type, reward.token),
+      imageUrl: view.imageUrl, sources: reward.locations, rarity: view.rarity ?? null };
+    return { locations: reward.locations, view, option };
+  }).sort((a, b) => a.option.name.localeCompare(b.option.name, "en") || a.option.key.localeCompare(b.option.key, "en"));
+  const options = allEntries.map(entry => entry.option);
+  const entriesByKey = new Map(allEntries.map(entry => [entry.option.key, entry]));
+  const rank = createRewardSearchRanker(options);
+  const shortcuts = [{ label: "Catalysts", query: "catalyst" }, { label: "Crystals", query: "crystal" }, { label: "Rank-up gems", query: "rank up gem" }, { label: "ISO-8", query: "iso 8" }]
+    .filter(shortcut => rank(shortcut.query, 1).length > 0);
+  return { allEntries, options, entriesByKey, rank, shortcuts };
+}
+
+// Only the bundled public snapshot is shared. Detail requests skip catalog construction.
+let finderCatalog: ReturnType<typeof buildFinderCatalog> | undefined;
+
 export default async function RewardSourcesPage({ searchParams }: { searchParams: Promise<Params> }) {
   const p = await searchParams, type = one(p, "type"), token = one(p, "item");
   const reward = type && token ? getRewardDiscovery(type, token) : undefined;
@@ -34,18 +53,10 @@ export default async function RewardSourcesPage({ searchParams }: { searchParams
       <DiscoveryLocations rows={reward.sources} base="/rewards" fixed={{ type, item: token }} filters={filters} rewards/>
     </div>;
   }
-  const allEntries = listDiscoverableRewards().map(reward => {
-    const view = projectRewardRow(reward.sample, "", "lookup");
-    const option: RewardSearchOption = { key: rewardIdentity(reward.type, reward.token), name: readableRewardName(view.name), href: rewardSourcesHref(reward.type, reward.token),
-      imageUrl: view.imageUrl, sources: reward.locations, rarity: view.rarity ?? null };
-    return { ...reward, view, option };
-  }).sort((a, b) => a.option.name.localeCompare(b.option.name, "en") || a.option.key.localeCompare(b.option.key, "en"));
-  const options = allEntries.map(entry => entry.option);
+  finderCatalog ??= buildFinderCatalog();
+  const { allEntries, options, entriesByKey, rank, shortcuts } = finderCatalog;
   const hasQuery = filters.q.trim().length > 0;
-  const entriesByKey = new Map(allEntries.map(entry => [entry.option.key, entry]));
-  const entries = hasQuery ? rankRewardSearchOptions(options, filters.q, options.length).map(option => entriesByKey.get(option.key)!) : allEntries;
-  const shortcuts = [{ label: "Catalysts", query: "catalyst" }, { label: "Crystals", query: "crystal" }, { label: "Rank-up gems", query: "rank up gem" }, { label: "ISO-8", query: "iso 8" }]
-    .filter(shortcut => rankRewardSearchOptions(options, shortcut.query, 1).length > 0);
+  const entries = hasQuery ? rank(filters.q, options.length).map(option => entriesByKey.get(option.key)!) : allEntries;
   const pages = Math.max(1, Math.ceil(entries.length / 24)), requested = Number(filters.page), page = Math.min(pages, Number.isSafeInteger(requested) && requested > 0 ? requested : 1);
   return <div className={finder.page}>
     <Link href="/quests" className={finder.back}><ArrowLeft size={15} aria-hidden="true"/>Quest explorer</Link>

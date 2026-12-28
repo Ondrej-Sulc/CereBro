@@ -6,7 +6,6 @@ import {
 } from "discord.js";
 import sharp from "sharp";
 import { createDiscordEmoji, downloadImage } from "../../../utils/emojiHelper";
-import { gcpStorageService } from "../../../services/gcpStorageService";
 import {
   OpenRouterMessage,
   OpenRouterService,
@@ -28,6 +27,9 @@ export async function processAndUploadImages(
       .replace(/\(|\)|'|\./g, "")
       .toLowerCase();
     const imageUrls: any = {};
+    if (!heroUrl && !primaryUrl && !secondaryUrl) return imageUrls;
+
+    const { gcpStorageService } = await import("../../../services/gcpStorageService.js");
 
     // Process hero image
     if (heroUrl) {

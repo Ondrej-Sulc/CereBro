@@ -3,7 +3,7 @@ import Image from "next/image";
 import { ArrowRight, BookOpen, ChevronDown, Compass, MapPin, Search, Skull } from "lucide-react";
 import { OPPONENT_PAGE_SIZE, opponentCollectionKey, opponentResults, type OpponentFilters, type QuestOpponentMatch } from "@cerebro/core/domain/game-quests/opponent-lookup";
 import type { QuestSummary } from "@cerebro/core/domain/game-quests";
-import { findQuest } from "@cerebro/core/data/game-quests";
+import { findQuest } from "@cerebro/core/data/game-quests/readers";
 import { getGroupMenuArtwork } from "@cerebro/core/data/game-quests/menu-art";
 import { QuestOpponentSort } from "./quest-opponent-sort";
 import styles from "./quest-opponent-lookup.module.css";
