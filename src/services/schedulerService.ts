@@ -16,7 +16,8 @@ import { getPosthogClient } from "./posthogService";
 import loggerService from "./loggerService";
 import { syncRolesForGuild } from "../commands/alliance/sync-roles";
 
-let jobs: ScheduledTask[] = [];
+type ScheduleJob = { client: Client; task: ScheduledTask; schedule: Schedule };
+let jobs = new Map<string, ScheduleJob>();
 let hourlySync: { client: Client; task: ScheduledTask } | undefined;
 let reloadId = 0;
 
@@ -298,11 +299,12 @@ export async function startScheduler(client: Client) {
 
   // Inline node-cron tasks start and destroy synchronously. Keep the last
   // working set until all replacements have started, without yielding here.
-  const nextJobs: ScheduledTask[] = [];
+  const nextJobs = new Map<string, ScheduleJob>();
+  const created: ScheduledTask[] = [];
   let replacementSync: ScheduledTask | undefined;
   try {
-    createScheduleJobs(client, schedules, nextJobs);
-    for (const job of nextJobs) job.start();
+    prepareScheduleJobs(client, schedules, nextJobs, created);
+    for (const task of created) task.start();
 
     if (hourlySync?.client !== client) {
       replacementSync = cron.createTask('0 * * * *', () => syncAllAllianceRoles(client), {
@@ -312,12 +314,14 @@ export async function startScheduler(client: Client) {
       loggerService.info('[Scheduler] Scheduled hourly alliance role sync.');
     }
   } catch (error) {
-    for (const job of nextJobs) job.destroy();
+    for (const task of created) task.destroy();
     replacementSync?.destroy();
     throw error;
   }
 
-  for (const job of jobs) job.destroy();
+  for (const [key, { task }] of jobs) {
+    if (nextJobs.get(key)?.task !== task) task.destroy();
+  }
   jobs = nextJobs;
   if (replacementSync) {
     hourlySync?.task.destroy();
@@ -325,19 +329,36 @@ export async function startScheduler(client: Client) {
   }
 }
 
-function createScheduleJobs(client: Client, schedules: Schedule[], nextJobs: ScheduledTask[]) {
+function prepareScheduleJobs(
+  client: Client,
+  schedules: Schedule[],
+  nextJobs: Map<string, ScheduleJob>,
+  created: ScheduledTask[]
+) {
   for (const schedule of schedules) {
     const cronExprs = getCronExpressions(schedule);
 
-    for (const cronExpr of cronExprs) {
+    for (const [index, cronExpr] of cronExprs.entries()) {
+      // Include the slot so duplicate times still fire independently.
+      const key = JSON.stringify([schedule.id, index, cronExpr, config.TIMEZONE]);
+      const previous = jobs.get(key);
+      if (previous?.client === client) {
+        nextJobs.set(key, { client, task: previous.task, schedule });
+        continue;
+      }
+
       if (!cron.validate(cronExpr)) {
         loggerService.warn(`[Scheduler] Invalid cron for schedule: ${schedule.id}`);
         continue;
       }
 
-      const job = cron.createTask(
+      const task = cron.createTask(
         cronExpr,
         async () => {
+          // Read one committed snapshot per run. Ignore queued callbacks from retired tasks.
+          const current = jobs.get(key);
+          if (!current || current.task !== task) return;
+          const { schedule } = current;
           loggerService.info(
             `[Scheduler] Triggering schedule: ${schedule.name} (${schedule.id})`
           );
@@ -387,7 +408,8 @@ function createScheduleJobs(client: Client, schedules: Schedule[], nextJobs: Sch
         { timezone: config.TIMEZONE }
       );
 
-      nextJobs.push(job);
+      created.push(task);
+      nextJobs.set(key, { client, task, schedule });
       loggerService.info(
         `[Scheduler] Scheduled: ${schedule.name} (${cronExpr}) [${schedule.id}]`
       );

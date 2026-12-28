@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import cron from 'node-cron';
 import type { Client } from 'discord.js';
 import { startScheduler, syncAllAllianceRoles } from './schedulerService';
-import { getSchedules, type Schedule } from './scheduleDbService';
+import { getSchedules, updateSchedule, type Schedule } from './scheduleDbService';
 import { prisma } from './prismaService';
 import { syncRolesForGuild } from '../commands/alliance/sync-roles';
 import loggerService from './loggerService';
@@ -81,6 +81,7 @@ describe('startScheduler', () => {
     vi.mocked(getSchedules).mockResolvedValue([daily]);
     await startScheduler(client);
     const hourly = tasks().find(task => task.getNextRun()?.getUTCHours() === 13);
+    const original = tasks();
     for (let i = 0; i < 5; i++) {
       vi.mocked(getSchedules).mockResolvedValueOnce([daily, { ...daily, id: 'extra' }]);
       await startScheduler(client);
@@ -98,6 +99,105 @@ describe('startScheduler', () => {
     }).toEqual({ hourly: 1, daily: 1, stopped: 0, memberLists: 10 });
     expect(tasks()).toHaveLength(2);
     expect(hourlyTasks[0]).toBe(hourly);
+    expect(tasks().map(task => task.id)).toEqual(original.map(task => task.id));
+  });
+
+  it('reuses timers across reordered rows and preserves duplicate times', async () => {
+    const client = {} as Client;
+    const rows = Array.from({ length: 30 }, (_, i) => ({ ...daily, id: String(i) }));
+    rows[0].time = '09:30,09:30';
+    vi.mocked(getSchedules).mockResolvedValueOnce(rows);
+    await startScheduler(client);
+    const original = tasks();
+    expect(original).toHaveLength(rows.length + 2); // duplicate time and hourly sync
+
+    const create = vi.spyOn(cron, 'createTask');
+    vi.mocked(getSchedules).mockResolvedValueOnce([
+      ...rows.slice(1).reverse().map(row => ({ ...row, last_run: new Date() })),
+      { ...rows[0], time: '09:30,10:30' },
+    ]);
+    await startScheduler(client);
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(create.mock.calls[0][0]).toBe('30 10 * * *');
+    expect(tasks()).toHaveLength(original.length);
+    expect(original.filter(task => task.getStatus() === 'destroyed')).toHaveLength(1);
+
+    vi.mocked(getSchedules).mockResolvedValueOnce(rows.slice(1));
+    await startScheduler(client);
+    expect(tasks()).toHaveLength(rows.length);
+    expect(original.slice(0, 2).map(task => task.getStatus())).toEqual(['destroyed', 'destroyed']);
+  });
+
+  it('reads the latest target, message and every-weeks gate from the committed reload', async () => {
+    const send = vi.fn();
+    const fetch = vi.fn().mockResolvedValue({ send });
+    const client = { users: { fetch } } as unknown as Client;
+    const schedule = {
+      ...daily, frequency: 'every', unit: 'weeks', interval: '2', day: 'Monday',
+      message: 'old', target_user_id: 'old-user', createdAt: new Date('2026-02-01'),
+    } as Schedule;
+    const recent = { ...schedule, message: 'new', target_user_id: 'new-user', last_run: new Date('2026-02-24') };
+    vi.mocked(getSchedules)
+      .mockResolvedValueOnce([schedule])
+      .mockResolvedValueOnce([recent])
+      .mockResolvedValueOnce([{ ...recent, interval: '1' }]);
+    await startScheduler(client);
+    const [task] = tasks();
+    await startScheduler(client);
+    await task.execute();
+    expect(fetch).not.toHaveBeenCalled();
+    expect(updateSchedule).not.toHaveBeenCalled();
+
+    await startScheduler(client);
+    expect(tasks()[0]).toBe(task);
+    await task.execute();
+    expect(fetch).toHaveBeenCalledWith('new-user');
+    expect(send).toHaveBeenCalledWith('new');
+    expect(updateSchedule).toHaveBeenCalledWith(schedule.id, { last_run: new Date() });
+  });
+
+  it('rolls back new tasks and pending callback edits when a later task fails to start', async () => {
+    const send = vi.fn();
+    const client = { users: { fetch: async () => ({ send }) } } as unknown as Client;
+    const row = { ...daily, message: 'original', target_user_id: 'user' };
+    vi.mocked(getSchedules).mockResolvedValueOnce([row]).mockResolvedValue([
+      { ...row, message: 'edited' }, { ...daily, id: 'extra', time: '10:00,11:00' },
+    ]);
+    await startScheduler(client);
+    const original = tasks();
+    const create = cron.createTask;
+    const spy = vi.spyOn(cron, 'createTask').mockImplementation((expression, callback, options) => {
+      const task = create(expression, callback, options);
+      if (expression === '0 11 * * *') {
+        vi.spyOn(task, 'start').mockImplementationOnce(() => { throw new Error('start failed'); });
+      }
+      return task;
+    });
+    await expect(startScheduler(client)).rejects.toThrow('start failed');
+    expect(tasks()).toEqual(original);
+    await original[0].execute();
+    expect(send).toHaveBeenLastCalledWith('original');
+    spy.mockRestore();
+    await startScheduler(client);
+    expect(tasks()).toHaveLength(4);
+    await original[0].execute();
+    expect(send).toHaveBeenLastCalledWith('edited');
+  });
+
+  it('retires callbacks even if another client loads the same schedule', async () => {
+    const send = vi.fn();
+    const oldFetch = vi.fn().mockResolvedValue({ send });
+    const newFetch = vi.fn().mockResolvedValue({ send });
+    vi.mocked(getSchedules).mockResolvedValue([{ ...daily, message: 'hello', target_channel_id: 'channel' }]);
+    await startScheduler({ channels: { fetch: oldFetch } } as unknown as Client);
+    const [retired] = tasks();
+    await startScheduler({ channels: { fetch: newFetch } } as unknown as Client);
+    expect(retired.getStatus()).toBe('destroyed');
+    await retired.execute();
+    await tasks()[0].execute();
+    expect(oldFetch).not.toHaveBeenCalled();
+    expect(newFetch).toHaveBeenCalledWith('channel');
+    expect(send).toHaveBeenCalledTimes(1);
   });
 
   it('ignores a late read from the previous client and retires its tasks', async () => {
