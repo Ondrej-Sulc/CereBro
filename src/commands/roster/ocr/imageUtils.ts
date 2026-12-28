@@ -50,12 +50,13 @@ export function getColorDistance(
  */
 export async function safeExtract(
   imageBuffer: Buffer,
-  options: { left: number; top: number; width: number; height: number }
+  options: sharp.Region
 ): Promise<sharp.Sharp> {
   const metadata = await sharp(imageBuffer).metadata();
-  const imgWidth = metadata.width || 0;
-  const imgHeight = metadata.height || 0;
+  return sharp(imageBuffer).extract(clampRegion(options, metadata.width || 0, metadata.height || 0));
+}
 
+export function clampRegion(options: sharp.Region, imgWidth: number, imgHeight: number): sharp.Region {
   let { left, top, width, height } = options;
 
   // 1. Clamp negative values and adjust dimensions accordingly
@@ -95,7 +96,7 @@ export async function safeExtract(
   left = Math.floor(left);
   top = Math.floor(top);
 
-  return sharp(imageBuffer).extract({ left, top, width, height });
+  return { left, top, width, height };
 }
 
 export async function getImageHash(imageBuffer: Buffer): Promise<string> {
