@@ -6,7 +6,7 @@ import { WarNodePosition } from "@cerebro/core/data/war-planning/nodes-data";
 import { WarPlacement } from "@cerebro/core/data/war-planning/types";
 import { getChampionImageUrlOrPlaceholder } from '@/lib/championHelper';
 import { ChampionImages } from '@/types/champion';
-import { HistoricalFightStat } from '@/app/planning/history-actions';
+import type { MapHistoricalCounter } from '@/app/planning/history-actions';
 import { Swords, Shield } from 'lucide-react'; // Import Lucide icons
 import { svgToDataUrl } from '@/lib/svgHelper'; // Import the SVG helper
 import { usePlayerColor } from '../player-color-context';
@@ -155,7 +155,7 @@ interface CanvasNodeProps {
     isSelected: boolean;
     onNodeClick: (nodeId: number, fight?: WarPlacement) => void;
     showHistory: boolean;
-    history: HistoricalFightStat[] | undefined | null;
+    history: MapHistoricalCounter[] | undefined | null;
     activeTactic: WarTactic | null | undefined;
     activeTag?: { name: string } | null; // Added activeTag prop
     highlightedPlayerId: string | null;
@@ -424,9 +424,9 @@ export const CanvasNode = memo(function CanvasNode({
             {showHistory && history && history.length > 0 && (
                 <Group 
                     x={(pillWidth / 2) + 14} 
-                    y={-((Math.min(history.length, 3) * 24) / 2) + 10} // Vertically center the stack
+                    y={-((history.length * 24) / 2) + 10} // Vertically center the stack
                 >
-                    {history.slice(0, 3).map((stat: HistoricalFightStat, i: number) => {
+                    {history.map((stat, i) => {
                         const hasSolos = stat.solos > 0;
                         const hasDeaths = stat.deaths > 0;
                         const isSplit = hasSolos && hasDeaths;
@@ -454,7 +454,7 @@ export const CanvasNode = memo(function CanvasNode({
                             }}
                         >
                             <CircularImage
-                                src={getChampionImageUrlOrPlaceholder(stat.attackerImages as unknown as ChampionImages, '64')}
+                                src={stat.attackerImageUrl}
                                 x={0} y={0}
                                 radius={11}
                                 border={1.5}
