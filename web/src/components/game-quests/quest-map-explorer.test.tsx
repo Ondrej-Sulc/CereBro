@@ -8,6 +8,7 @@ import { ChampionQuestEncounterLink } from "./champion-quest-encounter-link";
 import { QuestRewards } from "./quest-rewards";
 import { QuestApplicationDetails } from "./quest-application-details";
 import { projectQuestPortraits } from "@/lib/game-quests/presentation";
+import { packQuestMap, unpackQuestMap } from "@/lib/game-quests/map-transport";
 vi.mock("next/link", () => ({ default: ({ href, children, prefetch, ...props }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { prefetch?: boolean }) => { void prefetch; return <a href={href} {...props}>{children}</a>; } }));
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
@@ -21,6 +22,29 @@ async function render(element: React.ReactNode) {
   return host;
 }
 describe("quest map controls", () => {
+  it.each(["p01_ch01_q01", "me_crucible_ch01_q01"])("passes through small or unique maps unchanged (%s)", async id => {
+    const map = (await loadQuestMap(id))!;
+    const payload = packQuestMap(map);
+    expect(payload).toBe(map);
+    expect(unpackQuestMap(payload)).toBe(map);
+  });
+
+  it("preserves Realm's exact modifier IDs and links when sharing thousands of application bodies", async () => {
+    const map = (await loadQuestMap("realm3"))!;
+    const payload = packQuestMap(map);
+    expect("applicationBodies" in payload && payload.applicationBodies.length).toBe(7);
+    expect(unpackQuestMap(payload)).toStrictEqual(map);
+
+    const tile = map.tiles.find(t => t.coordinate.join(",") === "20,0")!;
+    const application = tile.applications.find(a => a.definitionHref)!;
+    const host = await render(<QuestMapExplorer map={payload} initialPath="2" initialNode="20,0" initialApplication={application.id} />);
+    const highlighted = host.querySelector<HTMLDetailsElement>("[data-highlighted]")!;
+    expect(highlighted.open).toBe(true);
+    expect(highlighted.id).toBe(`application-${application.id}`);
+    expect(highlighted.querySelector("a")?.getAttribute("href")).toBe(application.definitionHref);
+    expect(host.querySelector('a[aria-label="Link to this location"]')?.getAttribute("href")).toBe("/quests/realm3?path=2&node=20%2C0");
+  }, 15000);
+
   it("links an exact DB-bound NPC from its recorded map location without changing placement or classification", async () => {
     const map = (await loadQuestMap("me_pain2024_fin_ques2"))!, encounter = map.encounters.find(encounter => encounter.gameId === "ares")!, before = JSON.stringify(map);
     const portraits = projectQuestPortraits(map, [{ id: 809, gameId: "ares", name: "Ares", slug: "ares", class: "SKILL", images: { p_128: "/test/ares.png" } }]);
@@ -140,7 +164,7 @@ describe("quest map controls", () => {
     const map=(await loadQuestMap('a09_ch03_q02'))!;
     const tile=map.tiles.find(t=>t.coordinate.join(',')==='13,19')!;
     const application=tile.applications.find(a=>a.sourceType==='Global')!;
-    const host=await render(<QuestMapExplorer map={map} initialNode="13,19"/>);
+    const host=await render(<QuestMapExplorer map={packQuestMap(map)} initialNode="13,19"/>);
     expect(host.querySelector<HTMLElement>('[data-modifier-scope="Global"]')!.hidden).toBe(true);
     const params=new URLSearchParams({node:'13,19',application:application.id,sourceHash:map.sourceHash});
     await act(async()=>{window.history.replaceState(null,'',`/quests/${map.questId}?${params}`);window.dispatchEvent(new PopStateEvent('popstate'));});
@@ -152,7 +176,9 @@ describe("quest map controls", () => {
     const map = (await loadQuestMap("a09_ch03_q02"))!;
     const tile = map.tiles.find(t => t.coordinate.join(',') === '13,19')!;
     const before = JSON.stringify(tile.applications);
-    const host = await render(<QuestMapExplorer map={map} initialNode="13,19" initialApplication={tile.applications[3].id} />);
+    const payload = packQuestMap(map);
+    expect(unpackQuestMap(payload)).toStrictEqual(map);
+    const host = await render(<QuestMapExplorer map={payload} initialNode="13,19" initialApplication={tile.applications[3].id} />);
     const inspector = host.querySelector('section[aria-labelledby="coordinate-heading"]')!;
     const linked = inspector.querySelector('[data-modifier-scope="Link"]')!;
     const global = inspector.querySelector('[data-modifier-scope="Global"]')!;

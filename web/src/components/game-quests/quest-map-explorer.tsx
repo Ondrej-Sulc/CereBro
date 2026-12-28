@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect,useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { Link2, Route } from "lucide-react";
-import { coordinateKey, routeEncounters, type Coordinate, type QuestMap } from "@cerebro/core/domain/game-quests";
+import { coordinateKey, routeEncounters, type Coordinate } from "@cerebro/core/domain/game-quests";
+import { unpackQuestMap, type QuestMapTransport } from "@/lib/game-quests/map-transport";
 import { QuestModifierGroups } from "./quest-modifier-groups";
 import { QuestBoard } from "./quest-board";
 import { questEncounterPortrait } from "./quest-portrait";
@@ -19,7 +20,8 @@ import type { QuestMapFeatureLocation } from "@/lib/game-quests/map-features";
 import { QuestMapFeatureDetails } from "./quest-map-features";
 import { QuestPortalDetails } from "./quest-portal-details";
 
-export function QuestMapExplorer({ map, initialPath, initialNode, portraits = {}, artwork, initialApplication, spawnRegions, initialRegion, featureLocations = [] }: { map: QuestMap; initialPath?: string; initialNode?: string; initialApplication?:string; portraits?: Record<string, Portrait>; artwork?: { url: string; theme: string } | null; spawnRegions?:QuestSpawnRegionLayer; initialRegion?:string; featureLocations?:QuestMapFeatureLocation[] }) {
+export function QuestMapExplorer({ map: payload, initialPath, initialNode, portraits = {}, artwork, initialApplication, spawnRegions, initialRegion, featureLocations = [] }: { map: QuestMapTransport; initialPath?: string; initialNode?: string; initialApplication?:string; portraits?: Record<string, Portrait>; artwork?: { url: string; theme: string } | null; spawnRegions?:QuestSpawnRegionLayer; initialRegion?:string; featureLocations?:QuestMapFeatureLocation[] }) {
+  const map = useMemo(() => unpackQuestMap(payload), [payload]);
   const layer=spawnRegions?.regions.length?spawnRegions:undefined;
   const explicitInitialRegion=layer?.regions.find(r=>r.id===initialRegion);
   const explicitInitialPath = map.paths.find(p => String(p.index) === initialPath);
