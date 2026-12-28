@@ -33,8 +33,8 @@ beforeEach(() => {
   container = document.createElement('div'); document.body.append(container); root = createRoot(container);
 });
 afterEach(async () => { await act(async () => root.unmount()); container.remove(); vi.unstubAllGlobals(); });
-async function render(initialQuery = '', categoryId: number | null = 52) {
-  await act(async () => root.render(<GlossarySearchForm options={options} initialQuery={initialQuery} categoryId={categoryId} returnTo={returnTo} clearHref="/glossary?category=52#effects-results"/>));
+async function render(initialQuery = '', categoryId: number | null = 52, entries = options) {
+  await act(async () => root.render(<GlossarySearchForm options={entries} initialQuery={initialQuery} categoryId={categoryId} returnTo={returnTo} clearHref="/glossary?category=52#effects-results"/>));
 }
 const input = () => container.querySelector<HTMLInputElement>('input[name=q]')!;
 async function type(value: string) {
@@ -115,6 +115,19 @@ it('uses a glyph for absent or failed artwork without changing the suggestion', 
   expect(suggestions[0].querySelector('[data-variant=badge] > img')).toBeNull();
   expect(suggestions[0].querySelector('[data-variant=badge] > svg')).not.toBeNull();
   expect(suggestions[0].getAttribute('href')).toBe(link);
+});
+
+it('reuses search text while typing and refreshes suggestions when options change under the same query', async () => {
+  const nativeText = vi.fn(() => 'Power Gain');
+  await render('', 52, [{ ...options[0], get searchText() { return nativeText(); } }, options[1]]);
+  expect(nativeText).not.toHaveBeenCalled();
+  await type('pow'); await type('power gain');
+  expect(nativeText).toHaveBeenCalledTimes(1);
+  expect(container.querySelector('[role=option]')?.getAttribute('href')).toContain('/glossary/1?');
+  await render('', 52, [options[0], { ...options[1], searchText: 'Power Gain' }]);
+  expect(input().value).toBe('power gain');
+  expect(container.querySelectorAll('[role=option]')).toHaveLength(1);
+  expect(container.querySelector('[role=option]')?.getAttribute('href')).toContain('/glossary/2?');
 });
 
 it('keeps suggestions within the selected category and clears a stale selection when the context changes', async () => {
