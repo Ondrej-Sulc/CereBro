@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { PrismaClient } from "@prisma/client";
 import { randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
@@ -15,7 +15,7 @@ import { recordChampionPrestige, recordPlayerPrestige, reconcilePlayerRelicPrest
 
 const connection = process.env.RELIC_TEST_DATABASE_URL;
 describe.skipIf(!connection)("player relic inventory in PostgreSQL", () => {
-  it("isolates profiles and variants, rejects duplicates/stale edits, and preserves saved retired relics", async () => {
+  async function withInventory(run: (db: PrismaClient) => Promise<void>) {
     const url = new URL(connection!);
     expect(["localhost", "127.0.0.1", "[::1]"]).toContain(url.hostname);
     const schema = `player_relic_test_${randomUUID().replaceAll("-", "")}`;
@@ -65,6 +65,18 @@ describe.skipIf(!connection)("player relic inventory in PostgreSQL", () => {
           snapshot: {},
         },
       });
+      await run(db);
+    } finally {
+      if (created) {
+        expect(schema).toMatch(/^player_relic_test_[a-f0-9]{32}$/);
+        await db.$executeRawUnsafe(`DROP SCHEMA "${schema}" CASCADE`);
+      }
+      await db.$disconnect();
+    }
+  }
+
+  it("isolates profiles and variants, rejects duplicates/stale edits, and preserves saved retired relics", () =>
+    withInventory(async db => {
       for (const id of ["variant-armor", "variant-resistance"]) {
         await db.gameRelic.create({
           data: {
@@ -308,12 +320,79 @@ describe.skipIf(!connection)("player relic inventory in PostgreSQL", () => {
       const thirty = await importPlayerRelics(db,'a',{revision:beforeThirty.prestige.revision,entries:[{relicId:'prestige-29',stars:6,rank:1,sigLevel:0,expectedPrestige:100}]});
       expect(thirty.prestige).toMatchObject({recorded:100,summoner:20100,automatic:true,ready:true});
       expect(await db.prestigeLog.count({where:{playerId:'a'}})).toBe(1);
-    } finally {
-      if (created) {
-        expect(schema).toMatch(/^player_relic_test_[a-f0-9]{32}$/);
-        await db.$executeRawUnsafe(`DROP SCHEMA "${schema}" CASCADE`);
-      }
-      await db.$disconnect();
-    }
-  }, 30000);
+    }), 30000);
+
+  it("imports 180 new builds in inventory order and rolls back a failed mixed import", () =>
+    withInventory(async db => {
+      // Import two rarities per relic at the review limit, with the lower stars first.
+      const ids = Array.from({ length: 92 }, (_, i) => `batch-${i}`);
+      await db.gameRelic.createMany({ data: ids.map(id => ({
+        id, slug: id, name: id, shortName: id, type: "statcast", class: "TECH" as const, familyKey: id,
+        portraitPath: "test.png", definition: {}, sourceHash: id, importId: "fixture",
+      })) });
+      const pairs = [5, 6].flatMap(stars => ids.map(relicId => ({ relicId, stars })));
+      await db.gameRelicRarity.createMany({ data: pairs.map(({ relicId, stars }) => ({
+        relicId, stars, sourceRarityId: `tier-${stars}`, sourceOrderIndex: stars - 5,
+        maxRank: 1, maxSignature: 1, selectable: true, raw: {},
+      })) });
+      await db.gameRelicPrestige.createMany({ data: pairs.map(({ relicId, stars }) => ({
+        relicId, sourceRarityId: `tier-${stars}`, sourceDefinitionHash: relicId, sourcePackageHash: "fixture",
+        gameAssemblyHash: "test", captureHash: "test", capturedAt: new Date(),
+        ranks: [{ rank: 1, socketRanks: {}, prestigeBySignature: [stars * 100, stars * 100 + 25] }],
+      })) });
+      await db.$executeRaw`UPDATE "Player" SET "championPrestige" = 20000 WHERE "id" = 'a'`;
+      await db.playerRelic.create({ data: {
+        playerId: "a", relicId: "batch-90", sourceRarityId: "tier-6", rank: 1, createdAt: new Date(Date.now() - 1000),
+      } });
+      const before = await getPlayerRelicState(db, "a");
+      const [older] = before.entries;
+      const entries = pairs.filter(pair => pair.relicId !== "batch-90" && pair.relicId !== "batch-91")
+        .map(pair => ({ ...pair, rank: 1, sigLevel: 0, expectedPrestige: pair.stars * 100 }));
+      const full = await importPlayerRelics(db, "a", { revision: before.prestige.revision, entries });
+      const added = full.entries.filter(e => e.id !== older.id);
+      expect(added).toHaveLength(180);
+      expect(new Set(added.map(e => e.id)).size).toBe(180);
+      const stored = await db.playerRelic.findMany({
+        where: { playerId: "a", id: { not: older.id } },
+        orderBy: { createdAt: "asc" },
+        select: { createdAt: true, relicId: true, sourceRarityId: true },
+      });
+      const firstMs = stored[0].createdAt.getTime();
+      expect(stored).toEqual(entries.map(({ relicId, stars }, i) => ({
+        relicId, sourceRarityId: `tier-${stars}`, createdAt: new Date(firstMs + i),
+      })));
+      expect(stored.at(-1)!.createdAt.getTime()).toBeLessThanOrEqual(Date.now());
+      expect(added.every(e => e.id && e.sourceRarityId === `tier-${e.stars}` && e.prestige === e.stars * 100)).toBe(true);
+      expect(full.entries.map(e => e.stars)).toEqual([...Array(91).fill(6), ...Array(90).fill(5)]);
+      expect(full.entries[90]).toEqual(older);
+      expect(added.map(e => [e.relicId, e.stars])).toEqual(
+        [...entries].reverse().map(e => [e.relicId, e.stars]),
+      );
+      expect(await getPlayerRelicState(db, "a")).toEqual(full);
+      expect(full.prestige).toMatchObject({ recorded: 600, summoner: 20600, automatic: true });
+      expect(await db.prestigeLog.count({ where: { playerId: "a" } })).toBe(1);
+
+      // Force a failure after both an individual update and a bulk insert have reached PostgreSQL.
+      await db.$executeRawUnsafe(`ALTER TABLE "PrestigeLog" ADD CONSTRAINT "reject_batch_log" CHECK ("playerId" <> 'a') NOT VALID`);
+      await expect(importPlayerRelics(db, "a", {
+        revision: full.prestige.revision,
+        entries: [
+          { ...entries[90], sigLevel: 1, expectedPrestige: 625 },
+          { ...entries[0], relicId: "batch-90" },
+          { ...entries[0], relicId: "batch-91" },
+        ],
+      })).rejects.toThrow(/reject_batch_log/);
+      const rolledBack = await getPlayerRelicState(db, "a");
+      expect(rolledBack).toEqual(full);
+      expect(await db.prestigeLog.count({ where: { playerId: "a" } })).toBe(1);
+
+      // Simulate a second review arriving before there is room for two timestamps.
+      const recent = vi.spyOn(Date, "now").mockReturnValue(stored.at(-1)!.createdAt.getTime() + 1);
+      const next = await importPlayerRelics(db, "a", {
+        revision: full.prestige.revision,
+        entries: ["batch-90", "batch-91"].map(relicId => ({ ...entries[0], relicId })),
+      }).finally(() => recent.mockRestore());
+      expect(next.entries.slice(91, 93).map(e => e.relicId).sort()).toEqual(["batch-90", "batch-91"]);
+      expect(next.entries.slice(93)).toEqual(full.entries.slice(91));
+    }), 30000);
 });
