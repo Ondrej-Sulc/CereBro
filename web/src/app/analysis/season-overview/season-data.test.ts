@@ -22,6 +22,56 @@ beforeEach(() => {
   viewer.getUserPlayerWithAlliance.mockResolvedValue({ allianceId: "my-alliance" });
 });
 
+describe("season placement artwork", () => {
+  const war = { id: "war", season: 60, warNumber: 1, warTier: 1, mapType: "STANDARD" };
+  const champion = (id: number, images: Record<string, string> | null) => ({
+    id, name: `Champion ${id}`, class: "COSMIC", images,
+  });
+
+  it("shares complete portraits across roles without combining placements", async () => {
+    const images = {
+      p_32: "p32", p_64: "p64", p_128: "p128", full_primary: "primary",
+      s_32: "s32", s_64: "s64", s_128: "s128", full_secondary: "secondary", hero: "hero",
+    };
+    const sparse = { s_128: "secondary-only", s_64: "small-secondary" };
+    db.war.findMany.mockResolvedValue([{ ...war, fights: [
+      { ...fight("first", 1), attacker: champion(1, images), defender: champion(2, sparse) },
+      { ...fight("second", 0), attacker: champion(2, { ...sparse }), defender: champion(1, { ...images }) },
+    ] }]);
+
+    const { placementStats } = await getSeasonData("my-alliance", 60);
+    expect(placementStats).toEqual([
+      {
+        nodeNumber: 4, attackerId: 1, attackerName: "Champion 1", attackerClass: "COSMIC", attackerImages: images,
+        defenderId: 2, defenderName: "Champion 2", defenderClass: "COSMIC", defenderImages: sparse,
+        fights: 1, assignments: 1, nonSolos: 1, deaths: 1,
+      },
+      {
+        nodeNumber: 4, attackerId: 2, attackerName: "Champion 2", attackerClass: "COSMIC", attackerImages: sparse,
+        defenderId: 1, defenderName: "Champion 1", defenderClass: "COSMIC", defenderImages: images,
+        fights: 1, assignments: 1, nonSolos: 0, deaths: 0,
+      },
+    ]);
+    expect(placementStats[1].defenderImages).toBe(placementStats[0].attackerImages);
+    expect(placementStats[1].attackerImages).toBe(placementStats[0].defenderImages);
+  });
+
+  it("keeps missing and differing artwork on its own fight and skips incomplete matchups", async () => {
+    db.war.findMany.mockResolvedValue([{ ...war, fights: [
+      { ...fight("first", 0), attacker: champion(1, null), defender: champion(2, { p_64: "old", hero: "hero" }) },
+      { ...fight("second", 0), attacker: champion(1, { hero: "hero" }), defender: champion(2, { p_64: "new", hero: "hero" }) },
+      { ...fight("empty", 0), attacker: champion(1, {}), defender: champion(2, null) },
+      { ...fight("missing", 0), attacker: champion(1, {}) },
+    ] }]);
+    const { placementStats } = await getSeasonData("my-alliance", 60);
+    expect(placementStats.map(row => [row.attackerImages, row.defenderImages])).toEqual([
+      [null, { p_64: "old", hero: "hero" }],
+      [{ hero: "hero" }, { p_64: "new", hero: "hero" }],
+      [{}, null],
+    ]);
+  });
+});
+
 describe("season death statistics", () => {
   it("includes recorded unassigned deaths and historical members without requiring today's membership", async () => {
     db.war.findMany.mockImplementation(async (query: { include: { fights: { where?: { player?: unknown } } } }) => {
