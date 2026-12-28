@@ -62,16 +62,16 @@ const championIndex = unstable_cache(async () => prisma.champion.findMany({
   where: { gameId: { not: null }, isPlayable: true }, select: { gameId: true, name: true, slug: true, class: true, images: true, obtainable: true },
 }), ["crystal-champion-identities-v2"], { revalidate: 3600, tags: ["champion-details"] })
 
-function catalogFilters(params: CrystalSearchParams) {
-  const category = crystalCatalogCategory(first(params.category), first(params.scope))
-  const reward = CRYSTAL_REWARD_FILTERS.find(filter => filter.id === first(params.reward))?.id ?? "all"
-  const q = queryText(first(params.q)), rarity = crystalRewardFilterUsesChampionStars(reward) ? star(first(params.rarity)) : ""
-  const sort = first(params.sort) === "name" ? "name" : first(params.sort) === "newest" ? "newest" : "recommended"
-  const availability = crystalAvailabilityFilter(first(params.availability))
-  return { category, reward, q, rarity, sort, availability } as const
+type CatalogFilters = {
+  category: ReturnType<typeof crystalCatalogCategory>
+  reward: typeof CRYSTAL_REWARD_FILTERS[number]["id"]
+  q: string
+  rarity: string
+  sort: "recommended" | "newest" | "name"
+  availability: ReturnType<typeof crystalAvailabilityFilter>
 }
 
-function buildCatalog(filters: ReturnType<typeof catalogFilters>, asOf: string) {
+function buildCatalog(filters: CatalogFilters, asOf: string) {
   const { category, reward, q, rarity, sort, availability } = filters
   const all = getCrystalBrowseEntries(sort)
   const query = normalize(q)
@@ -124,7 +124,7 @@ function buildCatalog(filters: ReturnType<typeof catalogFilters>, asOf: string) 
 // never enter the cache, and portrait metadata has its own refresh policy.
 let defaultCatalog: ReturnType<typeof buildCatalog> | undefined
 
-function getCatalog(filters: ReturnType<typeof catalogFilters>, asOf: string) {
+function getCatalog(filters: CatalogFilters, asOf: string) {
   const { category, reward, q, rarity, sort, availability } = filters
   if (q || rarity || category !== "all" || reward !== "all" || sort !== "recommended" || availability !== "all") {
     return buildCatalog(filters, asOf)
@@ -134,9 +134,13 @@ function getCatalog(filters: ReturnType<typeof catalogFilters>, asOf: string) {
 }
 
 export async function loadCrystalCatalog(params: CrystalSearchParams) {
-  const filters = catalogFilters(params)
+  const category = crystalCatalogCategory(first(params.category), first(params.scope))
+  const reward = CRYSTAL_REWARD_FILTERS.find(filter => filter.id === first(params.reward))?.id ?? "all"
+  const q = queryText(first(params.q)), rarity = crystalRewardFilterUsesChampionStars(reward) ? star(first(params.rarity)) : ""
+  const sort = first(params.sort) === "name" ? "name" : first(params.sort) === "newest" ? "newest" : "recommended"
+  const availability = crystalAvailabilityFilter(first(params.availability))
   const asOf = new Date().toISOString().slice(0, 10)
-  const catalog = getCatalog(filters, asOf)
+  const catalog = getCatalog({ category, reward, q, rarity, sort, availability }, asOf)
   // Even filtered pages share nested variants with the static browse entries.
   // Copy only the requested page and counts before exposing them to callers.
   const { result, categories, availabilityFilters } = structuredClone({
@@ -161,7 +165,7 @@ export async function loadCrystalCatalog(params: CrystalSearchParams) {
     const members = families.filter(family => family.category === group.id)
     return members.length ? [{ ...group, families: members }] : []
   })
-  return { ...result, rows: families, families, groups, categories, ...filters, crystalCount: catalog.crystalCount, matchingCount: catalog.matchingCount, availabilityFilters, availabilityAsOf: asOf, observedAt: crystalOpeningsSource.observedAt, heroArtwork }
+  return { ...result, rows: families, families, groups, categories, category, crystalCount: catalog.crystalCount, matchingCount: catalog.matchingCount, q, rarity, sort, reward, availability, availabilityFilters, availabilityAsOf: asOf, observedAt: crystalOpeningsSource.observedAt, heroArtwork }
 }
 
 export async function loadCrystalDetails(id: string, params: CrystalSearchParams) {
