@@ -115,6 +115,40 @@ it('stops the batch if status writes fail and never replays the claimed job', as
   expect(add).toHaveBeenCalledTimes(2);
 });
 
+it('keeps polling past a hung read and discards its late candidate list', async () => {
+  jobs = [roleJob(0)];
+  let release!: () => void;
+  botJob.findMany.mockReturnValueOnce(new Promise(resolve => {
+    release = () => resolve([{ id: '0' }]);
+  }));
+  startJobProcessor(client);
+  await vi.advanceTimersByTimeAsync(10000);
+  expect(add).toHaveBeenCalledOnce();
+  release();
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(botJob.findMany).toHaveBeenCalledTimes(3);
+  expect(botJob.updateManyAndReturn).toHaveBeenCalledOnce();
+  expect(vi.getTimerCount()).toBe(1);
+});
+
+it('works around a stalled claim and honors it exactly once when it returns', async () => {
+  jobs = [roleJob(0), roleJob(1)];
+  let release!: () => void;
+  const claim = botJob.updateManyAndReturn.getMockImplementation()!;
+  botJob.updateManyAndReturn.mockImplementationOnce(async args => {
+    await new Promise<void>(resolve => { release = resolve; });
+    return claim(args);
+  });
+  startJobProcessor(client);
+  await vi.advanceTimersByTimeAsync(10000);
+  expect(jobs.map(job => job.status)).toEqual(['PENDING', 'COMPLETED']);
+  release();
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(botJob.updateManyAndReturn).toHaveBeenCalledTimes(2);
+  expect(add).toHaveBeenCalledTimes(2);
+  expect(jobs.map(job => job.status)).toEqual(['COMPLETED', 'COMPLETED']);
+});
+
 it('records handler failures and continues with the next job without retrying', async () => {
   jobs = [roleJob(0), roleJob(1)];
   add.mockRejectedValueOnce(new Error('missing permissions'));

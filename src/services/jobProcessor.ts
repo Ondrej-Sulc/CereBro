@@ -18,11 +18,12 @@ export function startJobProcessor(client: Client) {
   logger.info('⚙️ Job Processor started.');
 
   const inFlight = new Set<string>();
+  let pollNumber = 0;
+  let latestRead = 0;
 
-  async function poll() {
-    const started = Date.now();
-    let delay = POLL_MS;
-    let handedOff = false;
+  // Keep the original cadence even if a database call or handler stalls.
+  setInterval(async () => {
+    const poll = ++pollNumber;
     try {
       if (!prisma.botJob) {
         logger.warn('⚠️ prisma.botJob is undefined. Waiting for client update...');
@@ -36,40 +37,29 @@ export function startJobProcessor(client: Client) {
         take: BATCH_SIZE,
       });
 
+      // Only the newest successful read may start more claims. A slow read
+      // still makes progress if all subsequent reads are also slow.
+      latestRead = Math.max(latestRead, poll);
       for (const { id } of candidates) {
-        // Another worker may have claimed this row, or an upsert replaced its payload.
-        const [job] = await prisma.botJob.updateManyAndReturn({
-          where: { id, status: 'PENDING' },
-          data: { status: 'PROCESSING' },
-        });
-        if (!job) continue;
-
-        // Keep the old polling cadence for a slow handler. Only its successor
-        // may drain more work, even if this handler eventually returns.
+        if (poll !== latestRead) return;
+        if (inFlight.has(id)) continue;
         inFlight.add(id);
-        const next = setTimeout(() => {
-          handedOff = true;
-          void poll();
-        }, POLL_MS);
         try {
-          await processJob(client, job);
+          // Use the current payload and honor a winning claim even if a new
+          // poll started while the database was processing this update.
+          const [job] = await prisma.botJob.updateManyAndReturn({
+            where: { id, status: 'PENDING' },
+            data: { status: 'PROCESSING' },
+          });
+          if (job) await processJob(client, job);
         } finally {
-          clearTimeout(next);
           inFlight.delete(id);
         }
-        if (handedOff) return;
       }
-      // Count work toward the interval so arrivals during a batch don't wait
-      // another full interval. Empty reads and database errors always back off.
-      if (candidates.length) delay = Math.max(0, POLL_MS - (Date.now() - started));
     } catch (error) {
       logger.error({ error: String(error) }, 'Error in Job Processor loop');
-    } finally {
-      if (!handedOff) setTimeout(poll, delay);
     }
-  }
-
-  setTimeout(poll, POLL_MS);
+  }, POLL_MS);
 }
 
 async function processJob(client: Client, job: BotJob) {
