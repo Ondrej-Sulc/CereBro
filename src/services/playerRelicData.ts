@@ -89,17 +89,20 @@ export function present(row: OwnedRow): OwnedRelic {
       : null,
   };
 }
+export async function listPlayerRelicRows(
+  db: PrismaClient | Prisma.TransactionClient,
+  playerId: string,
+): Promise<OwnedRow[]> {
+  return db.playerRelic.findMany({
+    where: { playerId },
+    include: ownedInclude,
+    orderBy: [{ rarity: { stars: "desc" } }, { createdAt: "desc" }],
+  });
+}
 export async function listPlayerRelics(
   db: PrismaClient | Prisma.TransactionClient,
   playerId: string,
 ): Promise<OwnedRelic[]> {
-  return (
-    await db.playerRelic.findMany({
-      where: { playerId },
-      include: ownedInclude,
-      // Bulk inserts share createdAt. Prisma assigns cuid() IDs in insertion order.
-      orderBy: [{ rarity: { stars: "desc" } }, { createdAt: "desc" }, { id: "desc" }],
-    })
-  ).map(present);
+  return (await listPlayerRelicRows(db, playerId)).map(present);
 }
 

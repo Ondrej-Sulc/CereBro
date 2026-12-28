@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { PrismaClient } from "@prisma/client";
 import { randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
@@ -341,14 +341,27 @@ describe.skipIf(!connection)("player relic inventory in PostgreSQL", () => {
         ranks: [{ rank: 1, socketRanks: {}, prestigeBySignature: [stars * 100, stars * 100 + 25] }],
       })) });
       await db.$executeRaw`UPDATE "Player" SET "championPrestige" = 20000 WHERE "id" = 'a'`;
-      const older = await addPlayerRelic(db, "a", { relicId: "batch-90", stars: 6, rank: 1, sigLevel: 0 });
+      await db.playerRelic.create({ data: {
+        playerId: "a", relicId: "batch-90", sourceRarityId: "tier-6", rank: 1, createdAt: new Date(Date.now() - 1000),
+      } });
       const before = await getPlayerRelicState(db, "a");
+      const [older] = before.entries;
       const entries = pairs.filter(pair => pair.relicId !== "batch-90" && pair.relicId !== "batch-91")
         .map(pair => ({ ...pair, rank: 1, sigLevel: 0, expectedPrestige: pair.stars * 100 }));
       const full = await importPlayerRelics(db, "a", { revision: before.prestige.revision, entries });
       const added = full.entries.filter(e => e.id !== older.id);
       expect(added).toHaveLength(180);
       expect(new Set(added.map(e => e.id)).size).toBe(180);
+      const stored = await db.playerRelic.findMany({
+        where: { playerId: "a", id: { not: older.id } },
+        orderBy: { createdAt: "asc" },
+        select: { createdAt: true, relicId: true, sourceRarityId: true },
+      });
+      const firstMs = stored[0].createdAt.getTime();
+      expect(stored).toEqual(entries.map(({ relicId, stars }, i) => ({
+        relicId, sourceRarityId: `tier-${stars}`, createdAt: new Date(firstMs + i),
+      })));
+      expect(stored.at(-1)!.createdAt.getTime()).toBeLessThanOrEqual(Date.now());
       expect(added.every(e => e.id && e.sourceRarityId === `tier-${e.stars}` && e.prestige === e.stars * 100)).toBe(true);
       expect(full.entries.map(e => e.stars)).toEqual([...Array(91).fill(6), ...Array(90).fill(5)]);
       expect(full.entries[90]).toEqual(older);
@@ -372,5 +385,14 @@ describe.skipIf(!connection)("player relic inventory in PostgreSQL", () => {
       const rolledBack = await getPlayerRelicState(db, "a");
       expect(rolledBack).toEqual(full);
       expect(await db.prestigeLog.count({ where: { playerId: "a" } })).toBe(1);
+
+      // Simulate a second review arriving before there is room for two timestamps.
+      const recent = vi.spyOn(Date, "now").mockReturnValue(stored.at(-1)!.createdAt.getTime() + 1);
+      const next = await importPlayerRelics(db, "a", {
+        revision: full.prestige.revision,
+        entries: ["batch-90", "batch-91"].map(relicId => ({ ...entries[0], relicId })),
+      }).finally(() => recent.mockRestore());
+      expect(next.entries.slice(91, 93).map(e => e.relicId).sort()).toEqual(["batch-90", "batch-91"]);
+      expect(next.entries.slice(93)).toEqual(full.entries.slice(91));
     }), 30000);
 });

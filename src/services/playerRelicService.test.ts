@@ -92,7 +92,9 @@ describe("reviewed relic imports", () => {
       ...row, id: `owned-${i}`, relicId: item.relicId, sourceRarityId: item.sourceRarityId, rarity: item,
     }));
     tx.playerRelic.findMany.mockResolvedValueOnce([]).mockResolvedValue(inserted);
-    const result = await importPlayerRelics(db, "p", { revision: prestige.revision, entries });
+    const now = vi.spyOn(Date, "now").mockReturnValue(stamp.getTime());
+    const result = await importPlayerRelics(db, "p", { revision: prestige.revision, entries })
+      .finally(() => now.mockRestore());
     expect(result.entries).toHaveLength(count);
     expect(result.prestige.ready).toBe(count >= 30);
     expect(tx.prestigeLog.create).toHaveBeenCalledTimes(count >= 30 ? 1 : 0);
@@ -105,8 +107,9 @@ describe("reviewed relic imports", () => {
       select: expect.any(Object),
     });
     expect(tx.playerRelic.createMany).toHaveBeenCalledExactlyOnceWith({
-      data: catalog.map(({ relicId, sourceRarityId }) => ({
+      data: catalog.map(({ relicId, sourceRarityId }, i) => ({
         playerId: "p", relicId, sourceRarityId, rank: 1, sigLevel: 0,
+        createdAt: new Date(stamp.getTime() - count + i + 1),
       })),
     });
     expect(tx.playerRelic.create).not.toHaveBeenCalled();
@@ -117,6 +120,7 @@ describe("reviewed relic imports", () => {
     const { db, tx, row } = fixture();
     row.rarity.maxRank = 1;
     row.rarity.maxSignature = 1;
+    row.createdAt = new Date(0);
     row.updatedAt = new Date(Date.now() + 60_000);
     const { prestige } = await getPlayerRelicState(db, "p");
     const upgrade = { ...build, sigLevel: 1, expectedPrestige: 120 };
@@ -128,8 +132,24 @@ describe("reviewed relic imports", () => {
       data: { rank: 1, sigLevel: 1, updatedAt: new Date(row.updatedAt.getTime() + 1) },
     });
     expect(tx.playerRelic.createMany).toHaveBeenCalledExactlyOnceWith({
-      data: [{ playerId: "p", relicId: "r", sourceRarityId: "t5", rank: 1, sigLevel: 0 }],
+      data: [{ playerId: "p", relicId: "r", sourceRarityId: "t5", rank: 1, sigLevel: 0, createdAt: expect.any(Date) }],
     });
+  });
+
+  it("keeps the original write order when a recent addition overlaps the batch window", async () => {
+    const { db, tx, row } = fixture();
+    const { prestige } = await getPlayerRelicState(db, "p");
+    const entries = ["first", "second", "third"].map(relicId => ({ ...build, relicId }));
+    tx.gameRelicRarity.findMany.mockResolvedValue(entries.map(({ relicId }) => ({
+      ...rarity, relicId, maxRank: 1, maxSignature: 1,
+    })));
+    const now = vi.spyOn(Date, "now").mockReturnValue(row.createdAt.getTime() + entries.length - 1);
+    await importPlayerRelics(db, "p", { revision: prestige.revision, entries })
+      .finally(() => now.mockRestore());
+    expect(tx.playerRelic.createMany).not.toHaveBeenCalled();
+    expect(tx.playerRelic.create.mock.calls).toEqual(entries.map(({ relicId }) => [{
+      data: { playerId: "p", relicId, sourceRarityId: "t6", rank: 1, sigLevel: 0 },
+    }]));
   });
 
   it("checks the revision before reading the catalog and rejects oversized or conflicting selections", async () => {
@@ -248,6 +268,9 @@ describe("player relic inventory", () => {
     expect(tx.playerRelic.findMany.mock.calls[0][0].where).toEqual({
       playerId: "other",
     });
+    expect(tx.playerRelic.findMany.mock.calls[0][0].orderBy).toEqual([
+      { rarity: { stars: "desc" } }, { createdAt: "desc" },
+    ]);
   });
   it("rejects stale updates without losing the newer build", async () => {
     const { db, tx } = fixture();

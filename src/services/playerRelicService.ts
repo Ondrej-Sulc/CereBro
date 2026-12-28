@@ -11,7 +11,7 @@ import {
   type RelicBuildOption,
 } from "../domain/player-relics";
 import { relicPrestigeAtBuild } from "../domain/relic-prestige";
-import { raritySelect, ownedInclude, curves, present, listPlayerRelics, type Rarity } from "./playerRelicData";
+import { raritySelect, ownedInclude, curves, present, listPlayerRelicRows, listPlayerRelics, type Rarity } from "./playerRelicData";
 export { listPlayerRelics } from "./playerRelicData";
 
 export class PlayerRelicError extends Error {
@@ -195,6 +195,26 @@ function rarityKey({ relicId, stars }: { relicId: string; stars: number }) {
   return `${relicId}:${stars}`;
 }
 
+async function insertReviewedRelics(
+  tx: Prisma.TransactionClient,
+  inserts: Prisma.PlayerRelicCreateManyInput[],
+  owned: { createdAt: Date }[],
+) {
+  if (!inserts.length) return;
+  // createMany shares one timestamp. Give each new row a millisecond in review
+  // order, ending at now, so the existing newest-first query needs no ID tie-breaker.
+  const firstMs = Date.now() - inserts.length + 1;
+  if (owned.some(row => row.createdAt.getTime() >= firstMs)) {
+    // A just-added relic leaves too little room. Keep the original write path
+    // instead of backdating across it or dating rows into the future.
+    for (const data of inserts) await tx.playerRelic.create({ data });
+    return;
+  }
+  await tx.playerRelic.createMany({
+    data: inserts.map((row, i) => ({ ...row, createdAt: new Date(firstMs + i) })),
+  });
+}
+
 /** Save a reviewed batch atomically. Omitted relics survive; stale previews cannot overwrite newer edits. */
 export async function importPlayerRelics(db: PrismaClient, playerId: string, input: unknown) {
   const data = importSchema.parse(input);
@@ -208,7 +228,8 @@ export async function importPlayerRelics(db: PrismaClient, playerId: string, inp
   return db.$transaction(async tx => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(718263, 2)`;
     const previous = await lockPlayerPrestige(tx, playerId);
-    const owned = await listPlayerRelics(tx, playerId);
+    const ownedRows = await listPlayerRelicRows(tx, playerId);
+    const owned = ownedRows.map(present);
     if (prestigeSnapshot(owned, previous).revision !== data.revision)
       throw new PlayerRelicError('Your relics or prestige changed. Refresh and review this import again.', 409);
     const rarities = await tx.gameRelicRarity.findMany({
@@ -239,7 +260,7 @@ export async function importPlayerRelics(db: PrismaClient, playerId: string, inp
         inserts.push({ playerId, relicId: entry.relicId, sourceRarityId: rarity.sourceRarityId, rank: entry.rank, sigLevel: entry.sigLevel });
       }
     }
-    if (inserts.length) await tx.playerRelic.createMany({ data: inserts });
+    await insertReviewedRelics(tx, inserts, ownedRows);
     await syncPlayerRelicPrestige(tx, playerId, previous);
     const current = await tx.player.findUniqueOrThrow({ where: { id: playerId }, select: {
       championPrestige: true, relicPrestige: true, summonerPrestige: true, relicPrestigeFromInventory: true,
