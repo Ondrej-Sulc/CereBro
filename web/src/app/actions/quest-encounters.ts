@@ -148,6 +148,37 @@ export const bulkCreateQuestEncounters = withActionContext('bulkCreateQuestEncou
 
 const IGNORED_NODE_TITLES = new Set(["champion boost", "health", "warning"]);
 
+// Limit the lookup to one entry so later encounters see intervening edits.
+// Keep writes in input order: a failed link must leave earlier links in place.
+async function lookupEncounterModifiers(nodes: { title: string }[]) {
+    if (!Array.isArray(nodes) || nodes.length < 2) return;
+
+    const names = new Set<string>();
+    for (const node of nodes) {
+        // Let the original loop handle malformed input at its position in the import.
+        if (typeof node?.title !== "string") return;
+        const title = node.title.trim();
+        if (IGNORED_NODE_TITLES.has(title.toLowerCase())) continue;
+        // Prisma's insensitive equals uses ILIKE. Keep patterns and non-ASCII
+        // case folding on the single-name path.
+        if (/[%_\\]|[^ -~]/.test(title)) return;
+        names.add(title);
+    }
+    if (names.size < 2) return;
+
+    const matches = await prisma.nodeModifier.findMany({
+        where: { name: { in: [...names], mode: "insensitive" } },
+        select: { id: true, name: true },
+    });
+    const byName = new Map<string, { id: string } | null>();
+    for (const match of matches) {
+        const key = match.name.toLowerCase();
+        // Only (name, description) is unique. Preserve findFirst for ambiguous names.
+        byName.set(key, byName.has(key) ? null : match);
+    }
+    return byName;
+}
+
 export type BulkNodeImportResult = {
     champion: string;
     encounterId: string;
@@ -215,6 +246,7 @@ export const bulkImportNodeModifiersFromJson = withActionContext('bulkImportNode
         let nodesCreated = 0;
         let nodesSkipped = 0;
 
+        const modifiers = encounterCreated ? undefined : await lookupEncounterModifiers(entry.nodes);
         for (const node of entry.nodes ?? []) {
             const titleLower = node.title.toLowerCase().trim();
             if (IGNORED_NODE_TITLES.has(titleLower)) {
@@ -222,7 +254,7 @@ export const bulkImportNodeModifiersFromJson = withActionContext('bulkImportNode
                 continue;
             }
 
-            let modifier = await prisma.nodeModifier.findFirst({
+            let modifier = modifiers?.get(titleLower) ?? await prisma.nodeModifier.findFirst({
                 where: { name: { equals: node.title.trim(), mode: 'insensitive' } },
                 select: { id: true },
             });
