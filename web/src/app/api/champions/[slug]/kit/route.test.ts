@@ -6,7 +6,7 @@ const db = vi.hoisted(() => ({ champion: { findUnique: vi.fn() } }));
 vi.mock('@/lib/prisma', () => ({ prisma: db }));
 vi.mock('@/lib/with-request-context', () => ({ withRouteContext: (handler: unknown) => handler }));
 vi.mock('@/lib/data/champion-synergies', () => ({ getChampionSynergies: async () => [] }));
-vi.mock('@/lib/data/champion-resistances', () => ({ getResistanceIndex: async () => [], attachResistances: (entries: unknown) => entries }));
+vi.mock('@/lib/data/champion-resistances', () => ({ getResistanceIndex: async () => new Map(), attachResistances: (entries: unknown) => entries }));
 const text = 'Incoming Bleed effects suffer -90% duration.';
 const entry = { id: 1, championId: 487, abilityId: 1, type: 'ABILITY', source: 'Signature: incoming Bleed effects have reduced duration.',
   ability: { name: 'Damage Reduction', categories: [] }, effectForm: 'UNKNOWN', effectDirection: 'GAIN', synergyChampions: [],
