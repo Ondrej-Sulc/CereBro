@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import logger from "@/lib/logger";
-import { getCachedChampions } from '@/lib/data/champions';
+import { getPlayableUploadChampions } from '@/lib/api/upload-form';
 import { withRouteContext } from '@/lib/with-request-context';
 
 export const GET = withRouteContext(async (request: Request) => {
@@ -23,7 +23,7 @@ export const GET = withRouteContext(async (request: Request) => {
     }
 
     const [champions, nodes, tactics] = await Promise.all([
-      getCachedChampions(),
+      getPlayableUploadChampions(),
       prisma.warNode.findMany({
         select: {
           id: true,
