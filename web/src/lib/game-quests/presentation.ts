@@ -7,7 +7,7 @@ import { getCrystalPresentation } from "@cerebro/core/data/game-crystals";
 import { getQuestRewardArtwork as getRewardArtwork } from "@cerebro/core/data/game-quests/reward-artwork";
 import { getSelectableReward } from "@cerebro/core/data/game-selectable-rewards";
 import { getQuestRewardRecord,isQuestRewardPlaceholder,type QuestRewardRecord,type NativeQuestReward } from "@cerebro/core/data/game-quests/rewards";
-import { findQuest } from "@cerebro/core/data/game-quests";
+import { findQuest } from "@cerebro/core/data/game-quests/readers";
 import { permanentData } from "@cerebro/core/data/game-quests/permanent";
 import { publicRewardDisplayName as rewardDisplayName } from "@cerebro/core/domain/reward-display";
 import { getNativeRewardPresentation, nativeRewardName, type RewardRankChange } from "@cerebro/core/data/game-reward-presentation";
