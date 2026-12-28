@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/prisma", () => ({ prisma: {
   player: { findMany: mocks.members }, war: { findFirst: mocks.war }, warTactic: { findMany: mocks.tactics },
+  roster: { findMany: mocks.roster }, champion: { findMany: mocks.kits },
   $transaction: mocks.transaction,
 } }));
 vi.mock("@/lib/with-request-context", () => ({ withActionContext: (_name: string, fn: unknown) => fn }));
@@ -18,9 +19,7 @@ import { getAllianceRoster } from "./alliance-roster";
 describe("alliance roster filter data", () => {
   beforeEach(() => {
     vi.resetAllMocks();
-    mocks.transaction.mockImplementation(read => read({
-      roster: { findMany: mocks.roster }, champion: { findMany: mocks.kits },
-    }));
+    mocks.transaction.mockImplementation(reads => Promise.all(reads));
     mocks.members.mockResolvedValue([{ id: "player", ingameName: "Player", battlegroup: 1, avatar: null }]);
     mocks.war.mockResolvedValue({ season: 65 });
     mocks.tactics.mockResolvedValue([{ attackTagId: "hero", defenseTagId: null }]);
@@ -39,10 +38,13 @@ describe("alliance roster filter data", () => {
 
     const rows = await getAllianceRoster("alliance");
     expect(mocks.roster.mock.calls[0][0].where).toEqual({ playerId: { in: ["player"] } });
-    expect(mocks.transaction).toHaveBeenCalledWith(expect.any(Function), { isolationLevel: "RepeatableRead" });
+    expect(mocks.transaction).toHaveBeenCalledWith(
+      [mocks.roster.mock.results[0].value, mocks.kits.mock.results[0].value],
+      { isolationLevel: "RepeatableRead" },
+    );
     expect(mocks.roster.mock.calls[0][0].select).toEqual(Object.fromEntries(Object.keys(roster).map(key => [key, true])));
     expect(mocks.kits).toHaveBeenCalledOnce();
-    expect(mocks.kits.mock.calls[0][0].where).toEqual({ id: { in: [7] } });
+    expect(mocks.kits.mock.calls[0][0].where).toEqual({ roster: { some: { playerId: { in: ["player"] } } } });
     expect(mocks.kits.mock.calls[0][0].select.abilities.select).toMatchObject({ id: true, effectForm: true, effectDirection: true });
     expect(rows[0]).toMatchObject({ id: "roster-1", playerId: "player", ascensionLevel: 2, tactics: { attack: true, defense: false },
       champion: { slug: "champion", abilities: [{ effectForm: "PASSIVE", effectDirection: "GAIN", resistances: [{ effect: target, mechanism: "POTENCY", percent: 80 }] }] } });
@@ -81,19 +83,39 @@ describe("alliance roster filter data", () => {
     expect(rows[0].champion).toBe(rows[2].champion);
   });
 
-  it("skips kit and resistance reads for members without roster entries", async () => {
+  it("skips resistance reads when the batch finds no roster entries", async () => {
     mocks.roster.mockResolvedValue([]);
+    mocks.kits.mockResolvedValue([]);
     expect(await getAllianceRoster("alliance")).toEqual([]);
-    expect(mocks.kits).not.toHaveBeenCalled();
     expect(mocks.resistances).not.toHaveBeenCalled();
   });
 
-  it("propagates read failures and retries with fresh data on the next request", async () => {
-    const error = new Error("read failed");
+  it("keeps overlapping alliance reads separate while one kit lookup is delayed", async () => {
+    let release!: () => void;
+    const pending = new Promise<void>(resolve => { release = resolve; });
+    mocks.members.mockImplementation(({ where }) => [{ id: where.allianceId, ingameName: where.allianceId }]);
+    mocks.roster.mockImplementation(({ where }) => [{ playerId: where.playerId.in[0], championId: 7 }]);
+    mocks.kits.mockImplementation(async ({ where }) => {
+      const owner = where.roster.some.playerId.in[0];
+      if (owner === "first") await pending;
+      return [{ id: 7, tags: [], abilities: [], name: owner }];
+    });
+
+    const first = getAllianceRoster("first");
+    const second = await getAllianceRoster("second");
+    release();
+    expect(second).toMatchObject([{ playerId: "second", champion: { name: "second" } }]);
+    await expect(first).resolves.toMatchObject([{ playerId: "first", champion: { name: "first" } }]);
+  });
+
+  it("propagates a transaction timeout without retrying until the caller requests fresh data", async () => {
+    const error = new Error("lock timeout");
+    mocks.transaction.mockRejectedValueOnce(error);
     mocks.roster.mockResolvedValue([{ id: "r", playerId: "player", championId: 7 }]);
-    mocks.kits.mockRejectedValueOnce(error).mockResolvedValue([{ id: 7, tags: [], abilities: [] }]);
+    mocks.kits.mockResolvedValue([{ id: 7, tags: [], abilities: [] }]);
 
     await expect(getAllianceRoster("alliance")).rejects.toBe(error);
+    expect(mocks.transaction).toHaveBeenCalledOnce();
     expect(mocks.resistances).not.toHaveBeenCalled();
     await expect(getAllianceRoster("alliance")).resolves.toMatchObject([{ id: "r", champion: { id: 7 } }]);
     expect(mocks.roster).toHaveBeenCalledTimes(2);
@@ -108,6 +130,7 @@ describe("alliance roster filter data", () => {
   it("returns an empty roster without fetching kits when the alliance has no members", async () => {
     mocks.members.mockResolvedValue([]);
     expect(await getAllianceRoster("empty")).toEqual([]);
+    expect(mocks.transaction).not.toHaveBeenCalled();
     expect(mocks.roster).not.toHaveBeenCalled();
     expect(mocks.resistances).not.toHaveBeenCalled();
   });

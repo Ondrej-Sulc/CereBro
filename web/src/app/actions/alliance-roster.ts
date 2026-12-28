@@ -51,11 +51,12 @@ export const getAllianceRoster = withActionContext('getAllianceRoster', async (
     const attackTagIds = new Set(tactics.filter(t => t.attackTagId).map(t => t.attackTagId));
     const defenseTagIds = new Set(tactics.filter(t => t.defenseTagId).map(t => t.defenseTagId));
 
-    // Read each kit once, in the same snapshot as its roster rows (champion deletes cascade).
-    const memberIds = members.map(m => m.id);
-    const { rosterEntries, kits } = await prisma.$transaction(async tx => {
-        const rosterEntries = await tx.roster.findMany({
-            where: { playerId: { in: memberIds } },
+    // Both reads use the same snapshot (champion deletes cascade). Filtering kits by
+    // roster membership lets Prisma batch them without an interactive transaction.
+    const rosterWhere = { playerId: { in: members.map(member => member.id) } };
+    const [rosterEntries, kits] = await prisma.$transaction([
+        prisma.roster.findMany({
+            where: rosterWhere,
             select: {
                 id: true,
                 playerId: true,
@@ -67,12 +68,9 @@ export const getAllianceRoster = withActionContext('getAllianceRoster', async (
                 isAscended: true,
                 ascensionLevel: true,
             },
-        });
-        if (!rosterEntries.length) return { rosterEntries, kits: [] };
-
-        const championIds = [...new Set(rosterEntries.map(entry => entry.championId))];
-        const kits = await tx.champion.findMany({
-            where: { id: { in: championIds } },
+        }),
+        prisma.champion.findMany({
+            where: { roster: { some: rosterWhere } },
             select: {
                 id: true,
                 gameId: true,
@@ -116,9 +114,8 @@ export const getAllianceRoster = withActionContext('getAllianceRoster', async (
                     }
                 }
             }
-        });
-        return { rosterEntries, kits };
-    }, { isolationLevel: "RepeatableRead" });
+        }),
+    ], { isolationLevel: "RepeatableRead" });
 
     if (!rosterEntries.length) return [];
 
