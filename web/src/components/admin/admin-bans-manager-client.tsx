@@ -2,7 +2,7 @@
 
 import { useState } from "react"
 import type { SeasonBanWithChampion } from "@cerebro/core/data/war-planning/types"
-import type { Champion } from "@/types/champion"
+import type { ChampionComboboxOption } from "@/components/comboboxes/ChampionCombobox"
 import { addSeasonBan, deleteSeasonBan } from "@/app/admin/bans/actions"
 import dynamic from "next/dynamic"
 import Image from "next/image"
@@ -16,7 +16,7 @@ const ChampionCombobox = dynamic(
 
 export default function AdminBansManagerClient({ initialBans, champions }: {
   initialBans: SeasonBanWithChampion[]
-  champions: Champion[]
+  champions: ChampionComboboxOption[]
 }) {
   const [championId, setChampionId] = useState("")
   return (
