@@ -9,7 +9,6 @@ import { processOcrDetections } from "./ocrProcessing";
 import { estimateGrid } from "./gridEstimator";
 import { solveShortNames, isChampionAwakened } from "./championIdentifier";
 import { matchRosterNames } from "./rosterNames.js";
-import { getGoogleVisionService } from "../../../services/googleVisionService.js";
 import logger from "../../../services/loggerService.js";
 import { normalizeRosterAscensionState } from "../../../domain/roster-ascension-state.js";
 
@@ -22,6 +21,7 @@ export async function processRosterScreenshot(
   debugMode: boolean = false,
   playerId?: string
 ): Promise<RosterUpdateResult | RosterDebugResult> {
+  const { getGoogleVisionService } = await import("../../../services/googleVisionService.js");
   const googleVisionService = await getGoogleVisionService();
   const { prisma } = await import("../../../services/prismaService.js");
   
