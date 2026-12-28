@@ -34,7 +34,10 @@ export default async function AdminBansPage() {
     id,
     name,
     class: championClass,
-    portraitUrl: getChampionImageUrlOrPlaceholder(images, "64"),
+    images: {
+      p_64: getChampionImageUrlOrPlaceholder(images, "64"),
+      p_128: getChampionImageUrlOrPlaceholder(images, "128"),
+    },
   }));
 
   return (

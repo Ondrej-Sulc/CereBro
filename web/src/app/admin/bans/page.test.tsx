@@ -34,8 +34,9 @@ it("passes existing bans through and sends only playable picker fields with reso
   const bans = [{ id: "ban", season: 50, champion: { id: 8, name: "Legacy", images: null } }];
   mocks.bans.mockResolvedValueOnce(bans);
   mocks.champions.mockResolvedValueOnce([
-    { id: 7, name: "Alpha", class: "TECH", images: { p_64: "/64.png", p_128: "/128.png" } },
+    { id: 7, name: "Alpha", class: "TECH", images: { p_64: "/64.png", p_128: "/128.png", hero: "/hero.png" } },
     { id: 3, name: "Beta", class: "SKILL", images: { p_128: "/other.png" } },
+    { id: 8, name: "Delta", class: "COSMIC", images: { p_64: "/small.png", full_primary: "/full.png" } },
     { id: 9, name: "Gamma", class: "MYSTIC", images: null },
   ]);
   renderToStaticMarkup(await AdminBansPage());
@@ -46,9 +47,13 @@ it("passes existing bans through and sends only playable picker fields with reso
   expect(mocks.manager.mock.calls[0][0]).toStrictEqual({
     initialBans: bans,
     champions: [
-      { id: 7, name: "Alpha", class: "TECH", portraitUrl: "/64.png" },
-      { id: 3, name: "Beta", class: "SKILL", portraitUrl: "/other.png" },
-      { id: 9, name: "Gamma", class: "MYSTIC", portraitUrl: expect.stringMatching(/^data:image\/gif;/) },
+      { id: 7, name: "Alpha", class: "TECH", images: { p_64: "/64.png", p_128: "/128.png" } },
+      { id: 3, name: "Beta", class: "SKILL", images: { p_64: "/other.png", p_128: "/other.png" } },
+      { id: 8, name: "Delta", class: "COSMIC", images: { p_64: "/small.png", p_128: "/full.png" } },
+      { id: 9, name: "Gamma", class: "MYSTIC", images: {
+        p_64: expect.stringMatching(/^data:image\/gif;/),
+        p_128: expect.stringMatching(/^data:image\/gif;/),
+      } },
     ],
   });
 });
