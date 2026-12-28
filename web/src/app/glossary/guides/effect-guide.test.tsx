@@ -13,12 +13,25 @@ vi.mock("next/link", () => ({
 
 afterEach(() => vi.unstubAllGlobals());
 
+it.each([["counters", guides], ["abilities", abilityGuides]] as const)(
+  "orders %s by champion count, with alphabetical ties", (_, collection) => {
+    const { index } = guideProps(collection[0]);
+    expect(new Set(index.map(row => row.slug))).toEqual(new Set(collection.map(g => g.slug)));
+    for (const [i, row] of index.entries()) {
+      expect(row.count).toBe(collection.find(g => g.slug === row.slug)!.entries.length);
+      if (!i) continue;
+      const previous = index[i - 1];
+      expect(previous.count).toBeGreaterThanOrEqual(row.count);
+      if (previous.count === row.count) expect(previous.effect.localeCompare(row.effect, "en")).toBeLessThan(0);
+    }
+  },
+);
+
 it("keeps ability posters, trigger details and synergy options separate from counters", () => {
   const slugs = [...guides, ...abilityGuides].map(g => g.slug);
   expect(new Set(slugs).size).toBe(slugs.length);
   for (const g of abilityGuides) {
-    const { portraits, index, titles } = guideProps(g);
-    expect(index.map(x => x.slug)).toEqual(abilityGuides.map(x => x.slug));
+    const { portraits, titles } = guideProps(g);
     expect(new Set(g.entries.map(e => e.name)).size).toBe(g.entries.length);
     for (const e of g.entries) {
       expect(portraits[e.name]).toBeTruthy();
@@ -55,6 +68,17 @@ it("switches between Bleed guides and opens ability sources for the selected cha
     await act(async () => root.render(<EffectGuide {...guideProps(guide)} />));
     expect(el.querySelector('nav[aria-label="Guide type"] a')?.getAttribute("href")).toBe("/glossary/guides/bleed");
     expect(el.querySelector("figure img")?.getAttribute("alt")).toBe("Champions who inflict Bleed");
+    const picker = el.querySelector("details")!;
+    expect(picker.querySelector("summary small")?.textContent).toBe("Guide 3 of 7");
+    expect(new URL(picker.querySelector<HTMLImageElement>("summary img")!.src).pathname).toBe("/api/game-icons/glossary-icons/bleed.svg");
+    expect(picker.previousElementSibling?.getAttribute("href")).toBe("/glossary/guides/abilities-unblockable");
+    expect(picker.nextElementSibling?.getAttribute("href")).toBe("/glossary/guides/abilities-incinerate");
+    await act(async () => {
+      picker.open = true;
+      picker.dispatchEvent(new Event("toggle"));
+    });
+    expect(picker.querySelectorAll("nav [data-effect-icon]")).toHaveLength(abilityGuides.length);
+    expect(picker.querySelector("nav a")?.getAttribute("href")).toBe("/glossary/guides/abilities-regeneration");
     expect(el.querySelector("a[download]")?.getAttribute("href")).toBe("/effect-guides/abilities-bleed.webp");
     await act(async () => el.querySelector<HTMLButtonElement>('button[aria-label^="Doctor Strange ·"]')!.click());
     const dialog = document.querySelector('[role="dialog"]')!;

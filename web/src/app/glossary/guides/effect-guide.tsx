@@ -57,7 +57,7 @@ function GuidePicker({ guide, index }: Pick<Props, "guide" | "index">) {
           <EffectGlyph name={guide.effect} iconUrl={guide.iconUrl} color={accent} variant="badge" size={44} />
         </span>
         <span className={styles.identity}>
-          <small>{guide.direction ? (guide.direction === "GAIN" ? "Gains" : "Inflicts") : "Guide"} · {position + 1} of {index.length}</small>
+          <small>Guide {position + 1} of {index.length}</small>
           <strong>{guide.effect}</strong>
         </span>
         <ChevronDown size={17} className={styles.caret}/>
@@ -95,6 +95,7 @@ function Face({ name, portraits }: { name: string; portraits: Props["portraits"]
 
 export function EffectGuide({ guide, index, portraits, titles, date, alternateSlug, sameEffect }: Props) {
   const ability = Boolean(guide.direction);
+  const action = guide.direction === "GAIN" ? "gain" : "inflict";
   const [selected, setSelected] = useState<Entry>();
   const [search, setSearch] = useState("");
   const [showList, setShowList] = useState(false);
@@ -124,7 +125,7 @@ export function EffectGuide({ guide, index, portraits, titles, date, alternateSl
         </nav>
         <GuidePicker guide={guide} index={index} />
         <div className={styles.meta}>
-          <strong>{guide.entries.length} {guide.entries.length === 1 ? "champion" : "champions"}</strong>
+          <strong>{guide.entries.length} {guide.entries.length === 1 ? "champion" : "champions"}{ability && ` who ${action} ${guide.effect}`}</strong>
           <button type="button" aria-expanded={showList} aria-controls="counter-list" onClick={() => setShowList(!showList)}>
             <UsersRound size={15}/>{showList ? "Hide list" : "Show list"}
           </button>
@@ -167,7 +168,7 @@ export function EffectGuide({ guide, index, portraits, titles, date, alternateSl
         <figure className={styles.poster} data-zoom={zoom}>
           {/* Keep the original aspect ratio and full resolution for the portrait targets and download. */}
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={image} width="1080" height="1920" alt={ability ? "Champions who " + (guide.direction === "GAIN" ? "gain " : "inflict ") + guide.effect : guide.effect + " counters"} />
+          <img src={image} width="1080" height="1920" alt={ability ? `Champions who ${action} ${guide.effect}` : guide.effect + " counters"} />
           {guide.entries.map(entry => {
             const [x,y,w,h] = entry.rect;
             return <button key={entry.name} aria-label={entry.name + " · " + titles[entry.conditions[0].group]}
