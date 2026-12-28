@@ -36,7 +36,8 @@ export function projectQuestSpawnRegions(map: QuestMap, record: QuestSpawnRegion
       !Array.isArray(record.regions) || !record.regions.length || record.regions.length > 128) return undefined;
   const visible = new Set(map.tiles.filter(tile => !tile.hidden).map(tile => coordinateKey(tile.coordinate)));
   const fixed = new Set(map.encounters.map(encounter => coordinateKey(encounter.coordinate)));
-  const ids = new Set<string>(), claimed = new Set<string>();
+  const ids = new Set<string>();
+  const regionByTile = new Map<string, number>();
   const regions: QuestSpawnRegion[] = [];
   const validCoordinate = (value: Coordinate) => Array.isArray(value) && value.length === 2 &&
     value.every(v => Number.isInteger(v) && v >= 0 && v < map.gridDimension);
@@ -49,8 +50,8 @@ export function projectQuestSpawnRegions(map: QuestMap, record: QuestSpawnRegion
     for (const coordinate of region.coordinates) {
       if (!validCoordinate(coordinate)) return undefined;
       const key = coordinateKey(coordinate);
-      if (!visible.has(key) || keys.has(key) || claimed.has(key)) return undefined;
-      keys.add(key); claimed.add(key);
+      if (!visible.has(key) || regionByTile.has(key)) return undefined;
+      keys.add(key); regionByTile.set(key, regions.length);
     }
     const anchorKey = coordinateKey(region.anchor);
     if (!keys.has(anchorKey) || (fixed.has(anchorKey) && [...keys].some(key => !fixed.has(key)))) return undefined;
@@ -61,13 +62,23 @@ export function projectQuestSpawnRegions(map: QuestMap, record: QuestSpawnRegion
         !Number.isInteger(defender.rarity) || defender.rarity < 1 || defender.rarity > 12 ||
         ![defender.rank, defender.level].every(n => Number.isSafeInteger(n) && n > 0) ||
         ![defender.signature, defender.ascensionTier].every(n => Number.isSafeInteger(n) && n >= 0)) return undefined;
-    const pathIndices = [...new Set(map.paths.filter(path => path.coordinates.some(c => keys.has(coordinateKey(c)))).map(path => path.index))].sort((a, b) => a - b);
     regions.push({ id: region.id, anchor: [...region.anchor], coordinates: region.coordinates.map(c => [...c]),
       definitionCandidateCount: region.definitionCandidateCount, defender: {
         tierId: defender.tierId, gameId: defender.gameId, name: defender.name, rarity: defender.rarity,
         imageUrl: defender.imageUrl, rank: defender.rank, level: defender.level,
         signature: defender.signature, ascensionTier: defender.ascensionTier,
-      }, pathIndices });
+      }, pathIndices: [] });
+  }
+  // Each validated tile belongs to at most one region, so visit each path step once.
+  const memberships = regions.map(() => new Set<number>());
+  for (const path of map.paths) {
+    for (const coordinate of path.coordinates) {
+      const regionIndex = regionByTile.get(coordinateKey(coordinate));
+      if (regionIndex !== undefined) memberships[regionIndex].add(path.index);
+    }
+  }
+  for (const [index, region] of regions.entries()) {
+    region.pathIndices = [...memberships[index]].sort((a, b) => a - b);
   }
   return { questId: map.questId, regions, unmappedDefinitionCount: record.unmappedDefinitionCount,
     provenance: { geometry: "game", defenderBindings: "archived-reference" } };
