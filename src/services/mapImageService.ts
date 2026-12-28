@@ -240,6 +240,22 @@ export class MapImageService {
         return `rgba(${r}, ${g}, ${b}, ${alpha})`;
     }
 
+    private static pathGlowFilter(id: string, x1: number, y1: number, x2: number, y2: number): string {
+        // Round outwards and leave room for the 3px stroke and 2px blur, even on axis-aligned lines.
+        const padding = 16;
+        const left = Math.floor(Math.min(x1, x2)) - padding;
+        const top = Math.floor(Math.min(y1, y2)) - padding;
+        const right = Math.ceil(Math.max(x1, x2)) + padding;
+        const bottom = Math.ceil(Math.max(y1, y2)) + padding;
+
+        return `
+            <filter id="${id}" filterUnits="userSpaceOnUse" x="${left}" y="${top}" width="${right - left}" height="${bottom - top}">
+                <feGaussianBlur stdDeviation="2" result="blur" />
+                <feComposite in="SourceGraphic" in2="blur" operator="over" />
+            </filter>
+        `;
+    }
+
     private static buildSvg(
         width: number,
         height: number,
@@ -302,7 +318,6 @@ export class MapImageService {
                     fill: none; 
                     stroke-dasharray: 12, 12; 
                     opacity: 0.8; 
-                    filter: url(#path-glow);
                 }
                 .node-fill { fill: rgba(15, 23, 42, 0.95); }
                 .badge-text { 
@@ -325,15 +340,12 @@ export class MapImageService {
                     <feGaussianBlur stdDeviation="4" result="blur" />
                     <feComposite in="SourceGraphic" in2="blur" operator="over" />
                 </filter>
-                <filter id="path-glow" filterUnits="userSpaceOnUse" x="0" y="0" width="${width}" height="${height}">
-                    <feGaussianBlur stdDeviation="2" result="blur" />
-                    <feComposite in="SourceGraphic" in2="blur" operator="over" />
-                </filter>
             </defs>
         `;
 
         // --- 2. Build Paths ---
         const nodeMap = new Map(nodes.map(n => [n.id, n]));
+        let pathFilters = '';
         let pathsSvg = '';
         const drawnPaths = new Set<string>();
 
@@ -349,7 +361,10 @@ export class MapImageService {
                         const x2 = target.x - offsetX;
                         const y2 = target.y - offsetY;
 
-                        pathsSvg += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" class="path" />\n`;
+                        // Blur only this segment. Combining paths changes how their glows overlap.
+                        const filterId = `path-glow-${drawnPaths.size}`;
+                        pathFilters += this.pathGlowFilter(filterId, x1, y1, x2, y2);
+                        pathsSvg += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" class="path" filter="url(#${filterId})" />\n`;
                         drawnPaths.add(key);
                     }
                 }
@@ -767,6 +782,7 @@ export class MapImageService {
         return `
             <svg width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" xmlns="http://www.w3.org/2000/svg">
                 ${styles}
+                <defs>${pathFilters}</defs>
                 <rect width="100%" height="100%" fill="#020617" />
                 ${nebulasSvg}
                 ${starsSvg}
