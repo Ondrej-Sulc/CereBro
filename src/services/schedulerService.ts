@@ -16,7 +16,9 @@ import { getPosthogClient } from "./posthogService";
 import loggerService from "./loggerService";
 import { syncRolesForGuild } from "../commands/alliance/sync-roles";
 
-const jobs: Record<string, ScheduledTask[]> = {};
+let jobs: ScheduledTask[] = [];
+let hourlySync: { client: Client; task: ScheduledTask } | undefined;
+let reloadId = 0;
 
 export async function syncAllAllianceRoles(client: Client) {
   const { prisma } = await import("./prismaService.js");
@@ -290,15 +292,42 @@ async function sendScheduledMessage(client: Client, schedule: Schedule) {
 }
 
 export async function startScheduler(client: Client) {
-  Object.values(jobs)
-    .flat()
-    .forEach((job) => job.stop());
-  Object.keys(jobs).forEach((id) => delete jobs[id]);
-
+  const requestId = ++reloadId;
   const schedules = await getSchedules();
+  if (requestId !== reloadId) return;
+
+  // Inline node-cron tasks start and destroy synchronously. Keep the last
+  // working set until all replacements have started, without yielding here.
+  const nextJobs: ScheduledTask[] = [];
+  let replacementSync: ScheduledTask | undefined;
+  try {
+    createScheduleJobs(client, schedules, nextJobs);
+    for (const job of nextJobs) job.start();
+
+    if (hourlySync?.client !== client) {
+      replacementSync = cron.createTask('0 * * * *', () => syncAllAllianceRoles(client), {
+        timezone: config.TIMEZONE,
+      });
+      replacementSync.start();
+      loggerService.info('[Scheduler] Scheduled hourly alliance role sync.');
+    }
+  } catch (error) {
+    for (const job of nextJobs) job.destroy();
+    replacementSync?.destroy();
+    throw error;
+  }
+
+  for (const job of jobs) job.destroy();
+  jobs = nextJobs;
+  if (replacementSync) {
+    hourlySync?.task.destroy();
+    hourlySync = { client, task: replacementSync };
+  }
+}
+
+function createScheduleJobs(client: Client, schedules: Schedule[], nextJobs: ScheduledTask[]) {
   for (const schedule of schedules) {
     const cronExprs = getCronExpressions(schedule);
-    jobs[schedule.id] = [];
 
     for (const cronExpr of cronExprs) {
       if (!cron.validate(cronExpr)) {
@@ -306,7 +335,7 @@ export async function startScheduler(client: Client) {
         continue;
       }
 
-      const job = cron.schedule(
+      const job = cron.createTask(
         cronExpr,
         async () => {
           loggerService.info(
@@ -358,15 +387,10 @@ export async function startScheduler(client: Client) {
         { timezone: config.TIMEZONE }
       );
 
-      jobs[schedule.id].push(job);
+      nextJobs.push(job);
       loggerService.info(
         `[Scheduler] Scheduled: ${schedule.name} (${cronExpr}) [${schedule.id}]`
       );
     }
   }
-
-  cron.schedule('0 * * * *', () => syncAllAllianceRoles(client), {
-    timezone: config.TIMEZONE,
-  });
-  loggerService.info('[Scheduler] Scheduled hourly alliance role sync.');
 }
