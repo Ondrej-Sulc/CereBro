@@ -12,6 +12,7 @@ import { questCatalog } from "@cerebro/core/data/game-quests/readers";
 import { permanentData,getBossPreview } from "@cerebro/core/data/game-quests/permanent";
 import styles from "./quest-page-header.module.css";
 import { questEncounterPortrait } from "./quest-portrait";
+import { QuestTerrain } from "./quest-terrain";
 
 export function QuestPageHeader({ quest: q,portraits={},map }: { quest: QuestSummary;portraits?:Record<string,QuestPortrait>;map?:QuestMap }) {
   const special = q.section === "Special";
@@ -44,7 +45,7 @@ export function QuestPageHeader({ quest: q,portraits={},map }: { quest: QuestSum
       </Fragment>)}
     </nav>
     <header className={styles.header} data-has-art={artworks.length>0} data-menu-art-role={artworks.map(art=>art.role).join(' ')||"none"}>
-      <div className={styles.scene} aria-hidden="true">{terrain&&<Image src={terrain.url} alt="" width={terrain.width} height={terrain.height} sizes="(max-width:600px) 400px, 760px"/>}</div>
+      <div className={styles.scene} aria-hidden="true">{terrain && <QuestTerrain artwork={terrain} />}</div>
       <div className={styles.copy}>
         <div className={styles.meta}><span>{special ? "Special quest" : q.section ?? q.category}</span>{difficulty && difficulty.toLocaleLowerCase() !== q.name.toLocaleLowerCase() && <span className={styles.difficulty}>{difficulty}</span>}</div>
         <div className={styles.heading}><span className={styles.number} data-quest-number>{hierarchyLabel(q)}</span><div><h1>{q.name}</h1>{location && <p className={styles.location}>{location}</p>}</div></div>

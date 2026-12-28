@@ -1,26 +1,56 @@
 // @vitest-environment jsdom
 import { renderToStaticMarkup } from "react-dom/server";
-import type { AnchorHTMLAttributes, ImgHTMLAttributes } from "react";
+import { createRef, type AnchorHTMLAttributes, type ImgHTMLAttributes } from "react";
 import { expect, it, vi } from "vitest";
 import { findQuest,loadQuestMap } from "@cerebro/core/data/game-quests";
+import { getQuestArtwork } from "@cerebro/core/data/game-quests/artwork";
 import { getQuestMenuArtwork,getGroupMenuArtwork } from "@cerebro/core/data/game-quests/menu-art";
 import { getBossPreview } from "@cerebro/core/data/game-quests/permanent";
 import type { QuestPortrait } from "@/lib/game-quests/presentation";
 import { QuestPageHeader } from "./quest-page-header";
+import { QuestBoard } from "./quest-board";
 import { projectQuestPortraits } from "@/lib/game-quests/presentation";
 
 vi.mock("next/link", () => ({ default: ({prefetch,...props}: AnchorHTMLAttributes<HTMLAnchorElement>&{prefetch?:boolean}) => {void prefetch;return <a {...props}/>;} }));
-vi.mock("next/image", () => ({ default: ({ fill, priority, alt, ...props }: ImgHTMLAttributes<HTMLImageElement> & { fill?: boolean; priority?: boolean }) => {
-  void fill; void priority;
-  // eslint-disable-next-line @next/next/no-img-element -- Native image mock preserves decorative alt semantics.
-  return <img alt={alt ?? ""} {...props}/>;
-} }));
+vi.mock("next/image", async importOriginal => ({
+  ...await importOriginal<typeof import("next/image")>(),
+  default: ({ fill, priority, alt, ...props }: ImgHTMLAttributes<HTMLImageElement> & { fill?: boolean; priority?: boolean }) => {
+    void fill; void priority;
+    // eslint-disable-next-line @next/next/no-img-element -- Native image mock preserves decorative alt semantics.
+    return <img alt={alt ?? ""} {...props}/>;
+  },
+}));
 const render = (id: string, stale = false) => {
   const quest = findQuest(id)!;
   const host = document.createElement("div");
   host.innerHTML = renderToStaticMarkup(<QuestPageHeader quest={stale ? { ...quest, sourceHash: "changed" } : quest}/>);
   return host;
 };
+
+it("shares the optimized terrain candidates between the header and board", async () => {
+  const quest = findQuest("p01_ch01_q01")!;
+  const artwork = getQuestArtwork(quest.id)!;
+  const map = (await loadQuestMap(quest.id))!;
+  const host = render(quest.id);
+  host.insertAdjacentHTML("beforeend", renderToStaticMarkup(
+    <QuestBoard map={map} artwork={artwork} portraits={{}} selected="0,0" pathIndex={0}
+      onChoose={() => {}} viewportRef={createRef<HTMLDivElement>()} />
+  ));
+  const header = host.querySelector("header picture")!;
+  const board = host.querySelector("[data-quest-board] picture")!;
+  expect(board.innerHTML).toBe(header.innerHTML);
+  const source = header.querySelector("source")!;
+  expect(source.media).toBe("(max-width: 600px)");
+  const mobile = new URL(source.srcset, location.origin);
+  expect(mobile.searchParams.get("url")).toBe(artwork.url);
+  expect(mobile.searchParams.get("w")).toBe("640");
+  const image = header.querySelector("img")!;
+  expect(image.alt).toBe("");
+  expect(image.sizes).toBe("760px");
+  expect(image.srcset).toContain(" 828w");
+  expect([image.width, image.height]).toEqual([artwork.width, artwork.height]);
+  expect(host.innerHTML).not.toContain(artwork.url);
+});
 
 it.each(["pve_may2023_shootingstar_6","a05_ch03_q03","realm3"])("keeps %s's exact artwork at its intrinsic aspect ratio",id=>{
   const q=findQuest(id)!,art=getQuestMenuArtwork(q)!;

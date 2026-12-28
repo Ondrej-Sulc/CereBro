@@ -25,6 +25,7 @@ import { questFeatureLocationLabel } from "@/lib/game-quests/feature-label";
 import { QuestMapFeatureMarker } from "./quest-map-features";
 import { getQuestPortalArtwork } from "@cerebro/core/data/game-quests/portal-artwork";
 import { questMapOverviewPaths } from "./quest-map-overview-paths";
+import { QuestTerrain, type QuestTerrainArtwork } from "./quest-terrain";
 
 const portalSymbol = getQuestPortalArtwork("small");
 const noPulsePhases: ReadonlyMap<string, number> = new Map();
@@ -33,7 +34,7 @@ const emptyFeatureLocations: QuestMapFeatureLocation[] = [];
 export function QuestBoard({ map, portraits, selected, pathIndex, onChoose, viewportRef, artwork, spawnRegions, selectedRegion, onChooseRegion, onChooseRoute, highlightRoute = true, routeControl, featureLocations = emptyFeatureLocations, className, mapClassName, inspector }: {
   map: QuestMap; portraits: Record<string, QuestPortrait>; selected: string; pathIndex: number;
   onChoose: (c: Coordinate, center?: boolean) => void; viewportRef: RefObject<HTMLDivElement | null>;
-  artwork?: { url: string; theme: string } | null;
+  artwork?: QuestTerrainArtwork | null;
   spawnRegions?: QuestSpawnRegionLayer; selectedRegion?: string; onChooseRegion?: (id:string) => void;
   onChooseRoute?: (index: number) => void;
   highlightRoute?: boolean; routeControl?: ReactNode;
@@ -121,7 +122,8 @@ export function QuestBoard({ map, portraits, selected, pathIndex, onChoose, view
       </div>
     </div>
     {fullscreen.fullscreen && !inspector && <div className={styles.fullscreenContext}>{!routeControl && onChooseRoute && <label>Route<select aria-label="Full screen recorded route" value={pathIndex} onChange={e => onChooseRoute(Number(e.target.value))}>{map.paths.map(route => <option key={route.index} value={route.index}>Route {route.index + 1}</option>)}</select></label>}<span aria-live="polite">{selectedLabel}</span></div>}
-    <div className={styles.canvasWrap} style={artwork ? { backgroundImage: `linear-gradient(180deg,rgba(5,12,24,.76),rgba(4,10,20,.86)),url("${artwork.url}")` } : undefined}>
+    <div className={styles.canvasWrap}>
+      {artwork && <QuestTerrain artwork={artwork} className={styles.terrain} />}
       <div ref={viewportRef} className={styles.viewport} role="region" aria-label="Scrollable quest map" aria-busy={!ready} tabIndex={0}
         onScroll={onScroll}
         onPointerDown={e => { if(e.button!==0)return;if(pointers.current.size===0)interruptZoom();suppressClick.current=false;pointers.current.set(e.pointerId,{x:e.clientX,y:e.clientY});const el=e.currentTarget;if(pointers.current.size===1)drag.current={x:e.clientX,y:e.clientY,left:el.scrollLeft,top:el.scrollTop,moved:false};if(pointers.current.size===2){const [a,b]=[...pointers.current.values()];pinch.current={distance:Math.hypot(a.x-b.x,a.y-b.y),x:(a.x+b.x)/2,y:(a.y+b.y)/2};el.setPointerCapture(e.pointerId);} }}

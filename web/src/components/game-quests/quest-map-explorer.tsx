@@ -6,6 +6,7 @@ import { Link2, Route } from "lucide-react";
 import { coordinateKey, type Coordinate, type QuestMap } from "@cerebro/core/domain/game-quests";
 import { questRouteCounts } from "./quest-route-counts";
 import { QuestModifierGroups } from "./quest-modifier-groups";
+import type { QuestTerrainArtwork } from "./quest-terrain";
 import { QuestBoard } from "./quest-board";
 import { questEncounterPortrait } from "./quest-portrait";
 import type { QuestPortrait as Portrait } from "@/lib/game-quests/presentation";
@@ -20,7 +21,7 @@ import type { QuestMapFeatureLocation } from "@/lib/game-quests/map-features";
 import { QuestMapFeatureDetails } from "./quest-map-features";
 import { QuestPortalDetails } from "./quest-portal-details";
 
-export function QuestMapExplorer({ map, initialPath, initialNode, portraits = {}, artwork, initialApplication, spawnRegions, initialRegion, featureLocations = [] }: { map: QuestMap; initialPath?: string; initialNode?: string; initialApplication?:string; portraits?: Record<string, Portrait>; artwork?: { url: string; theme: string } | null; spawnRegions?:QuestSpawnRegionLayer; initialRegion?:string; featureLocations?:QuestMapFeatureLocation[] }) {
+export function QuestMapExplorer({ map, initialPath, initialNode, portraits = {}, artwork, initialApplication, spawnRegions, initialRegion, featureLocations = [] }: { map: QuestMap; initialPath?: string; initialNode?: string; initialApplication?:string; portraits?: Record<string, Portrait>; artwork?: QuestTerrainArtwork | null; spawnRegions?:QuestSpawnRegionLayer; initialRegion?:string; featureLocations?:QuestMapFeatureLocation[] }) {
   const layer=spawnRegions?.regions.length?spawnRegions:undefined;
   const routeCounts = useMemo(() => questRouteCounts(map, layer), [map, layer]);
   const explicitInitialRegion=layer?.regions.find(r=>r.id===initialRegion);
