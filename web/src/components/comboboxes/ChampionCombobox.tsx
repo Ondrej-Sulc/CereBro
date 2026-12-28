@@ -26,7 +26,7 @@ export interface ChampionComboboxOption {
   id: string | number;
   name: string;
   class?: ChampionClass;
-  images?: ChampionImages | null;
+  images?: Partial<ChampionImages> | null;
   portraitUrl?: string | null;
   group?: string;
   indicator?: React.ReactNode;

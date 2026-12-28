@@ -38,3 +38,7 @@ export interface Champion extends Omit<PrismaChampion, 'images'> {
   }[];
   tags?: Tag[];
 }
+
+export interface ChampionChoice extends Pick<PrismaChampion, "id" | "name" | "class"> {
+  images: Partial<ChampionImages>;
+}
