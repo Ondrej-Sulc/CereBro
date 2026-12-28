@@ -12,8 +12,7 @@ import { createChampionActionRow } from "./actionRow";
 import { addChampionViewContent } from "./content";
 import { createEmojiResolver } from "../../utils/emojiResolver";
 import { CLASS_COLOR } from "./view";
-import { generateChampionThumbnail } from "./thumbnail";
-import { getChampionImageUrl } from "../../utils/championHelper";
+import { getChampionViewThumbnail } from "./viewThumbnail";
 
 export async function handleChampionPageSwitch(interaction: ButtonInteraction) {
   await interaction.deferUpdate();
@@ -27,16 +26,7 @@ export async function handleChampionPageSwitch(interaction: ButtonInteraction) {
     return;
   }
 
-  // Regenerate thumbnail for the new page
-  const newThumbnail = await generateChampionThumbnail({
-    championName: champion.name.toUpperCase(),
-    championClass: champion.class,
-    secondaryImageUrl: getChampionImageUrl(champion.images, "full", "secondary"),
-    primaryImageUrl: getChampionImageUrl(champion.images, "full", "primary"),
-    subcommand: view,
-    width: 800,
-    height: 300,
-  });
+  const newThumbnail = await getChampionViewThumbnail(champion, view);
 
   const newThumbnailFileName = `${champion.name
     .replace(/[^a-zA-Z0-9]/g, "_")
