@@ -1,6 +1,7 @@
 import { MCOC_PRESTIGE_RARITY_CURVES } from "./mcoc-prestige-rarity-curves";
 import { maxRecordedAscensionForRarity, recordedAscensionStatBonus } from "@cerebro/core/data/game-ascension/limits";
-import { getAscensionEffects, type ChampionAscensionRules } from "@cerebro/core/domain/champion-ascension";
+import type { ChampionAscensionRules } from "@cerebro/core/domain/champion-ascension";
+import { getAscensionEffects } from "@cerebro/core/domain/champion-ascension-effects";
 
 export type McocPrestigeEndpoint = {
   champion?: { gameId: string | null };

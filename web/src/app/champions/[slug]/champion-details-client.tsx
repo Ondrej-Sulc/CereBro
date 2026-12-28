@@ -13,7 +13,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { getChampionClassColors } from "@/lib/championClassHelper"
 import { getChampionBannerArtwork, getChampionImageUrlOrPlaceholder, isChampionImages } from "@/lib/championHelper"
 import { applyAscensionToStatValue, maxAscensionLevelForRarity, maxSigForRarity, projectMcocPrestige } from "@/lib/mcoc-prestige"
-import { getAscensionEffects } from "@cerebro/core/domain/champion-ascension"
+import { getAscensionEffects } from "@cerebro/core/domain/champion-ascension-effects"
 import { prepareChampionAbilityTextView } from "@/lib/champion-ability-text"
 import { buildChampionSynergyView } from "@/lib/champion-synergies"
 import { cn } from "@/lib/utils"
