@@ -4,9 +4,10 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { loadQuestMap } from "@cerebro/core/data/game-quests";
 import type { Coordinate, QuestMap } from "@cerebro/core/domain/game-quests";
-import { questBoardGeometry } from "@cerebro/core/domain/game-quests/board";
+import * as boardLayout from "@cerebro/core/domain/game-quests/board";
 import { QuestBoard } from "./quest-board";
 
+const { questBoardGeometry } = boardLayout;
 let map: QuestMap;
 let root: Root | undefined;
 let size = { width: 390, height: 560 };
@@ -96,6 +97,24 @@ function animationClock(reducedMotion = false) {
 }
 
 describe("quest map viewport controls", () => {
+  it("reuses the board for label placement across hover and zoom changes", async () => {
+    const labels = vi.spyOn(boardLayout, "questBoardLabels");
+    const host = await renderBoard();
+    const board = labels.mock.lastCall![4];
+    expect(board).toBeDefined();
+    labels.mockClear();
+    const hovered = map.encounters[1];
+    const marker = host.querySelector(`[data-map-encounter="${hovered.id}"]`)!;
+    await act(async () => marker.dispatchEvent(new MouseEvent("mouseover", { bubbles: true })));
+    expect(labels.mock.lastCall![1]).toContain(hovered.id);
+    const unit = labels.mock.lastCall![2];
+    await act(async () => button(host, "Zoom in").click());
+    expect(labels.mock.lastCall![2]).not.toBe(unit);
+    await act(async () => marker.dispatchEvent(new MouseEvent("mouseout", { bubbles: true })));
+    expect(labels.mock.lastCall![1]).not.toContain(hovered.id);
+    for (const call of labels.mock.calls) expect(call[4]).toBe(board);
+  });
+
   it("moves the overview camera during repeated pans without rendering the map again", async () => {
     const onRender = vi.fn<ProfilerOnRenderCallback>();
     const host = await renderBoard(() => {}, onRender);
