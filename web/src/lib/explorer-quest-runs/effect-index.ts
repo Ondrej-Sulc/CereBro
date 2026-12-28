@@ -28,13 +28,12 @@ async function buildIndex(): Promise<RunEffectIndex> {
   ]);
   // Verify the source again against the current links. The query already excludes all
   // partner bindings, and most links have no resistance classification to check.
-  const resistanceIds = new Set(resistances.map(row => row.championAbilityLinkId));
-  const protectedLinks = links.filter(link => resistanceIds.has(link.id)).map(link => ({ ...link, synergyChampions: [] }));
+  const protectedLinks = links.filter(link => resistances.has(link.id)).map(link => ({ ...link, synergyChampions: [] }));
   const attached = attachResistances(protectedLinks, resistances);
   const projected = projectResistanceLinks(attached);
   const groups = new Map<string, Group>();
   const directionalNames = new Set<string>();
-  const ordinary = links.filter(link => !resistanceIds.has(link.id));
+  const ordinary = links.filter(link => !resistances.has(link.id));
   const icons = rosterKitIcons([...ordinary, ...attached]);
   for (const link of [...ordinary, ...projected]) {
     const metadata = readAbilitySource(link);

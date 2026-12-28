@@ -41,13 +41,13 @@ it("keeps null, unknown and excluded-only champions empty on repeated reads", ()
 
 it("keeps the preview stable while full availability rolls over at midnight UTC", () => {
   const status = () => getChampionCrystals("punisher").crystals
-    .find(crystal => crystal.sourceIds.includes("greater_banquet_crystal_dec26"))?.availability.status
+    .find(crystal => crystal.sourceIds.includes("greater_banquet_crystal_dec25"))?.availability.status
   vi.useFakeTimers({ toFake: ["Date"] })
   try {
-    vi.setSystemTime(new Date("2027-01-04T23:59:59Z"))
+    vi.setSystemTime(new Date("2026-01-02T23:59:59Z"))
     const summary = getChampionCrystalSummary("punisher")
     expect(status()).toBe("current_event")
-    vi.setSystemTime(new Date("2027-01-05T00:00:00Z"))
+    vi.setSystemTime(new Date("2026-01-03T00:00:00Z"))
     expect(getChampionCrystalSummary("punisher")).toStrictEqual(summary)
     expect(status()).toBe("past_event")
   } finally {
