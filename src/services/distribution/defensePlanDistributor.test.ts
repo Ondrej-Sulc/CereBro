@@ -47,16 +47,20 @@ type Message = { components: ContainerBuilder[] };
 const personal = vi.fn<(message: Message) => Promise<void>>();
 const overview = vi.fn();
 const createThread = vi.fn();
+const guilds = [
+    { available: true, emojis: { cache: [
+        { name: 'Gentle', toString: () => '<:Gentle:999>' },
+        { name: 'Zemo', toString: () => '<:Zemo:456>' },
+    ] } },
+    { available: true, emojis: { cache: [{ name: 'Zemo', toString: () => '<a:Zemo:777>' }] } },
+];
 const client = {
     channels: { fetch: async () => ({
         type: ChannelType.GuildText, isTextBased: () => true, send: overview,
         threads: { fetch: async () => ({ threads: [] }), create: createThread },
     }) },
     users: { fetch: vi.fn() },
-    emojis: { cache: [
-        { name: 'Gentle', toString: () => '<:Gentle:999>' },
-        { name: 'Zemo', toString: () => '<:Zemo:456>' },
-    ] },
+    guilds: { cache: { values: vi.fn(() => guilds.values()) } },
 };
 const distribute = (planId?: string, channelId?: string) =>
     distributeDefensePlan(client as unknown as Client, plan.allianceId, undefined, planId, channelId);
@@ -97,6 +101,28 @@ describe('defense plan emojis', () => {
             ].join('\n'));
         }
         expect(db.champion.mock.calls).toHaveLength(0);
+        expect(client.guilds.cache.values).toHaveBeenCalledOnce();
+    });
+
+    it('keeps unknown markup per defender and refreshes the first matching guild on the next distribution', async () => {
+        db.latest.mockResolvedValue({ ...plan, placements: [
+            placement(0, { ...defenders[0], discordEmoji: '<a:Storm:101>' }),
+            placement(1, { ...defenders[1], discordEmoji: '<:Zemo:1>' }),
+            placement(2),
+        ] });
+
+        await distribute();
+        expect(assignments(personal.mock.calls[0][0])).toBe([
+            '**Your Assignments:**',
+            `- **Node ${nodes[0]}**: <a:Storm:101> **Gentle** 7☆`,
+            `- **Node ${nodes[1]}**: <:Zemo:456> **Baron Zemo** 7☆`,
+            `- **Node ${nodes[2]}**: <:Storm:789> **Storm** 7☆`,
+        ].join('\n'));
+
+        client.guilds.cache.values.mockImplementation(() => guilds.slice(1).values());
+        await distribute();
+        expect(assignments(personal.mock.calls[1][0])).toContain('<a:Zemo:777> **Baron Zemo**');
+        expect(client.guilds.cache.values).toHaveBeenCalledTimes(2);
     });
 
     it('keeps sorted assignments, ranks and missing defenders in fallback DMs when champion reads fail', async () => {
@@ -108,6 +134,7 @@ describe('defense plan emojis', () => {
 
         expect(await distribute(plan.id)).toEqual({ sent: ['BG 1', 'p0'], errors: [], notFound: [], noData: [] });
         expect(client.users.fetch).toHaveBeenCalledWith('discord-p0');
+        expect(client.guilds.cache.values).not.toHaveBeenCalled();
         expect(assignments(personal.mock.calls[0][0])).toBe(
             `**Your Assignments:**\n- **Node ${nodes[0]}**: <a:Gentle:123> **Gentle** 7★ R4\n` +
             `- **Node ${nodes[1]}**:  **Unknown Champion** 7☆`);
@@ -132,6 +159,7 @@ describe('defense plan emojis', () => {
         expect((await distribute(undefined, 'preview')).sent).toEqual(['BG 1']);
         expect(overview).toHaveBeenCalledOnce();
         expect(createThread).not.toHaveBeenCalled();
+        expect(client.guilds.cache.values).not.toHaveBeenCalled();
         expect(db.champion).not.toHaveBeenCalled();
     });
 });

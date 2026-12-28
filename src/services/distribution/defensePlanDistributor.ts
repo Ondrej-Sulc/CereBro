@@ -6,7 +6,7 @@ import { WarMapType } from '@prisma/client';
 import logger from '../loggerService';
 import { getChampionImageUrl } from '../../utils/championHelper';
 import { config } from '../../config';
-import { capitalize, resolveChampionEmoji } from '../../commands/aw/utils';
+import { capitalize, createChampionEmojiResolver } from '../../commands/aw/utils';
 import { filterWarMapPlacements } from '../../domain/war-map';
 
 export interface DistributeResult {
@@ -381,6 +381,7 @@ export async function distributeDefensePlan(
     };
 
     // 3. Process Each Player
+    const resolveChampionEmoji = createChampionEmojiResolver(client);
     for (const [playerName, placements] of playerPlacements) {
         // Skip if not in target BG
         if (targetBattlegroup && placements[0].battlegroup !== targetBattlegroup) continue;
@@ -466,7 +467,7 @@ export async function distributeDefensePlan(
                 stars = `${starsNum}☆`;
             }
 
-            const emoji = resolveChampionEmoji(p.defender, client);
+            const emoji = resolveChampionEmoji(p.defender);
             
             return `- **Node ${p.node.nodeNumber}**: ${emoji} **${champName}** ${stars}${rank}`;
         });
