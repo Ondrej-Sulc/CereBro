@@ -53,6 +53,49 @@ function colorBounds(
     return { count, top, bottom };
 }
 
+describe('war map path glows', () => {
+    it('keeps the standard overview blur work local to each line', () => {
+        const width = 2080, height = 1305;
+        const svg = MapImageService['buildSvg'](width, height, 735, 1165, warNodesData, new Map(), new Map());
+        const lines = [...svg.matchAll(/<line [^>]*filter="url\(#(path-glow-\d+)\)"/g)];
+        const filters = [...svg.matchAll(/<filter id="(path-glow-\d+)" [^>]*width="(\d+)" height="(\d+)"/g)];
+
+        expect(lines.length).toBeGreaterThan(0);
+        expect(filters.map(match => match[1])).toEqual(lines.map(match => match[1]));
+        // Check the region budget directly so the test is independent of CPU speed.
+        const area = filters.reduce((sum, [, , w, h]) => sum + Number(w) * Number(h), 0);
+        expect(area).toBeLessThan(width * height);
+    });
+
+    it('matches full-canvas glows for overlapping, axis-aligned, long diagonal and clipped paths', async () => {
+        // Use a cropped viewport here since generateMapImage always pads the outermost nodes.
+        const nodes = [
+            { id: 1, x: 25.75, y: 62.5, paths: [2, 3] },
+            { id: 2, x: 738.25, y: 62.5, paths: [1] },
+            { id: 3, x: 25.75, y: 292.75, paths: [] },
+            { id: 4, x: 794.25, y: 301.25, paths: [5] },
+            { id: 5, x: 7.25, y: 5.75, paths: [] },
+            { id: 6, x: 156.5, y: 62.5, paths: [7] },
+            { id: 7, x: 805, y: 62.5, paths: [] },
+            { id: 8, x: 428.5, y: -50, paths: [9] },
+            { id: 9, x: 428.5, y: 350, paths: [] },
+            { id: 10, x: -55.5, y: 310.5, paths: [11] },
+            { id: 11, x: 850, y: -32.25, paths: [] },
+        ].map(node => ({ ...node, isPortal: true }));
+        const svg = MapImageService['buildSvg'](800, 320, 0, 0, nodes, new Map(), new Map(), undefined, 0, '#ff34a8');
+        const reference = svg.replace(/filter="url\(#path-glow-\d+\)"/g, 'filter="url(#reference)"')
+            .replace('<defs>', `<defs>
+                <filter id="reference" filterUnits="userSpaceOnUse" x="0" y="0" width="800" height="320">
+                    <feGaussianBlur stdDeviation="2" result="blur" />
+                    <feComposite in="SourceGraphic" in2="blur" operator="over" />
+                </filter>`);
+        expect(reference.match(/url\(#reference\)/g)).toHaveLength(6);
+        const render = (source: string) => sharp(Buffer.from(source)).raw().toBuffer();
+        const actual = await render(svg);
+        expect(actual.equals(await render(reference))).toBe(true);
+    }, 30_000);
+});
+
 describe('war map PNG export', () => {
     it.each(maps)('shows all ten $name defense assignments with complete player rows and portraits', async map => {
         const fixture = await createMapImageFixture();

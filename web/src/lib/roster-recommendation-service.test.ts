@@ -170,6 +170,43 @@ describe("Roster Prestige Insights", () => {
     });
   });
 
+  it.each([31, 1200])("breaks sig gain ties in roster order and stops at the new cutoff with %i entries", size => {
+    const roster = [
+      rosterEntry({ id: "bench", championId: 1, name: "Bench", rank: 4 }),
+      rosterEntry({ id: "cutoff", championId: 2, name: "Cutoff", rank: 4 }),
+      ...Array.from({ length: size - 2 }, (_, i) =>
+        rosterEntry({ id: `other-${i}`, championId: i + 3, name: `Other ${i}`, rank: 3 })),
+    ];
+    const data = [
+      ...sigPrestigeRows(1, 4, { 0: 9600, 1: 10300 }),
+      ...sigPrestigeRows(2, 4, { 0: 10000, 1: 10300 }),
+      ...roster.slice(2).flatMap((r, i) => prestigeRows(r.championId, 3, i < 29 ? 11000 : 9000)),
+    ];
+
+    // Both moves initially add 300 to the top 30. After the first move,
+    // matching the new cutoff adds nothing, even with stones left over.
+    const result = calculateRosterPrestigeInsights(roster, data, { ...defaultOptions, sigBudget: 200 });
+    expect(result.sigRecommendations).toMatchObject([{
+      championId: 1, fromSig: 0, toSig: 1, prestigeGain: 700,
+      accountGain: 10, prestigePerSig: 10, reason: "enters_top30",
+    }]);
+  });
+
+  it("stops at max sig and keeps filtered champions in the account average", () => {
+    const roster = [
+      rosterEntry({ id: "eligible", championId: 1, name: "Eligible", rank: 4, sigLevel: 198, tags: ["Saga Champions"] }),
+      rosterEntry({ id: "excluded", championId: 2, name: "Excluded", rank: 4, sigLevel: 1 }),
+      rosterEntry({ id: "asleep", championId: 3, name: "Asleep", rank: 4, tags: ["Saga Champions"] }),
+    ];
+    const data = roster.flatMap(r => sigPrestigeRows(r.championId, 4, { 0: 9000, 1: 10000, 200: 30000 }));
+    const result = calculateRosterPrestigeInsights(roster, data, {
+      ...defaultOptions, sigBudget: 200, sigSagaFilter: true, sigAwakenedOnly: true,
+    });
+    expect(result.sigRecommendations).toMatchObject([{
+      championId: 1, fromSig: 198, toSig: 200, prestigeGain: 130, accountGain: 43, prestigePerSig: 21.5,
+    }]);
+  });
+
   it("applies class, Saga, and awakened filters to user-visible suggestions", () => {
     const roster = [
       rosterEntry({ id: "r1", championId: 1, name: "Alpha", rank: 1, championClass: ChampionClass.COSMIC, tags: ["#Saga Champions"] }),

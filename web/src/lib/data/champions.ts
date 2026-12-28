@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { clearCache, getFromCache } from "@/lib/cache";
-import { Champion } from "@/types/champion";
+import type { Champion, WarPlannerChampion } from "@/types/champion";
+import { toChampionImages } from "@/components/planning/types";
 import type { ProfileRosterEntry } from "@/app/profile/roster/types";
 import { attachResistances, getResistanceIndex } from "./champion-resistances";
 import { withChampionAscensionEligibility } from "../champion-ascension-payload";
@@ -39,6 +40,33 @@ export function getCachedChampionOptions() {
     orderBy: { name: "asc" },
     select: { id: true, name: true, class: true, images: true },
   }));
+}
+
+export function getWarPlannerChampions(): Promise<WarPlannerChampion[]> {
+  return getFromCache("all-champions-war-planner-v1", CACHE_TTL, async () => {
+    const champions = await prisma.champion.findMany({
+      where: { isPlayable: true },
+      orderBy: { name: "asc" },
+      select: {
+        id: true, name: true, class: true, images: true,
+        tags: { select: { id: true, name: true } },
+        _count: { select: { abilities: { where: { ability: { name: "Pre-Fight Ability" } } } } },
+      },
+    });
+
+    // Share repeated tactic tags so Flight only serializes each definition once.
+    const tagsById = new Map<number, WarPlannerChampion["tags"][number]>();
+    return champions.map(({ id, name, class: championClass, images, tags, _count }) => ({
+      id, name, class: championClass, images: toChampionImages(images),
+      tags: tags.map(tag => {
+        const shared = tagsById.get(tag.id);
+        if (shared) return shared;
+        tagsById.set(tag.id, tag);
+        return tag;
+      }),
+      hasPrefight: _count.abilities > 0,
+    }));
+  });
 }
 
 export function getCachedChampions() {

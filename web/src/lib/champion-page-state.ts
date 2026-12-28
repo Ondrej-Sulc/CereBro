@@ -1,5 +1,6 @@
 import { clampAscensionLevelForRarity, clampSigForRarity, maxSigForRarity } from "./mcoc-prestige"
-import { clampRecordedAscensionLevel, type ChampionAscensionRules } from "@cerebro/core/domain/champion-ascension"
+import type { ChampionAscensionRules } from "@cerebro/core/domain/champion-ascension"
+import { clampRecordedAscensionLevel } from "@cerebro/core/domain/champion-ascension-effects"
 
 export const CHAMPION_SECTIONS = ["overview", "abilities", "synergies", "stats", "crystals"] as const
 export type ChampionSection = typeof CHAMPION_SECTIONS[number]

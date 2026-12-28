@@ -162,7 +162,7 @@ function pickIndexed(
     return {
       status: 'ambiguous',
       reason: `${method} matched ${candidates.length} champions`,
-      candidates,
+      candidates: [...candidates],
     };
   }
   return { status: 'matched', champion: candidates[0], method };
@@ -186,8 +186,10 @@ function buildIndexes(champions: ChampionRecord[]) {
   return { byGameId, byCanonicalName, byStrictName, byLooseName };
 }
 
+type GameChampionIdentity = { gameId: string; gameFullName: string; gameShortName?: string };
+
 function matchChampion(
-  gameChampion: GameChampion,
+  gameChampion: Required<GameChampionIdentity>,
   indexes: ReturnType<typeof buildIndexes>
 ): MatchResult {
   const existingGameId = indexes.byGameId.get(gameChampion.gameId);
@@ -225,20 +227,24 @@ function matchChampion(
   return { status: 'unmatched', reason: 'no gameId/name/shortName match' };
 }
 
-export function matchGameChampionIdentity(
-  gameChampion: { gameId: string; gameFullName: string; gameShortName?: string },
-  champions: ChampionRecord[]
-): MatchResult {
-  const indexes = buildIndexes(champions);
-  return matchChampion(
-    {
+export function createGameChampionMatcher(champions: ChampionRecord[]) {
+  // Keep the indexes local to this import and skip building them for empty inputs.
+  let indexes: ReturnType<typeof buildIndexes> | undefined;
+  return (gameChampion: GameChampionIdentity): MatchResult => {
+    indexes ??= buildIndexes(champions);
+    return matchChampion({
       gameId: gameChampion.gameId,
       gameFullName: gameChampion.gameFullName,
       gameShortName: gameChampion.gameShortName ?? '',
-      tiers: [],
-    },
-    indexes
-  );
+    }, indexes);
+  };
+}
+
+export function matchGameChampionIdentity(
+  gameChampion: GameChampionIdentity,
+  champions: ChampionRecord[]
+): MatchResult {
+  return createGameChampionMatcher(champions)(gameChampion);
 }
 
 function countRows(data: GameStatsFile) {

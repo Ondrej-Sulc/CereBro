@@ -21,26 +21,46 @@ describe('current resistance bindings', () => {
   it('publishes only classifications bound to the current source and imported evidence', async () => {
     const index = await getResistanceIndex();
     expect(attachResistances([link], index)[0].resistances).toEqual([{ effect: row.effect, mechanism: 'POTENCY', percent: 150 }]);
-    expect(attachResistances([{ ...link, source: 'Changed source' }], index)[0].resistances).toEqual([]);
-    expect(attachResistances([{ ...link, synergyChampions: [{ champion: { name: 'New required partner' } }] }], index)[0].resistances).toEqual([]);
+    const stale = [
+      { ...link, type: 'IMMUNITY' },
+      { ...link, source: 'Changed source' },
+      { ...link, ability: { name: 'Changed ability' } },
+      { ...link, effectForm: 'PASSIVE' as const },
+      { ...link, effectDirection: 'INFLICT' as const },
+      { ...link, synergyChampions: [{ champion: { name: 'New required partner' } }] },
+    ];
+    for (const cached of stale) {
+      expect(attachResistances([cached], index)[0].resistances).toEqual([]);
+    }
+  });
+  it('keeps link and effect order across repeated reads and drops removed classifications on refresh', async () => {
+    const poison = { ...row, effectId: 6, effect: { ...row.effect, name: 'Poison' } };
+    vi.mocked(prisma.championAbilityResistance.findMany).mockResolvedValueOnce([poison, row]);
+    const index = await getResistanceIndex();
+    const links = [{ ...link, id: 9 }, link, { ...link, id: 3 }];
+    const attached = attachResistances(links, index);
+    expect(attached.map(entry => entry.id)).toEqual([9, 1, 3]);
+    expect(attached.map(entry => entry.resistances.map(r => r.effect.name))).toEqual([[], ['Poison', 'Bleed'], []]);
+    expect(attachResistances([link], index)[0].resistances).toEqual(attached[1].resistances);
+    expect(attachResistances([link], await getResistanceIndex())[0].resistances.map(r => r.effect.name)).toEqual(['Bleed']);
   });
   it('rejects changed imported numeric evidence', async () => {
     vi.mocked(prisma.championAbilityText.findMany).mockResolvedValue([{ ...textRecord, template: { raw: 'Changed' } }]);
-    expect(await getResistanceIndex()).toEqual([]);
+    expect((await getResistanceIndex()).size).toBe(0);
   });
   it('attaches fresh numeric templates only for champion-specific contextual reads', async () => {
     vi.mocked(prisma.championAbilityResistance.findMany).mockResolvedValue([{ ...row, percent: null }]);
     const native = await getResistanceIndex(2);
-    expect(native[0].valueRecords).toEqual([{ id: 5, group: 'base', title: null, sortOrder: 1, template }]);
-    expect((await getResistanceIndex())[0].valueRecords).toBeUndefined();
+    expect(attachResistances([link], native)[0].resistances[0].valueRecords).toEqual([{ id: 5, group: 'base', title: null, sortOrder: 1, template }]);
+    expect(attachResistances([link], await getResistanceIndex())[0].resistances[0].valueRecords).toBeUndefined();
     vi.mocked(prisma.championAbilityText.findMany).mockResolvedValue([{ ...textRecord, template: { raw: 'Changed' } }]);
-    expect(await getResistanceIndex(2)).toEqual([]);
+    expect((await getResistanceIndex(2)).size).toBe(0);
   });
   it('rejects a changed source or an unbound fixed percentage', async () => {
     const changed = [{ ...row, championAbilityLink: { ...link, effectDirection: 'INFLICT' } }];
     vi.mocked(prisma.championAbilityResistance.findMany).mockResolvedValue(changed);
-    expect(await getResistanceIndex()).toEqual([]);
+    expect((await getResistanceIndex()).size).toBe(0);
     vi.mocked(prisma.championAbilityResistance.findMany).mockResolvedValue([{ ...row, evidence: { version: 1, records: [] } }]);
-    expect(await getResistanceIndex()).toEqual([]);
+    expect((await getResistanceIndex()).size).toBe(0);
   });
 });

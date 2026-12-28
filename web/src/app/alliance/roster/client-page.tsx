@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { memo, useMemo, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { Trophy } from "lucide-react";
@@ -92,7 +92,7 @@ export function AllianceRosterMatrix({ data, bgColors }: ClientPageProps) {
               </div>
             </div>
             <div className="flex min-w-0 flex-1 flex-wrap content-start items-start gap-2 p-2">
-              {result.championsByPlayer.get(player.id)!.map(champion => <AllianceChampion key={champion.id} entry={champion} playerName={player.name} onOpen={() => setPreview(champion)} />)}
+              {result.championsByPlayer.get(player.id)!.map(champion => <AllianceChampion key={champion.id} entry={champion} playerName={player.name} onOpen={setPreview} />)}
             </div>
           </div>)}
         </section>;
@@ -124,10 +124,14 @@ function AllianceScopeControls({ battlegroup, onBattlegroupChange, limit, onLimi
   </>;
 }
 
-function AllianceChampion({ entry, playerName, onOpen }: { entry: AllianceRosterEntry; playerName: string; onOpen: () => void }) {
+const AllianceChampion = memo(function AllianceChampion({ entry, playerName, onOpen }: {
+  entry: AllianceRosterEntry;
+  playerName: string;
+  onOpen: (entry: AllianceRosterEntry) => void;
+}) {
   const colors = getChampionClassColors(entry.champion.class);
   const ascension = getRosterAscensionLevel(entry);
-  return <button type="button" data-roster-entry-id={entry.id} aria-label={`View ${entry.champion.name} for ${playerName}`} title={entry.champion.name} onClick={onOpen}
+  return <button type="button" data-roster-entry-id={entry.id} aria-label={`View ${entry.champion.name} for ${playerName}`} title={entry.champion.name} onClick={() => onOpen(entry)}
     className="group flex shrink-0 flex-col items-center gap-1 rounded transition-transform hover:z-10 hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400">
     <span className={cn("relative block h-12 w-12 overflow-hidden rounded border bg-slate-900", colors.border)}>
       <Image src={getChampionImageUrlOrPlaceholder(entry.champion.images, "64")} alt="" fill sizes="48px" className="object-cover" />
@@ -136,4 +140,4 @@ function AllianceChampion({ entry, playerName, onOpen }: { entry: AllianceRoster
     </span>
     <span className="whitespace-nowrap text-[9px] font-bold leading-none text-slate-300"><span className="text-yellow-500">{entry.stars}★</span> R{entry.rank}{entry.stars === 7 && ascension > 0 && <span className="text-amber-400"> A{ascension}</span>}{entry.isAwakened && entry.sigLevel > 0 ? ` S${entry.sigLevel}` : ""}</span>
   </button>;
-}
+});

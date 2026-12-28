@@ -11,8 +11,7 @@ import {
 import { getChampionData, championList } from "../../services/championService";
 import { Command, CommandAccess } from "../../types/command";
 import { createEmojiResolver } from "../../utils/emojiResolver";
-import { generateChampionThumbnail } from "./thumbnail";
-import { getChampionImageUrl } from "../../utils/championHelper";
+import { getChampionViewThumbnail } from "./viewThumbnail";
 import { createChampionActionRow } from "./actionRow";
 import { addChampionViewContent } from "./content";
 import { CLASS_COLOR } from "./view";
@@ -191,19 +190,7 @@ export const command: Command = {
       return;
     }
 
-    const thumbnail = await generateChampionThumbnail({
-      championName: champion.name.toUpperCase(),
-      championClass: champion.class,
-      secondaryImageUrl: getChampionImageUrl(
-        champion.images,
-        "full",
-        "secondary"
-      ),
-      primaryImageUrl: getChampionImageUrl(champion.images, "full", "primary"),
-      subcommand: subcommand,
-      width: 800,
-      height: 300,
-    });
+    const thumbnail = await getChampionViewThumbnail(champion, subcommand);
 
     const cacheBust = Date.now();
     const thumbnailFileName = `${champion.name

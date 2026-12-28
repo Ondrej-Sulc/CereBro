@@ -1,6 +1,6 @@
 import type { Prisma } from "@prisma/client";
 import { prisma } from "./prismaService";
-import { projectChampionEffects, type ChampionEffectSource } from "../domain/champion-effects";
+import { createChampionEffectProjector, type ChampionEffectSource } from "../domain/champion-effects";
 import { resistanceEvidenceRecords } from "../domain/champion-resistance-classification";
 
 export const CHAMPION_EFFECT_INCLUDE = {
@@ -18,7 +18,8 @@ export async function attachChampionEffects<T extends { abilities: ChampionEffec
   const records = recordIds.length ? await prisma.championAbilityText.findMany({
     where: { id: { in: recordIds } }, select: { id: true, championId: true, template: true },
   }) : [];
-  return champions.map(champion => ({ ...champion, effects: projectChampionEffects(champion.abilities, records) }));
+  const project = createChampionEffectProjector(records);
+  return champions.map(champion => ({ ...champion, effects: project(champion.abilities) }));
 }
 
 export async function attachChampionSynergies<T extends { id: number }>(champions: T[]) {
@@ -32,7 +33,12 @@ export async function attachChampionSynergies<T extends { id: number }>(champion
     },
     orderBy: [{ name: "asc" }, { id: "asc" }],
   }) : [];
-  return champions.map(champion => ({ ...champion,
-    gameSynergies: rows.filter(row => row.members.some(member => member.champion.id === champion.id)),
-  }));
+  const byChampion = new Map<number, typeof rows>(ids.map(id => [id, []]));
+  for (const row of rows) {
+    // A champion may appear in multiple roles or rarities within one synergy.
+    for (const id of new Set(row.members.map(member => member.champion.id))) {
+      byChampion.get(id)?.push(row);
+    }
+  }
+  return champions.map(champion => ({ ...champion, gameSynergies: byChampion.get(champion.id)!.slice() }));
 }

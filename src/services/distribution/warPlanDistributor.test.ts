@@ -1,17 +1,21 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { ChannelType, ComponentType, type Client, type ContainerBuilder } from 'discord.js';
+import { ChannelType, ComponentType, type ChatInputCommandInteraction, type Client, type ContainerBuilder } from 'discord.js';
 import { WarMapType, type WarVideo } from '@prisma/client';
 import { distributeWarPlan } from './warPlanDistributor';
+import { handleDetails } from '../../commands/aw/details';
+import { getEmoji } from '../../commands/aw/utils';
 
 const db = vi.hoisted(() => ({
     alliance: vi.fn(), war: vi.fn(), tactic: vi.fn(), bans: vi.fn(),
     players: vi.fn(), history: vi.fn(), roster: vi.fn(), publish: vi.fn(),
+    champion: vi.fn(), player: vi.fn(), activeWar: vi.fn(),
 }));
 vi.mock('./publishWarBriefings', () => ({ publishWarBriefings: db.publish }));
 vi.mock('../prismaService', () => ({ prisma: {
-    alliance: { findUnique: db.alliance }, war: { findUnique: db.war },
+    alliance: { findUnique: db.alliance }, war: { findUnique: db.war, findFirst: db.activeWar },
     warTactic: { findFirst: db.tactic }, seasonBan: { findMany: db.bans },
-    player: { findMany: db.players }, warFight: { findMany: db.history },
+    player: { findMany: db.players, findFirst: db.player }, warFight: { findMany: db.history },
+    champion: { findUnique: db.champion },
     roster: { findMany: db.roster },
 } }));
 vi.mock('../mapImageService', () => ({ MapImageService: {
@@ -19,7 +23,10 @@ vi.mock('../mapImageService', () => ({ MapImageService: {
     preloadImages: async () => new Map(),
     generateMapImage: async () => Buffer.from('test map'),
 } }));
-vi.mock('../championService', () => ({ getChampionByName: async () => null }));
+vi.mock('../../utils/allianceHelper', () => ({ getAlliance: db.alliance }));
+vi.mock('../applicationEmojiService', () => ({
+    getApplicationEmojiMarkupByName: (name: string) => name === 'Gentle' ? '<a:Gentle:123>' : null,
+}));
 vi.mock('../loggerService', () => ({ default: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
 vi.mock('../../config', () => ({ config: { botBaseUrl: 'https://cerebro.example' } }));
 
@@ -59,6 +66,10 @@ const threadSend = vi.fn<(message: PlanMessage) => Promise<void>>();
 const thread = { name: player.ingameName, send: threadSend, members: { add: vi.fn() } };
 const client = {
     users: { fetch: vi.fn() }, channels: { fetch: vi.fn() },
+    emojis: { cache: [
+        { name: 'Gentle', toString: () => '<:Gentle:999>' },
+        { name: 'Zemo', toString: () => '<:Zemo:456>' },
+    ] },
 };
 
 beforeEach(() => {
@@ -90,6 +101,111 @@ async function assignments(delivery: 'dm' | 'thread' = 'dm') {
         .map(component => component.content)
         .find(content => content.startsWith('**Assignments**'))!;
 }
+
+describe('war plan emojis', () => {
+    const attackers = [
+        { ...fight.attacker, discordEmoji: '<:Gentle:1>' },
+        { ...fight.attacker, id: 103, name: 'Storm', discordEmoji: 'Storm' },
+        { ...fight.attacker, id: 104, name: 'Bishop', discordEmoji: null },
+    ];
+    const defender = { ...fight.defender, discordEmoji: 'Zemo' };
+    const fightsFor = (member: typeof player, offset = 0) => Array.from({ length: 5 }, (_, i) => {
+        const attacker = attackers[i % attackers.length];
+        const nodeId = offset + i + 1;
+        return { ...fight, player: member, playerId: member.id, battlegroup: member.battlegroup,
+            attacker, attackerId: attacker.id, defender, nodeId, node: { nodeNumber: nodeId, allocations: [] } };
+    });
+
+    beforeEach(() => {
+        db.alliance.mockResolvedValue({ ...alliance, battlegroup1Color: '#123456',
+            battlegroup1ChannelId: 'bg1', battlegroup2ChannelId: 'bg2', battlegroup3ChannelId: 'bg3' });
+        db.player.mockResolvedValue(player);
+        db.activeWar.mockResolvedValue(war);
+        db.history.mockResolvedValue([]);
+        db.champion.mockImplementation(async ({ where }) => {
+            await new Promise(resolve => setTimeout(resolve, 10));
+            return [...attackers, defender].find(c => c.name === where.name) ?? null;
+        });
+    });
+
+    async function details(fights: unknown[]) {
+        db.history.mockResolvedValueOnce(fights);
+        const editReply = vi.fn();
+        await handleDetails({ guild: {}, deferReply: vi.fn(), editReply, options: { getString: () => null },
+            channel: { parentId: 'bg1', name: player.ingameName, isThread: () => true },
+        } as unknown as ChatInputCommandInteraction);
+        expect(editReply).toHaveBeenCalledOnce();
+        return editReply.mock.calls[0][0].components[0].toJSON().components.map((c: { content: string }) => c.content);
+    }
+
+    it('sends three battlegroups without per-team or per-fight champion reads', async () => {
+        const players = Array.from({ length: 30 }, (_, i) => ({
+            ...player, id: `p${i}`, ingameName: `Player ${i}`, battlegroup: Math.floor(i / 10) + 1,
+        }));
+        db.players.mockResolvedValue(players);
+        db.war.mockResolvedValue({ ...war, fights: players.flatMap((p, i) => fightsFor(p, (i % 10) * 5)) });
+        const overview = vi.fn();
+        client.channels.fetch.mockResolvedValue({ isTextBased: () => true, send: overview,
+            threads: { fetch: async () => ({ threads: players.map(p => ({ ...thread, name: p.ingameName })) }) } });
+        const result = await distributeWarPlan(client as unknown as Client, alliance.id, war.id);
+        expect(result.errors).toEqual([]);
+        expect(overview).toHaveBeenCalledTimes(3);
+        expect(threadSend).toHaveBeenCalledTimes(30);
+        for (const [message] of threadSend.mock.calls) {
+            const text = message.components[0].toJSON().components
+                .filter(c => c.type === ComponentType.TextDisplay).map(c => c.content);
+            expect(text[1]).toBe('**Your Team:**\n<a:Gentle:123> **Gentle** Storm **Storm**  **Bishop**');
+            expect(text[2].match(/<:Zemo:456> \*\*Baron Zemo\*\*/g)).toHaveLength(5);
+        }
+        expect(db.champion.mock.calls).toHaveLength(0);
+    });
+
+    it('renders five /aw details fights with the no-client emoji rules', async () => {
+        const lines = await details(fightsFor(player));
+        expect(lines).toHaveLength(6);
+        expect(lines[1]).toBe('**Node 1**\n- <:Gentle:1> **Gentle** vs  **Baron Zemo**\n');
+        expect(lines[2]).toContain('-  **Storm** vs  **Baron Zemo**');
+        expect(db.champion.mock.calls).toHaveLength(0);
+    });
+
+    it('keeps prefights, extras and unassigned slots readable when champion lookups fail', async () => {
+        db.champion.mockRejectedValue(new Error('Connection dropped'));
+        const teammate = { ...player, id: 'other', ingameName: 'Teammate' };
+        const support = { id: 105, name: 'Support', discordEmoji: '<a:Zemo:1>' };
+        const extra = { id: 106, name: 'Extra', discordEmoji: '<:Extra:789>' };
+        const own = { ...fightsFor(player)[0], attacker: null, attackerId: null, defender: null, defenderId: null,
+            prefightChampions: [
+                { champion: support, championId: support.id, player, playerId: player.id },
+                { champion: { ...attackers[0], discordEmoji: 'Gentle' }, championId: 101, player: teammate, playerId: teammate.id },
+            ] };
+        const other = { ...fightsFor(teammate)[1],
+            prefightChampions: [{ champion: support, championId: support.id, player, playerId: player.id }] };
+        db.war.mockResolvedValue({ ...war, fights: [own, other],
+            extraChampions: [{ champion: extra, championId: extra.id, player, playerId: player.id, battlegroup: 1 }] });
+        const lines = await details([own]);
+        await assignments('thread');
+        const text = threadSend.mock.calls[0][0].components[0].toJSON().components
+            .filter(c => c.type === ComponentType.TextDisplay).map(c => c.content);
+        expect(text.slice(1)).toEqual([
+            '**Your Team:**\n<:Zemo:456> **Support** <:Extra:789> **Extra**',
+            '**Assignments**\n- Node 1:  **Unknown** vs  **Unknown** (Prefight: <:Zemo:456> <a:Gentle:123> (by Teammate))',
+            "**Pre-Fights to Place**\n- <:Zemo:456> **Support** for my  **Unknown** on Node 1\n" +
+                "- <:Zemo:456> **Support** for Teammate's <:Zemo:456> **Baron Zemo** on Node 2",
+        ]);
+        expect(lines[1]).toBe(
+            '**Node 1**\n-  **Any** vs  **Unknown** (Prefight: <a:Zemo:1> Support, <a:Gentle:123> Gentle)\n');
+        expect(db.champion.mock.calls).toHaveLength(0);
+    });
+
+    it('still resolves name-only callers through Prisma', async () => {
+        db.champion.mockResolvedValueOnce(attackers[0]).mockResolvedValueOnce(null);
+        expect(await getEmoji('Gentle', client as unknown as Client)).toBe('<a:Gentle:123>');
+        expect(db.champion).toHaveBeenCalledWith({ where: { name: 'Gentle' } });
+        expect(await getEmoji('Missing')).toBe('');
+        expect(await getEmoji('')).toBe('');
+        expect(db.champion).toHaveBeenCalledTimes(2);
+    });
+});
 
 describe('My War delivery', () => {
     beforeEach(() => { db.history.mockResolvedValue([]); });

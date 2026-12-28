@@ -12,16 +12,15 @@ import styles from "./planning-tools.module.css";
 import { ChampionCombobox } from "@/components/comboboxes/ChampionCombobox";
 import { getPlayerRoster, getOwnersOfChampion } from "@/app/planning/actions";
 import Image from "next/image";
-import { getChampionImageUrlOrPlaceholder } from '@/lib/championHelper';
 import { useToast } from "@/hooks/use-toast";
 import { usePlayerColor } from "./player-color-context";
 import { getChampionClassColors } from "@/lib/championClassHelper";
-import { Champion } from "@/types/champion";
+import type { Champion, WarPlannerChampion } from "@/types/champion";
 import { AttackPreferenceBadge } from "./attack-preference-badge";
 
 interface PlanningToolsPanelProps {
   players: Player[];
-  champions: Champion[];
+  champions: WarPlannerChampion[];
   allianceId: string;
   onClose?: () => void;
   currentBattlegroup?: number;
@@ -34,10 +33,8 @@ interface PlanningToolsPanelProps {
   isReadOnly?: boolean;
 }
 
-type ChampionWithTags = Champion & { tags?: { name: string }[] };
-type PlanningRosterEntry = Roster & { preferAvoidOnAttack: boolean };
-type RosterWithChampion = PlanningRosterEntry & { champion: ChampionWithTags };
-type RosterWithPlayer = PlanningRosterEntry & { player: Player };
+type RosterWithChampion = Awaited<ReturnType<typeof getPlayerRoster>>[number];
+type RosterWithPlayer = Roster & { preferAvoidOnAttack: boolean; player: Player };
 
 function DefensePlacementBadge({ plan, playerId, championId, stars }: {
   plan?: ActiveDefensePlan | null;
@@ -102,7 +99,7 @@ export default function PlanningToolsPanel({
   const getOwners = useCallback(async (id: string) => {
     return await getOwnersOfChampion(Number(id), allianceId, currentBattlegroup) as RosterWithPlayer[];
   }, [allianceId, currentBattlegroup]);
-  const roster = useLookup(selectedPlayerId, loadRoster);
+  const roster = useLookup(selectedPlayerId, getPlayerRoster);
   const owners = useLookup(selectedChampionId, getOwners);
   const filteredRoster = roster.rows.filter(row => !selectedClass || row.champion.class === selectedClass);
   const selectedChampion = champions.find(c => String(c.id) === selectedChampionId);
@@ -118,7 +115,7 @@ export default function PlanningToolsPanel({
     const isTactic = activeTag && champion.tags?.some(t => t.name === activeTag.name);
     const name = owner?.ingameName ?? champion.name;
     const color = owner ? getPlayerColor(owner.id) : getChampionClassColors(champion.class).color;
-    const image = owner ? owner.avatar : getChampionImageUrlOrPlaceholder(champion.images, "64");
+    const image = "player" in item ? item.player.avatar : item.champion.portrait;
     const add = () => {
       if (!canAdd) return;
       onAddExtra(playerId, champion.id, item.stars);
@@ -209,10 +206,6 @@ export default function PlanningToolsPanel({
       </Tabs>
     </section>
   );
-}
-
-async function loadRoster(player: string) {
-  return await getPlayerRoster(player) as unknown as RosterWithChampion[];
 }
 
 // Each tab owns its request. Late results must never appear under another player or champion.

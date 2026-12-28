@@ -1,3 +1,4 @@
+import type { Champion } from "@prisma/client";
 import { getChampionByName } from "../../services/championService";
 import { getApplicationEmojiMarkupByName } from "../../services/applicationEmojiService";
 import { MergedAssignment } from "./types";
@@ -8,8 +9,14 @@ export const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 export const getEmoji = async (championName: string, client?: Client): Promise<string> => {
   if (!championName) return "";
-  const champion = await getChampionByName(championName);
-  if (!champion || !champion.discordEmoji) return "";
+  return resolveChampionEmoji(await getChampionByName(championName), client);
+};
+
+export const resolveChampionEmoji = (
+  champion: Pick<Champion, "discordEmoji"> | null,
+  client?: Client
+): string => {
+  if (!champion?.discordEmoji) return "";
 
   let emoji = champion.discordEmoji;
 

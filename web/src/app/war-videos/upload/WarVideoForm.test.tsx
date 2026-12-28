@@ -3,15 +3,16 @@ import { act, type ComponentProps } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { WarVideoForm } from "./WarVideoForm";
+import { useWarVideoForm } from "./hooks/useWarVideoForm";
 
 const push = vi.hoisted(() => vi.fn());
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push, refresh: vi.fn() }) }));
 vi.mock("@/hooks/use-toast", () => ({ useToast: () => ({ toast: vi.fn() }) }));
 vi.mock("@/lib/observability/client", () => ({ reportClientError: vi.fn() }));
 
-const player = { id: "p", ingameName: "Tester", alliance: { canUploadFiles: true }, battlegroup: 2 };
-const nodes = [{ id: 101, nodeNumber: 7 }, { id: 102, nodeNumber: 16 }];
-const props = {
+const player = { id: "p", ingameName: "Tester", allianceId: "a", alliance: { canUploadFiles: true }, battlegroup: 2 };
+const nodes = [{ id: 101, nodeNumber: 7, description: null }, { id: 102, nodeNumber: 16, description: null }];
+const props: ComponentProps<typeof WarVideoForm> = {
   token: "test", initialPlayers: [player], initialUserId: "p", initialNodes: nodes,
   initialChampions: [
     { id: 1, name: "Silk", class: "SCIENCE", images: {} },
@@ -19,9 +20,10 @@ const props = {
   ],
   preFilledFights: nodes.map(node => ({
     id: `fight-${node.nodeNumber}`, nodeId: node.id, attackerId: 1, defenderId: 2, player, death: 0,
+    attemptNumber: 1, attemptCount: 1, attemptRevision: 0, contribution: null,
     battlegroup: 2, prefightChampions: [], war: { season: 69, warNumber: 2, warTier: 1, mapType: "STANDARD" },
   })),
-} as unknown as ComponentProps<typeof WarVideoForm>;
+};
 
 let root: Root;
 let el: HTMLDivElement;
@@ -306,8 +308,23 @@ it("retains a chosen file when switching between link and file", () => {
   expect(submit().disabled).toBe(false);
 });
 
-it("edits a single recording and keeps the existing fight IDs and visibility", async () => {
+it("prioritizes Magneto and Odin among eligible prefights without reordering the full picker", () => {
+  const choices = ["Alpha", "Beta", "Magneto (House Of X)", "Odin"].map((name, index) => ({
+    ...props.initialChampions[0], id: index + 3, name, abilities: [{ ability: { name: "Pre-Fight Ability" } }],
+  }));
+  const initialChampions = [...choices, ...props.initialChampions];
+  function PrefightNames() {
+    const form = useWarVideoForm({ ...props, initialChampions, mode: "edit" });
+    return <>{form.prefightChampions.map(c => c.name).join(", ")}</>;
+  }
+  act(() => root.render(<PrefightNames />));
+  expect(el.textContent).toBe("Magneto (House Of X), Odin, Alpha, Beta");
+  expect(initialChampions.map(c => c.id)).toEqual([3, 4, 5, 6, 1, 2]);
+});
+
+it("edits a single recording and keeps the existing fight IDs, prefights and visibility", async () => {
   act(() => root.render(<WarVideoForm {...props} mode="edit" editVideoId="v"
+    preFilledFights={props.preFilledFights!.map(f => ({ ...f, prefightChampions: [{ id: 2 }, { id: 3 }] }))}
     initialVideo={{ url: "https://youtu.be/example", visibility: "alliance", description: "Test" }} />));
   expect(checks()).toHaveLength(0);
   expect(el.textContent).not.toContain("Another video");
@@ -315,6 +332,8 @@ it("edits a single recording and keeps the existing fight IDs and visibility", a
   await act(async () => submit().click());
   expect(send).toHaveBeenCalledWith("/api/war-videos/v", expect.objectContaining({ method: "PATCH" }));
   expect(JSON.parse(send.mock.calls[0][1].body)).toMatchObject({
-    visibility: "alliance", description: "Test", fights: [{ id: "fight-7" }, { id: "fight-16", death: 1 }],
+    visibility: "alliance", description: "Test", fights: [
+      { id: "fight-7", prefightChampionIds: ["2", "3"] }, { id: "fight-16", death: 1 },
+    ],
   });
 });

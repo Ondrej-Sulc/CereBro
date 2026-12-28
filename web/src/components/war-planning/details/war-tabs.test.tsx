@@ -4,6 +4,8 @@ import { createRoot, type Root } from "react-dom/client";
 import { WarMapType } from "@prisma/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { warNodesData, warNodesDataBig } from "@cerebro/core/data/war-planning/nodes-data";
+import type { WarPlacement } from "@cerebro/core/data/war-planning/types";
+import { getMapHistoricalCounters } from "@/app/planning/history-actions";
 import { WarTabs } from "./war-tabs";
 
 // Keep the real map and its lifecycle. Only replace Konva's drawing surface.
@@ -12,7 +14,7 @@ vi.mock("../hooks/use-canvas-size", () => ({ useCanvasSize: () => view.size }));
 vi.mock("../war-map/map-background", () => ({ WarMapBackground: () => null }));
 vi.mock("../war-map/canvas-node", () => ({ CanvasNode: () => null }));
 vi.mock("@/lib/observability/client", () => ({ captureClientException: vi.fn() }));
-vi.mock("@/app/planning/history-actions", () => ({ getBatchHistoricalCounters: vi.fn() }));
+vi.mock("@/app/planning/history-actions", () => ({ getMapHistoricalCounters: vi.fn() }));
 
 function makeStage() {
   let zoom = 1;
@@ -58,6 +60,26 @@ afterEach(() => {
 });
 
 const noop = () => {};
+it("requests map counters for placed defenders only when history is enabled", async () => {
+  vi.mocked(getMapHistoricalCounters).mockResolvedValueOnce({});
+  const fights = [
+    { type: "defense", node: { nodeNumber: 1 }, defenderId: 55 },
+    { type: "defense", node: { nodeNumber: 2 }, defenderId: null },
+  ] as WarPlacement[];
+  act(() => root.render(<WarTabs
+    activeTab="bg1" isFullscreen={false} loadingFights={false} currentFights={fights}
+    mapType={WarMapType.STANDARD} selectedNodeId={null} activeTactic={null} highlightedPlayerId={null}
+    historyContext={{ warTier: 2, allianceId: "alliance", mapType: WarMapType.STANDARD }}
+    historyFilters={{ onlyCurrentTier: true, onlyAlliance: true, minSeason: 60 }}
+    onNodeClick={noop} onToggleFullscreen={noop}
+  />));
+  expect(getMapHistoricalCounters).not.toHaveBeenCalled();
+  await act(async () => document.querySelector<HTMLButtonElement>('[aria-label="Historical counters"]')!.click());
+  expect(getMapHistoricalCounters).toHaveBeenCalledWith([{ nodeNumber: 1, defenderId: 55 }], {
+    minTier: 2, maxTier: 2, allianceId: "alliance", minSeason: 60, mapType: WarMapType.STANDARD,
+  });
+});
+
 function render(bg: number, selectedNodeId: number | null, loading = false, mapType: WarMapType = WarMapType.STANDARD) {
   const props = {
     activeTab: "bg" + bg, isFullscreen: false, loadingFights: loading,

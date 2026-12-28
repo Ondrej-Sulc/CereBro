@@ -1,9 +1,5 @@
 import { Prisma, PrismaClient } from '@prisma/client';
-import {
-  ChampionRecord,
-  MatchResult,
-  matchGameChampionIdentity,
-} from './mcocGameStatsImportService';
+import { createGameChampionMatcher, MatchResult } from './mcocGameStatsImportService';
 import type {
   ChampionAbilityTextTemplate,
   ChampionAbilityTextTemplateNode,
@@ -391,22 +387,17 @@ export async function importMcocGameDescriptions(
   const dbChampions = await prisma.champion.findMany({
     select: { id: true, name: true, shortName: true, gameId: true },
   });
+  const matchChampion = createGameChampionMatcher(dbChampions);
   const matches = new Map<string, MatchResult>();
 
   const displayBySource = new Map((options.displayMetadata ?? []).map(entry => [JSON.stringify([entry.gameId, entry.sourceId]), entry]));
   const bindingsBySource = new Map((options.abilityBindings ?? []).map(entry => [JSON.stringify([entry.gameId, entry.sourceId]), entry]));
   for (const [gameId, champion] of Object.entries(descriptions)) {
-    matches.set(
-      gameId,
-      matchGameChampionIdentity(
-        {
-          gameId: champion.base_id || gameId,
-          gameFullName: champion.full_name || gameId,
-          gameShortName: champion.short_name || '',
-        },
-        dbChampions as ChampionRecord[]
-      )
-    );
+    matches.set(gameId, matchChampion({
+      gameId: champion.base_id || gameId,
+      gameFullName: champion.full_name || gameId,
+      gameShortName: champion.short_name || '',
+    }));
   }
 
   const summary = summarizeMatches(descriptions, matches);

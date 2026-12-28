@@ -33,14 +33,28 @@ export function matchesRewardSearch(option: RewardSearchOption, query: string) {
   return !normalized || matchesTerms(normalize(rewardSearchLabel(option)).split(" "), normalized.split(" "));
 }
 
-/** Exact labels and prefixes lead; every term must match, including exact numbers. */
+function indexOptions(options: readonly RewardSearchOption[]) {
+  return options.map(option => {
+    const label = normalize(rewardSearchLabel(option));
+    return { option, label, words: label.split(" ") };
+  });
+}
+
+/** Reuse normalized labels for a fixed catalog. Only matching rows get a query-specific rank. */
+export function createRewardSearchRanker(options: readonly RewardSearchOption[]) {
+  let index: ReturnType<typeof indexOptions> | undefined;
+  return (query: string, limit = 7): RewardSearchOption[] => {
+    const normalized = normalize(query);
+    if (!normalized || !Number.isSafeInteger(limit) || limit <= 0) return [];
+    const terms = normalized.split(" ");
+    index ??= indexOptions(options);
+    return index.filter(({ words }) => matchesTerms(words, terms))
+      .map(({ option, label }) => ({ option, label, rank: label === normalized ? 0 : label.startsWith(normalized) ? 1 : label.includes(normalized) ? 2 : 3 }))
+      .sort((a, b) => a.rank - b.rank || a.label.length - b.label.length || a.label.localeCompare(b.label) || a.option.key.localeCompare(b.option.key))
+      .slice(0, limit).map(row => row.option);
+  };
+}
+
 export function rankRewardSearchOptions(options: readonly RewardSearchOption[], query: string, limit = 7): RewardSearchOption[] {
-  const normalized = normalize(query);
-  if (!normalized || !Number.isSafeInteger(limit) || limit <= 0) return [];
-  const terms = normalized.split(" ");
-  return options.map(option => ({ option, label: normalize(rewardSearchLabel(option)) }))
-    .filter(({ label }) => matchesTerms(label.split(" "), terms))
-    .map(row => ({ ...row, rank: row.label === normalized ? 0 : row.label.startsWith(normalized) ? 1 : row.label.includes(normalized) ? 2 : 3 }))
-    .sort((a, b) => a.rank - b.rank || a.label.length - b.label.length || a.label.localeCompare(b.label) || a.option.key.localeCompare(b.option.key))
-    .slice(0, limit).map(row => row.option);
+  return createRewardSearchRanker(options)(query, limit);
 }

@@ -19,7 +19,7 @@ describe("alliance roster filter data", () => {
     mocks.members.mockResolvedValue([{ id: "player", ingameName: "Player", battlegroup: 1, avatar: null }]);
     mocks.war.mockResolvedValue({ season: 65 });
     mocks.tactics.mockResolvedValue([{ attackTagId: "hero", defenseTagId: null }]);
-    mocks.resistances.mockResolvedValue([]);
+    mocks.resistances.mockResolvedValue(new Map());
   });
 
   it("retains source metadata, target icons, partner bindings and roster identity for shared filters and previews", async () => {
@@ -29,7 +29,7 @@ describe("alliance roster filter data", () => {
     const champion = { id: 7, gameId: "hulk", slug: "champion", name: "Champion", class: "SKILL", images: {}, tags: [{ id: "hero", name: "Hero" }], abilities: [link] };
     const roster = { id: "roster-1", playerId: "player", championId: 7, stars: 7, rank: 4, sigLevel: 200, isAwakened: true, isAscended: true, ascensionLevel: 2, champion };
     mocks.roster.mockResolvedValue([roster, { ...roster, id: "roster-2", stars: 6 }]);
-    mocks.resistances.mockResolvedValue([{ championAbilityLink: link, effect: target, mechanism: "POTENCY", percent: 80 }]);
+    mocks.resistances.mockResolvedValue(new Map([[link.id, [{ championAbilityLink: link, effect: target, mechanism: "POTENCY", percent: 80 }]]]));
 
     const rows = await getAllianceRoster("alliance");
     expect(mocks.roster.mock.calls[0][0].where).toEqual({ playerId: { in: ["player"] } });

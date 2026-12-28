@@ -25,7 +25,7 @@ export const getResistanceIndex = cache(async (championId?: number) => {
     select: { id: true, championId: true, group: true, title: true, sortOrder: true, template: true },
   }) : [];
   const recordHashes = new Map(records.map(record => [record.id, { championId: record.championId, hash: resistanceEvidenceHash(record.template) }]));
-  return rows.filter(row => {
+  const verified = rows.filter(row => {
     const link = row.championAbilityLink;
     const evidence = resistanceEvidenceRecords(row.evidence);
     return evidence !== null && evidence.every(record => recordHashes.get(record.recordId)?.hash === record.templateHash && recordHashes.get(record.recordId)?.championId === link.championId)
@@ -34,15 +34,16 @@ export const getResistanceIndex = cache(async (championId?: number) => {
   }).map(row => ({ ...row, ...(championId && row.percent === null && !/^Synergy:/i.test(row.championAbilityLink.source ?? '')
     ? { valueRecords: records.filter(record => record.championId === championId && !/bio|synerg/i.test(record.group))
       .map(({ id, group, title, sortOrder, template }) => ({ id, group, title, sortOrder, template })) } : {}) }));
+  return Map.groupBy(verified, row => row.championAbilityLink.id);
 });
 
 /** Fresh classifications must also agree with any cached source and partner bindings. */
 export function attachResistances<T extends SourceLink>(links: T[], index: Awaited<ReturnType<typeof getResistanceIndex>>): Array<T & { resistances: KitResistance[] }> {
   const partnerKey = (link: SourceLink) => link.synergyChampions.map(p => p.champion.name).sort().join('\0');
-  return links.map(link => ({ ...link, resistances: index.filter(row => {
+  return links.map(link => ({ ...link, resistances: index.get(link.id)?.filter(row => {
     const current = row.championAbilityLink;
     return current.id === link.id && current.type === link.type && current.source === link.source
       && current.ability.name === link.ability.name && current.effectForm === (link.effectForm ?? 'UNKNOWN')
       && current.effectDirection === (link.effectDirection ?? 'UNKNOWN') && partnerKey(current) === partnerKey(link);
-  }).map(({ effect, mechanism, percent, valueRecords }) => ({ effect, mechanism, percent, ...(valueRecords ? { valueRecords } : {}) })) }));
+  }).map(({ effect, mechanism, percent, valueRecords }) => ({ effect, mechanism, percent, ...(valueRecords ? { valueRecords } : {}) })) ?? [] }));
 }

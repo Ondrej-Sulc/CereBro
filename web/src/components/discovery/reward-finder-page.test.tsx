@@ -7,6 +7,7 @@ import { getRewardDiscovery, listDiscoverableRewards } from "@cerebro/core/data/
 import { rewardIdentity, rewardSourcesHref } from "@cerebro/core/domain/game-discovery";
 import { projectRewardRow } from "@/lib/game-quests/presentation";
 import { RewardSearch } from "./reward-search";
+import { rankRewardSearchOptions } from "./reward-search-ranking";
 
 vi.mock("next/link", () => ({ default: ({ prefetch, ...props }: AnchorHTMLAttributes<HTMLAnchorElement> & { prefetch?: boolean }) => {
   void prefetch;
@@ -76,12 +77,30 @@ it("keeps unknown reward identities out of the source-detail view", async () => 
   await expect(RewardSourcesPage({ searchParams: Promise.resolve({ type: "inv", item: "not-a-public-item" }) })).rejects.toThrow("NOT_FOUND");
 });
 
-it("passes only the complete minimal public reward projection to autocomplete", async () => {
-  function findSearch(node: ReactNode): ReactElement<ComponentProps<typeof RewardSearch>> | undefined {
-    if (!isValidElement<{ children?: ReactNode }>(node)) return undefined;
-    if (node.type === RewardSearch) return node as ReactElement<ComponentProps<typeof RewardSearch>>;
-    return Children.toArray(node.props.children).map(findSearch).find(Boolean);
+function findSearch(node: ReactNode): ReactElement<ComponentProps<typeof RewardSearch>> | undefined {
+  if (!isValidElement<{ children?: ReactNode }>(node)) return undefined;
+  if (node.type === RewardSearch) return node as ReactElement<ComponentProps<typeof RewardSearch>>;
+  return Children.toArray(node.props.children).map(findSearch).find(Boolean);
+}
+
+it("reuses public options while ranking and paginating each request independently", async () => {
+  const browse = await RewardSourcesPage({ searchParams: Promise.resolve({}) });
+  const { options } = findSearch(browse)!.props;
+  const ranked = rankRewardSearchOptions(options, "crystal", options.length);
+  expect(ranked.length).toBeGreaterThan(24);
+  for (const page of [2, 1]) {
+    const tree = await RewardSourcesPage({ searchParams: Promise.resolve({ q: "crystal", page: String(page) }) });
+    expect(findSearch(tree)!.props.options).toBe(options);
+    const host = document.createElement("div");
+    host.innerHTML = renderToStaticMarkup(tree);
+    const links = [...host.querySelectorAll('ul[aria-label="Rewards"] a')];
+    expect(links.map(link => link.getAttribute("href"))).toEqual(ranked.slice((page - 1) * 24, page * 24).map(row => row.href));
+    expect(host.querySelector('nav[aria-label="Quick reward searches"] [aria-current="page"]')?.textContent).toBe("Crystals");
   }
+  expect(findSearch(browse)!.props.initialQuery).toBe("");
+});
+
+it("passes only the complete minimal public reward projection to autocomplete", async () => {
   const page = await RewardSourcesPage({ searchParams: Promise.resolve({ q: "crystal" }) });
   const search = findSearch(page)!;
   expect(search).toBeDefined();

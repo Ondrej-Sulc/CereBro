@@ -1,5 +1,5 @@
 import { readAbilitySource, type EffectSourceMetadata } from "./ability-source";
-import { getCurrentOverviewSummary, overviewSourceHash } from "./champion-overview-summary";
+import { overviewSourceHash } from "./champion-overview-summary";
 import { resistanceEvidenceHash, resistanceEvidenceRecords } from "./champion-resistance-classification";
 import type { ResistanceDetail } from "./champion-resistance";
 
@@ -24,13 +24,20 @@ export type EffectEvidenceRecord = { id: number; championId: number; template: u
 
 /** Project current protections without changing the stored applications or their reviewed copy. */
 export function projectChampionEffects(links: ChampionEffectSource[], records: EffectEvidenceRecord[] = []): ChampionEffect[] {
+  return createChampionEffectProjector(records)(links);
+}
+
+/** Reuse the evidence snapshot across a batch, including links from different champions. */
+export function createChampionEffectProjector(records: EffectEvidenceRecord[]) {
   const evidenceById = new Map(records.map(record => [record.id, {
     championId: record.championId, hash: resistanceEvidenceHash(record.template),
   }]));
-  return links.flatMap<ChampionEffect>(link => {
+  return (links: ChampionEffectSource[]) => links.flatMap<ChampionEffect>(link => {
     const partners = link.synergyChampions ?? [];
-    const boundSource = { ...link, name: link.ability.name, synergyChampionIds: partners.map(partner => partner.championId) };
-    const summary = getCurrentOverviewSummary(boundSource, link.overviewSummary);
+    const sourceHash = link.overviewSummary || link.resistances?.length
+      ? overviewSourceHash({ ...link, name: link.ability.name, synergyChampionIds: partners.map(partner => partner.championId) })
+      : null;
+    const summary = link.overviewSummary && link.overviewSummary.sourceHash === sourceHash ? link.overviewSummary.text : null;
     const { effectForm, effectDirection } = readAbilitySource(link);
     const effect: ChampionEffect = { id: link.id, championId: link.championId, type: link.type,
       source: link.source, ability: link.ability, synergyChampions: partners,
@@ -38,10 +45,12 @@ export function projectChampionEffects(links: ChampionEffectSource[], records: E
     };
     const resistances = link.type === "ABILITY" ? (link.resistances ?? []).filter(row => {
       const evidence = resistanceEvidenceRecords(row.evidence);
-      return row.sourceHash === overviewSourceHash(boundSource) && evidence !== null
+      return row.sourceHash === sourceHash && evidence !== null
         && (row.percent === null || evidence.length > 0)
-        && evidence.every(record => evidenceById.get(record.recordId)?.championId === link.championId
-          && evidenceById.get(record.recordId)?.hash === record.templateHash);
+        && evidence.every(record => {
+          const current = evidenceById.get(record.recordId);
+          return current?.championId === link.championId && current.hash === record.templateHash;
+        });
     }) : [];
     return resistances.length ? resistances.map(row => ({ ...effect, type: "RESISTANCE" as const,
       ability: row.effect, effectDirection: "UNKNOWN" as const,

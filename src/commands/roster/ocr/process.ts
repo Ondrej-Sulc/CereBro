@@ -7,9 +7,8 @@ import {
 import { downloadImage, drawDebugBoundsOnImage } from "./imageUtils";
 import { processOcrDetections } from "./ocrProcessing";
 import { estimateGrid } from "./gridEstimator";
-import { solveShortNames, isChampionAwakened } from "./championIdentifier";
+import { solveShortNames, applyAwakenedStatus } from "./championIdentifier";
 import { matchRosterNames } from "./rosterNames.js";
-import { getGoogleVisionService } from "../../../services/googleVisionService.js";
 import logger from "../../../services/loggerService.js";
 import { normalizeRosterAscensionState } from "../../../domain/roster-ascension-state.js";
 
@@ -22,6 +21,7 @@ export async function processRosterScreenshot(
   debugMode: boolean = false,
   playerId?: string
 ): Promise<RosterUpdateResult | RosterDebugResult> {
+  const { getGoogleVisionService } = await import("../../../services/googleVisionService.js");
   const googleVisionService = await getGoogleVisionService();
   const { prisma } = await import("../../../services/prismaService.js");
   
@@ -98,19 +98,7 @@ export async function processRosterScreenshot(
   if (debugMode) logger.debug(logContext, "Short names solved");
 
   // 7. Final pass for awakened status
-  for (const row of grid) {
-    for (const cell of row) {
-      if (cell.championName) {
-        const { isAwakened, awakenedCheckBounds } = await isChampionAwakened(
-          imageBuffer,
-          cell.bounds,
-          debugMode
-        );
-        cell.isAwakened = isAwakened;
-        cell.awakenedCheckBounds = awakenedCheckBounds;
-      }
-    }
-  }
+  await applyAwakenedStatus(grid, imageBuffer, debugMode);
 
   let debugImageBuffer: Buffer | undefined;
   if (debugMode) {

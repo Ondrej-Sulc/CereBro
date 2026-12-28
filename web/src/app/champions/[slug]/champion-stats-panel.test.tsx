@@ -137,5 +137,6 @@ it("offers a prestige chart only when the selected build has a recorded curve", 
     { id: 3, rarity: 7, rank: 6, sig: 200, prestige: 2000 },
   ]
   expect(renderCurve(endpoints).querySelector('[aria-label="View prestige chart"]')).not.toBeNull()
+  expect(renderCurve(endpoints.slice(1)).querySelector('[aria-label="View prestige chart"]')).toBeNull()
   expect(renderCurve(endpoints.map(point => ({ ...point, rank: 5 }))).querySelector('[aria-label="View prestige chart"]')).toBeNull()
 })

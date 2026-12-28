@@ -21,7 +21,11 @@ vi.mock("next/navigation", async () => {
 })
 vi.mock("next/image", () => ({ default: ({ src, alt, fill, unoptimized, width, height, sizes, className }: { src: string; alt: string; fill?: boolean; unoptimized?: boolean; width?: number; height?: number; sizes?: string; className?: string }) => <img src={src} alt={alt} width={width} height={height} sizes={sizes} className={className} data-image-layout={fill ? "fill" : "intrinsic"} data-image-unoptimized={unoptimized ? "true" : undefined} /> }))
 vi.mock("./champion-kit-overview", () => ({ ChampionKitOverview: ({ onViewSynergies, sideContent }: { onViewSynergies: (id: string) => void; sideContent?:ReactNode }) => <><button onClick={() => onViewSynergies("catalog_alias")}>Read synergy source</button>{sideContent}</> }))
-vi.mock("@/app/profile/roster/prestige-curve-chart", () => ({ PrestigeCurveChart: ({ data, currentSig }: { data: Array<{ sig: number; prestige: number }>; currentSig: number }) => <output aria-label="Prestige chart data">{data.find(point => point.sig === currentSig)?.prestige}</output> }))
+const loadChart = vi.hoisted(() => vi.fn<() => Promise<void>>())
+vi.mock("@/app/profile/roster/prestige-curve-chart", async () => {
+  await loadChart()
+  return { PrestigeCurveChart: ({ data, currentSig }: { data: Array<{ sig: number; prestige: number }>; currentSig: number }) => <output aria-label="Prestige chart data">{data.find(point => point.sig === currentSig)?.prestige}</output> }
+})
 vi.mock("./champion-synergies-panel", () => ({ ChampionSynergiesPanel: ({ targetSynergyId, onClearTarget }: { targetSynergyId: string | null; onClearTarget: () => void }) => <div data-synergy-probe={targetSynergyId ?? ""}><button onClick={onClearTarget}>Clear linked source</button></div> }))
 
 const stat = (rank: number): ChampionStatRow => ({
@@ -386,8 +390,14 @@ it("keeps summary stats in their section and opens the projected chart for the a
   expect([...summary().querySelectorAll("dd > span")].map(node => node.textContent)).toEqual(["39,730", "103,435", "9,218"])
   expect(document.querySelectorAll('[data-stat-icon="health"]')).toHaveLength(1)
   expect(document.querySelectorAll('[data-stat-icon="attack"]')).toHaveLength(1)
+  expect(loadChart).not.toHaveBeenCalled()
+  let finishLoading!: () => void
+  loadChart.mockReturnValueOnce(new Promise<void>(resolve => { finishLoading = resolve }))
   await click("View prestige chart")
   expect(document.querySelector('[role="dialog"][aria-labelledby="champion-prestige-chart-heading"]')).not.toBeNull()
+  expect(document.querySelector('[role="dialog"] [role="status"]')?.className).toContain("h-[250px]")
+  await act(async () => { finishLoading(); await vi.dynamicImportSettled() })
+  expect(loadChart).toHaveBeenCalledOnce()
   expect(document.querySelector('[aria-label="Prestige chart data"]')?.textContent).toBe("39730")
   const chart = document.querySelector('[role="dialog"]')!
   await act(async () => chart.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })))
@@ -403,6 +413,7 @@ it("keeps summary stats in their section and opens the projected chart for the a
   expect([...summary().querySelectorAll("dd > span")].map(node => node.textContent)).toEqual(["34,060", "88,679", "7,903"])
   expect(new URLSearchParams(window.location.search).get("ascension")).toBe("0")
   await click("View prestige chart")
+  await act(() => vi.dynamicImportSettled())
   expect(document.querySelector('[aria-label="Prestige chart data"]')?.textContent).toBe("34060")
 })
 

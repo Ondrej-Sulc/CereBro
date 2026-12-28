@@ -2,7 +2,7 @@ import styles from "./players.module.css";
 import { PlayerWithRoster, FightWithNode } from "@cerebro/core/data/war-planning/types";
 import { War } from "@prisma/client";
 import { ExtraChampion } from "../hooks/use-war-planning";
-import { Champion } from "@/types/champion";
+import type { WarPlannerChampion } from "@/types/champion";
 import { PlayerListContent } from "./player-list-content";
 
 interface PlayerListPanelProps {
@@ -18,7 +18,7 @@ interface PlayerListPanelProps {
   extraChampions: ExtraChampion[];
   onAddExtra: (playerId: string, championId: number) => void;
   onRemoveExtra: (extraId: string) => void;
-  champions: Champion[];
+  champions: WarPlannerChampion[];
   war: War;
   isReadOnly?: boolean;
   activeDefensePlan?: { placements: { defenderId: number | null; playerId: string | null }[] } | null;
