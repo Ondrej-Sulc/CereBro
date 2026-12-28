@@ -21,7 +21,7 @@ import { Player, Alliance } from "@prisma/client";
 import { CollectionHeading, useCollectionState, useIsCollectionScreen, useRosterOwnershipPreference } from "@/components/collections/collection-navigation";
 
 // Local imports
-import { ProfileRosterEntry, Recommendation, SigRecommendation, PotentialRecommendation, PrestigePoint, PrestigeInsightTab, RosterSortField, SortDirection } from "./types";
+import { ProfileRosterEntry, Recommendation, SigRecommendation, PotentialRecommendation, PrestigeInsightTab, RosterSortField, SortDirection } from "./types";
 import {
   defaultGlobalPrestigeRank,
   maxRankForGlobalPrestigeRarity,
@@ -490,23 +490,8 @@ export function RosterView({
     updateUrlParams(updates);
   };
 
-  const handleRecommendationClick = async (rec: SigRecommendation) => {
-    setLoadingChart(true);
-    try {
-      const res = await fetch(`/api/profile/champion-prestige?championId=${rec.championId}&rarity=${rec.stars}&rank=${rec.rank}`);
-      if (!res.ok) throw new Error("Failed to fetch prestige data");
-      const data = await res.json();
-      setChartData({ data, rec });
-    } catch {
-      toast({ title: "Error", description: "Could not load prestige curve", variant: "destructive" });
-    } finally {
-      setLoadingChart(false);
-    }
-  };
-
   const [isPending, startTransition] = useTransition();
-  const [chartData, setChartData] = useState<{ data: PrestigePoint[], rec: SigRecommendation } | null>(null);
-  const [loadingChart, setLoadingChart] = useState(false);
+  const [chartRecommendation, setChartRecommendation] = useState<SigRecommendation | null>(null);
   const [isAddingChampion, setIsAddingChampion] = useState(false);
   const [newChampion, setNewChampion] = useState<{
     championId: number | null;
@@ -759,7 +744,7 @@ export function RosterView({
             sigSagaFilter={sigSagaFilter} onSigSagaFilterChange={handleSigSagaFilterChange}
             sigAwakenedOnly={sigAwakenedOnly} onSigAwakenedOnlyChange={(val) => { setSigAwakenedOnly(val); setPendingSection('sig'); updateUrlParams({ sigAwakenedOnly: val ? 'true' : null }); }}
             limit={limit} onLimitChange={(val) => { setLimit(val); updateUrlParams({ limit: val !== 5 ? val.toString() : null }); }}
-            isPending={isLoadingRecommendations || isPending} pendingSection={pendingSection} onRecommendationClick={handleRecommendationClick}
+            isPending={isLoadingRecommendations || isPending} pendingSection={pendingSection} onRecommendationClick={setChartRecommendation}
           />
         </>
       )}
@@ -828,7 +813,7 @@ export function RosterView({
       {quickItem && <QuickChampionDialog key={quickItem.id} item={quickItem} prestige={isChampionsCatalog ? undefined : prestigeMap[quickItem.id]} open onOpenChange={open => { if (!open) setQuickItem(null); }} filters={{ tags: tagFilter, categories: abilityCategoryFilter, abilities: abilityFilter, immunities: immunityFilter, includeResistances, effectForms, effectDirections, minResistancePotency }} showUnownedState={!!quickItem.isUnowned && !isChampionsCatalog} />}
       {effectiveCanEdit && editingItem?.champion.isPlayable !== false && <EditChampionModal item={editingItem} prestige={editingItem ? prestigeMap[editingItem.id] : undefined} onClose={() => setEditingItem(null)} onUpdate={handleUpdate} onDelete={handleDelete} onItemChange={setEditingItem} />}
       {effectiveCanEdit && <AddChampionModal open={isAddingChampion} onOpenChange={setIsAddingChampion} allChampions={playableChampions} onAdd={handleAddChampion} newChampion={newChampion} onNewChampionChange={handleNewChampionChange} />}
-      <PrestigeChartModal chartData={chartData} loading={loadingChart} onClose={() => setChartData(null)} />
+      {chartRecommendation && <PrestigeChartModal rec={chartRecommendation} onClose={() => setChartRecommendation(null)} />}
     </div>
   );
 }
