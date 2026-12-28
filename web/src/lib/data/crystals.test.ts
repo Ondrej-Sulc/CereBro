@@ -5,7 +5,8 @@ const findMany = vi.hoisted(() => vi.fn())
 vi.mock("@/lib/prisma", () => ({ prisma: { champion: { findMany } } }))
 vi.mock("next/cache", () => ({ unstable_cache: (fn: unknown) => fn }))
 import { loadCrystalCatalog, loadCrystalDetails, loadCrystalComparison, loadCrystalFinder, searchCrystalOptions } from "./crystals"
-import { getCrystalDetails } from "@cerebro/core/data/game-crystals"
+import { getCrystalDetails, getCrystalFamilies } from "@cerebro/core/data/game-crystals"
+import { isCrystalAcquisitionSource } from "@cerebro/core/data/game-crystals/availability"
 import { parseCrystalReturnTo } from "../crystal-browse-return"
 import { getRewardArtwork } from "@cerebro/core/data/game-reward-artwork"
 import { getChampionAcquisition } from "@cerebro/core/data/champion-acquisition"
@@ -374,6 +375,27 @@ it("offers bounded crystal picker results with main pools first on an empty quer
   expect(result.options.every(option => option.rarities.includes(7))).toBe(true)
   expect(result.options.every(option => !('variants' in option))).toBe(true)
   expect(findMany).not.toHaveBeenCalled()
+})
+
+it("keeps blank picker searches distinct from punctuation and preserves eligible family order", () => {
+  const eligible = getCrystalFamilies().filter(family => family.variants.some(variant => variant.sourceIds.some(isCrystalAcquisitionSource)))
+  const all = searchCrystalOptions({ q: " ★ " })
+  expect(all.total).toBe(eligible.length)
+  expect(all.options.map(option => option.id)).toEqual(eligible.slice(0, 20).map(family => family.id))
+  expect(searchCrystalOptions({ q: "  " }).options.map(option => option.id)).toEqual(eligible.filter(family => family.isMainPool).map(family => family.id))
+})
+
+it("matches short variant names and edition labels without searching raw source IDs", () => {
+  const nexus = searchCrystalOptions({ q: "nexus", rarity: "7" })
+  expect(nexus.options[0].id).toBe("7_star_hero_shard_crystal")
+  expect(searchCrystalOptions({ q: [" NÉ-XUS ", "titan"], rarity: ["7", "6"] })).toEqual(nexus)
+  for (const q of ["n", "ne"]) {
+    const result = searchCrystalOptions({ q })
+    expect(result.total).toBeGreaterThan(nexus.total)
+    expect(result.options[0].id).toBe("7_star_hero_shard_crystal")
+  }
+  expect(searchCrystalOptions({ q: "Nov 2026" }).options.map(option => option.id)).toContain("login_crystal_3_4_star_nov26")
+  expect(searchCrystalOptions({ q: "7_star_hero_shard_crystal" })).toEqual({ total: 0, options: [] })
 })
 
 beforeEach(() => { findMany.mockReset(); findMany.mockResolvedValue([{ gameId: "hulk", name: "Hulk", slug: "hulk", class: "SCIENCE", images: null, obtainable: ["6", "7"] }]) })
