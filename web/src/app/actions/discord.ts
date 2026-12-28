@@ -72,6 +72,11 @@ function chunkArray<T>(array: T[], size: number): T[][] {
     return chunks;
 }
 
+// Unknown counts must stay distinct from zero for cleanupSmallGuilds.
+function memberCount(value: unknown): number | undefined {
+    return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : undefined;
+}
+
 export const getDiscordGuilds = withActionContext('getDiscordGuilds', async () => {
     await requireBotAdmin("MANAGE_SYSTEM");
 
@@ -80,12 +85,8 @@ export const getDiscordGuilds = withActionContext('getDiscordGuilds', async () =
     }
 
     return getFromCache('discord-guilds-detailed', 900, async () => {
-        // 1. Get basic list of guilds
-        const response = await fetchWithRetry('https://discord.com/api/v10/users/@me/guilds', {
-            headers: {
-                Authorization: `Bot ${config.BOT_TOKEN}`
-            }
-        });
+        const headers = { Authorization: `Bot ${config.BOT_TOKEN}` };
+        const response = await fetchWithRetry('https://discord.com/api/v10/users/@me/guilds?with_counts=true', { headers });
 
         if (!response.ok) {
             throw new Error(`Failed to fetch guilds: ${response.statusText} (${response.status})`);
@@ -93,7 +94,7 @@ export const getDiscordGuilds = withActionContext('getDiscordGuilds', async () =
 
         const guilds = await response.json() as DiscordGuild[];
 
-        // 2. Fetch all alliances with their member counts from DB
+        // Fetch all alliances with their member counts from DB
         const dbAlliances = await prisma.alliance.findMany({
             where: { guildId: { in: guilds.map(g => g.id) } },
             select: {
@@ -118,53 +119,32 @@ export const getDiscordGuilds = withActionContext('getDiscordGuilds', async () =
             return acc;
         }, {} as Record<string, { id: string, name: string, playerCount: number }[]>);
 
-        // 3. Fetch full details for each guild to get member counts
-        // Process in chunks to avoid overwhelming Discord API and hitting rate limits
-        const guildChunks = chunkArray(guilds, 10);
-        const detailedGuilds: DiscordGuild[] = [];
+        const detailedGuilds: DiscordGuild[] = guilds.map(guild => ({
+            ...guild,
+            approximate_member_count: memberCount(guild.approximate_member_count),
+            alliances: allianceGroupByGuild[guild.id] || []
+        }));
 
-        for (const chunk of guildChunks) {
-            const chunkResults = await Promise.all(chunk.map(async (guild) => {
-                let memberCount: number | undefined = undefined;
-                let features = guild.features;
-                let icon = guild.icon;
-
+        // Only request details where Discord omitted a usable count.
+        const missingCounts = detailedGuilds.filter(guild => guild.approximate_member_count === undefined);
+        for (const [index, chunk] of chunkArray(missingCounts, 10).entries()) {
+            if (index > 0) await new Promise(resolve => setTimeout(resolve, 100));
+            await Promise.all(chunk.map(async (guild) => {
                 try {
-                    const detailRes = await fetchWithRetry(`https://discord.com/api/v10/guilds/${guild.id}?with_counts=true`, {
-                        headers: {
-                            Authorization: `Bot ${config.BOT_TOKEN}`
-                        }
-                    });
+                    const detailRes = await fetchWithRetry(`https://discord.com/api/v10/guilds/${guild.id}?with_counts=true`, { headers });
 
                     if (detailRes.ok) {
                         const data = await detailRes.json();
-                        if (typeof data.approximate_member_count === 'number' && Number.isFinite(data.approximate_member_count)) {
-                            memberCount = data.approximate_member_count;
-                        }
-                        features = data.features || features;
-                        icon = data.icon || icon;
+                        guild.approximate_member_count = memberCount(data.approximate_member_count);
+                        guild.features = data.features || guild.features;
+                        guild.icon = data.icon || guild.icon;
                     } else if (detailRes.status === 429) {
                         logger.error({ guildId: guild.id }, "Persistent Discord rate limit after retries");
                     }
                 } catch (e) {
                     logger.error({ err: e, guildId: guild.id }, "Failed to fetch Discord guild details");
                 }
-
-                return {
-                    ...guild,
-                    icon,
-                    features,
-                    approximate_member_count: memberCount,
-                    alliances: allianceGroupByGuild[guild.id] || []
-                };
             }));
-
-            detailedGuilds.push(...chunkResults);
-
-            // Small delay between chunks if we have more than one
-            if (guildChunks.length > 1) {
-                await new Promise(resolve => setTimeout(resolve, 100));
-            }
         }
 
         return detailedGuilds.sort((a, b) => (a.approximate_member_count || 0) - (b.approximate_member_count || 0));
