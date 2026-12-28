@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import { getFightRecordings, canViewFightRecording } from '@cerebro/core/domain/war-recordings';
 import { attemptLabel, creditLabel, fightCredit, isSolo } from '@cerebro/core/domain/war-attempts';
 import { prisma } from "@/lib/prisma";
@@ -114,6 +115,20 @@ export async function getSeasonData(allianceId: string, selectedSeason: number):
     const attackerStats = new Map<number, ChampionStat>();
     const nodeStats = new Map<number, NodeStat>();
     const placementStats: DetailedPlacementStat[] = [];
+
+    // Flight sends shared objects by reference. Reuse equal artwork across both roles in this report.
+    const imagesByChampion = new Map<number, ChampionImages>();
+    function placementImages(champion: { id: number; images: unknown }): ChampionImages {
+        const images = champion.images as ChampionImages;
+        // A Flight reference can cost more than an empty or single-portrait record after gzip.
+        if (!images || Object.keys(images).length < 2) return images;
+
+        const existing = imagesByChampion.get(champion.id);
+        if (existing && isDeepStrictEqual(existing, images)) return existing;
+
+        imagesByChampion.set(champion.id, images);
+        return images;
+    }
   
     const totalWars = wars.length;
     const mapTypes = new Set<string>();
@@ -156,11 +171,11 @@ export async function getSeasonData(allianceId: string, selectedSeason: number):
                 defenderId: fight.defender.id,
                 defenderName: fight.defender.name,
                 defenderClass: fight.defender.class,
-                defenderImages: fight.defender.images as unknown as ChampionImages,
+                defenderImages: placementImages(fight.defender),
                 attackerId: fight.attacker.id,
                 attackerName: fight.attacker.name,
                 attackerClass: fight.attacker.class,
-                attackerImages: fight.attacker.images as unknown as ChampionImages,
+                attackerImages: placementImages(fight.attacker),
                 fights: 1, assignments: assignment, nonSolos: shared ? 1 : fight.death,
                 deaths: fight.death
             });

@@ -62,15 +62,18 @@ const championIndex = unstable_cache(async () => prisma.champion.findMany({
   where: { gameId: { not: null }, isPlayable: true }, select: { gameId: true, name: true, slug: true, class: true, images: true, obtainable: true },
 }), ["crystal-champion-identities-v2"], { revalidate: 3600, tags: ["champion-details"] })
 
-export async function loadCrystalCatalog(params: CrystalSearchParams) {
-  const category = crystalCatalogCategory(first(params.category), first(params.scope))
-  const reward = CRYSTAL_REWARD_FILTERS.find(filter => filter.id === first(params.reward))?.id ?? "all"
-  const q = queryText(first(params.q)), rarity = crystalRewardFilterUsesChampionStars(reward) ? star(first(params.rarity)) : ""
-  const sort = first(params.sort) === "name" ? "name" : first(params.sort) === "newest" ? "newest" : "recommended"
-  const availability = crystalAvailabilityFilter(first(params.availability))
-  const asOf = new Date().toISOString().slice(0, 10)
+type CatalogFilters = {
+  category: ReturnType<typeof crystalCatalogCategory>
+  reward: typeof CRYSTAL_REWARD_FILTERS[number]["id"]
+  q: string
+  rarity: string
+  sort: "recommended" | "newest" | "name"
+  availability: ReturnType<typeof crystalAvailabilityFilter>
+}
+
+function buildCatalog(filters: CatalogFilters, asOf: string) {
+  const { category, reward, q, rarity, sort, availability } = filters
   const all = getCrystalBrowseEntries(sort)
-  const heroArtwork = projectCrystalCatalogArtwork(getCrystalPresentation)
   const query = normalize(q)
   const matching = all.filter(family => (reward === "ascension" ? family.ascensionSourceIds.length > 0 : reward === "all" || family.rewardKind === reward) && (!rarity || family.rarities.includes(Number(rarity)))
     && (reward === "ascension" || !query || [family.name, ...family.variants.flatMap(variant => [variant.name, ...variant.sourceIds]), crystalEditionLabel(family.variants.flatMap(variant => variant.sourceIds), family.category) ?? ""].some(name => normalize(name).includes(query))))
@@ -114,7 +117,38 @@ export async function loadCrystalCatalog(params: CrystalSearchParams) {
   const filtered = browseEntries.filter(family => category === "all" || family.category === category)
   if (sort === "recommended" && category === "all" && reward === "all") filtered.sort((a, b) => Number(b.isMainPool) - Number(a.isMainPool))
   const crystalCount = available.filter(family => category === "all" || family.category === category).length
-  const result = paginate(filtered, first(params.page))
+  return { asOf, filtered, categories, availabilityFilters, crystalCount, matchingCount: browseEntries.length }
+}
+
+// Keep one UTC day's default ordering and counts. Searches and other filters
+// never enter the cache, and portrait metadata has its own refresh policy.
+let defaultCatalog: ReturnType<typeof buildCatalog> | undefined
+
+function getCatalog(filters: CatalogFilters, asOf: string) {
+  const { category, reward, q, rarity, sort, availability } = filters
+  if (q || rarity || category !== "all" || reward !== "all" || sort !== "recommended" || availability !== "all") {
+    return buildCatalog(filters, asOf)
+  }
+  if (defaultCatalog?.asOf !== asOf) defaultCatalog = buildCatalog(filters, asOf)
+  return defaultCatalog
+}
+
+export async function loadCrystalCatalog(params: CrystalSearchParams) {
+  const category = crystalCatalogCategory(first(params.category), first(params.scope))
+  const reward = CRYSTAL_REWARD_FILTERS.find(filter => filter.id === first(params.reward))?.id ?? "all"
+  const q = queryText(first(params.q)), rarity = crystalRewardFilterUsesChampionStars(reward) ? star(first(params.rarity)) : ""
+  const sort = first(params.sort) === "name" ? "name" : first(params.sort) === "newest" ? "newest" : "recommended"
+  const availability = crystalAvailabilityFilter(first(params.availability))
+  const asOf = new Date().toISOString().slice(0, 10)
+  const catalog = getCatalog({ category, reward, q, rarity, sort, availability }, asOf)
+  // Even filtered pages share nested variants with the static browse entries.
+  // Copy only the requested page and counts before exposing them to callers.
+  const { result, categories, availabilityFilters } = structuredClone({
+    result: paginate(catalog.filtered, first(params.page)),
+    categories: catalog.categories,
+    availabilityFilters: catalog.availabilityFilters,
+  })
+  const heroArtwork = projectCrystalCatalogArtwork(getCrystalPresentation)
   const previewSources = result.rows.map(family => family.editionGroup ? family.editionGroup.singleChampion : family.singleChampion)
   const previewRecords = new Map((previewSources.some(Boolean) ? await championIndex().catch(() => {
     logger.warn("Champion portrait metadata unavailable for crystal previews")
@@ -131,7 +165,7 @@ export async function loadCrystalCatalog(params: CrystalSearchParams) {
     const members = families.filter(family => family.category === group.id)
     return members.length ? [{ ...group, families: members }] : []
   })
-  return { ...result, rows: families, families, groups, categories, category, crystalCount, matchingCount: browseEntries.length, q, rarity, sort, reward, availability, availabilityFilters, availabilityAsOf: asOf, observedAt: crystalOpeningsSource.observedAt, heroArtwork }
+  return { ...result, rows: families, families, groups, categories, category, crystalCount: catalog.crystalCount, matchingCount: catalog.matchingCount, q, rarity, sort, reward, availability, availabilityFilters, availabilityAsOf: asOf, observedAt: crystalOpeningsSource.observedAt, heroArtwork }
 }
 
 export async function loadCrystalDetails(id: string, params: CrystalSearchParams) {

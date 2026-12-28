@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { prisma } from "@/lib/prisma";
-import { getRoster, type RosterWithChampion } from "@cerebro/core/services/rosterService";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
@@ -45,8 +44,15 @@ export default async function ProfilePage() {
 
     logger.info({ userId: player.id }, "User accessing Profile page");
 
-    const [rosterResult, prestigeHistory, allProfiles, supporterDonation, supporter] = await Promise.all([
-        getRoster(player.id, null, null, null),
+    const [roster, prestigeHistory, allProfiles, supporterDonation, supporter] = await Promise.all([
+        prisma.roster.findMany({
+            where: { playerId: player.id },
+            select: {
+                stars: true,
+                rank: true,
+                champion: { select: { class: true } },
+            },
+        }),
         prisma.prestigeLog.findMany({
             where: { playerId: player.id },
             orderBy: { createdAt: "asc" },
@@ -75,14 +81,12 @@ export default async function ProfilePage() {
         isPlayerSupporter(player),
     ]);
 
-    const roster = typeof rosterResult === "string" ? [] : rosterResult;
-
     // Roster Analysis
     const byStar = roster.reduce((acc, entry) => {
         if (!acc[entry.stars]) acc[entry.stars] = [];
         acc[entry.stars].push(entry);
         return acc;
-    }, {} as Record<number, RosterWithChampion[]>);
+    }, {} as Record<number, typeof roster>);
 
     const starLevels = Object.keys(byStar)
         .map(Number)

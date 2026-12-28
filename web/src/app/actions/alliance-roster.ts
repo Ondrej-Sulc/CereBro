@@ -51,52 +51,62 @@ export const getAllianceRoster = withActionContext('getAllianceRoster', async (
     const attackTagIds = new Set(tactics.filter(t => t.attackTagId).map(t => t.attackTagId));
     const defenseTagIds = new Set(tactics.filter(t => t.defenseTagId).map(t => t.defenseTagId));
 
-    // 4. Fetch Roster with Champion details and Tags
-    // Optimizing: We only need specific fields. 
-    // We fetch ALL roster entries for these players.
-    const memberIds = members.map(m => m.id);
-    
-    const rosterEntries = await prisma.roster.findMany({
-        where: { playerId: { in: memberIds } },
-        include: {
-            champion: {
-                select: {
-                    id: true,
-                    gameId: true,
-                    name: true,
-                    class: true,
-                    slug: true,
-                    images: true,
-                    tags: {
-                        select: { id: true, name: true }
-                    },
-                    abilities: {
-                        select: {
-                            id: true,
-                            type: true,
-                            source: true,
-                            effectForm: true,
-                            effectDirection: true,
-                            ability: {
-                                select: {
-                                    name: true,
-                                    iconUrl: true,
-                                    description: true,
-                                    gameGlossaryTermId: true,
-                                    gameGlossaryTerm: { select: { raw: true } },
-                                    categories: {
-                                        select: { name: true }
-                                    }
+    // Both reads use the same snapshot (champion deletes cascade). Filtering kits by
+    // roster membership lets Prisma batch them without an interactive transaction.
+    const rosterWhere = { playerId: { in: members.map(member => member.id) } };
+    const [rosterEntries, kits] = await prisma.$transaction([
+        prisma.roster.findMany({
+            where: rosterWhere,
+            select: {
+                id: true,
+                playerId: true,
+                championId: true,
+                stars: true,
+                rank: true,
+                sigLevel: true,
+                isAwakened: true,
+                isAscended: true,
+                ascensionLevel: true,
+            },
+        }),
+        prisma.champion.findMany({
+            where: { roster: { some: rosterWhere } },
+            select: {
+                id: true,
+                gameId: true,
+                name: true,
+                class: true,
+                slug: true,
+                images: true,
+                tags: {
+                    select: { id: true, name: true }
+                },
+                abilities: {
+                    select: {
+                        id: true,
+                        type: true,
+                        source: true,
+                        effectForm: true,
+                        effectDirection: true,
+                        ability: {
+                            select: {
+                                name: true,
+                                iconUrl: true,
+                                description: true,
+                                gameGlossaryTermId: true,
+                                gameGlossaryTerm: { select: { raw: true } },
+                                categories: {
+                                    select: { name: true }
                                 }
-                            },
-                            synergyChampions: {
-                                select: {
-                                    champion: {
-                                        select: {
-                                            name: true,
-                                            slug: true,
-                                            images: true
-                                        }
+                            }
+                        },
+                        synergyChampions: {
+                            select: {
+                                champion: {
+                                    select: {
+                                        name: true,
+                                        slug: true,
+                                        images: true
                                     }
                                 }
                             }
@@ -104,14 +114,15 @@ export const getAllianceRoster = withActionContext('getAllianceRoster', async (
                     }
                 }
             }
-        }
-    });
+        }),
+    ], { isolationLevel: "RepeatableRead" });
+
+    if (!rosterEntries.length) return [];
 
     const resistanceIndex = await getResistanceIndex();
     const membersById = new Map(members.map(member => [member.id, member]));
     const champions = new Map<number, AllianceRosterEntry["champion"]>();
-    for (const { champion } of rosterEntries) {
-        if (champions.has(champion.id)) continue;
+    for (const champion of kits) {
         champions.set(champion.id, {
             ...withChampionAscensionEligibility(champion),
             images: champion.images as unknown as ChampionImages,
@@ -127,9 +138,10 @@ export const getAllianceRoster = withActionContext('getAllianceRoster', async (
     // Preserve the shared kit shape, including source metadata and validated resistance targets.
     const result: AllianceRosterEntry[] = rosterEntries.map(entry => {
         const player = membersById.get(entry.playerId)!;
-        
-        // Determine Tactics
-        const champTagIds = new Set(entry.champion.tags.map(t => t.id));
+        const champion = champions.get(entry.championId);
+        if (!champion) throw new Error(`Missing champion ${entry.championId} for roster entry ${entry.id}`);
+
+        const champTagIds = new Set(champion.tags.map(t => t.id));
         const hasAttackTactic = [...attackTagIds].some(id => champTagIds.has(id!));
         const hasDefenseTactic = [...defenseTagIds].some(id => champTagIds.has(id!));
 
@@ -139,8 +151,8 @@ export const getAllianceRoster = withActionContext('getAllianceRoster', async (
             ingameName: player.ingameName,
             battlegroup: player.battlegroup,
             avatar: player.avatar,
-            championId: entry.champion.id,
-            champion: champions.get(entry.championId)!,
+            championId: entry.championId,
+            champion,
             stars: entry.stars,
             rank: entry.rank,
             sigLevel: entry.sigLevel,

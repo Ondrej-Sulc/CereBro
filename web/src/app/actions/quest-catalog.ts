@@ -59,19 +59,21 @@ export const getQuestPlans = withActionContext('getQuestPlans', async (categoryI
                 }
             });
 
-            // Enrich creators with user data to avoid direct prisma calls in pages
-            return Promise.all(plans.map(async (quest) => {
-                const creatorsWithUsers = await Promise.all((quest.creators || []).map(async (creator) => {
-                    const user = await prisma.user.findFirst({
-                        where: {
-                            accounts: {
-                                some: {
-                                    provider: "discord",
-                                    providerAccountId: creator.discordId
-                                }
-                            }
-                        }
-                    });
+            const discordIds = [...new Set(plans.flatMap(plan => plan.creators.map(c => c.discordId)))];
+            const accounts = discordIds.length
+                ? await prisma.account.findMany({
+                    where: { provider: "discord", providerAccountId: { in: discordIds } },
+                    select: {
+                        providerAccountId: true,
+                        user: { select: { name: true, image: true } }
+                    }
+                })
+                : [];
+            const usersByDiscordId = new Map(accounts.map(account => [account.providerAccountId, account.user]));
+
+            return plans.map(quest => {
+                const creatorsWithUsers = quest.creators.map(creator => {
+                    const user = usersByDiscordId.get(creator.discordId);
 
                     // Find best name and alliance tag: User name -> Active profile -> First profile -> "Unknown"
                     const activeProfile = creator.profiles.find(p => p.isActive) || 
@@ -88,7 +90,7 @@ export const getQuestPlans = withActionContext('getQuestPlans', async (categoryI
                         image: user?.image || null,
                         allianceTag: allianceTag || null
                     };
-                }));
+                });
 
                 const creatorBotUserIds = new Set(quest.creators.map(c => c.id));
                 return {
@@ -98,7 +100,7 @@ export const getQuestPlans = withActionContext('getQuestPlans', async (categoryI
                         .filter(pp => !pp.player.botUserId || !creatorBotUserIds.has(pp.player.botUserId))
                         .map(({ player: { botUserId: _, ...p } }) => p)
                 };
-            }));
+            });
         },
         ['quest-plans', categoryId || 'all', status || 'all'],
         { tags: ['quest-plans'] }
