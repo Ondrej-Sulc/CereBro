@@ -68,6 +68,187 @@ afterEach(async () => {
 });
 
 describe('defense placement polling', () => {
+  it.each([401, 403, 404])('discards placements and requires a fresh read after HTTP %i', async status => {
+    const { respond, validator } = trackReads();
+    await render();
+    const beforeDenial = current.handleSavePlacement;
+    respond.mockResolvedValueOnce(new Response(null, { status }));
+    await tick();
+    expect(validator()).toBe('"first"');
+    expect(current.allPlacements).toEqual([]);
+    expect(current.placementLoadError).toBeTruthy();
+    await act(async () => { await beforeDenial({ nodeId: 1001, defenderId: 8 }); });
+    expect(props.updatePlacement).not.toHaveBeenCalled();
+
+    respond.mockResolvedValueOnce(new Response(null, { status: 304 }));
+    await tick();
+    expect(validator()).toBeNull();
+    expect(current.placementLoadError).toBeTruthy();
+    rows = [placement(2)];
+    await tick();
+    expect(validator()).toBeNull();
+    expect(current.placementLoadError).toBeNull();
+    expect(current.allPlacements).toEqual(rows);
+    await act(async () => { await beforeDenial({ nodeId: 1001, defenderId: 9 }); });
+    expect(props.updatePlacement).not.toHaveBeenCalled();
+  });
+
+  it('does not resurrect a pending edit or its late failure after access is restored', async () => {
+    const { reads, respond } = trackReads();
+    const saving = deferred<void>();
+    props.updatePlacement = vi.fn(async () => { await saving.promise; throw new Error('Rejected'); });
+    await render();
+    await act(async () => { void current.handleSavePlacement({ nodeId: 1001, defenderId: 9 }); });
+    respond.mockResolvedValueOnce(new Response(null, { status: 403 }));
+    await tick();
+    rows = [placement(1)];
+    await tick();
+    await act(async () => { saving.resolve(); });
+    expect(current.allPlacements).toEqual(rows);
+    expect(current.error).toBeNull();
+    expect(reads).toHaveLength(3);
+  });
+
+  it('ignores a delayed save callback from a previous visit to the same plan', async () => {
+    trackReads();
+    await render();
+    const previousSave = current.handleSavePlacement;
+    props.planId = 'other';
+    rows = [];
+    await render();
+    props.planId = 'big';
+    rows = [placement(1)];
+    await render();
+    await act(async () => { await previousSave({ nodeId: 1001, defenderId: 8 }); });
+    expect(props.updatePlacement).not.toHaveBeenCalled();
+    expect(current.allPlacements).toEqual(rows);
+  });
+
+  it('keeps the editor unavailable until the new plan loads and ignores the old JSON body', async () => {
+    const { respond, validator } = trackReads();
+    const body = deferred<PlacementWithNode[]>();
+    const old = Response.json([], { headers: { ETag: '"obsolete"' } });
+    vi.spyOn(old, 'json').mockReturnValue(body.promise);
+    await render();
+    await act(async () => { current.handleNodeClick(1); });
+    respond.mockResolvedValueOnce(old);
+    await tick();
+    const next = deferred<Response>();
+    respond.mockReturnValueOnce(next.promise);
+    props.planId = 'other';
+    await render();
+    expect(current.placementsReady).toBe(false);
+    expect(current.rightPanelState).toBe('closed');
+    expect(current.selectedPlacement).toBeNull();
+    await act(async () => { await current.handleSavePlacement({ nodeId: 1001, defenderId: 8 }); });
+    expect(props.updatePlacement).not.toHaveBeenCalled();
+    await act(async () => { next.resolve(Response.json([], { headers: { ETag: '"new"' } })); });
+    await act(async () => { body.resolve(rows); });
+    expect(current.placementsReady).toBe(true);
+    expect(current.allPlacements).toEqual([]);
+    respond.mockResolvedValueOnce(new Response(null, { status: 304 }));
+    await tick();
+    expect(validator()).toBe('"new"');
+  });
+
+  it('does not apply an edit for a different plan, battlegroup or node to a matching slot', async () => {
+    rows = [placement(1), placement(1, 2)];
+    await render();
+    await act(async () => {
+      await current.handleSavePlacement({ planId: 'old', nodeId: 1001, defenderId: 8 });
+      await current.handleSavePlacement({ id: rows[1].id, nodeId: 1001, defenderId: 9 });
+      await current.handleSavePlacement({ id: rows[0].id, nodeId: 1002, defenderId: 10 });
+    });
+    expect(props.updatePlacement).not.toHaveBeenCalled();
+    expect(current.allPlacements).toEqual(rows);
+  });
+
+  it('does not clear the source of a move when the target save is rejected', async () => {
+    props.updatePlacement = vi.fn().mockRejectedValue(new Error('No longer a planner'));
+    await render();
+    await act(async () => { expect(await current.moveDefender(rows[0].id, 2)).toBeNull(); });
+    expect(props.updatePlacement).toHaveBeenCalledOnce();
+    expect(props.updatePlacement).toHaveBeenCalledWith(expect.objectContaining({ id: rows[1].id, nodeId: 1002 }));
+    expect(current.allPlacements).toEqual(rows);
+  });
+
+  it.each([true, false])('reconciles an occupied target when the second swap write succeeds: %s', async succeeds => {
+    const { validator } = trackReads();
+    rows = [placement(1), { ...placement(2), defenderId: 8, playerId: 'other', starLevel: 6 }];
+    props.updatePlacement = vi.fn(async change => {
+      if (!succeeds && change.nodeId === 1001) throw new Error('Rejected');
+      rows = rows.map(row => row.id === change.id ? { ...row, ...change } : row);
+    });
+    await render();
+    await act(async () => { expect(await current.moveDefender(rows[0].id, 2)).toBe(succeeds ? 1 : null); });
+    expect(props.updatePlacement).toHaveBeenCalledTimes(2);
+    expect(rows[1]).toMatchObject({ defenderId: 7, playerId: 'player', starLevel: 7 });
+    expect(rows[0]).toMatchObject(succeeds
+      ? { defenderId: 8, playerId: 'other', starLevel: 6 }
+      : { defenderId: 7, playerId: 'player', starLevel: 7 });
+    if (succeeds) await tick();
+    expect(validator()).toBeNull();
+    expect(current.allPlacements).toEqual(rows);
+  });
+
+  it('does not complete a move on a new plan when the first write finishes late', async () => {
+    const saving = deferred<void>();
+    props.updatePlacement = vi.fn().mockReturnValueOnce(saving.promise);
+    await render();
+    let move!: Promise<number | null>;
+    await act(async () => { move = current.moveDefender(rows[0].id, 2); });
+    props.planId = 'other';
+    rows = [];
+    await render();
+    await act(async () => { saving.resolve(); expect(await move).toBeNull(); });
+    expect(props.updatePlacement).toHaveBeenCalledOnce();
+    expect(current.allPlacements).toEqual([]);
+  });
+
+  it('moves into an empty slot using its database ID and preserves both edits across a stale poll', async () => {
+    const { respond, validator } = trackReads();
+    rows = [placement(1), placement(2, 2)];
+    const late = deferred<Response>();
+    await render();
+    respond.mockReturnValueOnce(late.promise);
+    await tick();
+    await act(async () => { expect(await current.moveDefender(rows[0].id, 2)).toBe(1); });
+    expect(props.updatePlacement).toHaveBeenNthCalledWith(1, expect.objectContaining({
+      nodeId: 1002, battlegroup: 1, planId: 'big', defenderId: 7, playerId: 'player',
+    }));
+    expect(props.updatePlacement).toHaveBeenNthCalledWith(2, expect.objectContaining({
+      id: rows[0].id, nodeId: 1001, battlegroup: 1, defenderId: null, playerId: null, starLevel: null,
+    }));
+    await act(async () => { late.resolve(Response.json(rows)); });
+    expect(current.currentPlacements.find(p => p.nodeId === 1001)?.defenderId).toBeNull();
+    expect(current.currentPlacements.find(p => p.nodeId === 1002)?.defenderId).toBe(7);
+    rows = [{ ...placement(1), defenderId: null, playerId: null, starLevel: null }, placement(2), placement(2, 2)];
+    await tick();
+    expect(validator()).toBeNull();
+    expect(current.allPlacements).toEqual(rows);
+  });
+
+  it('keeps a second pending edit during a failed save refresh and ignores its stale body', async () => {
+    const { respond, validator } = trackReads();
+    const saving = deferred<void>();
+    const body = deferred<PlacementWithNode[]>();
+    props.updatePlacement = vi.fn().mockReturnValueOnce(saving.promise).mockRejectedValueOnce(new Error('Rejected'));
+    await render();
+    await act(async () => { void current.handleSavePlacement({ nodeId: 1001, defenderId: 8 }); });
+    const stale = Response.json([], { headers: { ETag: '"stale"' } });
+    vi.spyOn(stale, 'json').mockReturnValue(body.promise);
+    respond.mockResolvedValueOnce(stale);
+    await act(async () => { await current.handleSavePlacement({ nodeId: 1002, defenderId: 9 }); });
+    await act(async () => { saving.resolve(); });
+    await act(async () => { body.resolve(rows); });
+    expect(current.allPlacements.find(p => p.nodeId === 1001)?.defenderId).toBe(8);
+    expect(current.allPlacements.find(p => p.nodeId === 1002)?.defenderId).toBe(7);
+    rows[0].defenderId = 10;
+    await tick();
+    expect(validator()).toBeNull();
+    expect(current.allPlacements).toEqual(rows);
+  });
+
   it.each([16, 20])('recovers when every placement read takes %i seconds', async seconds => {
     const { reads, respond } = trackReads();
     respond.mockImplementation(async () => {

@@ -28,8 +28,11 @@ function placementKey({ battlegroup, nodeId }: Pick<WarDefensePlacement, 'battle
 const DEFAULT_READ_TIMEOUT = 15_000;
 const MAX_READ_TIMEOUT = 60_000;
 
+// Identity changes on every plan visit and after loss of access, even for the same ID.
+type PlanSession = { planId: string };
+
 interface PlacementSync {
-  planId: string;
+  session: PlanSession | null;
   etag: string | null;
   pending: Set<{ key: string }>;
   protectedKeys?: Set<string>;
@@ -54,11 +57,13 @@ export function useDefensePlanning({
   const [selectedPlayerId, setSelectedPlayerId] = useState<string | null>(null);
 
   // Data State
-  const [currentPlacements, setCurrentPlacements] = useState<PlacementWithNode[]>([]);
+  const [snapshot, setSnapshot] = useState<{ session: PlanSession; rows: PlacementWithNode[] } | null>(null);
   const [nodesMap, setNodesMap] = useState<Map<number, WarNodeWithAllocations>>(new Map());
   const placementSync = useRef<PlacementSync | null>(null);
   const mapNodeNumbers = useMemo(() => new Set(getWarMapNodeNumbers(mapType)), [mapType]);
-  const mapPlacements = useMemo(() => filterWarMapPlacements(currentPlacements, mapType), [currentPlacements, mapType]);
+  const activePlan = snapshot?.session.planId === planId ? snapshot : null;
+  const mapPlacements = useMemo(() => activePlan ? filterWarMapPlacements(activePlan.rows, mapType) : [],
+    [activePlan, mapType]);
 
   const currentBattlegroup = useMemo(() => {
       const match = activeTab.match(/^bg(\d+)$/);
@@ -87,6 +92,7 @@ export function useDefensePlanning({
   // Fetch Static Node Data ONCE
   useEffect(() => {
     const controller = new AbortController();
+    setNodesMap(previous => previous.size ? new Map() : previous);
     
     async function fetchNodes() {
         try {
@@ -115,18 +121,27 @@ export function useDefensePlanning({
   useEffect(() => {
     let inFlight: AbortController | undefined;
     let readTimeout = DEFAULT_READ_TIMEOUT;
-    let hasLoaded = false;
     const sync: PlacementSync = {
-      planId, etag: null, pending: new Set(),
+      session: null, etag: null, pending: new Set(),
       refresh: () => {
         inFlight?.abort();
         void load(true);
       },
     };
     placementSync.current = sync;
-    setCurrentPlacements([]);
+    clearPlan();
     setPlacementLoadError(null);
     setError(null);
+
+    function clearPlan() {
+      sync.session = null;
+      sync.etag = null;
+      sync.pending.clear();
+      setSnapshot(null);
+      setSelectedNodeId(null);
+      setSelectedPlayerId(null);
+      setRightPanelState('closed');
+    }
 
     async function load(initial: boolean) {
       if (initial) setLoadingPlacements(true);
@@ -140,7 +155,7 @@ export function useDefensePlanning({
         // Only a real timeout extends the next attempt, never navigation or a save refresh.
         readTimeout = Math.min(readTimeout * 2, MAX_READ_TIMEOUT);
         controller.abort();
-        if (!hasLoaded) setPlacementLoadError("Loading defense placements timed out.");
+        if (!sync.session) setPlacementLoadError("Loading defense placements timed out.");
         if (initial) setLoadingPlacements(false);
       }, readTimeout);
       signal.addEventListener('abort', () => clearTimeout(timeout), { once: true });
@@ -151,8 +166,13 @@ export function useDefensePlanning({
           headers: sync.etag ? { 'If-None-Match': sync.etag } : undefined,
         });
         if (signal.aborted) return;
-        if (res.status === 304 && hasLoaded) {
+        if (res.status === 304 && sync.session) {
           readTimeout = DEFAULT_READ_TIMEOUT;
+          return;
+        }
+        if (res.status === 401 || res.status === 403 || res.status === 404) {
+          if (sync.session) clearPlan();
+          setPlacementLoadError("This defense plan is unavailable or you no longer have access.");
           return;
         }
         if (!res.ok) {
@@ -162,22 +182,25 @@ export function useDefensePlanning({
         const data: PlacementWithNode[] = await res.json();
         if (signal.aborted) return;
         readTimeout = DEFAULT_READ_TIMEOUT;
-        if (!hasLoaded) {
-          hasLoaded = true;
+        if (!sync.session) {
+          sync.session = { planId };
           setPlacementLoadError(null);
         }
         if (protectedKeys.size === 0) {
           sync.etag = res.headers.get('etag');
-          setCurrentPlacements(data);
+          setSnapshot({ session: sync.session, rows: data });
         } else {
           // A new local placement may not have a server row yet.
           const untouched = data.filter(row => !protectedKeys.has(placementKey(row)));
-          setCurrentPlacements(prev => [...untouched, ...prev.filter(row => protectedKeys.has(placementKey(row)))]);
+          setSnapshot(prev => prev && {
+            session: prev.session,
+            rows: [...untouched, ...prev.rows.filter(row => protectedKeys.has(placementKey(row)))],
+          });
         }
       } catch (err) {
         if (signal.aborted || (!initial && isTransientPollingError(err))) return;
         reportClientError(initial ? "defense_planning_fetch_placements" : "defense_planning_poll", err, { plan_id: planId });
-        if (!hasLoaded) setPlacementLoadError("Could not load defense placements.");
+        if (!sync.session) setPlacementLoadError("Could not load defense placements.");
       } finally {
         clearTimeout(timeout);
         if (inFlight === controller) {
@@ -269,9 +292,13 @@ export function useDefensePlanning({
 
     const handleSavePlacement = useCallback(async (updatedPlacement: Partial<WarDefensePlacement>) => {
       const sync = placementSync.current;
-      if (!sync || sync.planId !== planId) return;
-      const nodeId = updatedPlacement.nodeId ?? currentPlacements.find(p => p.id === updatedPlacement.id)?.nodeId;
-      if (nodeId == null) return;
+      if (!activePlan || !sync || sync.session !== activePlan.session) return false;
+      // The action targets persisted rows by ID. Never protect one slot while writing another.
+      if (updatedPlacement.planId != null && updatedPlacement.planId !== planId) return false;
+      if (updatedPlacement.battlegroup != null && updatedPlacement.battlegroup !== currentBattlegroup) return false;
+      const target = updatedPlacement.id ? filteredPlacements.find(p => p.id === updatedPlacement.id) : null;
+      const nodeId = updatedPlacement.nodeId ?? target?.nodeId;
+      if (nodeId == null || (updatedPlacement.id && target?.nodeId !== nodeId)) return false;
       const save = { key: placementKey({ battlegroup: currentBattlegroup, nodeId }) };
       sync.pending.add(save);
       sync.protectedKeys?.add(save.key);
@@ -287,7 +314,9 @@ export function useDefensePlanning({
       };
   
       // Optimistic Update
-      setCurrentPlacements((prev: PlacementWithNode[]) => {
+      setSnapshot(previous => {
+        if (previous?.session !== activePlan.session) return previous;
+        const prev = previous.rows;
         const existingIndex = prev.findIndex(p => placementKey(p) === save.key);
   
         const newDefender = updatedPlacement.defenderId ? champions.find(c => c.id === updatedPlacement.defenderId) : null;
@@ -317,19 +346,17 @@ export function useDefensePlanning({
                 defender: updatedDefender,
                 player: updatedPlayer
             } as PlacementWithNode;
-            return newArr;
+            return { ...previous, rows: newArr };
         } else {
             // Create New
-            if (!updatedPlacement.nodeId) return prev; // Should not happen for creation
-  
-            const nodeEntry = Array.from(nodesMap.values()).find(n => n.id === updatedPlacement.nodeId);
-            if (!nodeEntry) return prev; // Node not found in config
+            const nodeEntry = Array.from(nodesMap.values()).find(n => n.id === nodeId);
+            if (!nodeEntry) return previous;
   
                       const newPlacement: PlacementWithNode = {
                           id: updatedPlacement.id || `temp-${save.key}`,
                           planId,
                           battlegroup: currentBattlegroup,
-                          nodeId: updatedPlacement.nodeId,
+                          nodeId,
                           node: { ...nodeEntry }, // Assuming WarNodeWithAllocations matches WarNode shape required
                           defenderId: updatedPlacement.defenderId || null,
                           playerId: updatedPlacement.playerId || null,
@@ -346,15 +373,16 @@ export function useDefensePlanning({
                           updatedAt: new Date(),
                           type: "defense", // Add the missing discriminator property
                       } as PlacementWithNode;  
-            return [...prev, newPlacement];
+            return { ...previous, rows: [...prev, newPlacement] };
         }
       });
   
       let failed = false;
       try {
         await updatePlacement(payload);
+        return placementSync.current?.session === activePlan.session;
       } catch (error: unknown) {
-        if (placementSync.current !== sync) return;
+        if (placementSync.current?.session !== activePlan.session) return false;
         failed = true;
         reportClientError("defense_planning_save_placement", error, {
           plan_id: planId,
@@ -363,11 +391,31 @@ export function useDefensePlanning({
         });
         const msg = error instanceof Error ? error.message : String(error);
         setError("Failed to save changes: " + msg);
+        return false;
       } finally {
         sync.pending.delete(save);
         if (failed) sync.refresh();
       }
-    }, [updatePlacement, champions, players, currentPlacements, currentBattlegroup, planId, nodesMap]);
+    }, [updatePlacement, champions, players, activePlan, filteredPlacements, currentBattlegroup, planId, nodesMap]);
+  const moveDefender = useCallback(async (placementId: string, targetNodeNumber: number) => {
+    const source = filteredPlacements.find(p => p.id === placementId);
+    const targetNode = nodesMap.get(targetNodeNumber);
+    if (!source || !targetNode || source.nodeId === targetNode.id) return null;
+    const target = filteredPlacements.find(p => p.nodeId === targetNode.id);
+
+    // Never clear the source if the target failed or the plan changed mid-swap.
+    const saved = await handleSavePlacement({
+      id: target?.id, nodeId: targetNode.id,
+      defenderId: source.defenderId, playerId: source.playerId, starLevel: source.starLevel,
+    });
+    if (!saved) return null;
+    const swapped = await handleSavePlacement({
+      id: source.id, nodeId: source.nodeId,
+      defenderId: target?.defenderId ?? null, playerId: target?.playerId ?? null, starLevel: target?.starLevel ?? null,
+    });
+    return swapped ? source.node.nodeNumber : null;
+  }, [filteredPlacements, nodesMap, handleSavePlacement]);
+
   const selectedDbNodeId = selectedNodeId ? nodesMap.get(selectedNodeId)?.id : undefined;
 
   return {
@@ -386,6 +434,7 @@ export function useDefensePlanning({
     allPlacements: mapPlacements, // Expose this map's placements for roster stats and warnings
     currentBattlegroup,
     loadingPlacements,
+    placementsReady: activePlan !== null,
     placementLoadError,
     error: placementLoadError ?? error,
     
@@ -394,6 +443,7 @@ export function useDefensePlanning({
     handleEditorClose,
     toggleTools,
     handleSavePlacement,
+    moveDefender,
     nodesMap, // Expose nodesMap for robustness
   };
 }
