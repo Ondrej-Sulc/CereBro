@@ -2,6 +2,7 @@ import { getFightRecordings, fightHasRecording, canViewFightRecording } from '..
 import { Client, TextChannel, MessageFlags, ContainerBuilder, TextDisplayBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, ThreadChannel, AttachmentBuilder, ChannelType, MediaGalleryBuilder, MediaGalleryItemBuilder, SeparatorBuilder } from 'discord.js';
 import { prisma } from '../prismaService';
 import { createChampionEmojiResolver, capitalize } from '../../commands/aw/utils';
+import { masteryLines } from '../../commands/aw/mastery-lines';
 import { MapImageService, NodeAssignment, LegendItem } from '../mapImageService';
 import { warNodesData, warNodesDataBig } from '../../data/war-planning/nodes-data';
 import { getPathInfo } from '../../data/war-planning/path-logic';
@@ -11,6 +12,47 @@ import { getChampionImageUrl } from '../../utils/championHelper';
 import { stripEmojis } from '../../utils/emojiHelper';
 import { config } from '../../config';
 import { publishWarBriefings } from './publishWarBriefings';
+import type { MessageCreateOptions } from 'discord.js';
+
+// Discord counts all Text Displays in a Components V2 message together.
+// Prefer a page break between fights so rules and notes stay with their node.
+function personalPlanPages(first: ContainerBuilder, color: number) {
+    const pages = [first];
+    const budget = 3900;
+    let remaining = budget;
+    function addSection(title: string, lines: string[]) {
+        let block = title;
+        const flush = () => {
+            pages[pages.length - 1].addTextDisplayComponents(new TextDisplayBuilder().setContent(block));
+            remaining -= block.length;
+        };
+        const nextPage = () => {
+            pages.push(new ContainerBuilder().setAccentColor(color));
+            remaining = budget;
+            block = title + ' (continued)';
+        };
+        for (let line of lines) {
+            const needsBreak = block.length + 1 + line.length > remaining;
+            const fitsFreshPage = title.length + 1 + line.length <= budget;
+            if (needsBreak && (block !== title || fitsFreshPage || remaining < budget / 2)) {
+                if (block !== title) flush();
+                nextPage();
+            }
+            // A single unusually long fight note can exceed even an empty page.
+            while (block.length + 1 + line.length > remaining) {
+                let cut = remaining - block.length - 1;
+                if (/[\uD800-\uDBFF]/.test(line[cut - 1])) cut--;
+                block += '\n' + line.slice(0, cut);
+                flush();
+                nextPage();
+                line = line.slice(cut);
+            }
+            block += '\n' + line;
+        }
+        flush();
+    }
+    return { pages, addSection };
+}
 
 function chunkArray<T>(arr: T[], size: number): T[][] {
     if (size <= 0) throw new RangeError(`chunkArray: size must be greater than 0, got ${size}`);
@@ -720,7 +762,9 @@ export async function distributeWarPlan(
         }
 
         // --- Build Message ---
-        const container = new ContainerBuilder().setAccentColor(parseInt(accentColor.replace('#', ''), 16));
+        const color = parseInt(accentColor.replace('#', ''), 16);
+        const container = new ContainerBuilder().setAccentColor(color);
+        const { pages, addSection } = personalPlanPages(container, color);
 
         // Add Media Gallery to the container if map was generated
         if (mapMediaGallery) {
@@ -733,14 +777,11 @@ export async function distributeWarPlan(
         const matchInfo = `⚔️ ${alliance.name} vs ${war.enemyAlliance || 'Unknown Opponent'}`;
         const planLink = `${config.botBaseUrl}/planning/${war.id}`;
 
-        container.addTextDisplayComponents(
-            new TextDisplayBuilder().setContent(
-                `## AW Plan for ${playerObj.ingameName}\n` +
-                `**${matchInfo}**\n` +
-                `${seasonInfo} (🗺️ ${mapName}) | [View Full Plan on Web](${planLink})` +
-                (war.status === "PLANNING" ? `\n[Open My War](${planLink}/my-war)` : "")
-            )
-        );
+        addSection(`## AW Plan for ${playerObj.ingameName}`, [
+            `**${matchInfo}**`,
+            `${seasonInfo} (🗺️ ${mapName}) | [View Full Plan on Web](${planLink})` +
+                (war.status === "PLANNING" ? `\n[Open My War](${planLink}/my-war)` : ""),
+        ]);
         container.addSeparatorComponents(new SeparatorBuilder());
 
         // 2. Team (Unique Attackers + Prefight Champs + Extra Champs)
@@ -767,10 +808,7 @@ export async function distributeWarPlan(
                 return `${emoji} **${champion.name}**${info}`;
             });
 
-            const teamString = "**Your Team:**\n" + teamLines.join(" ");
-            container.addTextDisplayComponents(
-                new TextDisplayBuilder().setContent(teamString)
-            );
+            addSection("**Your Team:**", [teamLines.join(" ")]);
         }
 
         // 3. Assignments
@@ -812,14 +850,13 @@ export async function distributeWarPlan(
                 }
             }
 
+            line += masteryLines(f.masteryRequirements);
             if (f.notes) line += `\n  > *${f.notes}*`;
 
             return line;
         });
 
-        container.addTextDisplayComponents(
-            new TextDisplayBuilder().setContent("**Assignments**\n" + assignmentLines.join("\n"))
-        );
+        addSection("**Assignments**", assignmentLines.length ? assignmentLines : [""]);
 
         // 4. Pre-fights to Place
         if (myPrefights.length > 0) {
@@ -830,11 +867,10 @@ export async function distributeWarPlan(
                 const owner = targetPlayer.toLowerCase() === playerName ? 'my' : `${targetPlayer}'s`;
                 return `- ${champEmoji} **${champion.name}** for ${owner} ${defenderEmoji} **${fight.defender?.name || 'Unknown'}** on Node ${fight.node.nodeNumber}`;
             });
-            container.addTextDisplayComponents(
-                new TextDisplayBuilder().setContent("**Pre-Fights to Place**\n" + pfLines.join("\n"))
-            );
+            addSection("**Pre-Fights to Place**", pfLines);
         }
-        container.addSeparatorComponents(new SeparatorBuilder());
+        const lastPage = pages[pages.length - 1];
+        lastPage.addSeparatorComponents(new SeparatorBuilder());
         // 5. Upload Button
         const actionRow = new ActionRowBuilder<ButtonBuilder>().addComponents(
             new ButtonBuilder()
@@ -842,17 +878,21 @@ export async function distributeWarPlan(
                 .setLabel("Add/Upload Video(s) to CereBro")
                 .setStyle(ButtonStyle.Primary)
         );
-        container.addActionRowComponents(actionRow);
+        lastPage.addActionRowComponents(actionRow);
+
+        const sendPages = async (send: (message: MessageCreateOptions) => Promise<unknown>) => {
+            for (const page of pages) {
+                await send({
+                    components: [page],
+                    flags: [MessageFlags.IsComponentsV2],
+                    files: page === container && mapAttachment ? [mapAttachment] : [],
+                });
+            }
+        };
 
         try {
-            const files = mapAttachment ? [mapAttachment] : [];
-
             if (thread) {
-                await thread.send({
-                    components: [container],
-                    flags: [MessageFlags.IsComponentsV2],
-                    files: files
-                });
+                await sendPages(message => thread.send(message));
 
                 // Add player to thread if they have a discord ID and are not already in it
                 if (playerObj.discordId) {
@@ -867,11 +907,7 @@ export async function distributeWarPlan(
                 try {
                     const user = await client.users.fetch(playerObj.discordId);
                     if (user) {
-                        await user.send({
-                            components: [container],
-                            flags: [MessageFlags.IsComponentsV2],
-                            files: files
-                        });
+                        await sendPages(message => user.send(message));
                         logger.info({ playerName }, "Sent war plan via DM (fallback)");
                     } else {
                         throw new Error("User not found for DM");

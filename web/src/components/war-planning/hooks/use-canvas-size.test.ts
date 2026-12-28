@@ -8,8 +8,9 @@ let callback: ResizeObserverCallback;
 let size: ReturnType<typeof useCanvasSize>;
 let root: ReturnType<typeof KonvaRenderer.createContainer>;
 const ref = { current: {} as HTMLElement };
+const viewport = { current: null as HTMLElement | null };
 function Probe() {
-  const value = useCanvasSize(ref, false);
+  const value = useCanvasSize(ref, false, viewport);
   useLayoutEffect(() => { size = value; });
   return null;
 }
@@ -20,6 +21,7 @@ async function frame() {
   await act(async () => { vi.advanceTimersByTime(16); });
 }
 beforeEach(async () => {
+  viewport.current = null;
   vi.useFakeTimers();
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.stubGlobal('requestAnimationFrame', (fn: FrameRequestCallback) => setTimeout(() => fn(0), 16));
@@ -40,6 +42,17 @@ afterEach(async () => {
 });
 
 describe('war-map canvas sizing', () => {
+  it('fits to the clip while the sheet moves and drops the oversized surface on release', async () => {
+    viewport.current = { clientHeight: 316 } as HTMLElement;
+    await resize(432, 706);
+    await frame();
+    expect(size).toEqual({ width: 432, height: 706, fitHeight: 316 });
+    viewport.current = { clientHeight: 136 } as HTMLElement;
+    await resize(432, 136);
+    await frame();
+    expect(size).toEqual({ width: 432, height: 136 });
+  });
+
   it('never passes a positive subpixel measurement that becomes a zero-pixel canvas', async () => {
     // Browser canvas width/height IDL attributes truncate positive fractional pixels.
     class CanvasBoundary {

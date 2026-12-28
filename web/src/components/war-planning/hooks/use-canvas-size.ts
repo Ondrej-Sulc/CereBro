@@ -1,7 +1,11 @@
 import { useEffect, useState, type RefObject } from 'react';
 
-export function useCanvasSize(containerRef: RefObject<HTMLElement | null>, fullscreen: boolean) {
-  const [size, setSize] = useState({ width: 1000, height: 800 });
+export function useCanvasSize(
+  containerRef: RefObject<HTMLElement | null>,
+  fullscreen: boolean,
+  viewportRef?: RefObject<HTMLElement | null>,
+) {
+  const [size, setSize] = useState<{ width: number; height: number; fitHeight?: number }>({ width: 1000, height: 800 });
   useEffect(() => {
     if (!containerRef.current) return;
     let active = true;
@@ -15,7 +19,10 @@ export function useCanvasSize(containerRef: RefObject<HTMLElement | null>, fulls
         // Canvas dimensions truncate subpixels. Preserve the last drawable size
         // while a panel is hidden or transitioning instead of destroying its stage.
         if (!Number.isFinite(width) || !Number.isFinite(height) || width < 1 || height < 1) continue;
-        pending = { width, height };
+        // Fit to the visible area, never to the extra pixels behind the mobile sheet.
+        // Read it only on surface resizes, not on each move of the clipping viewport.
+        const visible = viewportRef?.current?.clientHeight;
+        pending = visible && visible < height ? { width, height, fitHeight: visible } : { width, height };
       }
       if (!pending || frame !== null) return;
       // React writes run outside observer delivery, with one update per frame.
@@ -24,7 +31,8 @@ export function useCanvasSize(containerRef: RefObject<HTMLElement | null>, fulls
         const next = pending;
         pending = null;
         if (!active || !next) return;
-        setSize(previous => previous.width === next.width && previous.height === next.height ? previous : next);
+        setSize(previous => previous.width === next.width && previous.height === next.height &&
+          previous.fitHeight === next.fitHeight ? previous : next);
       });
     });
     observer.observe(containerRef.current);
@@ -33,6 +41,6 @@ export function useCanvasSize(containerRef: RefObject<HTMLElement | null>, fulls
       observer.disconnect();
       if (frame !== null) cancelAnimationFrame(frame);
     };
-  }, [containerRef, fullscreen]);
+  }, [containerRef, fullscreen, viewportRef]);
   return size;
 }

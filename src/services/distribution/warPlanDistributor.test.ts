@@ -106,6 +106,13 @@ async function assignments(delivery: 'dm' | 'thread' = 'dm') {
         .find(content => content.startsWith('**Assignments**'))!;
 }
 
+const masteryRequirements = [
+    { id: 'deep-wounds', mode: 'required', rank: 5 },
+    { id: 'recoil', mode: 'disabled', rank: 0 },
+    { id: 'assassin', mode: 'recommended', rank: 1 },
+];
+const masteryText = '🔒 **Required** Deep Wounds 5/5\n  🚫 **Disabled** Recoil\n  💡 **Recommended** Assassin 1+';
+
 describe('war plan emojis', () => {
     const attackers = [
         { ...fight.attacker, discordEmoji: '<:Gentle:1>' },
@@ -185,6 +192,11 @@ describe('war plan emojis', () => {
         expect(db.champion.mock.calls).toHaveLength(0);
     });
 
+    it('includes planner rules in /aw details before the fight note', async () => {
+        const lines = await details([{ ...fightsFor(player)[0], masteryRequirements, notes: 'Watch the timer' }]);
+        expect(lines[1]).toContain('  ' + masteryText + '\n- Note: Watch the timer');
+    });
+
     it('keeps prefights, extras and unassigned slots readable when champion lookups fail', async () => {
         db.champion.mockRejectedValue(new Error('Connection dropped'));
         const teammate = { ...player, id: 'other', ingameName: 'Teammate' };
@@ -226,6 +238,33 @@ describe('war plan emojis', () => {
 
 describe('My War delivery', () => {
     beforeEach(() => { db.history.mockResolvedValue([]); });
+    it.each(['dm', 'thread'] as const)('shows rules only under the assigned fight in a %s', async delivery => {
+        db.war.mockResolvedValue({ ...war, fights: [
+            { ...fight, masteryRequirements, notes: 'Watch the timer' },
+            { ...fight, nodeId: 8, node: { nodeNumber: 8 }, masteryRequirements: [] },
+            { ...fight, nodeId: 9, node: { nodeNumber: 9 }, masteryRequirements: [{ id: '@everyone', mode: 'disabled', rank: 0 }] },
+        ] });
+        const text = await assignments(delivery);
+        expect(text).toContain('**Baron Zemo**\n  ' + masteryText + '\n  > *Watch the timer*\n- Node 8');
+        expect(text.split('- Node 8')[1]).not.toMatch(/Required|Disabled|Recommended|@everyone/);
+    });
+
+    it('keeps long plans within the message budget and delivers each assignment once', async () => {
+        const fights = Array.from({ length: 10 }, (_, i) => ({
+            ...fight, nodeId: i + 1, node: { nodeNumber: i + 1 }, masteryRequirements, notes: 'x'.repeat(280),
+        }));
+        db.war.mockResolvedValue({ ...war, fights });
+        const result = await distributeWarPlan(client as unknown as Client, alliance.id, war.id, 1, player.id);
+        expect(result.errors).toEqual([]);
+        const pages = dmSend.mock.calls.map(([message]) => message.components[0].toJSON().components
+            .filter(c => c.type === ComponentType.TextDisplay).map(c => c.content).join('\n'));
+        expect(pages).toHaveLength(2);
+        expect(pages.every(page => page.length <= 4000)).toBe(true);
+        expect(pages.join('\n').match(/- Node \d+:/g)).toEqual(fights.map(f => '- Node ' + f.nodeId + ':'));
+        expect(pages.join('\n').split(masteryText)).toHaveLength(11);
+        expect(db.publish).toHaveBeenCalledOnce();
+    });
+
     const send = (target?: string, custom?: string) =>
         distributeWarPlan(client as unknown as Client, alliance.id, war.id, 1, target, custom);
 
@@ -235,6 +274,19 @@ describe('My War delivery', () => {
         expect(message.mock.invocationCallOrder[0]).toBeLessThan(db.publish.mock.invocationCallOrder[0]);
         expect(db.publish).toHaveBeenCalledWith(war, 1, expect.any(Date), player.id);
         expect(JSON.stringify(message.mock.calls[0][0].components[0].toJSON())).toContain('/planning/planned-war/my-war');
+    });
+
+    it('does not publish a partial plan if a continuation fails', async () => {
+        db.war.mockResolvedValue({ ...war, fights: [{ ...fight, masteryRequirements, notes: '🔥'.repeat(2500) }] });
+        dmSend.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('DM closed'));
+        const result = await send(player.id);
+        expect(result.sent).toEqual([]);
+        expect(result.errors[0]).toContain('DM closed');
+        expect(db.publish).not.toHaveBeenCalled();
+        const text = dmSend.mock.calls.flatMap(([message]) => message.components[0].toJSON().components)
+            .filter(c => c.type === ComponentType.TextDisplay).map(c => c.content);
+        expect(text.every(s => s.length <= 3900)).toBe(true);
+        expect(text.join('\n').match(/🔥/gu)).toHaveLength(2500);
     });
 
     it('does not publish an undelivered personal message', async () => {

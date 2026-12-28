@@ -5,6 +5,7 @@ import {
   TextDisplayBuilder,
 } from "discord.js";
 import { capitalize, resolveChampionEmoji } from "./utils";
+import { masteryLines } from "./mastery-lines";
 import { prisma } from "../../services/prismaService";
 import { getAlliance } from "../../utils/allianceHelper";
 
@@ -204,7 +205,7 @@ export async function handleDetails(interaction: ChatInputCommandInteraction) {
       assignmentText += ` (Prefight: ${prefightNames.join(", ")})`;
     }
 
-    assignmentText += "\n";
+    assignmentText += masteryLines(fight.masteryRequirements) + "\n";
 
     // Add Note if exists
     if (fight.notes) {

@@ -3,7 +3,7 @@ import type Konva from "konva";
 import type { WarNodePosition } from "@cerebro/core/data/war-planning/nodes-data";
 
 type Point = { x: number; y: number };
-type Size = { width: number; height: number };
+type Size = { width: number; height: number; fitHeight?: number };
 type MapView = "initial" | "overview" | "manual";
 
 function center(stage: Konva.Stage, point: Point, scale: number) {
@@ -31,7 +31,7 @@ export function useMapViewport(nodes: WarNodePosition[], size: Size, selected?: 
   // Use playable content, including room for portraits, node numbers and prefights.
   const fitScale = Math.max(0.1, Math.min(
     (size.width - 32) / (bounds.right - bounds.left + 132),
-    (size.height - 32) / (bounds.bottom - bounds.top + 132),
+    ((size.fitHeight ?? size.height) - 32) / (bounds.bottom - bounds.top + 132),
     1.2
   ));
   const minScale = Math.min(fitScale, 0.5);
@@ -79,7 +79,8 @@ export function useMapViewport(nodes: WarNodePosition[], size: Size, selected?: 
       stop();
       view.current = "initial";
     }
-    if (!initial && size.width === last.size.width && size.height === last.size.height && selected === last.selected) return;
+    if (!initial && size.width === last.size.width && size.height === last.size.height &&
+      size.fitHeight === last.size.fitHeight && selected === last.selected) return;
     if (view.current !== "manual") {
       center(stage, bounds, view.current === "overview" ? fitScale : Math.max(0.56, fitScale));
     } else if (last) {

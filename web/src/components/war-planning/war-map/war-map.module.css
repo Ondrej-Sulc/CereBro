@@ -1,6 +1,13 @@
 .map {
   container: war-map / size; overflow: hidden; isolation: isolate;
+  display: flex; align-items: center;
   background: radial-gradient(ellipse at 60% 45%, #0b1c34, #050d1e 67%, #040a18);
+}
+/* The map clips the stage. Center both the surface and its canvas while Konva
+   catches up to the two size changes at the boundaries of a sheet drag. */
+.surface {
+  width: 100%; height: var(--war-map-drag-height, 100%); flex: none;
+  display: flex; align-items: center;
 }
 .top {
   position: absolute; inset: 12px 12px auto; z-index: 1;
