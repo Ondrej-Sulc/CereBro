@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
-import WarDetailsClient from "@/components/war-planning/war-details-client";
+import WarPlanner from "./war-planner";
+import { encodePlannerRosters } from "@/lib/planner-rosters";
 import { updateWarFight, updateWarStatus } from "../actions";
 import { getFromCache } from "@/lib/cache";
 import { getWarPlannerChampions } from "@/lib/data/champions";
@@ -175,16 +176,16 @@ export default async function WarDetailsPage({ params, searchParams }: WarDetail
   });
 
   return (
-    <WarDetailsClient
+    <WarPlanner
       war={war}
       warId={warId}
       updateWarFight={updateWarFight}
       updateWarStatus={updateWarStatus}
       champions={champions}
-      players={allianceMembers.map(({ attackPreferences, ...member }) => ({
+      players={encodePlannerRosters(allianceMembers.map(({ attackPreferences, ...member }) => ({
         ...member,
         attackPreferences: canPlan || member.id === player.id ? attackPreferences : undefined,
-      }))}
+      })))}
       seasonBans={seasonBans}
       warBans={warBans}
       defenderImportAccess={defenderImportAccess?.mode === "locked" && !isMember ? null : defenderImportAccess}
