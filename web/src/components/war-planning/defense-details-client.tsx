@@ -151,11 +151,14 @@ export default function DefenseDetailsClient(props: DefenseDetailsClientProps) {
     allPlacements,
     currentBattlegroup,
     loadingPlacements,
+    placementsReady,
+    placementLoadError,
     
     handleNodeClick,
     handleNavigateNode,
     handleEditorClose,
     handleSavePlacement,
+    moveDefender,
     toggleTools,
     nodesMap, // Destructure nodesMap
   } = useDefensePlanning({ ...props, mapType: props.plan.mapType });
@@ -319,7 +322,7 @@ export default function DefenseDetailsClient(props: DefenseDetailsClientProps) {
       const placement = currentPlacements.find(p => p.id === placementId);
       if (!placement) return;
 
-      await handleSavePlacement({
+      const saved = await handleSavePlacement({
           id: placementId,
           planId: props.planId,
           battlegroup: currentBattlegroup,
@@ -327,7 +330,8 @@ export default function DefenseDetailsClient(props: DefenseDetailsClientProps) {
           defenderId: null,
           starLevel: null,
       });
-      toast({ title: "Defender Removed" });
+      if (saved) toast({ title: "Defender Removed" });
+      else toast({ title: "Could not remove defender", variant: "destructive" });
   }, [handleSavePlacement, currentPlacements, props.planId, currentBattlegroup, toast]);
 
   const handleEditPlacement = useCallback((nodeNumber: number) => {
@@ -404,7 +408,7 @@ export default function DefenseDetailsClient(props: DefenseDetailsClientProps) {
         finalStarLevel = rosterEntry ? rosterEntry.stars : undefined;
     }
 
-    await handleSavePlacement({
+    const saved = await handleSavePlacement({
         id: target.placementId,
         planId: props.planId,
         battlegroup: currentBattlegroup,
@@ -414,6 +418,10 @@ export default function DefenseDetailsClient(props: DefenseDetailsClientProps) {
         starLevel: finalStarLevel
     });
 
+    if (!saved) {
+        toast({ title: "Could not assign defender", variant: "destructive" });
+        return;
+    }
     toast({
         title: "Defender Assigned",
         description: `Assigned ${champName} to Node ${target.nodeNumber}.`
@@ -421,82 +429,21 @@ export default function DefenseDetailsClient(props: DefenseDetailsClientProps) {
 
   }, [selectedPlacement, selectedPlayerId, currentPlacements, handleSavePlacement, props.planId, currentBattlegroup, props.champions, props.players, props.plan.mapType, toast, nodesMap]);
 
-  const handleMoveDefender = useCallback(async (placementId: string, targetNodeId: number) => {
-    if (!placementId || !targetNodeId) return;
-
-    // 1. Get Source Data
-    const sourcePlacement = currentPlacements.find(p => p.id === placementId);
-    if (!sourcePlacement) return;
-
-    // 2. Get Target Placement
-    const targetPlacement = currentPlacements.find(p => 
-        p.nodeId === targetNodeId && p.battlegroup === currentBattlegroup
-    );
-
-    // 3. Prepare Data for Swap
-    const sourceData = {
-        defenderId: sourcePlacement.defenderId,
-        playerId: sourcePlacement.playerId,
-        starLevel: sourcePlacement.starLevel
-    };
-
-    const targetData = targetPlacement ? {
-        defenderId: targetPlacement.defenderId,
-        playerId: targetPlacement.playerId,
-        starLevel: targetPlacement.starLevel
-    } : { defenderId: null, playerId: null, starLevel: null };
-
-    try {
-        // 4. Update Target with Source Data
-        if (targetPlacement) {
-            await handleSavePlacement({
-                id: targetPlacement.id,
-                planId: props.planId,
-                battlegroup: currentBattlegroup,
-                nodeId: targetNodeId,
-                ...sourceData
-            });
-        } else {
-            // Fallback: Create target placement if it doesn't exist
-            await handleSavePlacement({
-                planId: props.planId,
-                battlegroup: currentBattlegroup,
-                nodeId: targetNodeId,
-                ...sourceData
-            });
-        }
-
-        // 5. Update Source with Target Data (Swap)
-        await handleSavePlacement({
-            id: sourcePlacement.id,
-            planId: props.planId,
-            battlegroup: currentBattlegroup,
-            nodeId: sourcePlacement.nodeId,
-            ...targetData
-        });
-
-        toast({
-            title: "Defenders Swapped",
-            description: `Swapped placement between Node ${sourcePlacement.node.nodeNumber} and Node ${targetPlacement?.node.nodeNumber ?? 'Target'}.`
-        });
-    } catch (error) {
-        toast({
-            title: "Swap Failed",
-            description: "Could not complete the swap. Please refresh and try again.",
-            variant: "destructive"
-        });
-        throw error; // Re-throw to prevent misleading success toast
-    }
-  }, [currentPlacements, handleSavePlacement, props.planId, currentBattlegroup, toast]);
-
   const handleMoveNode = useCallback(async (placementId: string, targetNodeNumber: number) => {
-      const targetNode = nodesMap.get(targetNodeNumber);
-      if (!targetNode) {
-          toast({ title: "Invalid Node", description: `Node ${targetNodeNumber} does not exist.`, variant: "destructive" });
-          return;
-      }
-      await handleMoveDefender(placementId, targetNode.id);
-  }, [nodesMap, handleMoveDefender, toast]);
+    if (!nodesMap.has(targetNodeNumber)) {
+      toast({ title: "Invalid Node", description: `Node ${targetNodeNumber} does not exist.`, variant: "destructive" });
+      return;
+    }
+    const sourceNodeNumber = await moveDefender(placementId, targetNodeNumber);
+    if (sourceNodeNumber == null) {
+      toast({ title: "Swap Failed", description: "Check both nodes before trying again.", variant: "destructive" });
+      return;
+    }
+    toast({
+      title: "Defenders Swapped",
+      description: `Swapped placement between Node ${sourceNodeNumber} and Node ${targetNodeNumber}.`
+    });
+  }, [nodesMap, moveDefender, toast]);
 
   function checkProgressAndShare(bg?: number, channelId?: string) {
       const battlegroups = bg ? [bg] : [1, 2, 3];
@@ -656,6 +603,23 @@ export default function DefenseDetailsClient(props: DefenseDetailsClientProps) {
       }
   };
 
+  if (placementLoadError) {
+    return (
+      <div className="flex flex-col items-center gap-3 p-8 text-center text-sm">
+        <p role="alert" className="text-amber-300">{placementLoadError} Retrying automatically.</p>
+        <Link href="/planning/defense" className="text-sky-300 underline">Back to defense plans</Link>
+      </div>
+    );
+  }
+
+  if (!placementsReady) {
+    return (
+      <div role="status" className="flex items-center justify-center gap-2 p-8 text-sm text-slate-300">
+        <Loader2 className="h-4 w-4 motion-safe:animate-spin" /> Loading defense placements…
+      </div>
+    );
+  }
+
   return (
     <PlayerColorProvider players={props.players} paletteStyle={props.paletteStyle}>
       <div className={cn(
@@ -690,7 +654,7 @@ export default function DefenseDetailsClient(props: DefenseDetailsClientProps) {
                 currentBattlegroup={currentBattlegroup}
                 mapType={props.plan.mapType}
                 selectedNodeId={selectedNodeId}
-                onMoveDefender={handleMoveDefender}
+                onMoveDefender={handleMoveNode}
                 isReadOnly={isReadOnly}
             />
         )}

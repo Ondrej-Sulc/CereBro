@@ -24,7 +24,7 @@ interface DefenseMobileSheetProps {
   selectedNodeId: number | null;
   selectedDbNodeId: number | undefined;
   selectedPlacement: PlacementWithNode | null;
-  handleSavePlacement: (placement: Partial<WarDefensePlacement>) => Promise<void>;
+  handleSavePlacement: (placement: Partial<WarDefensePlacement>) => Promise<boolean>;
   handleNavigateNode: (direction: 'up' | 'down' | 'left' | 'right') => void;
   mapType: WarMapType;
   activeTier: number | null;
