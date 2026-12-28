@@ -2,7 +2,8 @@ import { AdminHeader } from "../components/admin-header"
 import type { Metadata } from "next";
 import { prisma } from "@/lib/prisma";
 import AdminBansManagerClient from "@/components/admin/admin-bans-manager-client";
-import { getCachedChampions } from "@/lib/data/champions";
+import { getChampionImageUrlOrPlaceholder } from "@/lib/championHelper";
+import { getCachedChampionOptions } from "@/lib/data/champions";
 import { SeasonBanWithChampion } from "@cerebro/core/data/war-planning/types";
 import { ensureAdmin } from "../actions";
 
@@ -28,7 +29,16 @@ export default async function AdminBansPage() {
     }
   });
 
-  const champions = await getCachedChampions();
+  const options = await getCachedChampionOptions();
+  const champions = options.map(({ id, name, class: championClass, images }) => ({
+    id,
+    name,
+    class: championClass,
+    images: {
+      p_64: getChampionImageUrlOrPlaceholder(images, "64"),
+      p_128: getChampionImageUrlOrPlaceholder(images, "128"),
+    },
+  }));
 
   return (
     <div className="space-y-5">
