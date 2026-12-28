@@ -10,7 +10,7 @@ import {
 } from "discord.js";
 import { processRosterScreenshot } from "../roster/ocr/process";
 import { RosterDebugResult } from "../roster/ocr/types";
-import { createEmojiResolver } from "../../utils/emojiResolver";
+import { createEmojiLookup, createMarkupResolver } from "../../utils/emojiResolver";
 
 export async function handleRosterDebug(
   interaction: ChatInputCommandInteraction
@@ -31,7 +31,8 @@ export async function handleRosterDebug(
   }
 
   await interaction.editReply(`Processing ${images.length} image(s)...`);
-  const resolveEmojis = createEmojiResolver(interaction.client);
+  // Keep the command's markup history, but refresh guild names for each follow-up.
+  const resolveEmojis = createMarkupResolver();
 
   for (const image of images) {
     // Stars and rank are not needed for debug mode, but the function requires them.
@@ -69,7 +70,7 @@ export async function handleRosterDebug(
     }
 
     const content = new TextDisplayBuilder().setContent(
-      resolveEmojis(result.message)
+      resolveEmojis(result.message, createEmojiLookup(interaction.client))
     );
     container.addTextDisplayComponents(content);
 

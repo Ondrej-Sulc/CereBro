@@ -1,7 +1,7 @@
 import { getFightRecordings, fightHasRecording, canViewFightRecording } from '../../domain/war-recordings';
 import { Client, TextChannel, MessageFlags, ContainerBuilder, TextDisplayBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, ThreadChannel, AttachmentBuilder, ChannelType, MediaGalleryBuilder, MediaGalleryItemBuilder, SeparatorBuilder } from 'discord.js';
 import { prisma } from '../prismaService';
-import { resolveChampionEmoji, capitalize } from '../../commands/aw/utils';
+import { createChampionEmojiResolver, capitalize } from '../../commands/aw/utils';
 import { MapImageService, NodeAssignment, LegendItem } from '../mapImageService';
 import { warNodesData, warNodesDataBig } from '../../data/war-planning/nodes-data';
 import { getPathInfo } from '../../data/war-planning/path-logic';
@@ -744,6 +744,7 @@ export async function distributeWarPlan(
         container.addSeparatorComponents(new SeparatorBuilder());
 
         // 2. Team (Unique Attackers + Prefight Champs + Extra Champs)
+        const resolveChampionEmoji = createChampionEmojiResolver(client);
         const attackers = new Map<number, Champion>();
         fights.forEach(({ attacker }) => {
             if (attacker) attackers.set(attacker.id, attacker);
@@ -755,7 +756,7 @@ export async function distributeWarPlan(
 
         if (attackers.size > 0) {
             const teamLines = Array.from(attackers.values(), champion => {
-                const emoji = resolveChampionEmoji(champion, client);
+                const emoji = resolveChampionEmoji(champion);
                 const roster = bestRosterMap.get(playerObj.id)?.get(champion.id);
                 let info = "";
                 if (roster) {
@@ -774,15 +775,15 @@ export async function distributeWarPlan(
 
         // 3. Assignments
         const assignmentLines = fights.sort((a, b) => a.node.nodeNumber - b.node.nodeNumber).map(f => {
-            const attackerEmoji = resolveChampionEmoji(f.attacker, client);
-            const defenderEmoji = resolveChampionEmoji(f.defender, client);
+            const attackerEmoji = resolveChampionEmoji(f.attacker);
+            const defenderEmoji = resolveChampionEmoji(f.defender);
             const node = f.node.nodeNumber;
 
             let line = `- Node ${node}: ${attackerEmoji} **${f.attacker?.name || 'Unknown'}** vs ${defenderEmoji} **${f.defender?.name || 'Unknown'}**`;
 
             if (f.prefightChampions.length > 0) {
                 const prefightInfos = f.prefightChampions.map(p => {
-                    const emoji = resolveChampionEmoji(p.champion, client);
+                    const emoji = resolveChampionEmoji(p.champion);
                     if (p.player && p.player.id !== playerObj.id) {
                         return `${emoji} (by ${p.player.ingameName})`;
                     }
@@ -823,8 +824,8 @@ export async function distributeWarPlan(
         // 4. Pre-fights to Place
         if (myPrefights.length > 0) {
             const pfLines = myPrefights.map(({ champion, fight }) => {
-                const champEmoji = resolveChampionEmoji(champion, client);
-                const defenderEmoji = resolveChampionEmoji(fight.defender, client);
+                const champEmoji = resolveChampionEmoji(champion);
+                const defenderEmoji = resolveChampionEmoji(fight.defender);
                 const targetPlayer = fight.player?.ingameName || 'Unknown';
                 const owner = targetPlayer.toLowerCase() === playerName ? 'my' : `${targetPlayer}'s`;
                 return `- ${champEmoji} **${champion.name}** for ${owner} ${defenderEmoji} **${fight.defender?.name || 'Unknown'}** on Node ${fight.node.nodeNumber}`;
