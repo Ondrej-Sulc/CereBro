@@ -18,7 +18,7 @@ function classOnlyChampion(champion: Champion): Required<ChampionWithRelations> 
   return { ...champion, tags: [], attacks: [], abilities: [], effects: [], gameSynergies: [] };
 }
 
-export async function findSearchChampions(criteria: SearchCriteria) {
+export async function findSearchChampions(criteria: SearchCriteria): Promise<Required<ChampionWithRelations>[]> {
   const query = {
     where: await buildSearchWhereClause(criteria), orderBy: { name: "asc" },
   } satisfies Prisma.ChampionFindManyArgs;
