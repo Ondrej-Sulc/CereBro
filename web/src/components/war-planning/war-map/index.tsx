@@ -6,7 +6,7 @@ import { Maximize2, Minimize2, History, Users, Minus, Plus, Scan } from 'lucide-
 import { NodeJump } from './node-jump';
 import styles from './war-map.module.css';
 import { cn } from '@/lib/utils';
-import { getBatchHistoricalCounters, HistoricalFightStat } from '@/app/planning/history-actions';
+import { getMapHistoricalCounters, type MapHistoricalCounter } from '@/app/planning/history-actions';
 import { WarTactic, War, WarMapType } from '@prisma/client';
 import { warNodesData, warNodesDataBig } from "@cerebro/core/data/war-planning/nodes-data";
 import { WarPlacement } from "@cerebro/core/data/war-planning/types";
@@ -75,7 +75,7 @@ const WarMap = memo(function WarMap({
   // Conditionally define history states and effects
   const [showHistory, setShowHistory] = useState(false);
   const [historyData, setHistoryData] = useState<Map<number, {
-    battlegroup?: number; defender: number; counters: HistoricalFightStat[];
+    battlegroup?: number; defender: number; counters: MapHistoricalCounter[];
   }>>(new Map());
   const historyWarTier = historyContext?.warTier ?? currentWar?.warTier;
   const historyAllianceId = historyContext?.allianceId ?? currentWar?.allianceId;
@@ -130,7 +130,7 @@ const WarMap = memo(function WarMap({
           mapType: historyMapType ?? undefined,
         };
 
-        const batchResults = await getBatchHistoricalCounters(requests, options);
+        const batchResults = await getMapHistoricalCounters(requests, options);
         if (!active) return;
         setHistoryData(new Map(requests.map(({ nodeNumber, defenderId }) => [
           nodeNumber, { battlegroup, defender: defenderId, counters: batchResults[nodeNumber] ?? [] }
