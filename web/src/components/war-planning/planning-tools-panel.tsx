@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { memo, useState, useEffect, useCallback, useMemo } from "react";
 import type { Player, Roster, ChampionClass, Tag } from "@prisma/client";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Users, Shield, Wrench, X, Check, Swords, TriangleAlert, Plus, Search, Loader2 } from "lucide-react";
@@ -12,10 +12,10 @@ import styles from "./planning-tools.module.css";
 import { ChampionCombobox } from "@/components/comboboxes/ChampionCombobox";
 import { getPlayerRoster, getOwnersOfChampion } from "@/app/planning/actions";
 import Image from "next/image";
-import { useToast } from "@/hooks/use-toast";
+import { toast } from "@/hooks/use-toast";
 import { usePlayerColor } from "./player-color-context";
 import { getChampionClassColors } from "@/lib/championClassHelper";
-import type { Champion, WarPlannerChampion } from "@/types/champion";
+import type { WarPlannerChampion } from "@/types/champion";
 import { AttackPreferenceBadge } from "./attack-preference-badge";
 
 interface PlanningToolsPanelProps {
@@ -80,7 +80,6 @@ export default function PlanningToolsPanel({
   planningSide = "attack",
   isReadOnly = false
 }: PlanningToolsPanelProps) {
-  const { toast } = useToast();
   const { getPlayerColor } = usePlayerColor();
   const [selectedChampionId, setSelectedChampionId] = useState("");
   const [selectedPlayerId, setSelectedPlayerId] = useState(initialPlayerId ?? "");
@@ -110,46 +109,12 @@ export default function PlanningToolsPanel({
     if (!champion) return null;
     const owner = "player" in item ? item.player : null;
     const playerId = owner?.id ?? selectedPlayerId;
-    const isAssigned = assigned.has(playerId + ":" + champion.id);
-    const canAdd = !isReadOnly && !!onAddExtra && !(isAssigned && planningSide === "attack");
-    const isTactic = activeTag && champion.tags?.some(t => t.name === activeTag.name);
-    const name = owner?.ingameName ?? champion.name;
-    const color = owner ? getPlayerColor(owner.id) : getChampionClassColors(champion.class).color;
-    const image = "player" in item ? item.player.avatar : item.champion.portrait;
-    const add = () => {
-      if (!canAdd) return;
-      onAddExtra(playerId, champion.id, item.stars);
-      if (planningSide === "defense" && item.reservedForAttack) {
-        toast({
-          title: "Reserved for attack",
-          description: `${champion.name} is marked as attack-reserved for this player.`,
-          variant: "destructive",
-        });
-      }
-    };
     return (
-      <button key={item.id} type="button" className={styles.result + " rounded-md"} data-assigned={isAssigned}
-        disabled={!canAdd} onClick={add} title={canAdd ? (owner ? "Add to " + name : "Add " + name) : name}>
-        {image ? (
-          <Image src={image} alt={name} width={38} height={38} unoptimized style={{ borderColor: color }} />
-        ) : <span className={styles.initial} style={{ borderColor: color }}>{name.slice(0, 1)}</span>}
-        <span className={styles.detail}>
-          <strong style={owner ? undefined : { color: `color-mix(in srgb, ${color} 53%, white)` }}>{name}</strong>
-          <RosterRank rank={item} />
-        </span>
-        <span className={styles.markers}>
-          {isTactic && <Shield size={15} aria-label="War tactic" className="text-teal-300"/>}
-          <DefensePlacementBadge plan={activeDefensePlan} playerId={playerId} championId={champion.id} stars={item.stars}/>
-          {planningSide === "attack" && item.preferAvoidOnAttack && <AttackPreferenceBadge/>}
-          {item.reservedForAttack && (
-            <span role="img" aria-label="Reserved for attack" title="Reserved for attack" className="text-amber-400">
-              <Swords size={16} aria-hidden="true"/>
-            </span>
-          )}
-        </span>
-        {isAssigned ? <Check size={17} className="text-emerald-300" aria-label="Assigned"/>
-          : canAdd && <Plus size={17} className="text-sky-300" aria-label="Add"/>}
-      </button>
+      <ResultRow key={item.id} item={item} champion={champion} playerId={playerId}
+        ownerColor={owner ? getPlayerColor(owner.id) : undefined}
+        isAssigned={assigned.has(playerId + ":" + champion.id)}
+        onAddExtra={isReadOnly ? undefined : onAddExtra} planningSide={planningSide}
+        activeTag={activeTag} activeDefensePlan={activeDefensePlan} />
     );
   }
 
@@ -207,6 +172,61 @@ export default function PlanningToolsPanel({
     </section>
   );
 }
+
+type ResultRowProps = Pick<PlanningToolsPanelProps, "onAddExtra" | "activeTag" | "activeDefensePlan" | "planningSide"> & {
+  item: RosterWithChampion | RosterWithPlayer;
+  champion: RosterWithChampion["champion"] | WarPlannerChampion;
+  playerId: string;
+  ownerColor?: string;
+  isAssigned: boolean;
+};
+
+// Only the affected player/champion copies change when an assignment is added or rolled back.
+const ResultRow = memo(function ResultRow({
+  item, champion, playerId, ownerColor, isAssigned, onAddExtra, planningSide, activeTag, activeDefensePlan,
+}: ResultRowProps) {
+  const owner = "player" in item ? item.player : null;
+  const canAdd = !!onAddExtra && !(isAssigned && planningSide === "attack");
+  const isTactic = activeTag && champion.tags?.some(t => t.name === activeTag.name);
+  const name = owner?.ingameName ?? champion.name;
+  const color = ownerColor ?? getChampionClassColors(champion.class).color;
+  const image = "player" in item ? item.player.avatar : item.champion.portrait;
+  const add = () => {
+    if (!canAdd) return;
+    onAddExtra(playerId, champion.id, item.stars);
+    if (planningSide === "defense" && item.reservedForAttack) {
+      toast({
+        title: "Reserved for attack",
+        description: `${champion.name} is marked as attack-reserved for this player.`,
+        variant: "destructive",
+      });
+    }
+  };
+  return (
+    <button type="button" className={styles.result + " rounded-md"} data-assigned={isAssigned}
+      disabled={!canAdd} onClick={add} title={canAdd ? (owner ? "Add to " + name : "Add " + name) : name}>
+      {image ? (
+        <Image src={image} alt={name} width={38} height={38} unoptimized style={{ borderColor: color }} />
+      ) : <span className={styles.initial} style={{ borderColor: color }}>{name.slice(0, 1)}</span>}
+      <span className={styles.detail}>
+        <strong style={owner ? undefined : { color: `color-mix(in srgb, ${color} 53%, white)` }}>{name}</strong>
+        <RosterRank rank={item} />
+      </span>
+      <span className={styles.markers}>
+        {isTactic && <Shield size={15} aria-label="War tactic" className="text-teal-300"/>}
+        <DefensePlacementBadge plan={activeDefensePlan} playerId={playerId} championId={champion.id} stars={item.stars}/>
+        {planningSide === "attack" && item.preferAvoidOnAttack && <AttackPreferenceBadge/>}
+        {item.reservedForAttack && (
+          <span role="img" aria-label="Reserved for attack" title="Reserved for attack" className="text-amber-400">
+            <Swords size={16} aria-hidden="true"/>
+          </span>
+        )}
+      </span>
+      {isAssigned ? <Check size={17} className="text-emerald-300" aria-label="Assigned"/>
+        : canAdd && <Plus size={17} className="text-sky-300" aria-label="Add"/>}
+    </button>
+  );
+});
 
 // Each tab owns its request. Late results must never appear under another player or champion.
 function useLookup<T>(key: string, search: (key: string) => Promise<T[]>) {
