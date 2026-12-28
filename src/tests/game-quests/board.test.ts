@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import { loadQuestMap, questCatalog } from "../../data/game-quests";
+import tinyMap from "../../data/game-quests/act10-maps/epilogue_ch01_q02.json";
 import { coordinateKey, type Coordinate, type QuestMap } from "../../domain/game-quests";
 import { questBoardGeometry, questBoardLabels } from "../../domain/game-quests/board";
 
@@ -36,6 +37,26 @@ it("rotates the presentation 45 degrees clockwise and pads the rotated tile boun
     { from: coordinates[1], to: coordinates[2], portal: true },
   ]);
   expect(JSON.stringify(map)).toBe(before);
+});
+
+it("keeps tile and encounter order, including empty tiles and repeated coordinates", () => {
+  const map = tinyMap as unknown as QuestMap;
+  const [a, b, c] = map.tiles;
+  const first = { ...map.encounters[0], id: "first", coordinate: b.coordinate };
+  const second = { ...first, id: "second", coordinate: a.coordinate };
+  const third = { ...first, id: "third" };
+  const outside = { ...first, id: "outside", coordinate: [-1, -1] as Coordinate };
+  const input = { ...map, tiles: [a, b, c, a], encounters: [first, second, outside, third] };
+  const board = questBoardGeometry(input);
+  expect([...board.encounters]).toEqual([
+    [coordinateKey(a.coordinate), [second]],
+    [coordinateKey(b.coordinate), [first, third]],
+    [coordinateKey(c.coordinate), []],
+  ]);
+  expect(board.encounters.get(coordinateKey(b.coordinate))![0]).toBe(first);
+  const updated = questBoardGeometry({ ...input, encounters: [third] });
+  expect(updated.encounters.get(coordinateKey(b.coordinate))).toEqual([third]);
+  expect(board.encounters.get(coordinateKey(b.coordinate))).toEqual([first, third]);
 });
 
 it("renders every placement once at its source coordinate, preserving directed links and portals", async () => {
