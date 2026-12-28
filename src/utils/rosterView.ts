@@ -19,7 +19,7 @@ import crypto from "crypto";
 
 const rosterViewCache = new Map<
   string,
-  { player: Player; pages: RosterWithChampion[][] }
+  { ingameName: string; pages: string[] }
 >();
 
 function formatRosterEntry(entry: RosterWithChampion, includeMarkdownHeader: boolean = false): string {
@@ -30,25 +30,25 @@ function formatRosterEntry(entry: RosterWithChampion, includeMarkdownHeader: boo
   return `${prefix}${emoji} **${entry.champion.name}** \`${awakened}${entry.stars}*R${entry.rank}${ascended}\`\n`;
 }
 
-function paginateRoster(roster: RosterWithChampion[]): RosterWithChampion[][] {
-  const pages: RosterWithChampion[][] = [];
-  let currentPage: RosterWithChampion[] = [];
+function paginateRoster(roster: RosterWithChampion[]): string[] {
+  const pages: string[] = [];
+  let currentPage: string[] = [];
   let currentLength = 0;
   const limit = 3600; // 10% buffer from 4000 character limit
 
   roster.forEach((entry) => {
     const line = formatRosterEntry(entry, false);
     if (currentLength + line.length > limit) {
-      pages.push(currentPage);
+      pages.push(currentPage.join(""));
       currentPage = [];
       currentLength = 0;
     }
-    currentPage.push(entry);
+    currentPage.push(line);
     currentLength += line.length;
   });
 
   if (currentPage.length > 0) {
-    pages.push(currentPage);
+    pages.push(currentPage.join(""));
   }
 
   return pages;
@@ -78,24 +78,18 @@ export async function sendRosterPage(
     return;
   }
 
-  const { player, pages } = cached;
-  const currentPageData = pages[page - 1];
-
+  const { ingameName, pages } = cached;
   const resolveEmojis = createEmojiResolver(interaction.client);
-  let response = "";
-  currentPageData.forEach((entry: RosterWithChampion) => {
-    response += formatRosterEntry(entry, false);
-  });
 
   const container = new ContainerBuilder();
 
   const title = new TextDisplayBuilder().setContent(
-    `# Roster for ${player.ingameName}`
+    `# Roster for ${ingameName}`
   );
   container.addTextDisplayComponents(title);
 
   const rosterContent = new TextDisplayBuilder().setContent(
-    resolveEmojis(response)
+    resolveEmojis(pages[page - 1])
   );
   container.addTextDisplayComponents(rosterContent);
   container.addSeparatorComponents(
@@ -146,7 +140,7 @@ export function setupRosterView(
 ): string {
   const pages = paginateRoster(roster);
   const viewId = crypto.randomUUID();
-  rosterViewCache.set(viewId, { player, pages });
+  rosterViewCache.set(viewId, { ingameName: player.ingameName, pages });
   setTimeout(() => rosterViewCache.delete(viewId), 15 * 60 * 1000); // 15 min expiry
   return viewId;
 }

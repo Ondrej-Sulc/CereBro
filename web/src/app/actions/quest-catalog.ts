@@ -19,7 +19,7 @@ type Creator = Prisma.BotUserGetPayload<{ select: typeof creatorSelect }>;
 
 async function creatorCredits(creators: Creator[], editor = false) {
     const accounts = creators.length ? await prisma.account.findMany({
-        where: { provider: "discord", providerAccountId: { in: creators.map(c => c.discordId) } },
+        where: { provider: "discord", providerAccountId: { in: [...new Set(creators.map(c => c.discordId))] } },
         select: { providerAccountId: true, user: { select: { name: true, image: true } } },
     }) : [];
     const users = new Map(accounts.map(account => [account.providerAccountId, account.user]));

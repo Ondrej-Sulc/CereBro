@@ -74,7 +74,15 @@ export function QuestBoard({ map, portraits, selected, pathIndex, onChoose, view
   const routePhases=useMemo(()=>pulseRenderer==='svg'?new Map([...flowDistances].map(([key,distance])=>[key,(distance*scale)%60])):noPulsePhases,[flowDistances,scale,pulseRenderer]);
   const markerLayout = useMemo(() => questMapMarkerLayout(map, board, featureLocations, scale, spawnRegions), [map, board, featureLocations, scale, spawnRegions]);
   const labelScale = 1 / scale;
-  const labels = useMemo(() => {const prioritized=[selectedRegion,hoveredRegion,...map.encounters.filter(e=>coordinateKey(e.coordinate)===selected||e.id===hover).map(e=>e.id)].filter((id):id is string=>typeof id==='string');return spawnRegions?regionBoardLabels(map,spawnRegions,board,prioritized,labelScale,markerLayout):questBoardLabels(map,prioritized,labelScale,markerLayout);}, [map,spawnRegions,board,selected,hover,selectedRegion,hoveredRegion,labelScale,markerLayout]);
+  const labels = useMemo(() => {
+    const prioritized = [
+      selectedRegion, hoveredRegion,
+      ...map.encounters.filter(e => coordinateKey(e.coordinate) === selected || e.id === hover).map(e => e.id),
+    ].filter((id): id is string => typeof id === "string");
+    return spawnRegions
+      ? regionBoardLabels(map, spawnRegions, board, prioritized, labelScale, markerLayout)
+      : questBoardLabels(map, prioritized, labelScale, markerLayout, board);
+  }, [map, spawnRegions, board, selected, hover, selectedRegion, hoveredRegion, labelScale, markerLayout]);
   const portalTargets = useMemo(() => new Set(board.edges.filter(e=>e.portal).map(e=>coordinateKey(e.to))), [board]);
   const portalKeys = useMemo(() => new Set([...portalTargets, ...map.tiles.filter(tile=>tile.portals.length||tile.randomPortal).map(tile=>coordinateKey(tile.coordinate))]), [map, portalTargets]);
   const waypointTiles = useMemo(() => {

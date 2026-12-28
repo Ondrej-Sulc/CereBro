@@ -13,6 +13,7 @@ import { getChampionAcquisition } from "@cerebro/core/data/champion-acquisition"
 import { getCrystalOpening } from "@cerebro/core/data/game-crystal-openings"
 import { loadCrystalPageRewards } from "./crystal-page-rewards"
 import { getChampionCrystalAscensionSources } from "./champion-crystal-ascension"
+import * as browseGroups from "../crystal-browse-groups"
 
 it("keeps named champion rate portraits independent of champion search and star filters", async () => {
   useRecordedCrystalOpenings("vfh_ghostrider_reyes_all_rider_crystal")
@@ -92,6 +93,59 @@ it("opens one complete catalog by default, with all main pools first in recommen
   expect(main.families.every(family => family.isMainPool)).toBe(true)
   expect((await loadCrystalCatalog({ scope: "main" })).families).toEqual(main.families)
   expect((await loadCrystalCatalog({ reward: "ascension" })).total).toBeGreaterThan(0)
+})
+
+it("reuses default grouping across pages and rebuilds availability at UTC midnight", async ({ onTestFinished }) => {
+  vi.useFakeTimers({ toFake: ["Date"] })
+  onTestFinished(() => { vi.useRealTimers() })
+  // The 2026 Banquet is included through January 4.
+  vi.setSystemTime(new Date("2027-01-04T23:59:59Z"))
+  const before = await loadCrystalCatalog({})
+  const group = vi.spyOn(browseGroups, "groupCrystalEditions")
+  onTestFinished(() => { group.mockRestore() })
+  const next = await loadCrystalCatalog({ page: "2", q: " ", category: "all", sort: "recommended" })
+  expect(next.page).toBe(2)
+  expect(next.rows[0].id).not.toBe(before.rows[0].id)
+  expect(group).not.toHaveBeenCalled()
+  const main = await loadCrystalCatalog({ scope: "main" })
+  expect(main.total).toBeLessThan(before.total)
+  expect((await loadCrystalCatalog({})).rows).toEqual(before.rows)
+  expect(group).toHaveBeenCalledTimes(1)
+
+  vi.setSystemTime(new Date("2027-01-05T00:00:00Z"))
+  const after = await loadCrystalCatalog({})
+  expect(after.availabilityAsOf).toBe("2027-01-05")
+  const current = (data: typeof before) => data.availabilityFilters.find(filter => filter.id === "current_event")!.count
+  expect(current(after)).toBeLessThan(current(before))
+  expect(group).toHaveBeenCalledTimes(2)
+})
+
+it("refreshes default page portraits after a failed identity read", async () => {
+  findMany.mockResolvedValueOnce([])
+  const first = await loadCrystalCatalog({})
+  const source = first.rows.find(row => row.championPreview)!.championPreview!
+  const { gameId } = source
+  findMany.mockResolvedValueOnce([{ gameId, name: "Published", images: { p_64: "/first.png" } }])
+    .mockRejectedValueOnce(new Error("Portrait metadata unavailable"))
+    .mockResolvedValueOnce([{ gameId, name: "Updated", images: { p_64: "/second.png" } }])
+  const preview = async () => (await loadCrystalCatalog({})).rows.find(row => row.championPreview?.gameId === gameId)!.championPreview
+  expect(await preview()).toEqual({ gameId, name: "Published", portraitUrl: "/first.png" })
+  expect(await preview()).toEqual(source)
+  expect(await preview()).toEqual({ gameId, name: "Updated", portraitUrl: "/second.png" })
+})
+
+it("isolates nested rows, edition options and counts from changes to previous pages", async () => {
+  const page = await loadCrystalCatalog({})
+  const original = structuredClone(page)
+  const row = page.rows.find(row => row.editionGroup)!
+  row.editionGroup!.options[0].rarities.length = 0
+  row.variants[0].sourceIds.length = 0
+  page.categories[0].count = -1
+  page.availabilityFilters.length = 0
+  page.heroArtwork.length = 0
+  const main = await loadCrystalCatalog({ category: "main" })
+  main.rows[0].variants[0].sourceIds.length = 0
+  expect(await loadCrystalCatalog({})).toEqual(original)
 })
 
 it("respects alphabetical order across the whole catalog instead of pinning main pools", async () => {

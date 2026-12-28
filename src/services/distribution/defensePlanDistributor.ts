@@ -6,7 +6,7 @@ import { WarMapType } from '@prisma/client';
 import logger from '../loggerService';
 import { getChampionImageUrl } from '../../utils/championHelper';
 import { config } from '../../config';
-import { capitalize, getEmoji } from '../../commands/aw/utils';
+import { capitalize, createChampionEmojiResolver } from '../../commands/aw/utils';
 import { filterWarMapPlacements } from '../../domain/war-map';
 
 export interface DistributeResult {
@@ -381,6 +381,7 @@ export async function distributeDefensePlan(
     };
 
     // 3. Process Each Player
+    const resolveChampionEmoji = createChampionEmojiResolver(client);
     for (const [playerName, placements] of playerPlacements) {
         // Skip if not in target BG
         if (targetBattlegroup && placements[0].battlegroup !== targetBattlegroup) continue;
@@ -450,7 +451,7 @@ export async function distributeDefensePlan(
         // Sort by node number
         const sortedPlacements = [...placements].sort((a, b) => a.node.nodeNumber - b.node.nodeNumber);
         
-        const lines = await Promise.all(sortedPlacements.map(async (p) => {
+        const lines = sortedPlacements.map((p) => {
             const champName = p.defender?.name || "Unknown Champion";
             const starsNum = p.starLevel;
             
@@ -466,11 +467,10 @@ export async function distributeDefensePlan(
                 stars = `${starsNum}☆`;
             }
 
-            // Use champion emoji
-            const emoji = await getEmoji(champName, client);
+            const emoji = resolveChampionEmoji(p.defender);
             
             return `- **Node ${p.node.nodeNumber}**: ${emoji} **${champName}** ${stars}${rank}`;
-        }));
+        });
 
         container.addTextDisplayComponents(
             new TextDisplayBuilder().setContent(

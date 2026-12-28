@@ -46,19 +46,26 @@ describe("spawn-region display layer", () => {
       (r: QuestSpawnRegionRecord) => { r.regions[0].coordinates.push([10, 2]); },
       (r: QuestSpawnRegionRecord) => { r.regions[0].anchor = [0, 0]; },
       (r: QuestSpawnRegionRecord) => { r.regions.push(structuredClone(r.regions[0])); },
+      (r: QuestSpawnRegionRecord) => { r.regions.push({ ...r.regions[0], id: "realm3:overlap" }); },
     ]) {
       const invalid = structuredClone(record); alter(invalid);
       expect(projectQuestSpawnRegions(source, invalid)).toBeUndefined();
     }
   });
 
-  it("counts route intersections once per region despite repeated path member tiles", () => {
+  it("keeps region order and sorts unique path indices across repeated visits and shared routes", () => {
     const { source, record } = fixture();
+    record.regions.push(
+      { ...record.regions[0], id: "realm3:unvisited", anchor: [0, 0], coordinates: [[0, 0]] },
+      { ...record.regions[0], id: "realm3:shared", anchor: [0, 2], coordinates: [[0, 2]] },
+    );
     const projected = projectQuestSpawnRegions({ ...source, paths: [
-      { index: 8, coordinates: [[10, 2], [10, 4], [10, 2]] }, { index: 2, coordinates: [[0, 0]] },
-      { index: 9, coordinates: [[10, 4]] },
+      { index: 12, coordinates: [[10, 2], [10, 4], [0, 2], [10, 2]] },
+      { index: 2, coordinates: [[0, 4], [10, 4]] },
+      { index: 12, coordinates: [[10, 4]] },
+      { index: 0, coordinates: [[0, 2]] },
     ] }, record);
-    expect(projected?.regions[0].pathIndices).toEqual([8, 9]);
+    expect(projected?.regions.map(region => region.pathIndices)).toEqual([[2, 12], [], [0, 12]]);
   });
 
   it("projects only supported public display fields and rejects unsafe portrait bindings", () => {
@@ -72,8 +79,11 @@ describe("spawn-region display layer", () => {
   it("returns defensive compact copies and preserves NPC identity without champion aliases", async () => {
     const source = map("realm3");
     const first = (await loadQuestSpawnRegions(source))!;
+    const originalPaths = [...first.regions[0].pathIndices];
+    first.regions[0].pathIndices.push(-1);
     first.regions[0].coordinates[0][0] = 99; first.regions[0].defender.name = "changed";
     const again = (await loadQuestSpawnRegions(source))!;
+    expect(again.regions[0].pathIndices).toEqual(originalPaths);
     expect(again.regions[0].defender.gameId).toBe("ex_thing");
     expect(again.regions[0].defender.name).toBe("EX. THING");
     expect(again.regions[0].coordinates[0][0]).not.toBe(99);

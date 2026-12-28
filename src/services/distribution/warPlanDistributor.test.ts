@@ -64,12 +64,16 @@ type PlanMessage = { components: ContainerBuilder[] };
 const dmSend = vi.fn<(message: PlanMessage) => Promise<void>>();
 const threadSend = vi.fn<(message: PlanMessage) => Promise<void>>();
 const thread = { name: player.ingameName, send: threadSend, members: { add: vi.fn() } };
-const client = {
-    users: { fetch: vi.fn() }, channels: { fetch: vi.fn() },
+const guild = {
+    available: true,
     emojis: { cache: [
         { name: 'Gentle', toString: () => '<:Gentle:999>' },
         { name: 'Zemo', toString: () => '<:Zemo:456>' },
     ] },
+};
+const client = {
+    users: { fetch: vi.fn() }, channels: { fetch: vi.fn() },
+    guilds: { cache: { values: vi.fn(() => [guild].values()) } },
 };
 
 beforeEach(() => {
@@ -151,6 +155,7 @@ describe('war plan emojis', () => {
         expect(result.errors).toEqual([]);
         expect(overview).toHaveBeenCalledTimes(3);
         expect(threadSend).toHaveBeenCalledTimes(30);
+        expect(client.guilds.cache.values).toHaveBeenCalledTimes(30);
         for (const [message] of threadSend.mock.calls) {
             const text = message.components[0].toJSON().components
                 .filter(c => c.type === ComponentType.TextDisplay).map(c => c.content);
@@ -158,6 +163,18 @@ describe('war plan emojis', () => {
             expect(text[2].match(/<:Zemo:456> \*\*Baron Zemo\*\*/g)).toHaveLength(5);
         }
         expect(db.champion.mock.calls).toHaveLength(0);
+    });
+
+    it('shares the guild index across markup and bare names but keeps unknowns per champion', async () => {
+        const attacker = { ...attackers[0], discordEmoji: '<:Missing:1>' };
+        const fights = fightsFor(player).map((f, index) => ({
+            ...f, attacker, attackerId: attacker.id,
+            defender: { ...defender, discordEmoji: index ? 'Zemo' : '<a:Zemo:1>' },
+        }));
+        db.war.mockResolvedValue({ ...war, fights });
+        const lines = await assignments('thread');
+        expect(lines.match(/<:Missing:1> \*\*Gentle\*\* vs <:Zemo:456>/g)).toHaveLength(5);
+        expect(client.guilds.cache.values).toHaveBeenCalledOnce();
     });
 
     it('renders five /aw details fights with the no-client emoji rules', async () => {

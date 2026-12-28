@@ -1,12 +1,19 @@
-import { coordinateKey, type Coordinate, type QuestMap } from "./index";
+import { coordinateKey, type Coordinate, type QuestEncounter, type QuestMap } from "./index";
 import { QUEST_TAG_GATE_PADDING, QUEST_TAG_GATE_RADIUS } from "./gate-tag-layout";
 
 /** Presentation transform only: all endpoints retain the captured coordinate. */
 export function questBoardGeometry(map: QuestMap) {
   let padding = 76;
   let pitch = 22;
-  // Keep native geometry linear while leaving room for distinct map objects.
-  const anchors = new Map(map.encounters.map(encounter => [coordinateKey(encounter.coordinate), { coordinate: encounter.coordinate, radius: encounter.final ? 33 : 27 }]));
+  // Keep tile order and empty tiles, then append co-located encounters in source order.
+  const encounters = new Map<string, QuestEncounter[]>();
+  for (const tile of map.tiles) encounters.set(coordinateKey(tile.coordinate), []);
+  const anchors = new Map<string, { coordinate: Coordinate; radius: number }>();
+  for (const encounter of map.encounters) {
+    const key = coordinateKey(encounter.coordinate);
+    encounters.get(key)?.push(encounter);
+    anchors.set(key, { coordinate: encounter.coordinate, radius: encounter.final ? 33 : 27 });
+  }
   const classIds = new Set(["chemical", "trained", "mystic", "cosmic", "tech", "mutant", "superior"]);
   for (const gate of map.features?.gates ?? []) {
     const tags = gate.constraints?.tags ?? [];
@@ -39,7 +46,6 @@ export function questBoardGeometry(map: QuestMap) {
     const [x, y] = rotate(c);
     return [padding + (x - minX) * pitch, padding + (y - minY) * pitch];
   };
-  const encounters = new Map(map.tiles.map(t => [coordinateKey(t.coordinate), map.encounters.filter(e => coordinateKey(e.coordinate) === coordinateKey(t.coordinate))]));
   const edges = map.tiles.flatMap(t => [...t.links.map(target => ({ from: t.coordinate, to: target, portal: false })), ...t.portals.map(p => ({ from: t.coordinate, to: p.target, portal: true }))]);
   return { pitch, width: (maxX - minX) * pitch + padding * 2, height: (maxY - minY) * pitch + padding * 2, point, encounters, edges };
 }
@@ -62,8 +68,11 @@ export function questLabelCandidates(x:number,y:number,radius:number,name:string
   return bounds ? candidates.map(box=>({...box,x:Math.max(4*unit,Math.min(bounds.width-box.width-4*unit,box.x)),y:Math.max(4*unit,Math.min(bounds.height-box.height-4*unit,box.y))})) : candidates;
 }
 /** Place labels in spare space without moving any placement or covering another portrait. */
-export function questBoardLabels(map: QuestMap, prioritized: string[] = [], unit=1, markers?: QuestMapLabelObstacles) {
-  const board = questBoardGeometry(map), result = new Map<string, LabelBox>();
+export function questBoardLabels(
+  map: QuestMap, prioritized: string[] = [], unit = 1, markers?: QuestMapLabelObstacles,
+  board = questBoardGeometry(map),
+) {
+  const result = new Map<string, LabelBox>();
   const portraits = markers ? markers.obstacles.map(({x,y,radius})=>({x:x-radius,y:y-radius,width:radius*2,height:radius*2})) : map.encounters.map(e => { const [x,y] = board.point(e.coordinate); const radius=e.final?41:35; return { x:x-radius,y:y-radius,width:radius*2,height:radius*2 }; });
   const order = [...map.encounters].sort((a,b) => {
     const x=prioritized.indexOf(a.id),y=prioritized.indexOf(b.id);return (x<0?999:x)-(y<0?999:y);

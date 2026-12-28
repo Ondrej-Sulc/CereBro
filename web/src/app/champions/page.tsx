@@ -9,7 +9,8 @@ import {
 import { CollectionScreen } from "@/components/collections/collection-navigation";
 import { loadRosterCollection } from "@/lib/data/roster-collection";
 import { getUserPlayerWithAlliance, getUserProfiles } from "@/lib/auth-helpers";
-import { RosterView } from "../profile/roster/roster-view";
+import { RosterCollectionView } from "./roster-collection-view";
+import { encodeRosterCollection } from "./roster-transport";
 import { Metadata } from "next";
 import { prisma } from "@/lib/prisma";
 import { readCollectives } from "@/lib/strongest-team/settings";
@@ -98,10 +99,9 @@ async function RosterContent({ searchParams }: { searchParams: Awaited<RosterPag
   };
 
   if (!player || view === "catalog") {
-    const { allChampions, tags, abilityCategories, abilities, immunities } =
-      await loadRosterCollection();
+    const catalogData = await loadRosterCollection();
     const catalogPrestigeByChampionId =
-      await loadPublicCatalogPrestigeByChampionId(allChampions);
+      await loadPublicCatalogPrestigeByChampionId(catalogData.allChampions);
     const initialGlobalPrestigeOptions = normalizeGlobalPrestigeListOptions(
       {},
       { targetRank: 3 },
@@ -110,11 +110,10 @@ async function RosterContent({ searchParams }: { searchParams: Awaited<RosterPag
     return (
       <CollectionScreen key={`catalog:${screen.profileId}`} {...screen}>
         <div className="w-full p-4 sm:p-8">
-          <RosterView
+          <RosterCollectionView
             key="public-champions"
             variant="champions"
-            initialRoster={[]}
-            allChampions={allChampions}
+            collection={encodeRosterCollection(catalogData)}
             player={null}
             profiles={[]}
             top30Average={0}
@@ -131,10 +130,6 @@ async function RosterContent({ searchParams }: { searchParams: Awaited<RosterPag
             initialRankSagaFilter={false}
             initialSigSagaFilter={false}
             initialSigAwakenedOnly={false}
-            initialTags={tags}
-            initialAbilityCategories={abilityCategories}
-            initialAbilities={abilities}
-            initialImmunities={immunities}
             initialLimit={5}
             initialShowInsights={false}
             initialInsightTab="potential"
@@ -153,7 +148,6 @@ async function RosterContent({ searchParams }: { searchParams: Awaited<RosterPag
     prisma.playerAttackPreference.findMany({ where: { playerId: player.id }, select: { championId: true } }),
     prisma.playerCollectiveSettings.findUnique({ where: { playerId: player.id } }),
   ]);
-  const { roster, allChampions, tags, abilityCategories, abilities, immunities } = catalogData;
 
   const {
     options: insightOptions,
@@ -166,7 +160,7 @@ async function RosterContent({ searchParams }: { searchParams: Awaited<RosterPag
       top30Average,
       top30Cutoff,
     },
-  } = await loadRosterPrestigeInsightSnapshot(roster, searchParams);
+  } = await loadRosterPrestigeInsightSnapshot(catalogData.roster, searchParams);
   const initialGlobalPrestigeOptions = normalizeGlobalPrestigeListOptions(
     searchParams,
     {
@@ -186,12 +180,11 @@ async function RosterContent({ searchParams }: { searchParams: Awaited<RosterPag
   return (
     <CollectionScreen key={`personal:${screen.profileId}`} {...screen}>
       <div className="mx-auto max-w-[1440px] px-4 pb-12 pt-5 sm:px-6 sm:pt-7 lg:px-8">
-        <RosterView
+        <RosterCollectionView
           key={player.id}
-          initialRoster={roster}
+          collection={encodeRosterCollection(catalogData)}
           initialAttackPreferences={attackPreferences.map(preference => preference.championId)}
           initialCollectives={readCollectives(collectives)}
-          allChampions={allChampions}
           player={player}
           profiles={profiles}
           shareUrl={shareUrl}
@@ -209,10 +202,6 @@ async function RosterContent({ searchParams }: { searchParams: Awaited<RosterPag
           initialRankSagaFilter={insightOptions.rankSagaFilter}
           initialSigSagaFilter={insightOptions.sigSagaFilter}
           initialSigAwakenedOnly={insightOptions.sigAwakenedOnly ?? false}
-          initialTags={tags}
-          initialAbilityCategories={abilityCategories}
-          initialAbilities={abilities}
-          initialImmunities={immunities}
           initialLimit={insightOptions.limit ?? 5}
           initialShowUnowned={preferences.get(rosterOwnershipPreferenceCookie(player.id))?.value !== "false"}
           initialShowInsights={showInsights}

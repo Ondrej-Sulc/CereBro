@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect,useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { ChevronDown, Link2, Route } from "lucide-react";
-import { coordinateKey, routeEncounters, type Coordinate, type QuestMap } from "@cerebro/core/domain/game-quests";
+import { coordinateKey, type Coordinate, type QuestMap } from "@cerebro/core/domain/game-quests";
+import { questRouteCounts } from "./quest-route-counts";
 import { QuestModifierGroups } from "./quest-modifier-groups";
 import { QuestBoard } from "./quest-board";
 import { questEncounterPortrait } from "./quest-portrait";
@@ -22,6 +23,7 @@ import { PlanEntry } from "./planning/plan-entry";
 
 export function QuestMapExplorer({ map, preparation, initialPath, initialNode, portraits = {}, artwork, initialApplication, spawnRegions, initialRegion, featureLocations = [] }: { map: QuestMap; preparation?: ReactNode; initialPath?: string; initialNode?: string; initialApplication?:string; portraits?: Record<string, Portrait>; artwork?: { url: string; theme: string } | null; spawnRegions?:QuestSpawnRegionLayer; initialRegion?:string; featureLocations?:QuestMapFeatureLocation[] }) {
   const layer=spawnRegions?.regions.length?spawnRegions:undefined;
+  const routeCounts = useMemo(() => questRouteCounts(map, layer), [map, layer]);
   const explicitInitialRegion=layer?.regions.find(r=>r.id===initialRegion);
   const explicitInitialPath = map.paths.find(p => String(p.index) === initialPath);
   const initial = explicitInitialPath ?? map.paths.find(p=>explicitInitialRegion?.pathIndices.includes(p.index)) ?? map.paths[0];
@@ -93,7 +95,7 @@ export function QuestMapExplorer({ map, preparation, initialPath, initialNode, p
     ...(selectedRegion ? { region: selectedRegion.id } : selected !== coordinateKey(firstEntry ? entryCoordinate(firstEntry) : initial.coordinates[0]) || initialNode || highlightRoute ? { node: selected } : {}),
   });
   const routes = map.paths.map(path => {
-    const count = layer ? mapDefenders(map, layer, path.index).length : routeEncounters(map, path.index).length;
+    const count = routeCounts.get(path.index) ?? 0;
     const type = layer ? (count === 1 ? "defender" : "defenders") : (count === 1 ? "fight" : "fights");
     return { index:path.index, label:`Route ${path.index + 1}`, detail:`${count} ${type}` };
   });
