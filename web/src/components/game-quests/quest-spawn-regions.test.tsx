@@ -16,8 +16,8 @@ HTMLElement.prototype.scrollBy = vi.fn();
 HTMLElement.prototype.scrollTo = vi.fn();
 let root: Root | undefined;
 afterEach(async () => { if (root) await act(async () => root?.unmount()); document.body.innerHTML = ""; window.history.replaceState(null,"","/"); vi.restoreAllMocks(); });
-async function setup(initialRegion?: string) {
-  const map=(await loadQuestMap("realm3"))!;
+async function setup(initialRegion?: string, questId = "realm3") {
+  const map=(await loadQuestMap(questId))!;
   const coordinates=map.paths[0].coordinates.slice(2,5);
   const layer: QuestSpawnRegionLayer={questId:map.questId,unmappedDefinitionCount:1,provenance:{geometry:"game",defenderBindings:"archived-reference"},regions:[{
     id:"fixture-region",anchor:coordinates[1],coordinates,pathIndices:[0],definitionCandidateCount:2,
@@ -28,6 +28,18 @@ async function setup(initialRegion?: string) {
   return {host,map,layer};
 }
 describe("spawn-region map presentation",()=>{
+  it("updates route labels in map order when the map or region layer changes", async () => {
+    const { host, map, layer } = await setup(undefined, "p01_ch01_q01");
+    const labels = () => [...host.querySelectorAll('[aria-label="Recorded routes"] option')].map(o => o.textContent);
+    expect(labels()[1]).toBe("Route 1 · 4 defenders");
+
+    const updated = { ...map, paths: [{ ...map.paths[0], index: 1 }, map.paths[0]], encounters: [] };
+    await act(async () => root!.render(<QuestMapExplorer map={updated} spawnRegions={layer}/>));
+    expect(labels()).toEqual(["All paths", "Route 2 · 0 defenders", "Route 1 · 1 defender"]);
+
+    await act(async () => root!.render(<QuestMapExplorer map={updated} spawnRegions={{ ...layer, regions: [] }}/>));
+    expect(labels()).toEqual(["All paths", "Route 2 · 0 fights", "Route 1 · 0 fights"]);
+  });
   it("shows a representative portrait and all possible tiles without adding a fixed encounter",async()=>{
     const {host,map,layer}=await setup();
     expect(host.querySelectorAll('[data-map-encounter]')).toHaveLength(map.encounters.length);

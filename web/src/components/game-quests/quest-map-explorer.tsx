@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect,useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { Link2, Route } from "lucide-react";
-import { coordinateKey, routeEncounters, type Coordinate, type QuestMap } from "@cerebro/core/domain/game-quests";
+import { coordinateKey, type Coordinate, type QuestMap } from "@cerebro/core/domain/game-quests";
+import { questRouteCounts } from "./quest-route-counts";
 import { QuestModifierGroups } from "./quest-modifier-groups";
 import { QuestBoard } from "./quest-board";
 import { questEncounterPortrait } from "./quest-portrait";
@@ -21,6 +22,7 @@ import { QuestPortalDetails } from "./quest-portal-details";
 
 export function QuestMapExplorer({ map, initialPath, initialNode, portraits = {}, artwork, initialApplication, spawnRegions, initialRegion, featureLocations = [] }: { map: QuestMap; initialPath?: string; initialNode?: string; initialApplication?:string; portraits?: Record<string, Portrait>; artwork?: { url: string; theme: string } | null; spawnRegions?:QuestSpawnRegionLayer; initialRegion?:string; featureLocations?:QuestMapFeatureLocation[] }) {
   const layer=spawnRegions?.regions.length?spawnRegions:undefined;
+  const routeCounts = useMemo(() => questRouteCounts(map, layer), [map, layer]);
   const explicitInitialRegion=layer?.regions.find(r=>r.id===initialRegion);
   const explicitInitialPath = map.paths.find(p => String(p.index) === initialPath);
   const initial = explicitInitialPath ?? map.paths.find(p=>explicitInitialRegion?.pathIndices.includes(p.index)) ?? map.paths[0];
@@ -90,7 +92,7 @@ export function QuestMapExplorer({ map, initialPath, initialNode, portraits = {}
     {map.modifierCoverage && map.modifierCoverage.applications > map.modifierCoverage.resolvedDefinitions && <p className={styles.coverageNote} data-modifier-coverage>All {map.modifierCoverage.applications} recorded modifier assignments are preserved. Their complete definitions and native icons were not captured.</p>}
     {!layer&&map.encounters.length===1&&map.encounters[0].final&&map.paths.length>1&&<p className={styles.coverageNote} data-encounter-coverage>This saved preview records only the final-boss placement. Other defenders are not established by this capture.</p>}
     <QuestBoard className={styles.layout} mapClassName={styles.mapPanel} map={map} portraits={portraits} selected={selected} pathIndex={pathIndex} highlightRoute={highlightRoute} onChoose={choose} viewportRef={scrollRef} artwork={artwork} spawnRegions={layer} selectedRegion={selectedRegion?.id} onChooseRegion={chooseRegion} featureLocations={featureLocations} routeControl={
-          <label className={styles.routeControl} title="Highlight a recorded route"><Route size={16} aria-hidden="true"/><span className={styles.routeLabel}>Highlight route</span><select aria-label="Recorded routes" value={highlightRoute?pathIndex:""} onChange={e=>chooseRoute(e.target.value===""?null:Number(e.target.value))}><option value="">All paths</option>{map.paths.map(p=>{const count=layer?mapDefenders(map,layer,p.index).length:routeEncounters(map,p.index).length;return <option key={p.index} value={p.index}>Route {p.index+1} · {count} {layer?(count===1?'defender':'defenders'):(count===1?'fight':'fights')}</option>;})}</select></label>
+          <label className={styles.routeControl} title="Highlight a recorded route"><Route size={16} aria-hidden="true"/><span className={styles.routeLabel}>Highlight route</span><select aria-label="Recorded routes" value={highlightRoute?pathIndex:""} onChange={e=>chooseRoute(e.target.value===""?null:Number(e.target.value))}><option value="">All paths</option>{map.paths.map(p=>{const count=routeCounts.get(p.index) ?? 0;return <option key={p.index} value={p.index}>Route {p.index+1} · {count} {layer?(count===1?'defender':'defenders'):(count===1?'fight':'fights')}</option>;})}</select></label>
     } inspector={
       <section ref={inspectorRef} className={styles.inspector} aria-labelledby="coordinate-heading" aria-live="polite">
         <div className={styles.inspectorBody}>
