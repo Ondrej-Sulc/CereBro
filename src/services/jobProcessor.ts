@@ -7,86 +7,118 @@ import { handleDistributeWarPlan } from './jobHandlers/distributeWarPlan';
 import { handleDistributeDefensePlan } from './jobHandlers/distributeDefensePlan';
 import { handleUpdateMemberRoles } from './jobHandlers/updateMemberRoles';
 import { handleLeaveGuild, LeaveGuildPayload } from './jobHandlers/leaveGuild';
-import { handleAssignSupporterRole, AssignSupporterRolePayload } from './jobHandlers/assignSupporterRole';
+import { handleAssignSupporterRole } from './jobHandlers/assignSupporterRole';
 import { handleSyncAllianceRoles } from './jobHandlers/syncAllianceRoles';
-// @ts-ignore - Types might be stale until regen
-import { BotJobType, BotJobStatus } from '@prisma/client';
+import { type BotJob, BotJobType } from '@prisma/client';
+
+const POLL_MS = 5000;
+const BATCH_SIZE = 10;
 
 export function startJobProcessor(client: Client) {
   logger.info('⚙️ Job Processor started.');
 
-  setInterval(async () => {
+  const inFlight = new Set<string>();
+
+  async function poll() {
+    const started = Date.now();
+    let delay = POLL_MS;
+    let handedOff = false;
     try {
       if (!prisma.botJob) {
         logger.warn('⚠️ prisma.botJob is undefined. Waiting for client update...');
         return;
       }
 
-      // Fetch one pending job at a time to avoid concurrency issues for now
-      // (Can scale up later if needed)
-      const job = await prisma.botJob.findFirst({
-        where: { status: 'PENDING' },
-        orderBy: { createdAt: 'asc' }
+      const candidates = await prisma.botJob.findMany({
+        where: { status: 'PENDING', id: { notIn: [...inFlight] } },
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        select: { id: true },
+        take: BATCH_SIZE,
       });
 
-      if (!job) return;
+      for (const { id } of candidates) {
+        // Another worker may have claimed this row, or an upsert replaced its payload.
+        const [job] = await prisma.botJob.updateManyAndReturn({
+          where: { id, status: 'PENDING' },
+          data: { status: 'PROCESSING' },
+        });
+        if (!job) continue;
 
-      // Lock the job
-      await prisma.botJob.update({
-        where: { id: job.id },
-        data: { status: 'PROCESSING' }
-      });
-
-      logger.info(`Processing job ${job.id} (${job.type})`);
-
-      try {
-        switch (job.type) {
-          case BotJobType.NOTIFY_WAR_VIDEO:
-            await handleWarVideoNotification(client, job.payload);
-            break;
-          case BotJobType.NOTIFY_DEATH_VIDEO:
-            await handleDeathVideoNotification(client, job.payload);
-            break;
-          case BotJobType.DISTRIBUTE_WAR_PLAN:
-            await handleDistributeWarPlan(client, job.payload);
-            break;
-          case BotJobType.DISTRIBUTE_DEFENSE_PLAN:
-            await handleDistributeDefensePlan(client, job.payload);
-            break;
-          case BotJobType.UPDATE_MEMBER_ROLES:
-            await handleUpdateMemberRoles(client, job.payload);
-            break;
-          case BotJobType.LEAVE_GUILD:
-            await handleLeaveGuild(client, job.payload as LeaveGuildPayload);
-            break;
-          case BotJobType.ASSIGN_SUPPORTER_ROLE:
-            await handleAssignSupporterRole(client, job.payload);
-            break;
-          case BotJobType.SYNC_ALLIANCE_ROLES:
-            await handleSyncAllianceRoles(client, job.payload);
-            break;
-          default:
-            logger.warn(`Unknown job type: ${job.type}`);
+        // Keep the old polling cadence for a slow handler. Only its successor
+        // may drain more work, even if this handler eventually returns.
+        inFlight.add(id);
+        const next = setTimeout(() => {
+          handedOff = true;
+          void poll();
+        }, POLL_MS);
+        try {
+          await processJob(client, job);
+        } finally {
+          clearTimeout(next);
+          inFlight.delete(id);
         }
-
-        await prisma.botJob.update({
-          where: { id: job.id },
-          data: { status: 'COMPLETED' }
-        });
-      } catch (error: unknown) {
-        const errorMessage = error instanceof Error ? error.message : String(error);
-        logger.error({ error: errorMessage, jobId: job.id }, 'Job processing failed');
-        await prisma.botJob.update({
-          where: { id: job.id },
-          data: {
-            status: 'FAILED',
-            error: errorMessage
-          }
-        });
+        if (handedOff) return;
       }
-
+      // Count work toward the interval so arrivals during a batch don't wait
+      // another full interval. Empty reads and database errors always back off.
+      if (candidates.length) delay = Math.max(0, POLL_MS - (Date.now() - started));
     } catch (error) {
       logger.error({ error: String(error) }, 'Error in Job Processor loop');
+    } finally {
+      if (!handedOff) setTimeout(poll, delay);
     }
-  }, 5000); // Poll every 5 seconds
+  }
+
+  setTimeout(poll, POLL_MS);
+}
+
+async function processJob(client: Client, job: BotJob) {
+  logger.info(`Processing job ${job.id} (${job.type})`);
+  // An upsert can requeue the same id while its handler is still running.
+  const claim = { id: job.id, status: 'PROCESSING', updatedAt: job.updatedAt } as const;
+  try {
+    switch (job.type) {
+      case BotJobType.NOTIFY_WAR_VIDEO:
+        await handleWarVideoNotification(client, job.payload);
+        break;
+      case BotJobType.NOTIFY_DEATH_VIDEO:
+        await handleDeathVideoNotification(client, job.payload);
+        break;
+      case BotJobType.DISTRIBUTE_WAR_PLAN:
+        await handleDistributeWarPlan(client, job.payload);
+        break;
+      case BotJobType.DISTRIBUTE_DEFENSE_PLAN:
+        await handleDistributeDefensePlan(client, job.payload);
+        break;
+      case BotJobType.UPDATE_MEMBER_ROLES:
+        await handleUpdateMemberRoles(client, job.payload);
+        break;
+      case BotJobType.LEAVE_GUILD:
+        await handleLeaveGuild(client, job.payload as LeaveGuildPayload);
+        break;
+      case BotJobType.ASSIGN_SUPPORTER_ROLE:
+        await handleAssignSupporterRole(client, job.payload);
+        break;
+      case BotJobType.SYNC_ALLIANCE_ROLES:
+        await handleSyncAllianceRoles(client, job.payload);
+        break;
+      default:
+        logger.warn(`Unknown job type: ${job.type}`);
+    }
+
+    await prisma.botJob.updateMany({
+      where: claim,
+      data: { status: 'COMPLETED' }
+    });
+  } catch (error: unknown) {
+    const errorMessage = error instanceof Error ? error.message : String(error);
+    logger.error({ error: errorMessage, jobId: job.id }, 'Job processing failed');
+    await prisma.botJob.updateMany({
+      where: claim,
+      data: {
+        status: 'FAILED',
+        error: errorMessage
+      }
+    });
+  }
 }
