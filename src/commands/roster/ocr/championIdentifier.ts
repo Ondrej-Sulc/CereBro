@@ -17,6 +17,7 @@ import {
   compareHashes,
   getColorDistance,
   safeExtract,
+  clampRegion,
 } from "./imageUtils";
 
 export async function solveShortNames(
@@ -233,10 +234,60 @@ export async function solveShortNames(
   return grid;
 }
 
+// Limit the extra raw buffer per screenshot. Discord can process five at once.
+const MAX_DECODED_BYTES = 10.5 * 1024 * 1024;
+
+type DecodedImage = { data: Buffer; info: sharp.OutputInfo };
+
+async function decodeForAwakenedChecks(imageBuffer: Buffer): Promise<DecodedImage | undefined> {
+  try {
+    const image = sharp(imageBuffer);
+    const meta = await image.metadata();
+    if (
+      !["png", "jpeg", "webp"].includes(meta.format) ||
+      (meta.pages ?? 1) !== 1 ||
+      meta.space !== "srgb" ||
+      meta.depth !== "uchar" ||
+      meta.width * meta.height * (meta.hasAlpha ? 4 : 3) > MAX_DECODED_BYTES
+    ) {
+      return;
+    }
+    return await image.toColorspace("srgb").raw().toBuffer({ resolveWithObject: true });
+  } catch {
+    // A damaged image may still have readable strips. Let safeExtract handle each one as before.
+    return;
+  }
+}
+
+function copyStrip({ data, info }: DecodedImage, region: sharp.Region): Buffer {
+  const { left, top, width, height } = clampRegion(region, info.width, info.height);
+  // Keep the exact packed bytes from Sharp, including alpha, for the existing ratio calculation.
+  const rowBytes = width * info.channels;
+  const strip = Buffer.alloc(rowBytes * height);
+  for (let y = 0; y < height; y++) {
+    const start = ((top + y) * info.width + left) * info.channels;
+    data.copy(strip, y * rowBytes, start, start + rowBytes);
+  }
+  return strip;
+}
+
+export async function applyAwakenedStatus(
+  grid: ChampionGridCell[][],
+  imageBuffer: Buffer,
+  debugMode: boolean
+): Promise<void> {
+  const cells = grid.flat().filter(cell => cell.championName);
+  const decoded = cells.length > 1 ? await decodeForAwakenedChecks(imageBuffer) : undefined;
+  for (const cell of cells) {
+    Object.assign(cell, await isChampionAwakened(imageBuffer, cell.bounds, debugMode, decoded));
+  }
+}
+
 export async function isChampionAwakened(
   imageBuffer: Buffer,
   bounds: Vertex[],
-  debugMode: boolean
+  debugMode: boolean,
+  decoded?: DecodedImage
 ): Promise<{ isAwakened: boolean; awakenedCheckBounds: Vertex[] }> {
   // --- Constants for tuning the awakened gem detection ---
   // The width of the color strip to check, as a ratio of the cell width.
@@ -277,15 +328,10 @@ export async function isChampionAwakened(
     return { isAwakened: false, awakenedCheckBounds };
   }
 
-  const strip = await (await safeExtract(imageBuffer, {
-      left: stripX,
-      top: stripY,
-      width: stripWidth,
-      height: stripHeight,
-    }))
-    .toColorspace('srgb') // Ensure standard RGB
-    .raw()
-    .toBuffer();
+  const region = { left: stripX, top: stripY, width: stripWidth, height: stripHeight };
+  const strip = decoded && Object.values(region).every(Number.isFinite)
+    ? copyStrip(decoded, region)
+    : await (await safeExtract(imageBuffer, region)).toColorspace("srgb").raw().toBuffer();
 
   const numPixels = Math.floor(strip.length / 3);
   if (numPixels === 0) {
