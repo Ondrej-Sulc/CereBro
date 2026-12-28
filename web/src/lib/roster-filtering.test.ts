@@ -24,6 +24,42 @@ const owned = (champion: Champion, stars = 6, rank = 4, ascensionLevel = 0) => (
 } as unknown as ProfileRosterEntry);
 
 describe("contextual roster facets", () => {
+  it("agrees with the general matcher for single selections across owned and missing rarities", () => {
+    const fury = link("Fury", {
+      effectForm: "BUFF", effectDirection: "GAIN",
+      ability: { ...link("Fury").ability, categories: [{ name: "Attack" }, { name: "Damage" }] },
+    });
+    const bleed = link("Bleed", {
+      effectForm: "DEBUFF", effectDirection: "INFLICT",
+      source: "Synergy: Team (7★) with Ally (7★): Inflict Bleed.",
+      ability: { ...link("Bleed").ability, categories: [{ name: "Damage" }] },
+    });
+    const first = champion(1, { tags: ["Hero"], abilities: [fury, fury, bleed,
+      link("Reduction", { resistances: [{ effect: { name: "Shock" }, mechanism: "POTENCY", percent: 60 }] }),
+    ] });
+    const second = champion(2, { class: "COSMIC", abilities: [
+      bleed, link("Shock", { type: "IMMUNITY" }), link("Poison", { type: "IMMUNITY" }),
+    ] });
+    const index = createRosterFilterIndex([owned(first, 6), owned(first, 7, 3, 1)], [first, second, champion(3)]);
+    const summarize = (filters: RosterFiltersState) => {
+      const { entries, counts } = filterRosterWithFacets(index, filters);
+      return { ids: entries.map(entry => entry.id), counts };
+    };
+    for (const [facet, values] of [
+      ["abilities", ["Fury", "Bleed", "Missing"]],
+      ["categories", ["Attack", "Damage", "Missing"]],
+      ["immunities", ["Shock", "Poison", "Missing"]],
+    ] as const) {
+      for (const value of values) for (const logic of ["AND", "OR"] as const) {
+        for (const scope of [{}, { stars: [5, 6] }, { showUnowned: false, tags: ["Hero"], ranks: [3] }]) {
+          const filters = { ...defaults, ...scope, abilityLogic: logic, categoryLogic: logic, immunityLogic: logic };
+          // Repeating a choice has the same semantics but exercises multi-selection matching.
+          expect(summarize({ ...filters, [facet]: [value] })).toEqual(summarize({ ...filters, [facet]: [value, value] }));
+        }
+      }
+    }
+  });
+
   it("counts repeated sources once per rarity on opening the roster", () => {
     const bleed = link("Bleed", { effectForm: "DEBUFF", effectDirection: "INFLICT" });
     const hero = champion(1, { abilities: [bleed, { ...bleed, id: 2 }, link("Poison", { type: "IMMUNITY" })] });
