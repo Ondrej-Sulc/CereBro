@@ -1,8 +1,5 @@
 import { PrismaClient } from '@prisma/client';
-import {
-  ChampionRecord,
-  matchGameChampionIdentity,
-} from './mcocGameStatsImportService';
+import { createGameChampionMatcher } from './mcocGameStatsImportService';
 
 export type GameTagEntry = {
   name: string;
@@ -138,6 +135,7 @@ export async function importMcocGameTags(
   });
   const dbGameIds = new Set(dbChampions.map(champion => champion.gameId).filter((id): id is string => !!id));
   const dedupedChampions = dedupeChampions(input.champions, dbGameIds);
+  const matchChampion = createGameChampionMatcher(dbChampions);
 
   let updated = 0;
   let genderTagged = 0;
@@ -147,14 +145,11 @@ export async function importMcocGameTags(
   const blocked: string[] = [];
 
   for (const champ of dedupedChampions.values()) {
-    const match = matchGameChampionIdentity(
-      {
-        gameId: champ.id || '',
-        gameFullName: champ.full_name,
-        gameShortName: '',
-      },
-      dbChampions as ChampionRecord[]
-    );
+    const match = matchChampion({
+      gameId: champ.id || '',
+      gameFullName: champ.full_name,
+      gameShortName: '',
+    });
     if (match.status === 'unmatched') {
       skipped.push(`${champ.id || champ.full_name}: ${champ.full_name}`);
       continue;

@@ -1,7 +1,7 @@
 import { PrismaClient } from '@prisma/client';
 import {
   ChampionRecord,
-  matchGameChampionIdentity,
+  createGameChampionMatcher,
 } from './mcocGameStatsImportService';
 
 export type SigPrestigeFile = {
@@ -103,20 +103,18 @@ function summarizeMatches(
   data: SigPrestigeFile,
   champions: ChampionRecord[]
 ) {
+  const matchChampion = createGameChampionMatcher(champions);
   const matched = new Map<string, ChampionRecord>();
   const unmatched: string[] = [];
   const ambiguous: string[] = [];
   const conflicts: string[] = [];
 
   for (const champion of data.champions) {
-    const result = matchGameChampionIdentity(
-      {
-        gameId: champion.gameId,
-        gameFullName: champion.gameId,
-        gameShortName: champion.gameId,
-      },
-      champions
-    );
+    const result = matchChampion({
+      gameId: champion.gameId,
+      gameFullName: champion.gameId,
+      gameShortName: champion.gameId,
+    });
 
     if (result.status === 'matched') {
       matched.set(champion.gameId, result.champion);
