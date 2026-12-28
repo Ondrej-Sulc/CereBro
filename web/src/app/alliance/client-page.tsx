@@ -3,6 +3,7 @@
 import { Player } from "@prisma/client";
 import { useEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { PlayerMasteriesLink } from "@/components/player-profile-ui";
 import Link from "next/link";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
@@ -55,6 +56,7 @@ import { DiscordConfigForm } from "@/components/alliance/discord-config-form";
 import type { UserPlayerWithAlliance } from "@/lib/auth-helpers";
 import { getActionErrorMessage } from "@/lib/action-errors";
 import { AllianceMemberSearch } from "./member-search";
+import { AllianceMasteries } from "./alliance-masteries";
 import { allianceSupportPath } from "@/lib/alliance-support-path";
 import { AllianceMemberList, AllianceMemberListSort, type MemberListSort } from "./member-list";
 import { AllianceDialogContent, allianceDialogTabClass, allianceDialogTabsClass } from "./alliance-dialog";
@@ -109,6 +111,7 @@ type PlayerWithRoster = Player & {
 };
 
 interface ClientPageProps {
+    initialView?: "board" | "list" | "masteries";
     members: PlayerWithRoster[];
     currentUser: UserPlayerWithAlliance;
     alliance: AllianceWithRequests;
@@ -151,7 +154,7 @@ function averagePrestige(players: PlayerWithRoster[]) {
     return scores.length ? Math.round(scores.reduce((sum, score) => sum + score, 0) / scores.length) : null;
 }
 
-export function AllianceManagementClient({ members: sourceMembers, currentUser, alliance }: ClientPageProps) {
+export function AllianceManagementClient({ members: sourceMembers, currentUser, alliance, initialView = "board" }: ClientPageProps) {
     const { toast } = useToast();
     const router = useRouter();
     const members = useMemo(() => sourceMembers.map(member =>
@@ -198,7 +201,7 @@ export function AllianceManagementClient({ members: sourceMembers, currentUser, 
         isValidPalette(alliance.playerColorPalette) ? alliance.playerColorPalette : DEFAULT_PALETTE_STYLE
     );
     const [sortBy, setSortBy] = useState<'name' | 'prestige'>('name');
-    const [memberView, setMemberView] = useState<"board" | "list">("board");
+    const [memberView, setMemberView] = useState(initialView);
     const [editBattlegroups, setEditBattlegroups] = useState(false);
     const [draggedMember, setDraggedMember] = useState<Pick<PlayerWithRoster, "id" | "ingameName" | "battlegroup"> | null>(null);
     const [dropGroup, setDropGroup] = useState<number | null>();
@@ -680,6 +683,7 @@ export function AllianceManagementClient({ members: sourceMembers, currentUser, 
                         </div>
                         <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs tabular-nums text-slate-400">
                             <span className="whitespace-nowrap">{player._count.roster.toLocaleString("en-US")} champs</span>
+                            <PlayerMasteriesLink viewer={currentUser} player={player} compact />
                             {canManageAlliance && freshness && (
                                 <span className={cn("inline-flex max-w-full items-center gap-1 text-[11px]", needsAttention ? "text-amber-300" : "text-slate-400")}>
                                     <FreshnessIcon className="h-3 w-3 shrink-0" aria-hidden="true" />
@@ -1171,19 +1175,23 @@ export function AllianceManagementClient({ members: sourceMembers, currentUser, 
             </header>
 
             <section aria-labelledby="alliance-battlegroups" className="space-y-4">
-                <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+                <div className="flex flex-col gap-3 xl:flex-row xl:flex-wrap xl:items-center xl:justify-between">
                     <div className="flex flex-wrap items-center justify-between gap-2.5 xl:shrink-0">
-                        <h2 id="alliance-battlegroups" className="scroll-mt-24 text-2xl font-bold tracking-tight text-white">{memberView === "board" ? "Battlegroups" : "Members"}</h2>
-                        <div role="group" aria-label="Member view" className="flex shrink-0 items-center gap-0.5 rounded-lg border border-slate-700/80 bg-slate-900/65 p-0.5">
-                            {([{ id: "board", label: "Board", icon: LayoutGrid }, { id: "list", label: "List", icon: List }] as const).map(({ id, label, icon: Icon }) => (
+                        <h2 id="alliance-battlegroups" className="scroll-mt-24 text-2xl font-bold tracking-tight text-white">{memberView === "board" ? "Battlegroups" : memberView === "masteries" ? "AW defense" : "Members"}</h2>
+                        <div role="group" aria-label="Member view" className="flex max-w-full items-center gap-0.5 rounded-lg border border-slate-700/80 bg-slate-900/65 p-0.5">
+                            {([{ id: "board", label: "Board", icon: LayoutGrid }, { id: "list", label: "List", icon: List }, { id: "masteries", label: "Masteries", icon: Shield }] as const).map(({ id, label, icon: Icon }) => (
                                 <Button key={id} type="button" size="sm" variant="ghost" aria-pressed={memberView === id} aria-controls="alliance-battlegroup-results" onClick={() => {
                                     setMemberView(id);
-                                    if (id === "list") {
+                                    const url = new URL(window.location.href);
+                                    if (id === "board") url.searchParams.delete("view");
+                                    else url.searchParams.set("view", id);
+                                    window.history.replaceState(null, "", url);
+                                    if (id !== "board") {
                                         setEditBattlegroups(false);
                                         clearDrag();
                                     }
                                 }} className={cn(
-                                    "h-[34px] gap-1.5 rounded-md px-2.5 focus-visible:ring-indigo-400 [&_svg]:size-3.5",
+                                    "h-9 gap-1.5 rounded-md px-2 text-xs focus-visible:ring-indigo-400 sm:px-2.5 sm:text-sm [&_svg]:size-3.5",
                                     memberView === id ? "bg-indigo-400/15 text-indigo-100 hover:bg-indigo-400/20" : "text-slate-400 hover:bg-slate-800 hover:text-white"
                                 )}>
                                     <Icon aria-hidden="true" /> {label}
@@ -1249,7 +1257,7 @@ export function AllianceManagementClient({ members: sourceMembers, currentUser, 
                                 setSelectedMemberId(member.id);
                             }}
                         />
-                        {memberView === "list" ? (
+                        {memberView === "masteries" ? null : memberView === "list" ? (
                             <AllianceMemberListSort value={activeListSort} onChange={setListSort} canSeeRosterUpdates={canManageAlliance} />
                         ) : (
                             <div role="group" aria-label="Sort members by" className="flex shrink-0 items-center gap-0.5 rounded-lg border border-slate-700/80 bg-slate-900/65 p-0.5">
@@ -1289,9 +1297,14 @@ export function AllianceManagementClient({ members: sourceMembers, currentUser, 
                             )}
                         </div>
                     )}
+                    {memberView === "masteries" && (
+                        <AllianceMasteries key={alliance.id} allianceId={alliance.id} viewerId={currentUser.id}
+                            members={filteredMembers} groupColors={groupColors} searching={!!searchQuery} />
+                    )}
                     {memberView === "list" && (!searchQuery || matchingMembers > 0) && (
                         <AllianceMemberList
                             members={listMembers}
+                            viewer={currentUser}
                             sort={activeListSort}
                             playerColors={playerColorMap}
                             groupColors={groupColors}

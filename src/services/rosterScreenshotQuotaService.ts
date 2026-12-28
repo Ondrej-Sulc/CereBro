@@ -112,6 +112,42 @@ export async function getAllianceSupportWindowMinor(
   return supportWindowMinor;
 }
 
+// A fixed cohort and deadline keep later one-time donations from renewing access.
+export const SCREENSHOT_SUPPORT_CUTOFF = new Date("2026-12-26T15:48:00+01:00");
+export const SCREENSHOT_GRACE_END = new Date("2027-03-27T00:00:00+01:00");
+
+export type PersonalScreenshotAccess =
+  | { kind: "subscription" }
+  | { kind: "grace"; expiresAt: string }
+  | { kind: "locked" };
+
+export async function getPersonalScreenshotAccess(
+  prisma: PrismaClient | Prisma.TransactionClient,
+  actor: Pick<RosterScreenshotQuotaActor, "playerId" | "botUserId" | "discordId">,
+  now = new Date(),
+): Promise<PersonalScreenshotAccess> {
+  const identity = supportActorWhere(actor);
+  if (!identity) return { kind: "locked" };
+  const personal = { ...identity, status: "succeeded" };
+  const subscription = await prisma.supportDonation.findFirst({
+    where: {
+      ...personal,
+      stripeSubscriptionId: { not: null },
+      stripeSubscriptionStatus: { in: ["active"] },
+    },
+    select: { id: true },
+  });
+  if (subscription) return { kind: "subscription" };
+  if (now < SCREENSHOT_GRACE_END) {
+    const supporter = await prisma.supportDonation.findFirst({
+      where: { ...personal, createdAt: { lt: SCREENSHOT_SUPPORT_CUTOFF } },
+      select: { id: true },
+    });
+    if (supporter) return { kind: "grace", expiresAt: SCREENSHOT_GRACE_END.toISOString() };
+  }
+  return { kind: "locked" };
+}
+
 export async function getRosterScreenshotQuota(
   actor: RosterScreenshotQuotaActor,
   requested: number,

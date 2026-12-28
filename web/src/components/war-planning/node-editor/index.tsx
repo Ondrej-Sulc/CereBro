@@ -8,6 +8,9 @@ import { Textarea } from "@/components/ui/textarea";
 import { PlayerCombobox } from "@/components/comboboxes/PlayerCombobox";
 import { AttemptEditor, DeathCounter } from "./attempt-editor";
 import { PrefightSelector } from "./prefight-selector";
+import { MasteryRequirements } from "./mastery-requirements";
+import { MasteryAdvice, MasteryBadge } from "../mastery-check";
+import { useWarMasteries } from "../mastery-context";
 import { HistoricalFightStat } from "@/app/planning/history-actions";
 import { Route, Skull, Star, StickyNote, TriangleAlert, UserRound, X } from "lucide-react";
 import { AttackPreferenceBadge } from "../attack-preference-badge";
@@ -99,6 +102,10 @@ function FightEditor({
     })) || []
   );
   const [playerId, setPlayerId] = useState<string | undefined>(currentFight?.playerId || undefined);
+  const checkMasteries = useWarMasteries();
+  const [creatingRules, setCreatingRules] = useState(false);
+  if (creatingRules && (currentFight || error)) setCreatingRules(false);
+  const masteryRequirements = currentFight?.masteryRequirements ?? [];
   const [draft, setDraft] = useState<FightDraft | null>(null);
   const pendingSave = useRef<(() => void) | null>(null);
   
@@ -451,6 +458,8 @@ function FightEditor({
             <div className={styles.player}>
               <span>Player</span>
               <PlayerCombobox players={availablePlayers} value={playerId} onSelect={handlePlayerChange} label="Player"
+                playerIndicator={masteryRequirements.length ? id =>
+                  <MasteryBadge check={checkMasteries(id, { node: nodeId, battlegroup, masteryRequirements })} /> : undefined}
                 panel={{ title: "Choose player", icon: <UserRound size={17}/>, detail: attacker?.name }}
                 attackerId={attackerId} showAttackPreferenceMarker disabled={isReadOnly}
                 placeholder={isReadOnly ? "Unassigned" : "Select player"} className={styles.playerPicker}/>
@@ -464,6 +473,15 @@ function FightEditor({
         <PrefightSelector prefights={prefights} onChange={handlePrefightsChange}
           availableChampions={prefightChampionsList} allChampions={champions}
           players={prefightAvailablePlayers} disabled={isReadOnly} />
+
+        {creatingRules ? <p role="status">Saving mastery requirements…</p> :
+          <MasteryRequirements value={masteryRequirements} disabled={isReadOnly}
+            onChange={next => {
+              if (!currentFight) setCreatingRules(true);
+              triggerSave({ masteryRequirements: next });
+            }} />}
+        {playerId && masteryRequirements.length > 0 && <MasteryAdvice
+          check={checkMasteries(playerId, { node: nodeId, battlegroup, masteryRequirements })} />}
 
         <div className={styles.notes}>
           <label htmlFor="notes"><StickyNote size={16}/>Notes</label>

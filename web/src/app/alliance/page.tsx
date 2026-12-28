@@ -11,7 +11,7 @@ export const metadata: Metadata = {
   description: "View your alliance members, battlegroups, and roster coverage.",
 };
 
-export default async function AlliancePage() {
+export default async function AlliancePage({ searchParams }: { searchParams: Promise<{ view?: string | string[] }> }) {
     const player = await getUserPlayerWithAlliance();
     
     // Redirect if not logged in or not in an alliance
@@ -75,6 +75,7 @@ export default async function AlliancePage() {
 
     if (!alliance) return null;
 
+    const { view } = await searchParams;
     const supporterPlayerIds = await listSupporterPlayerIds(members);
     const membersWithSupportStatus = members.map(({ roster, ...member }) => ({
         ...member,
@@ -85,6 +86,7 @@ export default async function AlliancePage() {
     return (
         <AllianceManagementClient 
             members={membersWithSupportStatus}
+            initialView={view === "masteries" || view === "list" ? view : "board"}
             currentUser={player}
             alliance={{ ...alliance, screenshotUnlock }}
         />

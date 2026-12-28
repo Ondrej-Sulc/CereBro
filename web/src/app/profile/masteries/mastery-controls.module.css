@@ -1,0 +1,44 @@
+.control, .primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 14px;
+  border-radius: 9px;
+  border: 1px solid #2b3a52;
+  background: #0e192c;
+  color: #dce5f4;
+  font-size: 14px;
+  font-weight: 560;
+  line-height: 1.25;
+  white-space: nowrap;
+  transition: background-color .15s, border-color .15s;
+}
+.control svg, .primary svg { flex: none; }
+.control svg { color: #afc0d8; }
+.control:is(:enabled, a, label):hover, .control[data-state=open] {
+  border-color: #475b78;
+  background: #16243c;
+}
+.control:focus-within { border-color: #99adcc; }
+.square { padding: 0; width: 44px; }
+.primary {
+  padding: 0 19px;
+  color: #07142a;
+  border-color: transparent;
+  background: #aabbff;
+  font-weight: 650;
+}
+.primary:enabled:hover { background: #c5d0ff; }
+.primary:disabled {
+  color: #94a6c1;
+  background: #16243a;
+  border-color: transparent;
+  cursor: default;
+}
+@media (max-width: 420px) {
+  .control, .primary { font-size: 13px; gap: 6px; }
+  .control:not(.square), .primary { padding-inline: 10px; }
+}

@@ -13,6 +13,7 @@ import { validateNodeAssignment } from "@cerebro/core/data/war-planning/path-log
 import { reportClientError } from "@/lib/observability/client";
 import { isTransientPollingError } from "@/lib/transient-client-errors";
 import { useHistoryFilters } from "./use-history-filters";
+import { readMasteryRequirements } from "@/lib/masteries/war";
 
 export type RightPanelState = 'closed' | 'tools' | 'editor' | 'roster' | 'stats';
 
@@ -113,6 +114,7 @@ export function useWarPlanning({
   const [loadingFights, setLoadingFights] = useState(true);
   const [fightsRefresh, setFightsRefresh] = useState(0);
   const refreshFights = useCallback(() => setFightsRefresh(value => value + 1), []);
+  const pollAfterCreate = useRef<(() => void) | null>(null);
   const [fightsError, setFightsError] = useState<string | null>(null);
   const [fightsLoadError, setFightsLoadError] = useState<{ warId: string; battlegroup: number; message: string } | null>(null);
   const [activeTactic, setActiveTactic] = useState<WarTacticWithTags | null>(null);
@@ -246,6 +248,7 @@ export function useWarPlanning({
 
     void fetchData(true);
     const poll = () => { if (!document.hidden) void fetchData(false); };
+    pollAfterCreate.current = poll;
     let pollInterval = setInterval(poll, 5000);
     const onVisibilityChange = () => {
       if (document.hidden) return;
@@ -256,6 +259,7 @@ export function useWarPlanning({
     document.addEventListener('visibilitychange', onVisibilityChange);
     return () => {
       active = false;
+      pollAfterCreate.current = null;
       document.removeEventListener('visibilitychange', onVisibilityChange);
       clearInterval(pollInterval);
     };
@@ -567,6 +571,9 @@ export function useWarPlanning({
       };
       const { notes, death, attackerId, defenderId, playerId, prefightUpdates } = updatedFight;
       if (notes !== undefined) patch.notes = notes;
+      if (updatedFight.masteryRequirements !== undefined) {
+        patch.masteryRequirements = readMasteryRequirements(updatedFight.masteryRequirements);
+      }
       if (death !== undefined) patch.death = death;
       if (attackerId !== undefined) {
         patch.attackerId = attackerId;
@@ -618,6 +625,8 @@ export function useWarPlanning({
     try {
       const result = await updateWarFight(updatedFight);
       succeeded = result?.success !== false;
+      // Retrieve the new ID and first rule before the next addition replaces the list.
+      if (succeeded && !fightToUpdate && updatedFight.masteryRequirements !== undefined) pollAfterCreate.current?.();
       if (!succeeded) setFightsError(result?.error || "Failed to save changes.");
     } catch (err: unknown) {
       reportClientError("war_planning_save_fight", err, {

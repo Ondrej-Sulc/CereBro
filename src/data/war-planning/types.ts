@@ -28,7 +28,14 @@ export type WarBanWithChampion = WarBan & {
   champion: { id: number; name: string; images: ChampionImages };
 };
 
-export interface FightWithNode extends WarFight {
+export type MasteryRequirement = {
+  id: string;
+  rank: number;
+  mode: "required" | "recommended" | "disabled";
+};
+
+export interface FightWithNode extends Omit<WarFight, "masteryRequirements"> {
+  masteryRequirements?: MasteryRequirement[];
   type: "attack"; // Discriminator
   attempts?: FightWithNode[];
   videoIds?: string[];

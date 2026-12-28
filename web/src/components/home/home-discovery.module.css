@@ -323,7 +323,7 @@ a.topicItem:hover { background: #162239; border-color: #7dd3fc80; }
   .heroActions a { width: 100%; }
   .heroAccount { font-size: 12px; }
   .heroAccount a, .heroAccount button { min-height: 44px; padding: 8px 4px; }
-  .heroNavigation { gap: 4px 12px; padding-top: 12px; }
+  .heroNavigation { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0 12px; padding-top: 12px; }
   .heroNavigation a { display: inline-flex; align-items: center; min-height: 44px; padding: 8px 4px; }
   .home .primaryLink, .home .secondaryLink, .home .textLink, .home .sampleLink { min-height: 44px; }
   .home .textLink, .home .sampleLink { padding-top: 8px; padding-bottom: 8px; }

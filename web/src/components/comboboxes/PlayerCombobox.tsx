@@ -33,6 +33,7 @@ interface PlayerComboboxProps {
   disabled?: boolean;
   showAttackReservationMarker?: boolean;
   showAttackPreferenceMarker?: boolean;
+  playerIndicator?: (id: string) => React.ReactNode;
 }
 
 function compareRosterEntries(
@@ -59,6 +60,7 @@ export const PlayerCombobox = React.memo(function PlayerCombobox({
   disabled,
   showAttackReservationMarker = false,
   showAttackPreferenceMarker = false,
+  playerIndicator,
 }: PlayerComboboxProps) {
   const [open, setOpen] = React.useState(false);
   const [search, setSearch] = React.useState("");
@@ -169,6 +171,7 @@ export const PlayerCombobox = React.memo(function PlayerCombobox({
               const rank = attackerId == null ? undefined
                 : p.roster?.filter(r => r.championId === attackerId).sort(compareRosterEntries)[0];
               const markers = <>
+                {playerIndicator?.(p.id)}
                 {showAttackReservationMarker && rank?.reservedForAttack && (
                   <span className="text-xs text-amber-400 ml-1" aria-label="Reserved for attack">⚔️</span>
                 )}

@@ -5,6 +5,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { updatePlayerRole } from "../actions/alliance";
 import { AllianceManagementClient } from "./client-page";
+import { AlliancePublicClient } from "./[id]/client-page";
 
 vi.mock("../actions/alliance", () => ({ updatePlayerRole: vi.fn(async () => ({ success: true })) }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh() {} }) }));
@@ -14,7 +15,7 @@ type Props = ComponentProps<typeof AllianceManagementClient>;
 
 function fixture(groups: Array<number | null>, isOfficer = true) {
     return {
-        currentUser: { id: "viewer", isOfficer, isBotAdmin: false },
+        currentUser: { id: "viewer", allianceId: "alliance", isOfficer, isBotAdmin: false },
         alliance: {
             id: "alliance",
             name: "Test alliance",
@@ -23,6 +24,7 @@ function fixture(groups: Array<number | null>, isOfficer = true) {
         },
         members: groups.map((battlegroup, index) => ({
             id: "member-" + index,
+            allianceId: "alliance",
             ingameName: ["Solomon", "Orion", "Nova", "Artemis"][index],
             battlegroup,
             championPrestige: 30000,
@@ -47,6 +49,8 @@ beforeEach(() => {
 afterEach(async () => {
     await act(async () => root.unmount());
     host.remove();
+    window.history.replaceState(null, "", "/alliance");
+    localStorage.clear();
     vi.unstubAllGlobals();
 });
 
@@ -147,6 +151,118 @@ it("handles full, empty, and newly populated battlegroups", async () => {
     expect(host.querySelector('[data-battlegroup-filter="unassigned"]')).toBeNull();
 });
 
+async function switchToList() {
+    const memberView = host.querySelector('[aria-label="Member view"]')!;
+    const list = [...memberView.querySelectorAll("button")].find(button => button.textContent?.trim() === "List")!;
+    await act(async () => list.click());
+}
+
+const defenseSetups = [
+    { playerId: "member-0", ranks: { strength: 2, "greater-strength": 1, "mystic-dispersion": 5, willpower: 0 }, updatedAt: "2020-01-01T00:00:00Z" },
+    { playerId: "member-1", ranks: { willpower: 3, limber: 1 }, updatedAt: new Date().toISOString() },
+];
+
+function defenseResponse(allianceId = "alliance") {
+    return { ok: true, json: async () => ({ allianceId, setups: defenseSetups }) };
+}
+
+async function clickLabel(label: string, container: ParentNode = host) {
+    const button = [...container.querySelectorAll("button")].find(el => el.textContent?.trim() === label);
+    expect(button, label).toBeDefined();
+    await act(async () => button!.click());
+}
+
+it("loads AW setups only on demand and keeps member and battlegroup filtering local", async () => {
+    const request = vi.fn().mockResolvedValue(defenseResponse());
+    vi.stubGlobal("fetch", request);
+    const props = fixture([1, 2, null], false);
+    props.currentUser.id = "member-1";
+    await act(async () => root.render(<AllianceManagementClient {...props} />));
+    expect(request).not.toHaveBeenCalled();
+    await clickLabel("Masteries", host.querySelector('[aria-label="Member view"]')!);
+    expect(location.search).toBe("?view=masteries");
+    expect(request).toHaveBeenCalledWith("/api/alliance/masteries", expect.objectContaining({ cache: "no-store" }));
+    expect(results().textContent).toContain("2 of 3");
+    expect(results().textContent).toContain("1 saved 30+ days ago");
+    expect(results().textContent).toContain("No AW setup");
+    expect(results().querySelector('a[aria-label="View masteries for Orion"]')?.getAttribute("href")).toBe("/profile/masteries");
+    const solomon = results().querySelector('a[href="/player/member-0/masteries"]')!.closest("tr")!;
+    expect([...solomon.querySelectorAll("td")].map(td => td.textContent)).toEqual(["3", "0", "5", "5/5", "0/3"]);
+    await clickLabel("Mystic Dispersion", results());
+    expect(results().querySelector("tbody tr")).toBe(solomon);
+    await clickLabel("Willpower", results());
+    expect(results().querySelector("tbody tr")?.textContent).toContain("Orion");
+    await click('[data-battlegroup-filter="2"]');
+    expect(results().textContent).toContain("1 of 1");
+    expect(results().textContent).not.toContain("Solomon");
+    await click('[data-battlegroup-filter="unassigned"]');
+    expect(results().textContent).toContain("0 of 1");
+    expect(results().textContent).toContain("Nova");
+    await click('[data-battlegroup-filter="all"]');
+    const input = host.querySelector<HTMLInputElement>('[aria-label="Find a member"]')!;
+    await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "Solo");
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(results().querySelectorAll("tbody tr")).toHaveLength(1);
+    expect(results().textContent).toContain("Solomon");
+    expect(request).toHaveBeenCalledTimes(1);
+});
+
+it("applies column choices and remembers them across visits without storing ranks", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(defenseResponse()));
+    const props = fixture([1, 2]);
+    await act(async () => root.render(<AllianceManagementClient {...props} initialView="masteries" />));
+    await clickLabel("Columns");
+    const dialog = document.querySelector('[role="dialog"]')!;
+    await clickLabel("Willpower", dialog);
+    await clickLabel("Limber", dialog);
+    await clickLabel("Apply", dialog);
+    expect(results().querySelector("thead")?.textContent).toContain("Limber");
+    expect(results().querySelector("thead")?.textContent).not.toContain("Willpower");
+    expect(localStorage.getItem("cerebro.alliance.masteryColumns")).toBe('["mystic-dispersion","limber"]');
+    await switchToList();
+    await clickLabel("Masteries", host.querySelector('[aria-label="Member view"]')!);
+    expect(results().querySelector("thead")?.textContent).toContain("Limber");
+    expect(results().textContent).toContain("1/5");
+});
+
+it("rejects a response for a changed alliance and offers retry instead of displaying empty ranks", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(defenseResponse("other")).mockResolvedValueOnce(defenseResponse()));
+    await act(async () => root.render(<AllianceManagementClient {...fixture([1])} initialView="masteries" />));
+    expect(results().querySelector("table")).toBeNull();
+    await clickLabel("Try again");
+    expect(results().textContent).toContain("5/5");
+});
+
+it.each(["management", "public"])("links ordinary members to their own and teammates' masteries on the %s board and list", async page => {
+    const props = fixture([1, 2, null], false);
+    props.currentUser.id = "member-1";
+    const alliance = { ...props.alliance, players: props.members.map(player => ({ ...player, isSupporter: false })) };
+    await act(async () => root.render(page === "management"
+        ? <AllianceManagementClient {...props} />
+        : <AlliancePublicClient alliance={alliance} currentUser={props.currentUser} />));
+
+    const expectLinks = () => {
+        expect(host.querySelector('a[aria-label="View masteries for Solomon"]')?.getAttribute("href")).toBe("/player/member-0/masteries");
+        expect(host.querySelector('a[aria-label="View masteries for Orion"]')?.getAttribute("href")).toBe("/profile/masteries");
+        expect(host.querySelector('a[aria-label="View masteries for Nova"]')?.getAttribute("href")).toBe("/player/member-2/masteries");
+        expect(host.querySelector("a a")).toBeNull();
+    };
+    expectLinks();
+    await switchToList();
+    expectLinks();
+});
+
+it("hides masteries on another alliance's board and list", async () => {
+    const { alliance, members } = fixture([1]);
+    const players = members.map(player => ({ ...player, isSupporter: false }));
+    await act(async () => root.render(<AlliancePublicClient alliance={{ ...alliance, players }} currentUser={{ id: "viewer", allianceId: "other" }} />));
+    expect(host.querySelector('a[href$="/masteries"]')).toBeNull();
+    await switchToList();
+    expect(host.querySelector('a[href$="/masteries"]')).toBeNull();
+});
+
 it("links member avatars and names to the same profile in board and list views", async () => {
     await render([1, 2]);
     const expectProfileLinks = () => {
@@ -157,9 +273,7 @@ it("links member avatars and names to the same profile in board and list views",
     };
     expectProfileLinks();
 
-    const memberView = host.querySelector('[aria-label="Member view"]')!;
-    const list = [...memberView.querySelectorAll("button")].find(button => button.textContent?.trim() === "List")!;
-    await act(async () => list.click());
+    await switchToList();
     expect(results().querySelector("table")).not.toBeNull();
     expectProfileLinks();
 });

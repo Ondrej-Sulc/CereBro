@@ -275,6 +275,19 @@ export default function SupportPageClient({
                 </div>
               </div>
               <div className="flex items-start gap-3 rounded-xl border border-slate-800 bg-slate-950/40 p-4">
+                <ImageUp aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 text-indigo-400" />
+                <div>
+                  <p className="text-white font-medium">Masteries screenshot imports</p>
+                  <p className="text-sm text-slate-400">
+                    Importing screenshots requires an <strong className="font-semibold text-slate-200">active personal monthly subscription</strong> at any tier.
+                    New one-time donations do not unlock imports.
+                  </p>
+                  <p className="mt-1 text-sm text-slate-400">
+                    You can still edit and save your mastery setups manually for free.
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-start gap-3 rounded-xl border border-slate-800 bg-slate-950/40 p-4">
                 <Sparkles className="w-5 h-5 text-indigo-400 mt-0.5" />
                 <div>
                   <p className="text-white font-medium">Feature updates</p>
@@ -598,7 +611,9 @@ export default function SupportPageClient({
                     <div>
                       <p className="font-bold text-amber-300 mb-1">Not signed in</p>
                       <p className="text-amber-200/80 leading-relaxed mb-3">
-                        To receive the <strong>Supporter role</strong> on our Discord server, please sign in before donating. You can still donate without signing in.
+                        Sign in before checkout to get the <strong>Supporter role</strong> on Discord
+                        {mode === "subscription" && " and unlock Masteries screenshot imports"}.
+                        You can still donate without signing in.
                       </p>
                       <form action={signInAction}>
                         <button

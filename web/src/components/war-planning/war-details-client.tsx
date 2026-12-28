@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 import { PlayerWithRoster, SeasonBanWithChampion, WarBanWithChampion } from "@cerebro/core/data/war-planning/types";
 import type { ActiveDefensePlan } from "@cerebro/core/data/war-planning/types";
 import { useWarPlanning } from "./hooks/use-war-planning";
+import { WarMasteriesProvider } from "./mastery-context";
 import { MapToolbar } from "./details/map-toolbar";
 import { WarHeader } from "./details/war-header";
 import { PublishMyWarDialog, type PublishTarget } from "./details/publish-my-war-dialog";
@@ -315,6 +316,7 @@ export default function WarDetailsClient(props: WarDetailsClientProps) {
   const selectedPlayer = props.players.find(p => p.id === selectedPlayerId) || null;
 
   return (
+    <WarMasteriesProvider warId={props.warId} battlegroup={currentBattlegroup} fights={currentFights}>
     <PlayerColorProvider players={props.players} paletteStyle={props.paletteStyle}>
       <div className={cn(
           "war-planner flex w-full flex-col overflow-hidden bg-slate-950",
@@ -530,5 +532,6 @@ export default function WarDetailsClient(props: WarDetailsClientProps) {
         </div>
       </div>
     </PlayerColorProvider>
+    </WarMasteriesProvider>
   );
 }

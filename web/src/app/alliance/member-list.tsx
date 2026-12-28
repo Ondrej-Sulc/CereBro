@@ -4,6 +4,7 @@ import type { Player } from "@prisma/client";
 import Link from "next/link";
 import { AlertTriangle, ArrowDown, ArrowUp, ClipboardList, Crown, Heart } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { PlayerMasteriesLink } from "@/components/player-profile-ui";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
@@ -19,7 +20,7 @@ const sortOptions = {
 
 export type MemberListSort = keyof typeof sortOptions;
 
-type Member = Pick<Player, "id" | "ingameName" | "avatar" | "battlegroup" | "championPrestige" | "isOfficer"> & {
+type Member = Pick<Player, "id" | "allianceId" | "ingameName" | "avatar" | "battlegroup" | "championPrestige" | "isOfficer"> & {
     _count: { roster: number };
     isPlanner?: boolean;
     rosterLastUpdatedAt?: Date | string | null;
@@ -77,8 +78,9 @@ export function sortAllianceMembers<T extends Member>(members: readonly T[], sor
     });
 }
 
-export function AllianceMemberList({ members, sort, playerColors, groupColors, rosterFreshness, emptyMessage }: {
+export function AllianceMemberList({ members, viewer, sort, playerColors, groupColors, rosterFreshness, emptyMessage }: {
     members: Member[];
+    viewer: Pick<Player, "id" | "allianceId">;
     sort: MemberListSort;
     playerColors?: ReadonlyMap<string, string>;
     groupColors: ReadonlyMap<number | null, string>;
@@ -158,10 +160,13 @@ export function AllianceMemberList({ members, sort, playerColors, groupColors, r
                                                 {member.isPlanner && <ClipboardList role="img" aria-label="Planner" className="size-3 shrink-0 text-sky-300" />}
                                                 {member.isSupporter && <Heart role="img" aria-label="Supporter" className="size-3 shrink-0 text-amber-300" />}
                                             </div>
-                                            <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-slate-400 md:hidden">
-                                                {groupBadge}
-                                                <span className="whitespace-nowrap">{member._count.roster.toLocaleString("en-US")} champs</span>
-                                                {update}
+                                            <div className="flex flex-wrap items-center gap-x-2 text-xs text-slate-400">
+                                                <div className="contents md:hidden">
+                                                    {groupBadge}
+                                                    <span className="whitespace-nowrap">{member._count.roster.toLocaleString("en-US")} champs</span>
+                                                    {update}
+                                                </div>
+                                                <PlayerMasteriesLink viewer={viewer} player={member} compact />
                                             </div>
                                         </div>
                                     </div>

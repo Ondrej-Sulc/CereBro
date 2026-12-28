@@ -5,6 +5,8 @@ import { getActiveModifiers } from "@/lib/node-modifier-utils";
 import { canViewFightRecording, fightHasVisibleRecording, getFightRecordings } from "@cerebro/core/domain/war-recordings";
 import { prisma } from "@/lib/prisma";
 import { briefingSchema } from "@cerebro/core/domain/war-briefing";
+import { checkWarMasteries, readMasteryRequirements } from "@/lib/masteries/war";
+import { listMasteryPresets } from "@/lib/masteries/storage";
 
 type Viewer = Pick<Player, "id" | "allianceId" | "isBotAdmin">;
 const champion = { select: { id: true, name: true, class: true, images: true } } as const;
@@ -52,6 +54,7 @@ export async function getMyWar(viewer: Viewer, warId?: string) {
     return {
       id: f.id, battlegroup, season: plan.season, mapType: plan.mapType, warTier: plan.tier,
       node: f.node, nodeId: f.nodeId, route, attacker, notes: f.notes,
+      masteryRequirements: readMasteryRequirements(f.masteryRequirements),
       defender: f.defenderId ? byId.get(f.defenderId) ?? null : null,
       prefights: f.prefights.map(p => ({
         name: byId.get(p.championId)?.name ?? "Unknown", provider: p.playerId === playerId ? "You" : p.provider,
@@ -82,7 +85,7 @@ export async function getBriefingDetails(viewer: Viewer, war: MyWar) {
   const matchups = war.fights.flatMap(f => f.attacker && f.defender
     ? [{ id: f.id, nodeId: f.nodeId, attackerId: f.attacker.id, defenderId: f.defender.id }]
     : []);
-  const [roster, nodes, videos] = await Promise.all([
+  const [roster, nodes, videos, masteryCheck] = await Promise.all([
     war.team.length ? prisma.roster.findMany({
       where: { playerId: viewer.id, championId: { in: war.team.map(c => c.id) } },
       select: { championId: true, stars: true, rank: true, isAwakened: true, sigLevel: true, isAscended: true, ascensionLevel: true },
@@ -92,10 +95,14 @@ export async function getBriefingDetails(viewer: Viewer, war: MyWar) {
       select: { id: true, allocations: { include: { nodeModifier: true } } },
     }) : [],
     getMatchupVideos(viewer, war.tier, matchups),
+    war.fights.some(f => f.masteryRequirements?.length)
+      ? listMasteryPresets(viewer.id).then(setups => checkWarMasteries(war.fights, setups))
+        .catch(() => ({ status: "unavailable" as const }))
+      : undefined,
   ]);
   const allocations = new Map(nodes.map(n => [n.id, n.allocations]));
   const fights = war.fights.map(f => ({ ...f, modifiers: getActiveModifiers(allocations.get(f.nodeId) ?? [], f) }));
-  return { fights, roster, videos };
+  return { fights, roster, videos, masteryCheck };
 }
 
 export type MatchVideo = { id: string; attempt?: string; fightId?: string; season: number; warNumber: number | null; player: string | undefined };

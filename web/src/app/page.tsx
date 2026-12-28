@@ -7,6 +7,7 @@ import { signInAction } from "@/app/actions/auth";
 import { Faq } from "@/components/Faq";
 import { HomeDiscovery } from "@/components/home/HomeDiscovery";
 import { HomeGameTools } from "@/components/home/HomeGameTools";
+import { HomeMasteries } from "@/components/home/HomeMasteries";
 import { HomeOnboarding, HomeOperations, HomeWarVisual } from "@/components/home/HomeOperations";
 import styles from "@/components/home/home-discovery.module.css";
 import PageBackground from "@/components/PageBackground";
@@ -20,7 +21,7 @@ import { MyWarHome } from "@/components/war-planning/my-war/summary";
 
 export const metadata: Metadata = {
   title: "Alliance War Planning, Discord Bot & MCOC Reference Tools - CereBro",
-  description: "Plan Alliance Wars and share assignments in Discord. Scout MCOC quest maps, look up effects and rewards, and explore champions, crystals and relics.",
+  description: "Plan Alliance Wars and share assignments in Discord. Compare MCOC mastery setups, scout quest maps, look up effects and rewards, and explore champions, crystals and relics.",
 };
 
 const getHomeHeroStats = unstable_cache(
@@ -74,7 +75,10 @@ export default async function Home() {
                 {!isSignedIn ? <form action={signInAction}><button type="submit"><LogIn aria-hidden="true" /> Sign in with Discord</button></form> : <Link href="/champions?view=personal">Open your roster <ChevronRight aria-hidden="true" /></Link>}
               </div>
               <nav aria-label="On this page" className={styles.heroNavigation}>
-                <Link href="#game-tools">Quests &amp; effects</Link><Link href="#web-platform">Alliance tools</Link><Link href="#setup">Get started</Link>
+                <Link href="#game-tools">Quests &amp; effects</Link>
+                <Link href="#masteries">Masteries</Link>
+                <Link href="#web-platform">Alliance tools</Link>
+                <Link href="#setup">Get started</Link>
               </nav>
             </div>
             <HomeWarVisual />
@@ -91,6 +95,7 @@ export default async function Home() {
 
         <HomeDiscovery featuredChampions={featuredChampions} featuredRelics={featuredRelics} />
         <HomeGameTools />
+        <HomeMasteries />
         <HomeOperations />
         <HomeOnboarding />
 

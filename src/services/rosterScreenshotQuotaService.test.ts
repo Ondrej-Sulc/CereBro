@@ -3,6 +3,7 @@ import {
   ALLIANCE_UNLOCK_THRESHOLD_MINOR,
   FREE_SCREENSHOT_MONTHLY_LIMIT,
   PERSONAL_LIFETIME_UNLOCK_THRESHOLD_MINOR,
+  getPersonalScreenshotAccess,
   getRosterScreenshotQuota,
 } from "./rosterScreenshotQuotaService.js";
 
@@ -141,6 +142,55 @@ const now = new Date(2026, 4, 13, 12);
 const currentMonth = new Date(2026, 4, 5, 12);
 const previousMonth = new Date(2026, 3, 25, 12);
 const actor = { playerId: "player-1", botUserId: "bot-1", discordId: "discord-1", allianceId: "alliance-1" };
+
+describe("mastery screenshot access", () => {
+  const during = new Date("2027-01-02T10:00:00Z");
+  const expiry = new Date("2027-03-26T23:00:00Z");
+  const previous = {
+    id: "previous", amountMinor: 100, status: "succeeded", discordId: actor.discordId,
+    createdAt: new Date("2026-12-26T14:47:59.999Z"),
+  };
+  const recent = { ...previous, id: "recent", amountMinor: 1000, createdAt: new Date("2026-12-26T14:48:00Z") };
+  const subscription = { ...recent, stripeSubscriptionId: "sub", stripeSubscriptionStatus: "active" };
+
+  it("includes even a small prior contribution until the fixed deadline, regardless of later donations", async () => {
+    const prisma = createPrismaFake({ donations: [previous, recent] });
+    expect(await getPersonalScreenshotAccess(prisma, actor, new Date(+expiry - 1)))
+      .toEqual({ kind: "grace", expiresAt: expiry.toISOString() });
+    expect(await getPersonalScreenshotAccess(prisma, actor, expiry)).toEqual({ kind: "locked" });
+    expect(await getPersonalScreenshotAccess(createPrismaFake({ donations: [recent] }), actor, during))
+      .toEqual({ kind: "locked" });
+  });
+
+  it("prioritizes an active paid subscription across linked profiles and keeps it after expiry", async () => {
+    const prisma = createPrismaFake({ donations: [previous, { ...subscription, discordId: null, botUserId: actor.botUserId }] });
+    for (const date of [during, expiry]) {
+      expect(await getPersonalScreenshotAccess(prisma, actor, date)).toEqual({ kind: "subscription" });
+    }
+  });
+
+  it.each(["past_due", "trialing", "canceled", "unpaid", null])("does not grant subscriber access for %s", async status => {
+    const donation = { ...subscription, stripeSubscriptionStatus: status };
+    expect(await getPersonalScreenshotAccess(createPrismaFake({ donations: [donation] }), actor, during))
+      .toEqual({ kind: "locked" });
+    const prior = createPrismaFake({ donations: [{ ...donation, createdAt: previous.createdAt }] });
+    expect((await getPersonalScreenshotAccess(prior, actor, during)).kind).toBe("grace");
+    expect((await getPersonalScreenshotAccess(prior, actor, expiry)).kind).toBe("locked");
+  });
+
+  it("rejects unlinked, failed and incomplete payments and ignores alliance access", async () => {
+    const prisma = createPrismaFake({
+      donations: [
+        { ...previous, status: "failed" }, { ...subscription, status: "pending" },
+        { ...subscription, stripeSubscriptionId: null },
+        { ...subscription, discordId: "other", playerId: "ally" },
+      ],
+      playerAlliance: { ally: actor.allianceId },
+    });
+    expect(await getPersonalScreenshotAccess(prisma, actor, during)).toEqual({ kind: "locked" });
+    expect(await getPersonalScreenshotAccess(prisma, {}, during)).toEqual({ kind: "locked" });
+  });
+});
 
 describe("roster screenshot quota", () => {
   const failure = {

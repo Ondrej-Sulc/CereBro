@@ -36,4 +36,31 @@ describe("My War snapshots", () => {
     expect(plans.get("a")?.fights[0].notes).toBe("Wait for the link");
     expect(publicationState(new Map(), published)).toBe("Unpublished changes");
   });
+
+  it("preserves old snapshots and publication status when a fight has no mastery rules", () => {
+    const old = buildBriefings(war, 1);
+    const published = [...old].map(([playerId, s]) => ({ playerId, fingerprint: fingerprint(s) }));
+    expect(briefingSchema.parse(old.get("a")).fights[0]).not.toHaveProperty("masteryRequirements");
+    for (const masteryRequirements of [null, []]) {
+      const current = buildBriefings({ ...war, fights: [{ ...assignment, masteryRequirements }] }, 1);
+      expect(publicationState(current, published)).toBe("Published");
+    }
+  });
+
+  it("freezes mastery rules for the attacker and detects changes without affecting prefight providers", () => {
+    const rules = [
+      { id: "deep-wounds", rank: 5, mode: "required" },
+      { id: "recoil", rank: 0, mode: "disabled" },
+      { id: "willpower", rank: 1, mode: "recommended" },
+    ];
+    const source = { ...war, fights: [{ ...assignment, masteryRequirements: rules }] };
+    const plans = buildBriefings(source, 1);
+    const published = [...plans].map(([playerId, s]) => ({ playerId, fingerprint: fingerprint(s) }));
+    expect(briefingSchema.parse(plans.get("a")).fights[0].masteryRequirements).toEqual(rules);
+    expect(plans.get("b")).toEqual(buildBriefings(war, 1).get("b"));
+    rules[0].rank = 4;
+    expect(plans.get("a")?.fights[0].masteryRequirements?.[0].rank).toBe(5);
+    expect(publicationState(buildBriefings(source, 1), published)).toBe("Unpublished changes");
+    expect(publicationState(buildBriefings(war, 1), published)).toBe("Unpublished changes");
+  });
 });

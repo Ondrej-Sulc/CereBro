@@ -2,7 +2,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { JSDOM } from "jsdom";
 import { beforeEach, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ profile: vi.fn(), plan: vi.fn(), history: vi.fn(), roster: vi.fn(), nodes: vi.fn() }));
+const mocks = vi.hoisted(() => ({ profile: vi.fn(), plan: vi.fn(), history: vi.fn(), roster: vi.fn(), nodes: vi.fn(), presets: vi.fn() }));
+vi.mock("@/lib/masteries/storage", () => ({ listMasteryPresets: mocks.presets }));
 vi.mock("@/lib/auth-helpers", () => ({ getUserPlayerWithAlliance: mocks.profile }));
 vi.mock("@/lib/prisma", () => ({ prisma: {
   war: { findFirst: mocks.plan }, warFight: { findMany: mocks.history },
@@ -43,6 +44,32 @@ beforeEach(() => {
   mocks.history.mockResolvedValue([]);
   mocks.roster.mockResolvedValue([]);
   mocks.nodes.mockResolvedValue([]);
+});
+
+it("checks only published rules against the viewer's latest saved setups", async () => {
+  await render();
+  expect(mocks.presets).not.toHaveBeenCalled();
+  mocks.plan.mockResolvedValue({ ...plan, briefings: [{ ...published, snapshot: { ...snapshot, fights: [
+    { ...fight, masteryRequirements: [{ id: "recoil", rank: 0, mode: "disabled" }] },
+    { ...fight, id: "second", node: 50, masteryRequirements: [{ id: "deep-wounds", rank: 5, mode: "required" }] },
+  ] } }] });
+  const ranks = { strength: 9, "greater-strength": 6, despair: 1, "deep-wounds": 5, "glass-cannon": 1, recoil: 0 };
+  const invalid = { slot: 1, name: "Unfinished", ranks: { ...ranks, despair: 0 } };
+  mocks.presets.mockResolvedValue([invalid]);
+  const unfinished = await render();
+  expect(unfinished.body.textContent).toContain("Despair");
+  expect(unfinished.querySelector('[data-tone="match"]')).toBeNull();
+  expect(unfinished.body.textContent).toContain("Deep Wounds R5");
+  mocks.presets.mockResolvedValue([invalid, { slot: 2, name: "Normal", ranks }]);
+  const page = await render();
+  expect(mocks.presets).toHaveBeenCalledWith("p");
+  expect(page.body.textContent).toContain("Setup 2 · Normal");
+  expect(page.querySelector("#fight-first")?.textContent).toContain("Recoil off");
+  expect(page.querySelector("#fight-second")?.textContent).toContain("Deep Wounds R5");
+  mocks.presets.mockResolvedValue([{ slot: 2, name: "Normal", ranks: { ...ranks, recoil: 1 } }]);
+  expect((await render()).body.textContent).toContain("Node 4 · Recoil off · Saved R1");
+  mocks.presets.mockRejectedValueOnce(new Error("offline"));
+  expect((await render()).body.textContent).toContain("Couldn’t load saved setups");
 });
 
 it("requires sign-in and never uses an administrator bypass for a personal briefing", async () => {

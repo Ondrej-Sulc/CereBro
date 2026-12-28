@@ -472,6 +472,18 @@ describe("war planning fight availability", () => {
     expect(current.currentFights[0]).toMatchObject({ death: original.death, notes: "Use SP2" });
   });
 
+  it("shows new mastery rules immediately and restores them on a failed clear", async () => {
+    await render();
+    const original = fight("bg1", 1);
+    await settle(requests[0], [original]);
+    const masteryRequirements = [{ id: "recoil", rank: 0, mode: "disabled" }];
+    await act(async () => current.handleSaveFight({ id: original.id, masteryRequirements }));
+    expect(current.currentFights[0].masteryRequirements).toEqual(masteryRequirements);
+    vi.mocked(props.updateWarFight).mockResolvedValueOnce({ success: false });
+    await act(async () => current.handleSaveFight({ id: original.id, masteryRequirements: [] }));
+    expect(current.currentFights[0].masteryRequirements).toEqual(masteryRequirements);
+  });
+
   it("only creates on a confirmed empty node and uses the database node ID", async () => {
     await render();
     const edit = { warId: "war-1", battlegroup: 1, nodeId: 4, notes: "Use SP2" };
@@ -480,6 +492,16 @@ describe("war planning fight availability", () => {
     await settle(requests[0]);
     await act(async () => current.handleSaveFight(edit));
     expect(props.updateWarFight).toHaveBeenCalledExactlyOnceWith({ ...edit, nodeId: 104 });
+  });
+
+  it("requests a fresh fight ID immediately when adding the first rule on an empty node", async () => {
+    await render();
+    await settle(requests[0]);
+    const masteryRequirements = [{ id: "recoil", mode: "disabled" as const, rank: 0 }];
+    await act(async () => current.handleSaveFight({ warId: "war-1", battlegroup: 1, nodeId: 4, masteryRequirements }));
+    expect(requests).toHaveLength(2);
+    await settle(requests[1], [{ ...fight("created", 1), masteryRequirements }]);
+    expect(current.currentFights[0]).toMatchObject({ id: "created", masteryRequirements });
   });
 
   it("resolves an ID-less edit to the loaded fight instead of creating a duplicate", async () => {

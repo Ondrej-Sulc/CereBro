@@ -7,6 +7,8 @@ import { bestRosterEntry, type BriefingChampion, type briefingTeam, type RosterI
 import type { MatchVideo } from "@/lib/data/my-war";
 import { warVideoHref } from "@/lib/war-video-time";
 import { Portrait } from "./summary";
+import type { MasteryCheck, MasteryRequirement } from "@/lib/masteries/war";
+import { MasteryAdvice, FightMasteries } from "../mastery-check";
 import styles from "./briefing.module.css";
 
 type Fight = {
@@ -17,12 +19,14 @@ type Fight = {
   attacker: BriefingChampion | null;
   defender: BriefingChampion | null;
   notes: string | null;
+  masteryRequirements?: MasteryRequirement[];
   modifiers: NodeModifier[];
   prefights: { name: string; provider: string | null }[];
 };
 
 type BriefingProps = {
   fights: Fight[];
+  masteryCheck?: MasteryCheck;
   team: ReturnType<typeof briefingTeam>;
   roster: RosterInfo[];
   conflicts: { id: number }[];
@@ -145,7 +149,7 @@ export function FightMatchup({ attacker, defender, children, heading }: Pick<Fig
   );
 }
 
-function FightCard({ fight, videos, selectedId, planner }: Pick<BriefingProps, "videos" | "selectedId" | "planner"> & { fight: Fight }) {
+function FightCard({ fight, videos, selectedId, planner, masteryCheck }: Pick<BriefingProps, "videos" | "selectedId" | "planner" | "masteryCheck"> & { fight: Fight }) {
   const clips = typeof videos === "string" ? [] : videos.get(fight.id) ?? [];
   const selected = selectedId === fight.id;
   const modifiers = [...new Map(fight.modifiers.map(mod => [mod.id, mod])).values()];
@@ -171,6 +175,7 @@ function FightCard({ fight, videos, selectedId, planner }: Pick<BriefingProps, "
       {fight.prefights.map((p, index) => (
         <p key={index} className={styles.support}><Zap size={15} /><span>Prefight · <b>{p.name}</b> · {p.provider ?? "Unassigned"}</span></p>
       ))}
+      <FightMasteries rules={fight.masteryRequirements} check={masteryCheck} />
       {fight.notes && <div className={styles.note}><StickyNote size={15} aria-label="Planner note" /><p>{fight.notes}</p></div>}
       {clips.length > 0 && <VideoLinks clips={clips} />}
     </article>
@@ -190,6 +195,7 @@ export function WarBriefing(props: BriefingProps) {
     <div className={styles.layout}>
       <Team {...props} />
       <section className={styles.fights}>
+        <MasteryAdvice check={props.masteryCheck} personal={!planner} />
         <div className={styles.fightHeader}>
           <h2 className={styles.heading}><Swords size={18} />{planner ? "Attack assignments" : "My fights"} <span className={styles.count}>{fights.length}</span></h2>
           {!planner && fights.length > 1 && (
@@ -208,7 +214,7 @@ export function WarBriefing(props: BriefingProps) {
         {Array.from(routes, ([label, group]) => (
           <section key={label} className={styles.route}>
             <h3><Route size={15} aria-hidden="true" />{label}</h3>
-            {group.map(f => <FightCard key={f.id} fight={f} videos={videos} planner={planner} selectedId={selectedId} />)}
+            {group.map(f => <FightCard key={f.id} fight={f} videos={videos} planner={planner} selectedId={selectedId} masteryCheck={props.masteryCheck} />)}
           </section>
         ))}
       </section>
