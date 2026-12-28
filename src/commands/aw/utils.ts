@@ -3,7 +3,7 @@ import { getChampionByName } from "../../services/championService";
 import { getApplicationEmojiMarkupByName } from "../../services/applicationEmojiService";
 import { MergedAssignment } from "./types";
 import { Client } from "discord.js";
-import { createEmojiResolver } from "../../utils/emojiResolver";
+import { createEmojiLookup, createMarkupResolver } from "../../utils/emojiResolver";
 
 export const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -12,34 +12,29 @@ export const getEmoji = async (championName: string, client?: Client): Promise<s
   return resolveChampionEmoji(await getChampionByName(championName), client);
 };
 
+type ChampionEmoji = Pick<Champion, "discordEmoji"> | null;
+
+export function createChampionEmojiResolver(client: Client) {
+  const lookup = createEmojiLookup(client);
+  return (champion: ChampionEmoji): string => {
+    if (!champion?.discordEmoji) return "";
+
+    // Each champion historically had its own markup cache, including misses.
+    const resolveMarkup = createMarkupResolver();
+    const emoji = resolveMarkup(champion.discordEmoji, lookup);
+    return emoji.startsWith("<") ? emoji : lookup(emoji) ?? emoji;
+  };
+}
+
 export const resolveChampionEmoji = (
-  champion: Pick<Champion, "discordEmoji"> | null,
+  champion: ChampionEmoji,
   client?: Client
 ): string => {
   if (!champion?.discordEmoji) return "";
+  if (client) return createChampionEmojiResolver(client)(champion);
 
-  let emoji = champion.discordEmoji;
-
-  if (client) {
-      const resolver = createEmojiResolver(client);
-      // Fix markup IDs
-      emoji = resolver(emoji);
-      
-      // If it wasn't markup (e.g. just "Hercules"), try to find the emoji markup
-      if (!emoji.startsWith("<")) {
-          const appEmoji = getApplicationEmojiMarkupByName(emoji);
-          if (appEmoji) return appEmoji;
-          
-          const clientEmoji = client.emojis.cache.find(e => e.name === emoji);
-          if (clientEmoji) return clientEmoji.toString();
-      }
-      return emoji;
-  }
-
-  if (
-    emoji.startsWith("<") &&
-    emoji.endsWith(">")
-  ) {
+  const emoji = champion.discordEmoji;
+  if (emoji.startsWith("<") && emoji.endsWith(">")) {
     return emoji;
   }
   return getApplicationEmojiMarkupByName(emoji) || "";
