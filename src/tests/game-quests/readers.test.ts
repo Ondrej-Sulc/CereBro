@@ -14,7 +14,7 @@ vi.mock("../../data/game-quests/application-icons", () => { throw new Error("Une
 
 // All observed champions currently have a public placement. Also exercise an archived-only ID.
 vi.mock("../../data/game-quests/encounters.json", async importOriginal => {
-  const { default: rows } = await importOriginal<typeof import("../../data/game-quests/encounters.json")>();
+  const { default: rows } = await importOriginal<{ default: typeof encounters }>();
   return { default: [...rows, { ...rows[0], questId: "daily_supply_run3_1_1", gameId: "archived_only" }] };
 });
 
