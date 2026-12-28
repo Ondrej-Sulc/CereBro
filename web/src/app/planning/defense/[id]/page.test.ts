@@ -13,7 +13,7 @@ vi.mock("@/lib/auth-helpers", () => boundary);
 vi.mock("@/auth", () => ({ auth: vi.fn() }));
 vi.mock("@/lib/alliance-permissions", () => import("../../../../lib/alliance-permissions"));
 vi.mock("@/lib/cache", () => import("../../../../lib/cache"));
-vi.mock("@/lib/data/champions", () => ({ getCachedChampions: async () => [] }));
+vi.mock("@/lib/data/champions", () => ({ getWarPlannerChampions: async () => [] }));
 vi.mock("../../defense-actions", () => ({ updateDefensePlacement: vi.fn() }));
 vi.mock("@/components/FormPageBackground", () => ({ default: () => null }));
 vi.mock("@/components/war-planning/defense-details-client", () => ({

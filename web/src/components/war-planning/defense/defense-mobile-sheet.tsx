@@ -2,7 +2,7 @@ import { useEffect, useState, useRef, useCallback } from "react";
 import { motion, AnimatePresence, useAnimation, useMotionValue } from "framer-motion";
 import { RightPanelState } from "../hooks/use-war-planning";
 import { WarDefensePlacement, WarMapType, Tag } from "@prisma/client";
-import { Champion } from "@/types/champion";
+import type { WarPlannerChampion } from "@/types/champion";
 import { PlayerWithRoster, PlacementWithNode } from "@cerebro/core/data/war-planning/types";
 import DefenseEditor from "../node-editor/defense-editor";
 import type { WarNodeWithAllocations } from "../node-editor/defense-editor";
@@ -17,7 +17,7 @@ interface DefenseMobileSheetProps {
   // Common Props
   planId: string;
   currentBattlegroup: number;
-  champions: (Champion & { tags?: { name: string }[] })[];
+  champions: WarPlannerChampion[];
   players: PlayerWithRoster[];
   isReadOnly?: boolean;
   // Editor Props

@@ -3,7 +3,7 @@
 import { useNodeNavigation } from "./use-node-navigation";
 import { useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef } from "react";
 import { WarFight, War } from "@prisma/client";
-import { Champion } from "@/types/champion";
+import type { WarPlannerChampion } from "@/types/champion";
 import { Textarea } from "@/components/ui/textarea";
 import { PlayerCombobox } from "@/components/comboboxes/PlayerCombobox";
 import { AttemptEditor, DeathCounter } from "./attempt-editor";
@@ -31,7 +31,7 @@ interface NodeEditorProps {
   onSave: (updatedFight: Partial<WarFight> & { 
       prefightUpdates?: { championId: number; playerId?: string | null }[] 
   }) => void;
-  champions: Champion[];
+  champions: WarPlannerChampion[];
   players: PlayerWithRoster[];
   onNavigate?: (direction: 'up' | 'down' | 'left' | 'right') => void;
   currentWar?: War;
@@ -269,7 +269,7 @@ function FightEditor({
         if (ex.playerId === playerId && ex.battlegroup === battlegroup) warTeamIds.add(ex.championId);
     });
 
-    type AttackerOption = Champion & { group: string; rankData?: RosterEntry; indicator?: React.ReactNode };
+    type AttackerOption = WarPlannerChampion & { group: string; rankData?: RosterEntry; indicator?: React.ReactNode };
     const warTeam: AttackerOption[] = [];
     const roster: AttackerOption[] = [];
     const others: AttackerOption[] = [];
@@ -308,9 +308,7 @@ function FightEditor({
 
   // 3. Optimized Prefight List
   const prefightChampionsList = useMemo(() => {
-    const champs = champions.filter((champ) =>
-      champ.abilities?.some((link) => link.ability.name === "Pre-Fight Ability")
-    );
+    const champs = champions.filter(champ => champ.hasPrefight);
     return champs.sort((a, b) => {
       const priorityNames = ["Magneto (House Of X)", "Odin"];
       const aPriority = priorityNames.indexOf(a.name);

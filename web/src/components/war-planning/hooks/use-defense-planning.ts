@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import { WarDefensePlacement, WarNode, WarNodeAllocation, NodeModifier, WarMapType } from "@prisma/client";
-import { Champion } from "@/types/champion";
+import type { WarPlannerChampion } from "@/types/champion";
 import { PlacementWithNode, PlayerWithRoster } from "@cerebro/core/data/war-planning/types";
 import { RightPanelState } from "./use-war-planning";
 import { warNodesData, warNodesDataBig } from "@cerebro/core/data/war-planning/nodes-data";
@@ -14,7 +14,7 @@ interface WarNodeWithAllocations extends WarNode {
 
 interface UseDefensePlanningProps {
   planId: string;
-  champions: (Champion & { tags?: { name: string }[] })[];
+  champions: WarPlannerChampion[];
   players: PlayerWithRoster[];
   updatePlacement: (updatedPlacement: Partial<WarDefensePlacement>) => Promise<void>;
   userBattlegroup?: number | null;

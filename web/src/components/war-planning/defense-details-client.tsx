@@ -4,7 +4,7 @@ import { getMissingDefenseNodeNumbers } from '@cerebro/core/domain/war-map';
 
 import { useState, useEffect, useCallback, useRef } from "react";
 import { WarDefensePlan, WarDefensePlacement, WarMapType, Tag } from "@prisma/client";
-import { Champion } from "@/types/champion";
+import type { WarPlannerChampion } from "@/types/champion";
 import { cn } from "@/lib/utils";
 import { PlayerWithRoster, PlacementWithNode } from "@cerebro/core/data/war-planning/types";
 import { useDefensePlanning } from "./hooks/use-defense-planning";
@@ -53,7 +53,7 @@ interface DefenseDetailsClientProps {
   plan: WarDefensePlan;
   planId: string;
   updatePlacement: (updatedPlacement: Partial<WarDefensePlacement>) => Promise<void>;
-  champions: (Champion & { tags?: { name: string }[] })[];
+  champions: WarPlannerChampion[];
   players: PlayerWithRoster[];
   availableTags: Tag[];
   isOfficer?: boolean;
