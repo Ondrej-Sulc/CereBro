@@ -5,6 +5,7 @@ import { requireBotAdmin } from "@/lib/auth-helpers";
 import { prisma } from "@/lib/prisma";
 import { orderQuestEncounterIdsByRoute } from "@/lib/quest-planning-route-progress";
 import { withActionContext } from "@/lib/with-request-context";
+import type { Prisma } from "@prisma/client";
 import { revalidatePath, revalidateTag } from "next/cache";
 
 export type QuestEncounterCreateInput = {
@@ -408,31 +409,63 @@ export const deleteQuestEncounter = withActionContext('deleteQuestEncounter', as
     return { success: true };
 });
 
+async function writeEncounterOrder(tx: Prisma.TransactionClient, questPlanId: string, encounterIds: string[]) {
+    const count = encounterIds.length;
+    if (!count) return;
+
+    // The unique (questPlanId, sequence) constraint is immediate. Reserve unused
+    // positions above the final range, including around gaps and omitted rows.
+    const occupied = await tx.questEncounter.findMany({
+        where: { questPlanId, sequence: { gt: count } },
+        select: { sequence: true },
+    });
+    const used = new Set(occupied.map(row => row.sequence));
+    const temporary: number[] = [];
+    for (let position = count + 1; temporary.length < count; position++) {
+        if (!used.has(position)) temporary.push(position);
+    }
+
+    const staged = await tx.$executeRaw`
+        UPDATE "QuestEncounter" AS e
+        SET sequence = target.position
+        FROM unnest(${encounterIds}::text[], ${temporary}::int[]) AS target(id, position)
+        WHERE e."questPlanId" = ${questPlanId} AND e.id = target.id
+    `;
+    if (staged !== count) throw new Error("One or more encounters not found.");
+
+    const updated = await tx.$executeRaw`
+        UPDATE "QuestEncounter" AS e
+        SET sequence = target.position
+        FROM unnest(${encounterIds}::text[]) WITH ORDINALITY AS target(id, position)
+        WHERE e."questPlanId" = ${questPlanId} AND e.id = target.id
+    `;
+    if (updated !== count) throw new Error("One or more encounters not found.");
+}
+
 export const reorderQuestEncounters = withActionContext('reorderQuestEncounters', async (questPlanId: string, encounterIds: string[]) => {
     await requireBotAdmin("MANAGE_QUESTS");
 
-    const existingEncounters = await prisma.questEncounter.findMany({
-        where: { id: { in: encounterIds } },
-        select: { id: true, questPlanId: true }
-    });
-
-    if (existingEncounters.length !== encounterIds.length) {
+    if (typeof questPlanId !== "string" || !Array.isArray(encounterIds) ||
+        encounterIds.some(id => typeof id !== "string")) {
         throw new Error("One or more encounters not found.");
     }
 
-    if (existingEncounters.some(e => e.questPlanId !== questPlanId)) {
-        throw new Error("One or more encounters do not belong to this quest plan.");
-    }
+    await prisma.$transaction(async tx => {
+        const existingEncounters = await tx.questEncounter.findMany({
+            where: { id: { in: encounterIds } },
+            select: { id: true, questPlanId: true }
+        });
 
-    const offset = encounterIds.length + 1000;
-    await prisma.$transaction([
-        ...encounterIds.map((id, index) =>
-            prisma.questEncounter.update({ where: { id }, data: { sequence: offset + index } })
-        ),
-        ...encounterIds.map((id, index) =>
-            prisma.questEncounter.update({ where: { id }, data: { sequence: index + 1 } })
-        ),
-    ]);
+        if (existingEncounters.length !== encounterIds.length) {
+            throw new Error("One or more encounters not found.");
+        }
+
+        if (existingEncounters.some(e => e.questPlanId !== questPlanId)) {
+            throw new Error("One or more encounters do not belong to this quest plan.");
+        }
+
+        await writeEncounterOrder(tx, questPlanId, encounterIds);
+    }, { isolationLevel: "RepeatableRead" });
 
     revalidatePath(`/admin/quests/${questPlanId}`);
     revalidatePath(`/planning/quests/${questPlanId}`);
@@ -442,56 +475,47 @@ export const reorderQuestEncounters = withActionContext('reorderQuestEncounters'
 });
 
 export async function sortQuestEncountersByRoute(questPlanId: string) {
-    const [sections, unassignedEncounters] = await Promise.all([
-        prisma.questRouteSection.findMany({
-            where: { questPlanId },
-            orderBy: { order: 'asc' },
-            include: {
-                paths: {
-                    orderBy: { order: 'asc' },
-                    include: {
-                        encounters: {
-                            select: { id: true, sequence: true },
-                            orderBy: { sequence: 'asc' }
+    if (typeof questPlanId !== "string") throw new Error("Invalid quest plan ID.");
+
+    return prisma.$transaction(async tx => {
+        const [sections, unassignedEncounters] = await Promise.all([
+            tx.questRouteSection.findMany({
+                where: { questPlanId },
+                orderBy: { order: 'asc' },
+                include: {
+                    paths: {
+                        orderBy: { order: 'asc' },
+                        include: {
+                            encounters: {
+                                select: { id: true, sequence: true },
+                                orderBy: { sequence: 'asc' }
+                            }
                         }
                     }
                 }
-            }
-        }),
-        prisma.questEncounter.findMany({
-            where: {
-                questPlanId,
-                routePathId: null
-            },
-            select: { id: true, sequence: true },
-            orderBy: { sequence: 'asc' }
-        })
-    ]);
+            }),
+            tx.questEncounter.findMany({
+                where: {
+                    questPlanId,
+                    routePathId: null
+                },
+                select: { id: true, sequence: true },
+                orderBy: { sequence: 'asc' }
+            })
+        ]);
 
-    if (sections.length === 0) {
-        throw new Error("This quest has no route sections to sort by.");
-    }
+        if (sections.length === 0) {
+            throw new Error("This quest has no route sections to sort by.");
+        }
 
-    const orderedEncounterIds = orderQuestEncounterIdsByRoute({
-        routeSections: sections,
-        unassignedEncounters,
-    });
+        const orderedEncounterIds = orderQuestEncounterIdsByRoute({
+            routeSections: sections,
+            unassignedEncounters,
+        });
 
-    if (orderedEncounterIds.length === 0) {
-        return 0;
-    }
-
-    const offset = orderedEncounterIds.length + 1000;
-    await prisma.$transaction([
-        ...orderedEncounterIds.map((id, index) =>
-            prisma.questEncounter.update({ where: { id }, data: { sequence: offset + index } })
-        ),
-        ...orderedEncounterIds.map((id, index) =>
-            prisma.questEncounter.update({ where: { id }, data: { sequence: index + 1 } })
-        ),
-    ]);
-
-    return orderedEncounterIds.length;
+        await writeEncounterOrder(tx, questPlanId, orderedEncounterIds);
+        return orderedEncounterIds.length;
+    }, { isolationLevel: "RepeatableRead" });
 }
 
 export const reorderQuestEncountersByRoute = withActionContext('reorderQuestEncountersByRoute', async (questPlanId: string) => {
