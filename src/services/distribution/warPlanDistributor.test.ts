@@ -111,7 +111,7 @@ const masteryRequirements = [
     { id: 'recoil', mode: 'disabled', rank: 0 },
     { id: 'assassin', mode: 'recommended', rank: 1 },
 ];
-const masteryText = '🔒 **Required** Deep Wounds 5/5\n  🚫 **Disabled** Recoil\n  💡 **Recommended** Assassin 1+';
+const masteryText = '- 🔒 **Required** · Deep Wounds 5/5\n  - 🚫 **Disabled** · Recoil\n  - 💡 **Recommended** · Assassin 1+';
 
 describe('war plan emojis', () => {
     const attackers = [
@@ -247,6 +247,18 @@ describe('My War delivery', () => {
         const text = await assignments(delivery);
         expect(text).toContain('**Baron Zemo**\n  ' + masteryText + '\n  > *Watch the timer*\n- Node 8');
         expect(text.split('- Node 8')[1]).not.toMatch(/Required|Disabled|Recommended|@everyone/);
+    });
+
+    it('starts a nested list after a prefight and keeps the note separate', async () => {
+        db.war.mockResolvedValue({ ...war, fights: [{ ...fight,
+            prefightChampions: [{ champion: fight.attacker, championId: fight.attacker.id, player, playerId: player.id }],
+            masteryRequirements: [
+                { id: 'mystic-dispersion', rank: 3, mode: 'required' },
+                { id: 'liquid-courage', rank: 0, mode: 'disabled' },
+                { id: 'inequity', rank: 3, mode: 'recommended' },
+            ], notes: 'Last fight',
+        }] });
+        expect(await assignments('thread')).toMatch(/\(Prefight: [^\n]*\)\n  - 🔒 \*\*Required\*\* · Mystic Dispersion 3\+\n  - 🚫 \*\*Disabled\*\* · Liquid Courage\n  - 💡 \*\*Recommended\*\* · Inequity 3\/3\n  > \*Last fight\*/);
     });
 
     it('keeps long plans within the message budget and delivers each assignment once', async () => {

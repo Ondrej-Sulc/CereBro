@@ -13,7 +13,10 @@ it("evaluates prospective assignments with other groups and ignores removed loca
     assignments: [{ playerId: "other", battlegroup: 2, node: 5, masteryRequirements: [
       { id: "recoil", rank: 1, mode: "required" },
     ] }],
-    setups: [{ playerId: "one", slot: 1, name: "One", ranks: { recoil: 0 } }],
+    setups: [
+      { playerId: "one", slot: 1, name: "One", ranks: { recoil: 0 } },
+      { playerId: "unfinished", slot: 1, name: "Partial", ranks: { recoil: 0, willpower: 3 } },
+    ],
   }));
   vi.stubGlobal("fetch", request);
   const container = document.createElement("div");
@@ -23,7 +26,8 @@ it("evaluates prospective assignments with other groups and ignores removed loca
   function Probe() {
     const check = useWarMasteries();
     const proposal = { battlegroup: 1, node: 5, masteryRequirements };
-    return <span>{[check("one")?.status, check("other", proposal)?.status, check("third", proposal)?.status].join("/")}</span>;
+    return <span>{[check("one")?.status, check("other", proposal)?.status, check("third", proposal)?.status,
+      check("unfinished", proposal)?.status].join("/")}</span>;
   }
   async function render(fights: FightWithNode[]) {
     await act(async () => root.render(<WarMasteriesProvider warId="w" battlegroup={1} fights={fights}>
@@ -34,8 +38,8 @@ it("evaluates prospective assignments with other groups and ignores removed loca
     await render([]);
     expect(request).not.toHaveBeenCalled();
     await render([fight]);
-    expect(container.textContent).toBe("match/conflict/empty");
+    expect(container.textContent).toBe("match/conflict/empty/unverified");
     await render([{ ...fight, masteryRequirements: [] }]);
-    expect(container.textContent).toBe("//");
+    expect(container.textContent).toBe("///");
   } finally { await act(async () => root.unmount()); }
 });

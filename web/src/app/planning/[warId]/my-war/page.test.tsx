@@ -53,13 +53,20 @@ it("checks only published rules against the viewer's latest saved setups", async
     { ...fight, masteryRequirements: [{ id: "recoil", rank: 0, mode: "disabled" }] },
     { ...fight, id: "second", node: 50, masteryRequirements: [{ id: "deep-wounds", rank: 5, mode: "required" }] },
   ] } }] });
-  mocks.presets.mockResolvedValue([{ slot: 2, name: "Normal", ranks: { recoil: 0, "deep-wounds": 5 } }]);
+  const ranks = { strength: 9, "greater-strength": 6, despair: 1, "deep-wounds": 5, "glass-cannon": 1, recoil: 0 };
+  const invalid = { slot: 1, name: "Unfinished", ranks: { ...ranks, despair: 0 } };
+  mocks.presets.mockResolvedValue([invalid]);
+  const unfinished = await render();
+  expect(unfinished.body.textContent).toContain("Despair");
+  expect(unfinished.querySelector('[data-tone="match"]')).toBeNull();
+  expect(unfinished.body.textContent).toContain("Deep Wounds R5");
+  mocks.presets.mockResolvedValue([invalid, { slot: 2, name: "Normal", ranks }]);
   const page = await render();
   expect(mocks.presets).toHaveBeenCalledWith("p");
   expect(page.body.textContent).toContain("Setup 2 · Normal");
   expect(page.querySelector("#fight-first")?.textContent).toContain("Recoil off");
   expect(page.querySelector("#fight-second")?.textContent).toContain("Deep Wounds R5");
-  mocks.presets.mockResolvedValue([{ slot: 2, name: "Normal", ranks: { recoil: 1, "deep-wounds": 5 } }]);
+  mocks.presets.mockResolvedValue([{ slot: 2, name: "Normal", ranks: { ...ranks, recoil: 1 } }]);
   expect((await render()).body.textContent).toContain("Node 4 · Recoil off · Saved R1");
   mocks.presets.mockRejectedValueOnce(new Error("offline"));
   expect((await render()).body.textContent).toContain("Couldn’t load saved setups");

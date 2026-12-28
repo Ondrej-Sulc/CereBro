@@ -68,6 +68,9 @@ it("cancels edits without saving and writes zero only for disabled masteries", a
   await click("Close");
   expect(onChange).not.toHaveBeenCalled();
   await click("Edit Willpower requirement");
+  // Let the previously closed popover finish its deferred focus restoration.
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
+  expect(document.querySelector('[data-picker-panel][data-state="open"]')?.getAttribute("aria-label")).toBe("Willpower");
   await click("Must be off");
   expect(document.querySelector("select")).toBeNull();
   await click("Apply changes");

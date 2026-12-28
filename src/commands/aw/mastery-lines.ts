@@ -19,7 +19,9 @@ export function masteryLines(input: unknown): string {
       if (mode === "disabled") return name;
       return name + " " + rank + (rank === maxRank ? "/" + maxRank : "+");
     });
-    if (names.length) text += "\n  " + label + " " + names.join(", ");
+    // Mobile Discord folds plain continuation lines into the parent fight.
+    // A nested list keeps each instruction on its own row, even after a prefight.
+    if (names.length) text += "\n  - " + label + " · " + names.join(", ");
   }
   return text;
 }

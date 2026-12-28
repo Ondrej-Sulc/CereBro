@@ -21,6 +21,11 @@ export function PickerPanel({ title, icon, tone = "sky", detail, align = "start"
     <PopoverContent
       data-picker-panel={tone} aria-label={title} className={styles.panel}
       sideOffset={7} align={align} collisionPadding={16}
+      onCloseAutoFocus={event => {
+        // Radix restores focus after unmount. If a second picker has opened
+        // already, focusing the previous trigger would dismiss the new one.
+        if (document.querySelector('[data-picker-panel][data-state="open"]')) event.preventDefault();
+      }}
       onWheel={e => e.stopPropagation()} onTouchStart={e => e.stopPropagation()} onTouchMove={e => e.stopPropagation()}
     >
       <div className={styles.heading}>

@@ -9,6 +9,7 @@ function label(check: MasteryCheck) {
     case "unavailable": return "Unavailable";
     case "conflict": return "Conflicting rules";
     case "empty": return "No setups";
+    case "unverified": return "Check setups";
     case "optional": return "Optional only";
     case "unknown": return "Verify ranks";
     case "split": return "Split setups";
@@ -21,7 +22,7 @@ function label(check: MasteryCheck) {
 
 function status(check: MasteryCheck) {
   if (check.status === "match" || check.status === "suggestion") return "match";
-  if (check.status === "conflict" || check.status === "miss" || check.status === "split") return "warning";
+  if (check.status === "conflict" || check.status === "miss" || check.status === "split" || check.status === "unverified") return "warning";
   return "neutral";
 }
 
@@ -50,6 +51,9 @@ function detail(check: MasteryCheck) {
           ? "Unknown" : "Saved R" + check.setup.ranks[r.id]}</span>)}
       </>;
     case "empty": return "No saved mastery setups to check.";
+    case "unverified": return <>Check the saved allocations before choosing a setup.
+      {check.warnings.map(({ slot, reason }) => <span key={slot}>Setup {slot} · {reason}</span>)}
+    </>;
     case "optional": return "Only recommendations apply. No saved setup confirms them.";
     case "unavailable": return "Couldn’t load saved setups. Check ranks in game.";
     case "match": return "Meets the required ranks for all assigned fights.";
