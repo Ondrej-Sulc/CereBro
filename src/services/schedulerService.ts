@@ -135,7 +135,7 @@ function parseArgs(argsString: string): Map<string, string | null> {
   return args;
 }
 
-async function executeScheduledCommand(client: Client, schedule: Schedule) {
+async function executeScheduledCommand(client: Client, schedule: Schedule, isCurrent: () => boolean) {
   if (!schedule.command) return;
 
   const targetChannelId = schedule.target_channel_id;
@@ -191,6 +191,12 @@ async function executeScheduledCommand(client: Client, schedule: Schedule) {
   const guild = channel?.guild;
 
   const user = targetUserId ? await client.users.fetch(targetUserId) : null;
+  if (!isCurrent()) return;
+
+  const reply = async (options: any) => {
+    const target = channel || user;
+    if (target && isCurrent()) await target.send(options);
+  };
 
   const mockInteraction = {
     client,
@@ -202,24 +208,9 @@ async function executeScheduledCommand(client: Client, schedule: Schedule) {
     applicationId: client.application?.id || "",
     isChatInputCommand: () => true,
     deferReply: async () => {},
-    editReply: async (options: any) => {
-      const target = channel || user;
-      if (target) {
-        await target.send(options);
-      }
-    },
-    reply: async (options: any) => {
-      const target = channel || user;
-      if (target) {
-        await target.send(options);
-      }
-    },
-    followUp: async (options: any) => {
-      const target = channel || user;
-      if (target) {
-        await target.send(options);
-      }
-    },
+    editReply: reply,
+    reply,
+    followUp: reply,
     options: {
       data: [],
       _group: null,
@@ -278,7 +269,7 @@ async function executeScheduledCommand(client: Client, schedule: Schedule) {
   }
 }
 
-async function sendScheduledMessage(client: Client, schedule: Schedule) {
+async function sendScheduledMessage(client: Client, schedule: Schedule, isCurrent: () => boolean) {
   if (!schedule.message) return;
 
   const target = schedule.target_user_id
@@ -287,7 +278,7 @@ async function sendScheduledMessage(client: Client, schedule: Schedule) {
     ? await client.channels.fetch(schedule.target_channel_id)
     : null;
 
-  if (target && "send" in target) {
+  if (target && "send" in target && isCurrent()) {
     await (target as TextChannel).send(schedule.message);
   }
 }
@@ -329,6 +320,21 @@ export async function startScheduler(client: Client) {
   }
 }
 
+function sameDelivery(a: Schedule, b: Schedule) {
+  // Only every-N-weeks callbacks consult the previous run. Other schedules
+  // can keep their timers even when every row has a fresh last_run.
+  return a.name === b.name &&
+    a.target_channel_id === b.target_channel_id &&
+    a.target_user_id === b.target_user_id &&
+    a.message === b.message &&
+    a.command === b.command &&
+    a.frequency === b.frequency &&
+    a.unit === b.unit &&
+    a.interval === b.interval &&
+    (a.frequency !== "every" || a.unit !== "weeks" ||
+      (a.last_run ?? a.createdAt).getTime() === (b.last_run ?? b.createdAt).getTime());
+}
+
 function prepareScheduleJobs(
   client: Client,
   schedules: Schedule[],
@@ -342,8 +348,8 @@ function prepareScheduleJobs(
       // Include the slot so duplicate times still fire independently.
       const key = JSON.stringify([schedule.id, index, cronExpr, config.TIMEZONE]);
       const previous = jobs.get(key);
-      if (previous?.client === client) {
-        nextJobs.set(key, { client, task: previous.task, schedule });
+      if (previous?.client === client && sameDelivery(previous.schedule, schedule)) {
+        nextJobs.set(key, previous);
         continue;
       }
 
@@ -352,13 +358,13 @@ function prepareScheduleJobs(
         continue;
       }
 
-      const task = cron.createTask(
+      // Cron can queue a callback before destroy(). Check ownership again
+      // after asynchronous work, even if a new task has the same key.
+      const isCurrent = () => jobs.get(key)?.task === task;
+      const task: ScheduledTask = cron.createTask(
         cronExpr,
         async () => {
-          // Read one committed snapshot per run. Ignore queued callbacks from retired tasks.
-          const current = jobs.get(key);
-          if (!current || current.task !== task) return;
-          const { schedule } = current;
+          if (!isCurrent()) return;
           loggerService.info(
             `[Scheduler] Triggering schedule: ${schedule.name} (${schedule.id})`
           );
@@ -384,6 +390,7 @@ function prepareScheduleJobs(
             loggerService.error({ error: e }, "Error capturing PostHog event for schedule trigger");
           }
 
+          if (!isCurrent()) return;
           if (schedule.frequency === "every" && schedule.unit === "weeks") {
             const interval = parseInt(schedule.interval || "1", 10);
             const lastRun = schedule.last_run || schedule.createdAt;
@@ -398,12 +405,12 @@ function prepareScheduleJobs(
           }
 
           if (schedule.message) {
-            await sendScheduledMessage(client, schedule);
+            await sendScheduledMessage(client, schedule, isCurrent);
           } else if (schedule.command) {
-            await executeScheduledCommand(client, schedule);
+            await executeScheduledCommand(client, schedule, isCurrent);
           }
 
-          await updateSchedule(schedule.id, { last_run: new Date() });
+          if (isCurrent()) await updateSchedule(schedule.id, { last_run: new Date() });
         },
         { timezone: config.TIMEZONE }
       );

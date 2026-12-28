@@ -5,6 +5,8 @@ import { startScheduler, syncAllAllianceRoles } from './schedulerService';
 import { getSchedules, updateSchedule, type Schedule } from './scheduleDbService';
 import { prisma } from './prismaService';
 import { syncRolesForGuild } from '../commands/alliance/sync-roles';
+import { commands } from '../utils/commandHandler';
+import type { Command } from '../types/command';
 import loggerService from './loggerService';
 
 vi.mock('../config', () => ({ config: { TIMEZONE: 'UTC' } }));
@@ -53,6 +55,12 @@ vi.mock('./loggerService', () => ({
 describe('startScheduler', () => {
   const daily = { id: 'daily', name: 'Daily', frequency: 'daily', time: '09:30' } as Schedule;
   const tasks = () => [...cron.getTasks().values()];
+  const morning = () => tasks().find(task => task.getNextRun()?.getUTCHours() === 9)!;
+  const pause = () => {
+    let resume!: () => void;
+    const waiting = new Promise<void>(resolve => { resume = resolve; });
+    return { waiting, resume };
+  };
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -61,6 +69,7 @@ describe('startScheduler', () => {
 
   afterEach(() => {
     for (const task of cron.getTasks().values()) task.destroy();
+    commands.clear();
     vi.useRealTimers();
     vi.restoreAllMocks();
   });
@@ -128,7 +137,7 @@ describe('startScheduler', () => {
     expect(original.slice(0, 2).map(task => task.getStatus())).toEqual(['destroyed', 'destroyed']);
   });
 
-  it('reads the latest target, message and every-weeks gate from the committed reload', async () => {
+  it('replaces every-weeks timers when the last run or interval changes', async () => {
     const send = vi.fn();
     const fetch = vi.fn().mockResolvedValue({ send });
     const client = { users: { fetch } } as unknown as Client;
@@ -136,24 +145,112 @@ describe('startScheduler', () => {
       ...daily, frequency: 'every', unit: 'weeks', interval: '2', day: 'Monday',
       message: 'old', target_user_id: 'old-user', createdAt: new Date('2026-02-01'),
     } as Schedule;
-    const recent = { ...schedule, message: 'new', target_user_id: 'new-user', last_run: new Date('2026-02-24') };
+    const recent = { ...schedule, last_run: new Date('2026-02-24') };
     vi.mocked(getSchedules)
       .mockResolvedValueOnce([schedule])
       .mockResolvedValueOnce([recent])
       .mockResolvedValueOnce([{ ...recent, interval: '1' }]);
     await startScheduler(client);
-    const [task] = tasks();
+    const initial = morning();
     await startScheduler(client);
-    await task.execute();
+    const gated = morning();
+    expect(initial.getStatus()).toBe('destroyed');
+    await initial.execute();
+    await gated.execute();
     expect(fetch).not.toHaveBeenCalled();
     expect(updateSchedule).not.toHaveBeenCalled();
 
     await startScheduler(client);
-    expect(tasks()[0]).toBe(task);
-    await task.execute();
-    expect(fetch).toHaveBeenCalledWith('new-user');
-    expect(send).toHaveBeenCalledWith('new');
+    expect(gated.getStatus()).toBe('destroyed');
+    await morning().execute();
+    expect(send).toHaveBeenCalledTimes(1);
     expect(updateSchedule).toHaveBeenCalledWith(schedule.id, { last_run: new Date() });
+  });
+
+  it('cannot dispatch a queued trigger through an edit, deletion or identical re-add', async () => {
+    const send = vi.fn();
+    const fetch = vi.fn().mockResolvedValue({ send });
+    const client = { users: { fetch } } as unknown as Client;
+    const row = { ...daily, message: 'first', target_user_id: 'old-user' };
+    const edited = { ...row, message: 'second', target_user_id: 'new-user' };
+    vi.mocked(getSchedules)
+      .mockResolvedValueOnce([row])
+      .mockResolvedValueOnce([{ ...row, message: 'second' }])
+      .mockResolvedValueOnce([edited])
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([edited]);
+    await startScheduler(client);
+    const first = morning();
+    await startScheduler(client);
+    const second = morning();
+    await first.execute();
+    await startScheduler(client);
+    const third = morning();
+    await second.execute();
+    await startScheduler(client);
+    await third.execute();
+    await startScheduler(client);
+    await third.execute();
+    expect(fetch).not.toHaveBeenCalled();
+    expect(updateSchedule).not.toHaveBeenCalled();
+    await morning().execute();
+    expect(fetch).toHaveBeenCalledWith('new-user');
+    expect(send).toHaveBeenCalledExactlyOnceWith('second');
+    expect(updateSchedule).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([true, false])('checks ownership after a pending target fetch (edited=%s)', async edited => {
+    const started = pause();
+    const pending = pause();
+    const send = vi.fn();
+    const fetch = async () => {
+      started.resume();
+      await pending.waiting;
+      return { send };
+    };
+    const client = { channels: { fetch } } as unknown as Client;
+    const row = { ...daily, message: 'hello', target_channel_id: 'channel' };
+    vi.mocked(getSchedules).mockResolvedValueOnce([row]).mockResolvedValueOnce([
+      { ...row, target_channel_id: edited ? 'other' : 'channel', last_run: new Date() },
+    ]);
+    await startScheduler(client);
+    const running = morning().execute();
+    await started.waiting;
+    await startScheduler(client);
+    pending.resume();
+    await running;
+    expect(send).toHaveBeenCalledTimes(edited ? 0 : 1);
+    expect(updateSchedule).toHaveBeenCalledTimes(edited ? 0 : 1);
+  });
+
+  it('drops late command replies and queued executions after an argument edit', async () => {
+    const started = pause();
+    const pending = pause();
+    const send = vi.fn();
+    const client = { users: { fetch: async () => ({ send }) } } as unknown as Client;
+    const execute = vi.fn<Command['execute']>(async interaction => {
+      started.resume();
+      await pending.waiting;
+      await interaction.reply(interaction.options.getString('text', true));
+    });
+    commands.set('echo', { execute } as Command);
+    const row = { ...daily, command: '/echo text:first', target_user_id: 'user' };
+    vi.mocked(getSchedules).mockResolvedValueOnce([row])
+      .mockResolvedValueOnce([{ ...row, command: '/echo text:second' }]);
+    await startScheduler(client);
+    const old = morning();
+    const running = old.execute();
+    await started.waiting;
+    await startScheduler(client);
+    pending.resume();
+    await running;
+    await old.execute();
+    expect(execute).toHaveBeenCalledTimes(1);
+    expect(send).not.toHaveBeenCalled();
+    expect(updateSchedule).not.toHaveBeenCalled();
+    await morning().execute();
+    expect(send).toHaveBeenCalledExactlyOnceWith('second');
+    expect(updateSchedule).toHaveBeenCalledTimes(1);
   });
 
   it('rolls back new tasks and pending callback edits when a later task fails to start', async () => {
@@ -181,6 +278,9 @@ describe('startScheduler', () => {
     await startScheduler(client);
     expect(tasks()).toHaveLength(4);
     await original[0].execute();
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(tasks()).toContain(original[1]);
+    await morning().execute();
     expect(send).toHaveBeenLastCalledWith('edited');
   });
 
