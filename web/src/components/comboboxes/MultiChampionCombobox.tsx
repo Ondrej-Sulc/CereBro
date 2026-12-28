@@ -18,13 +18,13 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover"
-import { Champion } from "@/types/champion"
+import type { ChampionChoice } from "@/types/champion"
 import { getChampionImageUrlOrPlaceholder } from '@/lib/championHelper';
 
 interface MultiChampionComboboxProps {
   id?: string;
-  champions: Champion[];
-  selectedChampionPool?: Champion[];
+  champions: ChampionChoice[];
+  selectedChampionPool?: ChampionChoice[];
   values: number[]; // Array of Champion IDs
   onSelect: (values: number[]) => void;
   placeholder?: string;
@@ -33,7 +33,7 @@ interface MultiChampionComboboxProps {
 
 const ComboboxTrigger = React.forwardRef<
   HTMLButtonElement,
-  React.ButtonHTMLAttributes<HTMLButtonElement> & { open: boolean; selectedChampions: Champion[]; placeholder: string }
+  React.ButtonHTMLAttributes<HTMLButtonElement> & { open: boolean; selectedChampions: ChampionChoice[]; placeholder: string }
 >(({ open, selectedChampions, placeholder, className, ...props }, ref) => {
   return (
     <button
@@ -110,14 +110,13 @@ export const MultiChampionCombobox = React.memo(function MultiChampionCombobox({
   }, [fuse, search, champions]);
 
   const championMap = React.useMemo(() => {
-    const map = new Map<number, Champion>();
+    const map = new Map<number, ChampionChoice>();
     (selectedChampionPool ?? champions).forEach(c => map.set(c.id, c));
     return map;
   }, [champions, selectedChampionPool]);
 
   const selectedChampions = React.useMemo(() => {
-    const isChampion = (v: unknown): v is Champion => v !== undefined && v !== null;
-    return values.map(id => championMap.get(id)).filter(isChampion);
+    return values.map(id => championMap.get(id)).filter(champion => champion != null);
   }, [values, championMap]);
 
   return (

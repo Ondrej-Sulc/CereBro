@@ -13,6 +13,10 @@ export interface ChampionImages {
   s_128: string;
 }
 
+export interface ChampionChoice extends Pick<PrismaChampion, "id" | "name" | "class"> {
+  images: Partial<ChampionImages>;
+}
+
 export interface Champion extends Omit<PrismaChampion, 'images'> {
   images: ChampionImages;
   /** Stars with an explicit collectible, non-event blueprint ascension path. Not owned status or affordability. */

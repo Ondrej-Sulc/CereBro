@@ -2,7 +2,7 @@ import { useState, useMemo, useCallback, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { useToast } from "@/hooks/use-toast";
 import { v4 as uuidv4 } from "uuid";
-import { Champion } from "@/types/champion";
+import type { ChampionChoice } from "@/types/champion";
 import { War, WarFight, Player as PrismaPlayer, WarNode as PrismaWarNode } from '@prisma/client';
 import { FightData } from "@/components/FightBlock";
 import { createRecordingUploadState, submitRecordingGroups, RecordingDraft, RecordingUploadResult } from '@/lib/war-recording-upload';
@@ -14,26 +14,30 @@ function fightPayload({ id, nodeId, attackerId, defenderId, death, prefightChamp
   return { id, nodeId, attackerId, defenderId, death, prefightChampionIds, battlegroup };
 }
 
-interface PlayerWithAlliance extends PrismaPlayer {
+interface PlayerWithAlliance extends Pick<PrismaPlayer, "id" | "ingameName" | "battlegroup" | "allianceId"> {
   alliance?: {
     canUploadFiles: boolean;
   } | null;
 }
 
-export interface PreFilledFight extends WarFight {
+interface UploadChampion extends ChampionChoice {
+  abilities?: { ability: { name: string } }[];
+}
+
+export interface PreFilledFight extends Pick<WarFight,
+  "id" | "nodeId" | "attackerId" | "defenderId" | "battlegroup" | "death" |
+  "attemptNumber" | "attemptCount" | "contribution" | "attemptRevision"
+> {
   existingRecordings?: FightData["existingRecordings"];
   startSeconds?: number | null;
-  war: War;
-  player: PrismaPlayer | null;
-  attacker: Champion | null;
-  defender: Champion | null;
-  node: PrismaWarNode;
-  prefightChampions: Champion[];
+  war: Pick<War, "season" | "warNumber" | "warTier" | "mapType">;
+  player: Pick<PrismaPlayer, "id" | "ingameName"> | null;
+  prefightChampions: { id: number }[];
 }
 
 export interface UseWarVideoFormProps {
   token: string;
-  initialChampions: Champion[];
+  initialChampions: UploadChampion[];
   initialNodes: PrismaWarNode[];
   initialPlayers: PlayerWithAlliance[];
   initialUserId: string;

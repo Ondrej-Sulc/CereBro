@@ -1,13 +1,20 @@
 import { fightHasRecording } from '@cerebro/core/domain/war-recordings';
 import { notFound, redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
-import { getCachedChampions } from "@/lib/data/champions";
+import { getPlayableUploadChampions } from "@/lib/api/upload-form";
 import { getWarVideoEditAccess } from "@/lib/war-video-edit-auth";
 import styles from "../../upload/upload.module.css";
 import { WarVideoForm } from "../../upload/WarVideoForm";
-import type { PreFilledFight } from "../../upload/hooks/useWarVideoForm";
 
 export const dynamic = "force-dynamic";
+
+const playerSelect = {
+  id: true,
+  ingameName: true,
+  allianceId: true,
+  battlegroup: true,
+  alliance: { select: { canUploadFiles: true } },
+} as const;
 
 interface PageProps {
   params: Promise<{ videoId: string }>;
@@ -16,71 +23,64 @@ interface PageProps {
 export default async function EditWarVideoPage({ params }: PageProps) {
   const { videoId } = await params;
 
-  const videoRecord = await prisma.warVideo.findUnique({
+  const video = await prisma.warVideo.findUnique({
     where: { id: videoId },
-    include: {
-      submittedBy: { include: { alliance: true } },
-
+    select: {
+      id: true,
+      url: true,
+      description: true,
+      visibility: true,
+      submittedById: true,
+      submittedBy: { select: playerSelect },
     },
   });
 
-  if (!videoRecord) notFound();
-
-  const linkedFights = await prisma.warFight.findMany({
-    where: fightHasRecording({ id: videoId }),
-    include: {
-          recordings: { where: { videoId }, select: { startSeconds: true } },
-          war: true,
-          player: true,
-          attacker: {
-            include: {
-              abilities: { include: { ability: true } },
-            },
-          },
-          defender: {
-            include: {
-              abilities: { include: { ability: true } },
-            },
-          },
-          node: true,
-          prefightChampions: {
-            include: {
-              champion: {
-                include: {
-                  abilities: { include: { ability: true } },
-                },
-              },
-            },
-          },
-        },
-        orderBy: { createdAt: "asc" },
-  });
-  const video = { ...videoRecord, fights: linkedFights };
+  if (!video) notFound();
 
   const access = await getWarVideoEditAccess(video.submittedById);
   if (!access.canEdit) redirect(`/war-videos/${videoId}`);
 
-  const [champions, nodes, players] = await Promise.all([
-    getCachedChampions(),
+  const [champions, nodes, players, linkedFights] = await Promise.all([
+    getPlayableUploadChampions(),
     prisma.warNode.findMany({ orderBy: { nodeNumber: "asc" } }),
     video.submittedBy.allianceId
       ? prisma.player.findMany({
           where: { allianceId: video.submittedBy.allianceId },
           orderBy: { ingameName: "asc" },
-          include: { alliance: true },
+          select: playerSelect,
         })
       : Promise.resolve([video.submittedBy]),
+    prisma.warFight.findMany({
+      where: fightHasRecording({ id: videoId }),
+      orderBy: { createdAt: "asc" },
+      select: {
+        id: true,
+        nodeId: true,
+        attackerId: true,
+        defenderId: true,
+        battlegroup: true,
+        death: true,
+        attemptNumber: true,
+        attemptCount: true,
+        contribution: true,
+        attemptRevision: true,
+        recordings: { where: { videoId }, select: { startSeconds: true } },
+        war: { select: { season: true, warNumber: true, warTier: true, mapType: true } },
+        player: { select: { id: true, ingameName: true } },
+        prefightChampions: { select: { championId: true } },
+      },
+    }),
   ]);
 
   const playerOptions = players.some(player => player.id === video.submittedById)
     ? players
     : [...players, video.submittedBy];
 
-  const preFilledFights = video.fights.map(fight => ({
+  const preFilledFights = linkedFights.map(({ recordings, prefightChampions, ...fight }) => ({
     ...fight,
-    startSeconds: fight.recordings[0]?.startSeconds ?? null,
-    prefightChampions: fight.prefightChampions.map(prefight => prefight.champion),
-  })) as unknown as PreFilledFight[];
+    startSeconds: recordings[0]?.startSeconds ?? null,
+    prefightChampions: prefightChampions.map(({ championId }) => ({ id: championId })),
+  }));
 
   return (
     <div className={styles.page}>
