@@ -116,6 +116,29 @@ function matchesTags(item: IndexedEntry, filters: RosterFiltersState) {
     : filters.tags.some(tag => item.tags.has(tag)));
 }
 
+type KitFacetOption = [facet: "abilities" | "categories" | "immunities" | "forms" | "directions", value: string];
+
+function matchingKitOptions(item: IndexedEntry, filters: RosterKitFilters) {
+  const options: KitFacetOption[] = [];
+  for (const [facet, logic] of [
+    ["abilities", filters.abilityLogic ?? "AND"],
+    ["categories", filters.categoryLogic ?? "OR"],
+    ["immunities", filters.immunityLogic ?? "AND"],
+  ] as const) {
+    for (const candidate of item[facet]) {
+      const selected = logic === "AND" ? [...new Set([...filters[facet], candidate])] : [candidate];
+      if (matchesPreparedRosterKitFilters(item.kit, { ...filters, [facet]: selected })) options.push([facet, candidate]);
+    }
+  }
+  for (const form of EFFECT_FORMS) {
+    if (matchesPreparedRosterKitFilters(item.kit, { ...filters, effectForms: [form] })) options.push(["forms", form]);
+  }
+  for (const direction of EFFECT_DIRECTIONS) {
+    if (matchesPreparedRosterKitFilters(item.kit, { ...filters, effectDirections: [direction] })) options.push(["directions", direction]);
+  }
+  return options;
+}
+
 /** Counts are per matching roster entry, just like the results (not per source application).
  * OR facets ignore their own selections; AND facets retain them and test each extra choice.
  * Every other facet, search term and source qualifier remains active.
@@ -138,10 +161,22 @@ export function filterRosterWithFacets<T extends FilterableRosterEntry>(index: R
     && !filters.effectForms?.length && !filters.effectDirections?.length
     && filters.includeResistances !== false && filters.minResistancePotency == null;
 
+  // Prepared kits already account for rarity. Only kit decisions are shared
+  // across owners, and only for this set of filters.
+  const kitMatches = new Map<PreparedRosterKit, boolean>();
+  const kitOptions = new Map<PreparedRosterKit, KitFacetOption[]>();
+  function matchesKit(kit: PreparedRosterKit) {
+    const cached = kitMatches.get(kit);
+    if (cached !== undefined) return cached;
+    const match = matchesPreparedRosterKitFilters(kit, filters);
+    kitMatches.set(kit, match);
+    return match;
+  }
+
   for (const item of index.base(filters.stars, filters.showUnowned)) {
     const basic = matchesBasic(item, filters, search);
     const tags = matchesTags(item, filters);
-    const kit = allEffects || matchesPreparedRosterKitFilters(item.kit, filters);
+    const kit = allEffects || matchesKit(item.kit);
     if (basic && tags && kit) {
       entries.push(item.entry.isUnowned && filters.stars.length
         ? { ...item.entry, id: `${item.entry.id}-${filters.stars.join("-")}` }
@@ -172,22 +207,13 @@ export function filterRosterWithFacets<T extends FilterableRosterEntry>(index: R
       continue;
     }
 
-    for (const [facet, logic] of [
-      ["abilities", filters.abilityLogic ?? "AND"],
-      ["categories", filters.categoryLogic ?? "OR"],
-      ["immunities", filters.immunityLogic ?? "AND"],
-    ] as const) {
-      for (const candidate of item[facet]) {
-        const selected = logic === "AND" ? [...new Set([...filters[facet], candidate])] : [candidate];
-        if (matchesPreparedRosterKitFilters(item.kit, { ...filters, [facet]: selected })) add(facet, candidate);
-      }
+    // Even nonmatching kits can contribute OR alternatives.
+    let options = kitOptions.get(item.kit);
+    if (!options) {
+      options = matchingKitOptions(item, filters);
+      kitOptions.set(item.kit, options);
     }
-    for (const form of EFFECT_FORMS) {
-      if (matchesPreparedRosterKitFilters(item.kit, { ...filters, effectForms: [form] })) add("forms", form);
-    }
-    for (const direction of EFFECT_DIRECTIONS) {
-      if (matchesPreparedRosterKitFilters(item.kit, { ...filters, effectDirections: [direction] })) add("directions", direction);
-    }
+    for (const [facet, value] of options) add(facet, value);
   }
 
   // Changing rarity also changes which missing owned rarities produce an unowned card.
@@ -195,7 +221,7 @@ export function filterRosterWithFacets<T extends FilterableRosterEntry>(index: R
     const candidate = { ...filters, stars: [rarity] };
     for (const item of index.base([rarity], filters.showUnowned)) {
       if (matchesBasic(item, candidate, search) && matchesTags(item, candidate)
-        && (allEffects || matchesPreparedRosterKitFilters(item.kit, candidate))) add("stars", rarity);
+        && (allEffects || matchesKit(item.kit))) add("stars", rarity);
     }
   }
   return { entries, counts };

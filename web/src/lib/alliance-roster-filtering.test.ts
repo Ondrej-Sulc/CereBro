@@ -15,6 +15,38 @@ const entry = (id: string, extra: Partial<AllianceRosterEntry> = {}): AllianceRo
 });
 
 describe("shared alliance roster filtering", () => {
+  it("counts shared kit alternatives per eligible row across rarities and filter changes", () => {
+    const first = entry("1", { rank: 2 });
+    const fury = effect("Fury", {
+      source: "Synergy: Team (7\u2605) with Ally (7\u2605): Gain Fury.", effectForm: "BUFF", effectDirection: "GAIN",
+      ability: { ...effect("Fury").ability, categories: [{ name: "Attack" }] },
+    });
+    first.champion.abilities = [fury, { ...fury, id: 2 }, effect("Shock"), effect("Bleed", { type: "IMMUNITY" })];
+    const rows = [first, { ...first, id: "2", playerId: "two", rank: 4 },
+      { ...first, id: "3", playerId: "three", rank: 4 }, { ...first, id: "4", playerId: "two", rank: 4, stars: 6 }];
+    const shared = createAllianceRosterFilterIndex(rows);
+    const separate = createAllianceRosterFilterIndex(rows.map(row => structuredClone(row)));
+    const filters = { ...createAllianceRosterFilters(), abilities: ["Fury"], ranks: [4] };
+    const run = (selection: typeof filters) => {
+      const result = filterAllianceRosterWithFacets(shared, selection, "ALL", 1);
+      expect(result).toEqual(filterAllianceRosterWithFacets(separate, selection, "ALL", 1));
+      return result;
+    };
+
+    const result = run(filters);
+    expect(result.entries.map(row => row.id)).toEqual(["2", "3"]);
+    expect(result.counts).toMatchObject({
+      stars: { 7: 2 }, ranks: { 2: 1, 4: 2 }, abilities: { Fury: 2, Shock: 2 }, categories: { Attack: 2 },
+      forms: { BUFF: 2 }, directions: { GAIN: 2 }, immunities: { Bleed: 2 },
+    });
+    // A six-star kit can contribute an OR alternative even when it fails the selected ability.
+    expect(run({ ...filters, abilityLogic: "OR" }).counts.abilities).toEqual({ Fury: 2, Shock: 3 });
+    const shock = run({ ...filters, abilities: ["Shock"], stars: [6] });
+    expect(shock.entries.map(row => row.id)).toEqual(["4"]);
+    expect(shock.counts.stars).toEqual({ 6: 1, 7: 2 });
+    expect(shock.counts.abilities).toEqual({ Shock: 1 });
+  });
+
   it("shares scoped eligibility, counts and independent status across members before display caps", () => {
     const champion = { ...entry("1").champion, ascendableRarities: [4, 5, 6, 7] };
     const rows = [entry("1", { champion, stars: 7, isAscended: true, ascensionLevel: 5 }),
