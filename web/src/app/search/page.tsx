@@ -27,6 +27,7 @@ import {
   paginate,
   rankAllianceDirectoryMatch,
   rankPlayerDirectoryMatch,
+  sortDirectoryMatches,
   type DirectorySearchParams,
   type DirectorySearchTab,
   type NormalizedAllianceSearch,
@@ -183,26 +184,18 @@ async function getPlayerResults(options: NormalizedPlayerSearch) {
 
   if (!shouldRank) return { players, totalCount };
 
-  const rankedPlayers = players
-    .sort((a, b) => {
-      const aRank = rankPlayerDirectoryMatch({
-        query: options.query,
-        ingameName: a.ingameName,
-        allianceName: a.alliance?.name,
-        allianceTag: a.alliance?.tag,
-        rosterCount: a._count.roster,
-        championPrestige: a.championPrestige,
-      });
-      const bRank = rankPlayerDirectoryMatch({
-        query: options.query,
-        ingameName: b.ingameName,
-        allianceName: b.alliance?.name,
-        allianceTag: b.alliance?.tag,
-        rosterCount: b._count.roster,
-        championPrestige: b.championPrestige,
-      });
-      return aRank - bRank || a.ingameName.localeCompare(b.ingameName, undefined, { sensitivity: "base" });
-    });
+  const rankedPlayers = sortDirectoryMatches(
+    players,
+    player => rankPlayerDirectoryMatch({
+      query: options.query,
+      ingameName: player.ingameName,
+      allianceName: player.alliance?.name,
+      allianceTag: player.alliance?.tag,
+      rosterCount: player._count.roster,
+      championPrestige: player.championPrestige,
+    }),
+    player => player.ingameName,
+  );
 
   return { players: paginate(rankedPlayers, options.page, options.pageSize), totalCount };
 }
@@ -226,33 +219,28 @@ async function getAllianceResults(options: NormalizedAllianceSearch) {
     },
   });
 
-  const alliances = rows
+  const filtered = rows
     .map(toAllianceResult)
-    .filter((alliance) => allianceMemberFilterMatches(alliance.memberCount, options.members))
-    .sort((a, b) => {
-      if (options.sort === "match" && options.query) {
-        const aRank = rankAllianceDirectoryMatch({
+    .filter((alliance) => allianceMemberFilterMatches(alliance.memberCount, options.members));
+  const alliances = options.sort === "match" && options.query
+    ? sortDirectoryMatches(
+        filtered,
+        alliance => rankAllianceDirectoryMatch({
           query: options.query,
-          name: a.name,
-          tag: a.tag,
-          memberCount: a.memberCount,
-          inviteOnly: a.inviteOnly,
-        });
-        const bRank = rankAllianceDirectoryMatch({
-          query: options.query,
-          name: b.name,
-          tag: b.tag,
-          memberCount: b.memberCount,
-          inviteOnly: b.inviteOnly,
-        });
-        return aRank - bRank || a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
-      }
-      if (options.sort === "members") {
-        const memberCompare = a.memberCount - b.memberCount;
-        if (memberCompare !== 0) return options.order === "asc" ? memberCompare : -memberCompare;
-      }
-      return a.name.localeCompare(b.name, undefined, { sensitivity: "base" }) * (options.order === "asc" ? 1 : -1);
-    });
+          name: alliance.name,
+          tag: alliance.tag,
+          memberCount: alliance.memberCount,
+          inviteOnly: alliance.inviteOnly,
+        }),
+        alliance => alliance.name,
+      )
+    : filtered.sort((a, b) => {
+        if (options.sort === "members") {
+          const memberCompare = a.memberCount - b.memberCount;
+          if (memberCompare !== 0) return options.order === "asc" ? memberCompare : -memberCompare;
+        }
+        return a.name.localeCompare(b.name, undefined, { sensitivity: "base" }) * (options.order === "asc" ? 1 : -1);
+      });
 
   return {
     alliances: paginate(alliances, options.page, options.pageSize),
