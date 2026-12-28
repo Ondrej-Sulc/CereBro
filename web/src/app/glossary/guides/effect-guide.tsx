@@ -41,8 +41,8 @@ function GuidePicker({ guide, index }: Pick<Props, "guide" | "index">) {
   const position = index.findIndex(g => g.slug === guide.slug);
   const previous = index[(position + index.length - 1) % index.length];
   const next = index[(position + 1) % index.length];
-  const immunity = guide.entries.filter(e => e.conditions[0].group < 3).length;
-  const resistance = guide.entries.length - immunity;
+  const primary = guide.entries.filter(e => guide.direction ? !e.conditions[0].needs.length : e.conditions[0].group < 3).length;
+  const secondary = guide.entries.length - primary;
   const accent = effectAccent(guide.effect);
   return <div className={styles.picker} style={{ "--tint": accent } as CSSProperties}>
     <Link prefetch={false} aria-label={"Previous effect, " + previous.effect} title={previous.effect} href={href(previous.slug)}><ChevronLeft size={20}/></Link>
@@ -57,7 +57,7 @@ function GuidePicker({ guide, index }: Pick<Props, "guide" | "index">) {
           <EffectGlyph name={guide.effect} iconUrl={guide.iconUrl} color={accent} variant="badge" size={44} />
         </span>
         <span className={styles.identity}>
-          <small>Guide {position + 1} of {index.length}</small>
+          <small>{guide.direction ? (guide.direction === "GAIN" ? "Gains" : "Inflicts") : "Guide"} · {position + 1} of {index.length}</small>
           <strong>{guide.effect}</strong>
         </span>
         <ChevronDown size={17} className={styles.caret}/>
@@ -80,8 +80,8 @@ function GuidePicker({ guide, index }: Pick<Props, "guide" | "index">) {
     </details>
     <Link prefetch={false} aria-label={"Next effect, " + next.effect} title={next.effect} href={href(next.slug)}><ChevronRight size={20}/></Link>
     <div className={styles.breakdown}>
-      {immunity > 0 && <span><b>{immunity}</b> Immunity</span>}
-      {resistance > 0 && <span><b>{resistance}</b> Resistance</span>}
+      {primary > 0 && <span><b>{primary}</b> {guide.direction ? "In kit" : "Immunity"}</span>}
+      {secondary > 0 && <span><b>{secondary}</b> {guide.direction ? "Synergy" : "Resistance"}</span>}
       <Link href={"/glossary/" + guide.id}>Glossary <ArrowUpRight size={14}/></Link>
     </div>
   </div>;
@@ -93,7 +93,8 @@ function Face({ name, portraits }: { name: string; portraits: Props["portraits"]
   return <img width="40" height="40" alt="" loading="lazy" src={portraits[name]} className={styles.face} />;
 }
 
-export function EffectGuide({ guide, index, portraits, titles, date }: Props) {
+export function EffectGuide({ guide, index, portraits, titles, date, alternateSlug, sameEffect }: Props) {
+  const ability = Boolean(guide.direction);
   const [selected, setSelected] = useState<Entry>();
   const [search, setSearch] = useState("");
   const [showList, setShowList] = useState(false);
@@ -113,6 +114,14 @@ export function EffectGuide({ guide, index, portraits, titles, date }: Props) {
     <h1>Effect guides</h1>
     <div className={styles.layout}>
       <aside className={styles.side}>
+        <nav className={styles.modes} aria-label="Guide type">
+          <Link prefetch={false} aria-current={!ability ? "page" : undefined} href={href(ability ? alternateSlug : guide.slug)}>
+            {ability && !sameEffect ? "Browse counters" : "Counters"}
+          </Link>
+          <Link prefetch={false} aria-current={ability ? "page" : undefined} href={href(ability ? guide.slug : alternateSlug)}>
+            {!ability && !sameEffect ? "Browse abilities" : "Abilities"}
+          </Link>
+        </nav>
         <GuidePicker guide={guide} index={index} />
         <div className={styles.meta}>
           <strong>{guide.entries.length} {guide.entries.length === 1 ? "champion" : "champions"}</strong>
@@ -122,7 +131,7 @@ export function EffectGuide({ guide, index, portraits, titles, date }: Props) {
         </div>
         <div id="counter-list" className={styles.list} data-open={showList}>
           <label className={styles.search}><Search size={16}/>
-            <input type="search" aria-label="Filter counters and teammates" value={search} onChange={event => setSearch(event.target.value)} placeholder="Counter or teammate"/>
+            <input type="search" aria-label="Filter champions and teammates" value={search} onChange={event => setSearch(event.target.value)} placeholder="Champion or teammate"/>
           </label>
           {hasTeams && <button className={styles.toggle} aria-pressed={teamsOnly} onClick={() => setTeamsOnly(!teamsOnly)}>
             <UsersRound size={15}/> Synergies only
@@ -132,7 +141,7 @@ export function EffectGuide({ guide, index, portraits, titles, date }: Props) {
               const first = entry.conditions.find(c => c.needs.length && (teamsOnly || (term && c.needs.flat().some(name => name.toLowerCase().includes(term))))) ?? entry.conditions[0];
               return <button key={entry.name} onClick={() => setSelected(entry)}>
                 <Face name={entry.name} portraits={portraits}/>
-                <span>{entry.name}<small>{titles[first.group]}{first.amount && " · " + first.amount}</small>
+                <span>{entry.name}<small>{titles[first.group]}{first.amount && " · " + first.amount}{first.form && " · " + first.form}</small>
                   {!!first.needs.length && <span className={styles.allies}>
                     {first.needs.map((team, i) => <span key={i}>
                       {i > 0 && <b>+</b>}
@@ -149,7 +158,7 @@ export function EffectGuide({ guide, index, portraits, titles, date }: Props) {
       </aside>
       <div className={styles.content}>
         <div className={styles.instructions}>
-          <p>Tap a portrait for conditions.{hasTeams && <> Pick one teammate per group. <b>+</b> joins required groups.</>}</p>
+          <p>Tap a portrait for conditions.{hasTeams && (ability ? " Small portraits show teammate options." : <> Pick one teammate per group. <b>+</b> joins required groups.</>)}</p>
           <button aria-pressed={zoom} aria-label="Zoom poster" onClick={() => setZoom(!zoom)}>
             {zoom ? <ZoomOut size={18}/> : <ZoomIn size={18}/>}
           </button>
@@ -158,7 +167,7 @@ export function EffectGuide({ guide, index, portraits, titles, date }: Props) {
         <figure className={styles.poster} data-zoom={zoom}>
           {/* Keep the original aspect ratio and full resolution for the portrait targets and download. */}
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={image} width="1080" height="1920" alt={guide.effect + " counters"} />
+          <img src={image} width="1080" height="1920" alt={ability ? "Champions who " + (guide.direction === "GAIN" ? "gain " : "inflict ") + guide.effect : guide.effect + " counters"} />
           {guide.entries.map(entry => {
             const [x,y,w,h] = entry.rect;
             return <button key={entry.name} aria-label={entry.name + " · " + titles[entry.conditions[0].group]}
@@ -167,7 +176,9 @@ export function EffectGuide({ guide, index, portraits, titles, date }: Props) {
           })}
         </figure>
         </div>
-        <p>Guide updated {date}. Resistance reduces an effect and may still let it apply.</p>
+        <p>Guide updated {date}. {ability
+          ? "Based on recorded abilities. Champions with the effect in their own kit appear once. Check the glossary for rarities and additional synergies."
+          : "Resistance reduces an effect and may still let it apply."}</p>
       </div>
     </div>
     <Dialog open={!!selected} onOpenChange={open => { if (!open) setSelected(undefined); }}>
@@ -175,14 +186,14 @@ export function EffectGuide({ guide, index, portraits, titles, date }: Props) {
         <DialogClose aria-label="Close champion details" className={styles.close}><X size={18}/></DialogClose>
         <DialogTitle className={styles.title}><Face name={selected.name} portraits={portraits}/>{selected.name}</DialogTitle>
         {selected.conditions.map((condition, i) => <section key={i}>
-          <h3>{titles[condition.group]}{condition.amount && " · " + condition.amount + (condition.amount === "See kit" ? "" : " " + condition.kind)}</h3>
+          <h3>{titles[condition.group]}{condition.form && " · " + condition.form}{condition.amount && " · " + condition.amount + (condition.amount === "See kit" ? "" : " " + condition.kind)}</h3>
           {(!condition.needs.length || !condition.detail.startsWith("Requires ")) && <p>{condition.detail}</p>}
           {condition.needs.map((team, j) => <div key={j} className={styles.team}>
             <strong>{j > 0 && "+ "}{team.length === 1 ? "Required teammate" : "Choose one"}</strong>
             <div>{team.map(name => <span key={name}><Face name={name} portraits={portraits}/>{name}</span>)}</div>
           </div>)}
         </section>)}
-        <Link href={"/glossary/" + guide.id + "?group=" + (selected.conditions[0].group < 3 ? "IMMUNITY" : "RESISTANCE") + "&q=" + encodeURIComponent(selected.name)}>Check sources and rarities <ArrowUpRight size={15}/></Link>
+        <Link href={"/glossary/" + guide.id + "?group=" + (ability ? "ABILITY" : selected.conditions[0].group < 3 ? "IMMUNITY" : "RESISTANCE") + "&q=" + encodeURIComponent(selected.name)}>Check sources and rarities <ArrowUpRight size={15}/></Link>
       </DialogContent>}
     </Dialog>
   </div>;

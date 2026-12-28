@@ -2,7 +2,7 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
-import { guides, guideForEffect, guideProps } from "@/lib/data/effect-guides";
+import { abilityGuides, guides, guideForEffect, guideProps } from "@/lib/data/effect-guides";
 import { resolveEffectIcon } from "@/lib/effect-icons";
 import { EffectGuide } from "./effect-guide";
 
@@ -12,6 +12,59 @@ vi.mock("next/link", () => ({
 }));
 
 afterEach(() => vi.unstubAllGlobals());
+
+it("keeps ability posters, trigger details and synergy options separate from counters", () => {
+  const slugs = [...guides, ...abilityGuides].map(g => g.slug);
+  expect(new Set(slugs).size).toBe(slugs.length);
+  for (const g of abilityGuides) {
+    const { portraits, index, titles } = guideProps(g);
+    expect(index.map(x => x.slug)).toEqual(abilityGuides.map(x => x.slug));
+    expect(new Set(g.entries.map(e => e.name)).size).toBe(g.entries.length);
+    for (const e of g.entries) {
+      expect(portraits[e.name]).toBeTruthy();
+      const [x,y,w,h] = e.rect;
+      expect(x >= 0 && y >= 0 && w > 0 && h > 0 && x+w <= 1080 && y+h <= 1920).toBe(true);
+      for (const c of e.conditions) {
+        expect(c.group).toBe(e.conditions[0].group);
+        expect(titles[c.group]).toBe(c.needs.length ? "With a synergy" : "In their kit");
+        expect(c.detail).not.toMatch(/\{\d+\}/);
+        for (const set of c.needs) {
+          expect(set.length).toBeGreaterThan(0);
+          expect(set).not.toContain(e.name);
+          expect(set.every(n => portraits[n])).toBe(true);
+        }
+      }
+    }
+  }
+  expect(guideForEffect("Regeneration", "abilities")?.direction).toBe("GAIN");
+  const bleed = guideForEffect("Bleed", "abilities")!;
+  expect(bleed.direction).toBe("INFLICT");
+  expect(bleed.entries.map(e => e.name)).not.toContain("Mister Sinister");
+  expect(bleed.entries.find(e => e.name === "Night Thrasher")?.conditions.map(c => c.needs))
+    .toEqual([[["Moon Knight", "Punisher"]], [["Guillotine"]]]);
+});
+
+it("switches between Bleed guides and opens ability sources for the selected champion", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const el = document.createElement("div");
+  document.body.append(el);
+  const root = createRoot(el);
+  const guide = guideForEffect("Bleed", "abilities")!;
+  try {
+    expect(guideProps(guideForEffect("Bleed")!).alternateSlug).toBe(guide.slug);
+    await act(async () => root.render(<EffectGuide {...guideProps(guide)} />));
+    expect(el.querySelector('nav[aria-label="Guide type"] a')?.getAttribute("href")).toBe("/glossary/guides/bleed");
+    expect(el.querySelector("figure img")?.getAttribute("alt")).toBe("Champions who inflict Bleed");
+    expect(el.querySelector("a[download]")?.getAttribute("href")).toBe("/effect-guides/abilities-bleed.webp");
+    await act(async () => el.querySelector<HTMLButtonElement>('button[aria-label^="Doctor Strange ·"]')!.click());
+    const dialog = document.querySelector('[role="dialog"]')!;
+    expect(dialog.textContent).toContain("Black Widow (Claire Voyant)");
+    expect(dialog.querySelector("a")?.getAttribute("href")).toBe("/glossary/" + guide.id + "?group=ABILITY&q=Doctor%20Strange");
+  } finally {
+    await act(async () => root.unmount());
+    el.remove();
+  }
+});
 
 it("keeps poster targets and all alternate activation groups attached to their own counter", () => {
   expect(new Set(guides.map(g => g.slug)).size).toBe(guides.length);

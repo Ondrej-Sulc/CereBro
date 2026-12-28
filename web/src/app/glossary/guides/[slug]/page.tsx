@@ -1,17 +1,24 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { guides, guideProps } from "@/lib/data/effect-guides";
+import { abilityGuides, guides, guideProps } from "@/lib/data/effect-guides";
 import { EffectGuide } from "../effect-guide";
 
 type Props = { params: Promise<{ slug: string }> };
 
 async function findGuide({ params }: Props) {
   const { slug } = await params;
-  return guides.find(guide => guide.slug === slug) ?? notFound();
+  return guides.find(guide => guide.slug === slug) ?? abilityGuides.find(guide => guide.slug === slug) ?? notFound();
 }
 
 export async function generateMetadata(props: Props): Promise<Metadata> {
   const guide = await findGuide(props);
+  if (guide.direction) {
+    const verb = guide.direction === "GAIN" ? "gain" : "inflict";
+    return {
+      title: guide.effect + " abilities · Effect guides | CereBro",
+      description: `Find MCOC champions who ${verb} ${guide.effect} and see which teammates they need.`,
+    };
+  }
   return {
     title: guide.effect + " counters · Effect guides | CereBro",
     description: "Explore " + guide.effect + " immunities, resistances and synergy requirements in MCOC.",

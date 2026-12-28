@@ -1,18 +1,21 @@
 import catalog from "./effect-guides.json";
+import abilities from "./ability-guides.json";
 
 export type Guide = {
   effect: string;
   slug: string;
   id: number;
   iconUrl: string | null;
+  direction?: "GAIN" | "INFLICT";
   entries: {
     name: string;
     rect: number[];
     conditions: {
       group: number;
       detail: string;
-      amount: string;
-      kind: string;
+      amount?: string;
+      kind?: string;
+      form?: string;
       // One champion from each set is needed for this specific source.
       needs: string[][];
     }[];
@@ -20,20 +23,34 @@ export type Guide = {
 };
 
 export const guides: Guide[] = catalog.guides;
-export const guideIndex = guides.map(({ effect, slug, iconUrl, entries }) => ({
-  effect, slug, iconUrl, count: entries.length,
-  search: [...new Set(entries.flatMap(e => [e.name, ...e.conditions.flatMap(c => c.needs.flat())]))].join(" ").toLowerCase(),
-}));
+export const abilityGuides: Guide[] = abilities.guides.map(g => {
+  if (g.direction !== "GAIN" && g.direction !== "INFLICT") throw Error("Missing direction for " + g.effect);
+  return { ...g, direction: g.direction };
+});
 
-export function guideForEffect(name: string) {
-  return guides.find(g => g.effect === name);
+function makeIndex(collection: Guide[]) {
+  return collection.map(({ effect, slug, iconUrl, entries }) => ({
+    effect, slug, iconUrl, count: entries.length,
+    search: [...new Set(entries.flatMap(e => [e.name, ...e.conditions.flatMap(c => c.needs.flat())]))].join(" ").toLowerCase(),
+  }));
+}
+export const guideIndex = makeIndex(guides);
+const abilityIndex = makeIndex(abilityGuides);
+
+export function guideForEffect(name: string, mode: "counters" | "abilities" = "counters") {
+  return (mode === "abilities" ? abilityGuides : guides).find(g => g.effect === name);
 }
 
 export function guideProps(guide: Guide) {
-  const portraits: Record<string, string> = catalog.portraits;
+  const { titles, date, portraits }: { titles: string[]; date: string; portraits: Record<string, string> } =
+    guide.direction ? abilities : catalog;
+  const alternate = guide.direction ? guideIndex : abilityIndex;
+  const sibling = alternate.find(g => g.effect === guide.effect);
   const names = new Set(guide.entries.flatMap(e => [e.name, ...e.conditions.flatMap(c => c.needs.flat())]));
   return {
-    guide, index: guideIndex, titles: catalog.titles, date: catalog.date,
+    guide, index: guide.direction ? abilityIndex : guideIndex, titles, date,
+    alternateSlug: sibling?.slug ?? alternate[0].slug,
+    sameEffect: Boolean(sibling),
     portraits: Object.fromEntries([...names].map(name => [name, portraits[name]])),
   };
 }
