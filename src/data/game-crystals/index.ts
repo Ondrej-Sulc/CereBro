@@ -1,6 +1,6 @@
 import snapshot from "./catalog.json"
 import artwork from "./artwork.json"
-import { createCrystalCatalog } from "../../domain/champion-crystals"
+import { createCrystalCatalog, type ChampionCrystal } from "../../domain/champion-crystals"
 import { getCrystalAvailability, getCrystalAvailabilityReview, isCrystalAcquisitionSource } from "./availability"
 
 // Server consumers import this entry point; clients receive a single champion projection.
@@ -15,20 +15,47 @@ export const getChampionCrystals = (gameId: string | null) => {
     return sourceIds.length ? [{ ...crystal, sourceIds, availabilitySourceId, availability: getCrystalAvailability(availabilitySourceId, asOf) }] : []
   }) }
 }
-export function getChampionCrystalSummary(gameId: string | null) {
-  const result = getChampionCrystals(gameId)
-  const otherCounts: Record<string, number> = {}
-  for (const crystal of result.crystals.filter(item => !item.isMainPool)) {
-    for (const rarity of crystal.rarities) otherCounts[rarity] = (otherCounts[rarity] ?? 0) + 1
+
+// Copy all mutable preview fields both from the catalog and for each caller.
+function previewCrystal(crystal: ChampionCrystal, sourceIds = [...crystal.sourceIds]) {
+  return {
+    name: crystal.name, sourceIds, rarities: [...crystal.rarities],
+    isMainPool: crystal.isMainPool, selection: crystal.selection && { ...crystal.selection },
+    artworkUrl: crystal.artworkUrl, family: crystal.family && { ...crystal.family },
   }
-  // The champion preview uses icons and exact opening identities. Banners and
-  // availability evidence belong to crystal details; archives load on demand.
-  return { ...result, crystals: result.crystals.filter(item => item.isMainPool).map(crystal => ({
-    name: crystal.name, sourceIds: crystal.sourceIds, rarities: crystal.rarities,
-    isMainPool: crystal.isMainPool, selection: crystal.selection,
-    artworkUrl: crystal.artworkUrl, family: crystal.family,
-  })), otherCounts }
 }
+
+// Keep only the static preview. Full details resolve availability for the current UTC day.
+function buildChampionCrystalSummary(result: ReturnType<typeof catalog.forChampion>) {
+  const otherCounts: Record<string, number> = {}
+  const crystals: ReturnType<typeof previewCrystal>[] = []
+  for (const crystal of result.crystals) {
+    if (crystal.isMainPool) {
+      const sourceIds = crystal.sourceIds.filter(isCrystalAcquisitionSource)
+      if (sourceIds.length) crystals.push(previewCrystal(crystal, sourceIds))
+    } else if (crystal.sourceIds.some(isCrystalAcquisitionSource)) {
+      for (const rarity of crystal.rarities) otherCounts[rarity] = (otherCounts[rarity] ?? 0) + 1
+    }
+  }
+  return { observedAt: result.observedAt, crystals, otherCounts }
+}
+
+const summaries = new Map<string, ReturnType<typeof buildChampionCrystalSummary>>()
+export function getChampionCrystalSummary(gameId: string | null) {
+  let summary = gameId && summaries.get(gameId)
+  if (!summary) {
+    const result = catalog.forChampion(gameId)
+    summary = buildChampionCrystalSummary(result)
+    // Only catalog matches can occupy the cache, even when all sources are excluded.
+    if (gameId && result.crystals.length) summaries.set(gameId, summary)
+  }
+  return {
+    observedAt: summary.observedAt,
+    crystals: summary.crystals.map(crystal => previewCrystal(crystal)),
+    otherCounts: { ...summary.otherCounts },
+  }
+}
+
 export const crystalCatalogSource = catalog.source
 let families: ReturnType<typeof reviewedFamilies> | undefined
 const reviewedFamilies = () => catalog.listCrystalFamilies().map(family => ({ ...family,
