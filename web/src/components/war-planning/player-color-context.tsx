@@ -14,7 +14,7 @@ interface PlayerColorProviderProps {
 }
 
 export function PlayerColorProvider({ children, players, paletteStyle = DEFAULT_PALETTE_STYLE }: PlayerColorProviderProps) {
-  const colorMap = useMemo(() => {
+  const value = useMemo<PlayerColorContextType>(() => {
     const map = new Map<string, string>();
     const resolved = PALETTES[paletteStyle] ?? PALETTES[DEFAULT_PALETTE_STYLE];
     const palette = resolved.length > 0 ? resolved : PALETTES[DEFAULT_PALETTE_STYLE];
@@ -31,16 +31,16 @@ export function PlayerColorProvider({ children, players, paletteStyle = DEFAULT_
         map.set(player.id, palette[index % palette.length]);
     });
 
-    return map;
+    return {
+      getPlayerColor(playerId) {
+        if (!playerId) return '#94a3b8'; // Slate 400
+        return map.get(playerId) || '#94a3b8';
+      },
+    };
   }, [players, paletteStyle]);
 
-  const getPlayerColor = (playerId: string | undefined | null) => {
-    if (!playerId) return '#94a3b8'; // Slate 400
-    return colorMap.get(playerId) || '#94a3b8';
-  };
-
   return (
-    <PlayerColorContext.Provider value={{ getPlayerColor }}>
+    <PlayerColorContext.Provider value={value}>
       {children}
     </PlayerColorContext.Provider>
   );
