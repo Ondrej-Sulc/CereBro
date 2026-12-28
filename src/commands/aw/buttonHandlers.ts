@@ -9,7 +9,7 @@ import {
   MessageFlags,
 } from "discord.js";
 import { prisma } from "../../services/prismaService";
-import { add } from "date-fns";
+import { add } from "date-fns/add";
 
 export async function handleGenerateUploadLink(interaction: ButtonInteraction) {
   await interaction.deferReply({ flags: MessageFlags.Ephemeral });
