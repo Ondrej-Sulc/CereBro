@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { loadQuestMap } from "../../../../src/data/game-quests";
 import { QuestMapExplorer } from "./quest-map-explorer";
@@ -8,7 +9,9 @@ import { ChampionQuestEncounterLink } from "./champion-quest-encounter-link";
 import { QuestRewards } from "./quest-rewards";
 import { QuestApplicationDetails } from "./quest-application-details";
 import { projectQuestPortraits } from "@/lib/game-quests/presentation";
-import { packQuestMap, unpackQuestMap } from "@/lib/game-quests/map-transport";
+import { QuestMapExplorerFlightV1 } from "./quest-map-explorer-flight";
+import { packQuestMap } from "@/lib/game-quests/pack-quest-map";
+import { unpackQuestMap } from "@/lib/game-quests/map-transport";
 vi.mock("next/link", () => ({ default: ({ href, children, prefetch, ...props }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { prefetch?: boolean }) => { void prefetch; return <a href={href} {...props}>{children}</a>; } }));
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
@@ -22,11 +25,37 @@ async function render(element: React.ReactNode) {
   return host;
 }
 describe("quest map controls", () => {
-  it.each(["p01_ch01_q01", "me_crucible_ch01_q01"])("passes through small or unique maps unchanged (%s)", async id => {
+  it.each(["p01_ch01_q01", "epilogue_ch01_q01", "me_crucible_ch01_q01"])("passes through small or unique maps unchanged (%s)", async id => {
     const map = (await loadQuestMap(id))!;
     const payload = packQuestMap(map);
     expect(payload).toBe(map);
     expect(unpackQuestMap(payload)).toBe(map);
+  });
+
+  it.each(["a05_ch01_q01", "epilogue_ch01_q01"])("renders the same explorer for raw and transported %s", async id => {
+    const map = (await loadQuestMap(id))!;
+    const before = JSON.stringify(map);
+    const expected = renderToStaticMarkup(<QuestMapExplorer map={map} />);
+    const payload = packQuestMap(map);
+    expect(renderToStaticMarkup(<QuestMapExplorerFlightV1 map={payload} />)).toBe(expected);
+    expect(JSON.stringify(map)).toBe(before);
+  });
+
+  it("keeps distinct parameters, targets and links for occurrences of the same effect at the same source", async () => {
+    const map = (await loadQuestMap("realm3"))!;
+    const [first, ...tiles] = map.tiles;
+    const [base] = first.applications;
+    const applications = [
+      ...first.applications,
+      { ...base, id: "parameters", parameters: { ...base.parameters, extra: undefined } },
+      { ...base, id: "links", definitionHref: null },
+      { ...base, id: "targets", linkedTargets: [tiles[0].coordinate] },
+    ];
+    const fixture = { ...map, tiles: [{ ...first, applications }, ...tiles] };
+    const payload = packQuestMap(fixture);
+    if (!("applicationBodies" in payload)) throw new Error("Expected a packed map");
+    expect(unpackQuestMap(payload).tiles[0].applications).toStrictEqual(applications);
+    expect(() => unpackQuestMap({ ...payload, applicationBodies: [] })).toThrow("Missing quest application body");
   });
 
   it("preserves Realm's exact modifier IDs and links when sharing thousands of application bodies", async () => {
@@ -37,7 +66,7 @@ describe("quest map controls", () => {
 
     const tile = map.tiles.find(t => t.coordinate.join(",") === "20,0")!;
     const application = tile.applications.find(a => a.definitionHref)!;
-    const host = await render(<QuestMapExplorer map={payload} initialPath="2" initialNode="20,0" initialApplication={application.id} />);
+    const host = await render(<QuestMapExplorerFlightV1 map={payload} initialPath="2" initialNode="20,0" initialApplication={application.id} />);
     const highlighted = host.querySelector<HTMLDetailsElement>("[data-highlighted]")!;
     expect(highlighted.open).toBe(true);
     expect(highlighted.id).toBe(`application-${application.id}`);
@@ -164,7 +193,7 @@ describe("quest map controls", () => {
     const map=(await loadQuestMap('a09_ch03_q02'))!;
     const tile=map.tiles.find(t=>t.coordinate.join(',')==='13,19')!;
     const application=tile.applications.find(a=>a.sourceType==='Global')!;
-    const host=await render(<QuestMapExplorer map={packQuestMap(map)} initialNode="13,19"/>);
+    const host=await render(<QuestMapExplorerFlightV1 map={packQuestMap(map)} initialNode="13,19"/>);
     expect(host.querySelector<HTMLElement>('[data-modifier-scope="Global"]')!.hidden).toBe(true);
     const params=new URLSearchParams({node:'13,19',application:application.id,sourceHash:map.sourceHash});
     await act(async()=>{window.history.replaceState(null,'',`/quests/${map.questId}?${params}`);window.dispatchEvent(new PopStateEvent('popstate'));});
@@ -178,7 +207,7 @@ describe("quest map controls", () => {
     const before = JSON.stringify(tile.applications);
     const payload = packQuestMap(map);
     expect(unpackQuestMap(payload)).toStrictEqual(map);
-    const host = await render(<QuestMapExplorer map={payload} initialNode="13,19" initialApplication={tile.applications[3].id} />);
+    const host = await render(<QuestMapExplorerFlightV1 map={payload} initialNode="13,19" initialApplication={tile.applications[3].id} />);
     const inspector = host.querySelector('section[aria-labelledby="coordinate-heading"]')!;
     const linked = inspector.querySelector('[data-modifier-scope="Link"]')!;
     const global = inspector.querySelector('[data-modifier-scope="Global"]')!;
