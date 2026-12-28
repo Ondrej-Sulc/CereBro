@@ -2,7 +2,7 @@
 
 import { useSearchParams } from "next/navigation"
 import Image from "next/image"
-import { useState } from "react"
+import { useMemo, useState } from "react"
 import { Ability, ChampionClass } from "@prisma/client"
 import { AdminChampionCard, AdminChampionData } from "./champion-card"
 import { ChampionEditor } from "./champion-editor"
@@ -28,13 +28,23 @@ export function ChampionList({ initialChampions, allAbilities }: ChampionListPro
   const focus = params.get("focus")
   const initialTab = Number(params.get("champion")) === selectedChampionId && (focus === "attacks" || focus === "abilities") ? focus : "info"
   const query = searchTerm.trim().toLowerCase()
-  const filteredChampions = initialChampions.filter(c => {
-    if (selectedClass && c.class !== selectedClass) return false
-    if (coverage === "abilities" && c._count.abilities > 0) return false
-    if (coverage === "attacks" && c.attacks.length > 0) return false
-    return !query || [c.name, c.shortName, String(c.id), ...c.abilities.map(link => link.ability.name)]
-      .some(value => value.toLowerCase().includes(query))
-  })
+  const championCards = useMemo(() => {
+    const filteredChampions = initialChampions.filter(c => {
+      if (selectedClass && c.class !== selectedClass) return false
+      if (coverage === "abilities" && c._count.abilities > 0) return false
+      if (coverage === "attacks" && c.attacks.length > 0) return false
+      return !query || [c.name, c.shortName, String(c.id), ...c.abilities.map(link => link.ability.name)]
+        .some(value => value.toLowerCase().includes(query))
+    })
+
+    return filteredChampions.map(champion => (
+      <AdminChampionCard
+        key={champion.id}
+        champion={champion}
+        onClick={() => setSelectedChampionId(champion.id)}
+      />
+    ))
+  }, [initialChampions, selectedClass, coverage, query])
 
   const selectedChampion = initialChampions.find(c => c.id === selectedChampionId) || null
   
@@ -61,7 +71,7 @@ export function ChampionList({ initialChampions, allAbilities }: ChampionListPro
             <option value="abilities">No ability links</option>
             <option value="attacks">No attacks</option>
           </select>
-          <span role="status" className="text-sm text-muted-foreground">{filteredChampions.length} of {initialChampions.length}</span>
+          <span role="status" className="text-sm text-muted-foreground">{championCards.length} of {initialChampions.length}</span>
           <Button size="sm" variant="ghost" onClick={() => { setSelectedClass(null); setCoverage("all"); setSearchTerm("") }}>Reset</Button>
           <div className="flex w-full flex-wrap gap-1.5">
             <Button 
@@ -106,16 +116,10 @@ export function ChampionList({ initialChampions, allAbilities }: ChampionListPro
 
       {/* Grid */}
       <div className="grid gap-2 [grid-template-columns:repeat(auto-fill,minmax(168px,1fr))]">
-        {filteredChampions.map((champion) => (
-            <AdminChampionCard 
-                key={champion.id} 
-                champion={champion}
-                onClick={() => setSelectedChampionId(champion.id)}
-            />
-        ))}
+        {championCards}
       </div>
 
-      {filteredChampions.length === 0 && (
+      {championCards.length === 0 && (
         <div className="text-center py-20 text-muted-foreground">
             No champions found matching your criteria.
         </div>
