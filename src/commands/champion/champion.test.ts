@@ -8,6 +8,7 @@ import { getChampionData, getChampionDataById } from "../../services/championSer
 import { command } from "./index";
 import { handleChampionViewSwitch } from "./buttonHandler";
 import { handleChampionPageSwitch } from "./pageHandler";
+import { generateChampionThumbnail } from "./thumbnail";
 import { getAbilitiesContent } from "./abilities";
 import { createEmojiResolver } from "../../utils/emojiResolver";
 
@@ -76,6 +77,27 @@ beforeEach(() => {
 });
 
 describe("champion command responses with enriched data", () => {
+  it("reuses the slash command's artwork on the first Next click and rebuilds the page", async () => {
+    const champion = enrichedChampion();
+    champion.images = { full_primary: "avatar", full_secondary: "portrait" };
+    vi.mocked(getChampionData).mockResolvedValue(champion);
+    vi.mocked(getChampionDataById).mockResolvedValue(champion);
+
+    const initial = interaction("tags");
+    await command.execute(initial as unknown as ChatInputCommandInteraction);
+    const first = readReply(initial.editReply.mock.calls[0][0]);
+    const next = first.buttons.find(button => "label" in button && button.label === "Next");
+    if (!next || next.disabled || !("custom_id" in next)) throw new Error("Missing Next button");
+
+    const page = interaction("tags", next.custom_id);
+    await handleChampionPageSwitch(page as unknown as ButtonInteraction);
+    const second = readReply(page.editReply.mock.calls[0][0]);
+    expect(second.text).not.toBe(first.text);
+    expect(second.buttons).toContainEqual(expect.objectContaining({ label: "Previous", disabled: false }));
+    expect(getChampionDataById).toHaveBeenCalledWith(champion.id);
+    expect(generateChampionThumbnail).toHaveBeenCalledOnce();
+  });
+
   it.each(["abilities", "immunities", "overview", "info", "attacks", "tags", "duel"])("serializes /champion %s within Discord's limits", async view => {
     const initial = interaction(view);
     await command.execute(initial as unknown as ChatInputCommandInteraction);
