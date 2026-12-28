@@ -279,52 +279,51 @@ export function calculateRosterPrestigeInsights(
     let sigRecommendations: RosterPrestigeSigInsight[] = [];
 
     if (options.sigBudget > 0) {
-        const simState = rosterWithPrestige.map(r => ({ ...r, currentSig: r.sigLevel || 0, currentPrestige: r.prestige }));
-        const addedSigs: Record<string, number> = {};
+        const topPrestiges = top.map(r => r.prestige);
+        // Keep roster order so equal gains still favor the first eligible champion.
+        const states = sigCandidates.map(original => ({
+            original,
+            currentSig: original.sigLevel || 0,
+            maxSig: maxSigForRarity(original.stars),
+            currentPrestige: rosterPrestigeMap[original.id],
+            nextPrestige: undefined as number | undefined,
+            added: 0,
+        }));
+        type SigState = typeof states[number];
+        const selected: Record<string, SigState> = {};
 
         for (let i = 0; i < options.sigBudget; i++) {
-            let bestMove: { rosterIndex: number, gain: number, newPrestige: number } | null = null;
-            const sortedState = [...simState].sort((a, b) => b.currentPrestige - a.currentPrestige);
+            const cutoff = topPrestiges[topPrestiges.length - 1];
+            let bestMove: { state: SigState, gain: number, replaced: number, next: number } | undefined;
 
-            for (const cand of sigCandidates) {
-                const idx = simState.findIndex(r => r.id === cand.id);
-                const charState = simState[idx];
+            for (const state of states) {
+                if (state.currentSig >= state.maxSig) continue;
+                const c = state.original;
+                state.nextPrestige ??= getCalculatedPrestige(c.championId, c.stars, c.rank, state.currentSig + 1, c.ascensionLevel);
 
-                if (charState.currentSig >= maxSigForRarity(cand.stars)) continue;
-
-                const nextPrestige = getCalculatedPrestige(cand.championId, cand.stars, cand.rank, charState.currentSig + 1, cand.ascensionLevel || 0);
-                if (nextPrestige <= charState.currentPrestige) continue;
-
-                let moveGain = 0;
-                const isInTop30 = sortedState.findIndex(s => s.id === cand.id) < 30;
-
-                if (isInTop30) {
-                    moveGain = nextPrestige - charState.currentPrestige;
-                } else {
-                    const p30 = sortedState[29]?.currentPrestige || 0;
-                    if (nextPrestige > p30) {
-                        moveGain = nextPrestige - p30;
-                    }
-                }
-
-                if (moveGain > 0 && (!bestMove || moveGain > bestMove.gain)) {
-                    bestMove = { rosterIndex: idx, gain: moveGain, newPrestige: nextPrestige };
+                // A winner replaces its own score or displaces the cutoff. At a tie
+                // these are the same value, regardless of which entry held slot 30.
+                const replaced = Math.max(state.currentPrestige, cutoff);
+                const gain = state.nextPrestige - replaced;
+                if (gain > (bestMove?.gain ?? 0)) {
+                    bestMove = { state, gain, replaced, next: state.nextPrestige };
                 }
             }
 
             if (!bestMove) break;
 
-            const target = simState[bestMove.rosterIndex];
-            target.currentSig += 1;
-            target.currentPrestige = bestMove.newPrestige;
-            addedSigs[target.id] = (addedSigs[target.id] || 0) + 1;
+            const { state, replaced, next } = bestMove;
+            topPrestiges[topPrestiges.indexOf(replaced)] = next;
+            topPrestiges.sort((a, b) => b - a);
+            state.currentSig += 1;
+            state.currentPrestige = next;
+            state.nextPrestige = undefined;
+            state.added += 1;
+            selected[state.original.id] = state;
         }
 
-        sigRecommendations = Object.entries(addedSigs).map(([id, added]) => {
-            const original = rosterWithPrestige.find(r => r.id === id)!;
-            const finalSig = (original.sigLevel || 0) + added;
-            const finalPrestige = getCalculatedPrestige(original.championId, original.stars, original.rank, finalSig, original.ascensionLevel || 0);
-            const delta = accountGain(id, finalPrestige);
+        sigRecommendations = Object.values(selected).map(({ original, added, currentSig: finalSig, currentPrestige: finalPrestige }) => {
+            const delta = accountGain(original.id, finalPrestige);
             const efficiency = delta / added;
 
             return {
@@ -337,7 +336,7 @@ export function calculateRosterPrestigeInsights(
                 rank: original.rank,
                 fromSig: original.sigLevel || 0,
                 toSig: finalSig,
-                prestigeGain: finalPrestige - original.prestige,
+                prestigeGain: finalPrestige - rosterPrestigeMap[original.id],
                 accountGain: delta,
                 prestigePerSig: parseFloat(efficiency.toFixed(2)),
                 reason: recommendationReason({
