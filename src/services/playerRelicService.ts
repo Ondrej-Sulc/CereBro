@@ -1,4 +1,4 @@
-import { type PrismaClient } from "@prisma/client";
+import type { Prisma, PrismaClient } from "@prisma/client";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { calculatePlayerRelicPrestige, type PlayerRelicPrestige } from "../domain/player-relic-prestige";
@@ -191,12 +191,16 @@ const importSchema = z.object({
   entries: z.array(addPlayerRelicSchema.extend({ expectedPrestige: z.number().int().positive() }).strict()).min(1).max(180),
 }).strict();
 
+function rarityKey({ relicId, stars }: { relicId: string; stars: number }) {
+  return `${relicId}:${stars}`;
+}
+
 /** Save a reviewed batch atomically. Omitted relics survive; stale previews cannot overwrite newer edits. */
 export async function importPlayerRelics(db: PrismaClient, playerId: string, input: unknown) {
   const data = importSchema.parse(input);
   const unique = new Map<string, typeof data.entries[number]>();
   for (const entry of data.entries) {
-    const key = `${entry.relicId}:${entry.stars}`, prior = unique.get(key);
+    const key = rarityKey(entry), prior = unique.get(key);
     if (prior && (prior.rank !== entry.rank || prior.sigLevel !== entry.sigLevel || prior.expectedPrestige !== entry.expectedPrestige))
       throw new PlayerRelicError('Two selected cards have conflicting builds for the same relic and rarity. Keep only the correct one.', 422);
     unique.set(key, entry);
@@ -207,17 +211,24 @@ export async function importPlayerRelics(db: PrismaClient, playerId: string, inp
     const owned = await listPlayerRelics(tx, playerId);
     if (prestigeSnapshot(owned, previous).revision !== data.revision)
       throw new PlayerRelicError('Your relics or prestige changed. Refresh and review this import again.', 409);
-    for (const entry of unique.values()) {
-      const rarity = await tx.gameRelicRarity.findFirst({
-        where: { relicId: entry.relicId, stars: entry.stars, isCurrent: true, selectable: true, relic: { isCurrent: true } },
-        select: raritySelect,
-      });
+    const rarities = await tx.gameRelicRarity.findMany({
+      where: {
+        OR: Array.from(unique.values(), ({ relicId, stars }) => ({ relicId, stars })),
+        isCurrent: true, selectable: true, relic: { isCurrent: true },
+      },
+      select: raritySelect,
+    });
+    const rarityByKey = new Map(rarities.map(rarity => [rarityKey(rarity), rarity]));
+    const ownedByKey = new Map(owned.map(entry => [rarityKey(entry), entry]));
+    const inserts: Prisma.PlayerRelicCreateManyInput[] = [];
+    for (const [key, entry] of unique) {
+      const rarity = rarityByKey.get(key);
       if (!rarity) throw new PlayerRelicError('This relic rarity is no longer available.', 422);
       validateBuild(rarity, entry.rank, entry.sigLevel);
       const currentCurves = curves(rarity);
       if (!currentCurves || relicPrestigeAtBuild(currentCurves, entry.rank, entry.sigLevel) !== entry.expectedPrestige)
         throw new PlayerRelicError('The selected build no longer matches the screenshot rating. Review it against the current relic data.', 409);
-      const existing = owned.find(e => e.relicId === entry.relicId && e.stars === entry.stars);
+      const existing = ownedByKey.get(key);
       if (existing) {
         if (existing.rank === entry.rank && existing.sigLevel === entry.sigLevel) continue;
         await tx.playerRelic.update({ where: { id: existing.id }, data: {
@@ -225,9 +236,10 @@ export async function importPlayerRelics(db: PrismaClient, playerId: string, inp
           updatedAt: new Date(Math.max(Date.now(), new Date(existing.updatedAt).getTime()+1)),
         } });
       } else {
-        await tx.playerRelic.create({ data: { playerId, relicId: entry.relicId, sourceRarityId: rarity.sourceRarityId, rank: entry.rank, sigLevel: entry.sigLevel } });
+        inserts.push({ playerId, relicId: entry.relicId, sourceRarityId: rarity.sourceRarityId, rank: entry.rank, sigLevel: entry.sigLevel });
       }
     }
+    if (inserts.length) await tx.playerRelic.createMany({ data: inserts });
     await syncPlayerRelicPrestige(tx, playerId, previous);
     const current = await tx.player.findUniqueOrThrow({ where: { id: playerId }, select: {
       championPrestige: true, relicPrestige: true, summonerPrestige: true, relicPrestigeFromInventory: true,
