@@ -13,6 +13,13 @@ import { type BotJob, BotJobType } from '@prisma/client';
 
 const POLL_MS = 5000;
 const BATCH_SIZE = 10;
+const JOB_SPACING_MS = POLL_MS / BATCH_SIZE;
+// These jobs can fan out across a whole alliance. Keep the original spacing after them.
+const ALLIANCE_WIDE_JOBS = new Set<BotJobType>([
+  BotJobType.DISTRIBUTE_WAR_PLAN,
+  BotJobType.DISTRIBUTE_DEFENSE_PLAN,
+  BotJobType.SYNC_ALLIANCE_ROLES,
+]);
 
 export function startJobProcessor(client: Client) {
   logger.info('⚙️ Job Processor started.');
@@ -20,6 +27,7 @@ export function startJobProcessor(client: Client) {
   const inFlight = new Set<string>();
   let pollNumber = 0;
   let latestRead = 0;
+  let nextClaimAt = 0;
 
   // Keep the original cadence even if a database call or handler stalls.
   setInterval(async () => {
@@ -41,6 +49,12 @@ export function startJobProcessor(client: Client) {
       // still makes progress if all subsequent reads are also slow.
       latestRead = Math.max(latestRead, poll);
       for (const { id } of candidates) {
+        // Spread Discord work across the interval, including across poll boundaries.
+        // Wait before claiming so a job never sits in PROCESSING just for pacing.
+        while (poll === latestRead && performance.now() < nextClaimAt) {
+          const delay = Math.ceil(nextClaimAt - performance.now());
+          await new Promise(resolve => setTimeout(resolve, delay));
+        }
         if (poll !== latestRead) return;
         if (inFlight.has(id)) continue;
         inFlight.add(id);
@@ -51,7 +65,11 @@ export function startJobProcessor(client: Client) {
             where: { id, status: 'PENDING' },
             data: { status: 'PROCESSING' },
           });
-          if (job) await processJob(client, job);
+          if (job) {
+            const spacing = ALLIANCE_WIDE_JOBS.has(job.type) ? POLL_MS : JOB_SPACING_MS;
+            nextClaimAt = Math.max(nextClaimAt, performance.now() + spacing);
+            await processJob(client, job);
+          }
         } finally {
           inFlight.delete(id);
         }

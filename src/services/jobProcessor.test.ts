@@ -2,27 +2,30 @@ import type { Client } from 'discord.js';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { startJobProcessor } from './jobProcessor';
 
-const { botJob, player, notify } = vi.hoisted(() => ({
+const { botJob, player, notify, distribute } = vi.hoisted(() => ({
   botJob: {
     findMany: vi.fn(), updateManyAndReturn: vi.fn(), updateMany: vi.fn(),
   },
   player: { findUnique: vi.fn() },
   notify: vi.fn(),
+  distribute: vi.fn(),
 }));
 vi.mock('./prismaService', () => ({ prisma: { botJob, player } }));
 vi.mock('./loggerService', () => ({ default: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
 vi.mock('./jobHandlers/warVideoNotification', () => ({ handleWarVideoNotification: notify }));
 vi.mock('./jobHandlers/deathVideoNotification', () => ({}));
-vi.mock('./jobHandlers/distributeWarPlan', () => ({}));
+vi.mock('./jobHandlers/distributeWarPlan', () => ({ handleDistributeWarPlan: distribute }));
 vi.mock('./jobHandlers/distributeDefensePlan', () => ({}));
 vi.mock('./jobHandlers/leaveGuild', () => ({}));
 vi.mock('./jobHandlers/assignSupporterRole', () => ({}));
 vi.mock('./jobHandlers/syncAllianceRoles', () => ({}));
 
 const add = vi.fn();
-const member = { roles: { cache: new Map(), add } };
-const guild = { members: { fetch: async () => member } };
-const client = { guilds: { fetch: async () => guild } } as unknown as Client;
+const remove = vi.fn();
+const member = { roles: { cache: new Map(), add, remove } };
+const guild = { members: { fetch: vi.fn() } };
+const fetchGuild = vi.fn();
+const client = { guilds: { fetch: fetchGuild } } as unknown as Client;
 
 function roleJob(index: number) {
   const id = String(index);
@@ -36,6 +39,8 @@ beforeEach(() => {
   vi.useFakeTimers();
   jobs = [];
   revision = 0;
+  fetchGuild.mockResolvedValue(guild);
+  guild.members.fetch.mockResolvedValue(member);
   player.findUnique.mockImplementation(async ({ where }) => ({
     discordId: where.id, isOfficer: true, alliance: { guildId: 'guild', officerRole: 'officer' },
   }));
@@ -64,14 +69,66 @@ it('drains ten role jobs in order and leaves the rest for the next poll', async 
   expect(botJob.findMany).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
     orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], take: 10,
   }));
+  expect(add).toHaveBeenCalledOnce();
+  await vi.advanceTimersByTimeAsync(4500);
   expect(botJob.updateManyAndReturn).toHaveBeenCalledTimes(10);
   expect(botJob.updateMany).toHaveBeenCalledTimes(10);
   expect(player.findUnique.mock.calls.map(([args]) => args.where.id)).toEqual(jobs.slice(0, 10).map(j => j.id));
   expect(add).toHaveBeenCalledTimes(10);
   expect(jobs[10].status).toBe('PENDING');
-  await vi.advanceTimersByTimeAsync(5000);
+  await vi.advanceTimersByTimeAsync(500);
   expect(add).toHaveBeenCalledTimes(11);
   expect(jobs.every(job => job.status === 'COMPLETED')).toBe(true);
+});
+
+it('paces role swaps across the poll boundary after a late handler', async () => {
+  jobs = Array.from({ length: 20 }, (_, i) => roleJob(i));
+  const starts: number[] = [];
+  player.findUnique.mockImplementation(async ({ where }) => {
+    starts.push(Date.now());
+    if (where.id === '0') await new Promise(resolve => setTimeout(resolve, 4950));
+    return {
+      discordId: where.id, isOfficer: true, isPlanner: false,
+      alliance: { guildId: 'guild', officerRole: 'officer', plannerRole: 'planner' },
+    };
+  });
+  guild.members.fetch.mockResolvedValue({ roles: { cache: new Map([['planner', true]]), add, remove } });
+  startJobProcessor(client);
+  await vi.advanceTimersByTimeAsync(10000);
+  expect(starts).toHaveLength(2);
+  expect(botJob.updateManyAndReturn).toHaveBeenCalledTimes(2);
+  await vi.advanceTimersByTimeAsync(10000);
+  expect(starts.slice(1).every((time, i) => time - starts[i] >= 500)).toBe(true);
+  for (const method of [fetchGuild, guild.members.fetch, add, remove]) {
+    expect(method).toHaveBeenCalledTimes(20);
+  }
+  expect(jobs.every(job => job.status === 'COMPLETED')).toBe(true);
+});
+
+it('never dispatches on a lost claim acknowledgement or retries the committed claim', async () => {
+  jobs = [roleJob(0), roleJob(1)];
+  const claim = botJob.updateManyAndReturn.getMockImplementation()!;
+  botJob.updateManyAndReturn.mockImplementationOnce(async args => {
+    await claim(args);
+    throw new Error('connection lost after commit');
+  });
+  startJobProcessor(client);
+  await vi.advanceTimersByTimeAsync(9999);
+  expect(jobs.map(job => job.status)).toEqual(['PROCESSING', 'PENDING']);
+  expect(fetchGuild).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(10001);
+  expect(jobs.map(job => job.status)).toEqual(['PROCESSING', 'COMPLETED']);
+  expect(add).toHaveBeenCalledOnce();
+});
+
+it('keeps the original cadence after jobs that can message a whole alliance', async () => {
+  jobs = [roleJob(0), roleJob(1)].map(job => ({ ...job, type: 'DISTRIBUTE_WAR_PLAN' }));
+  startJobProcessor(client);
+  await vi.advanceTimersByTimeAsync(9999);
+  expect(distribute).toHaveBeenCalledOnce();
+  expect(jobs[1].status).toBe('PENDING');
+  await vi.advanceTimersByTimeAsync(1);
+  expect(distribute).toHaveBeenCalledTimes(2);
 });
 
 it('claims each row once when two workers read the same candidates', async () => {
@@ -83,7 +140,7 @@ it('claims each row once when two workers read the same candidates', async () =>
   expect(notify).toHaveBeenCalledOnce();
   expect(jobs.map(job => job.status)).toEqual(['PROCESSING', 'COMPLETED']);
   release();
-  await vi.advanceTimersByTimeAsync(0);
+  await vi.advanceTimersByTimeAsync(500);
   expect(botJob.updateManyAndReturn).toHaveBeenCalledTimes(4);
   expect(add).toHaveBeenCalledOnce();
   expect(botJob.updateMany).toHaveBeenCalledTimes(2);
@@ -132,7 +189,7 @@ it('keeps polling past a hung read and discards its late candidate list', async 
 });
 
 it('works around a stalled claim and honors it exactly once when it returns', async () => {
-  jobs = [roleJob(0), roleJob(1)];
+  jobs = [roleJob(0), roleJob(1), roleJob(2)];
   let release!: () => void;
   const claim = botJob.updateManyAndReturn.getMockImplementation()!;
   botJob.updateManyAndReturn.mockImplementationOnce(async args => {
@@ -140,13 +197,15 @@ it('works around a stalled claim and honors it exactly once when it returns', as
     return claim(args);
   });
   startJobProcessor(client);
-  await vi.advanceTimersByTimeAsync(10000);
-  expect(jobs.map(job => job.status)).toEqual(['PENDING', 'COMPLETED']);
+  await vi.advanceTimersByTimeAsync(10400);
+  expect(jobs.map(job => job.status)).toEqual(['PENDING', 'COMPLETED', 'PENDING']);
   release();
-  await vi.advanceTimersByTimeAsync(5000);
+  await vi.advanceTimersByTimeAsync(499);
   expect(botJob.updateManyAndReturn).toHaveBeenCalledTimes(2);
   expect(add).toHaveBeenCalledTimes(2);
-  expect(jobs.map(job => job.status)).toEqual(['COMPLETED', 'COMPLETED']);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(jobs.map(job => job.status)).toEqual(['COMPLETED', 'COMPLETED', 'COMPLETED']);
+  expect(add).toHaveBeenCalledTimes(3);
 });
 
 it('records handler failures and continues with the next job without retrying', async () => {
