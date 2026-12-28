@@ -1,5 +1,5 @@
-import { expect, it } from 'vitest';
-import { rankGlossarySearchOptions, type GlossarySearchOption } from './glossary-search';
+import { expect, it, vi } from 'vitest';
+import { createGlossarySearch, rankGlossarySearchOptions, type GlossarySearchOption } from './glossary-search';
 
 it('matches familiar plural effect names against the singular catalog entry', () => {
   const options: GlossarySearchOption[] = ['Bleed', 'Poison', 'Incinerate', 'Shock', 'Rupture'].map((name, index) => ({
@@ -43,4 +43,33 @@ it('preserves native-only definition matches without replacing displayed definit
   const input = [{ ...option(20, 'Amplify', 'Increases a recorded potency.'), searchText: 'Native definition mentions Charging Heavy.' }];
   expect(rankGlossarySearchOptions(input, 'charging heavy').map(row => row.id)).toEqual([20]);
   expect(input[0].description).toBe('Increases a recorded potency.');
+});
+
+it('keeps autocomplete in catalog order across prefixes, edits and mixed-field queries', () => {
+  const input = [...effects, option(8, 'Bleed'), option(5, 'Armour Break'), option(6, 'Réunion Passive'),
+    { ...option(7, 'Bleed Immunity', 'Level 7'), searchText: 'Charging Heavy' }, option(9, 'Bleed Immunity', 'Level 70')];
+  const search = createGlossarySearch(input);
+  for (const query of ['b', 'blee', 'bleeds', 'immune bleed', 'bleed 7', '7 charging bleed', 'damage time', '', 'armor', 'reunion passives', 'b']) {
+    const expected = rankGlossarySearchOptions(input, query);
+    expect(search(query)).toEqual(expected);
+    expect(search(query, 1)).toEqual(expected.slice(0, 1));
+  }
+  expect(search('7 charging bleed')[0]).toBe(input[7]);
+});
+
+it('only prepares searchable words when needed and reuses them after clearing the query', () => {
+  const name = vi.fn(() => 'Power Gain');
+  const description = vi.fn(() => 'Grants energy.');
+  const entry = { ...option(1, ''), get name() { return name(); }, get description() { return description(); } };
+  const search = createGlossarySearch([entry]);
+  for (const query of ['', '  ', '---']) expect(search(query)).toEqual([]);
+  for (const limit of [0, -1, 1.5, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1]) expect(search('power', limit)).toEqual([]);
+  expect(name).not.toHaveBeenCalled();
+  expect(search('power')).toHaveLength(1);
+  expect(description).not.toHaveBeenCalled();
+  expect(search('power en')).toHaveLength(1);
+  expect(search('')).toEqual([]);
+  expect(search('energy')).toHaveLength(1);
+  expect(name).toHaveBeenCalledTimes(1);
+  expect(description).toHaveBeenCalledTimes(1);
 });
