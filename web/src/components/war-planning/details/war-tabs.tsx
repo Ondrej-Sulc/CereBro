@@ -43,7 +43,7 @@ export const WarTabs = memo(function WarTabs({
   // including when a previously empty group gets its first assignments.
   return (
     <div className="relative min-h-0 flex-1 overflow-hidden" aria-label={`BG ${bg} war map`} role="region" aria-busy={pending}>
-      <WarMap {...map} battlegroup={bg} currentWar={war} fights={currentFights} accentColor={bgColors?.[bg]} />
+      <WarMap {...map} battlegroup={bg} currentWar={war} fights={currentFights} loadingFights={loadingFights} accentColor={bgColors?.[bg]} />
       {pending && (
         <div role="status" className="pointer-events-none absolute inset-x-0 top-1/2 z-10 mx-auto flex w-fit -translate-y-1/2 items-center gap-2 rounded-full border border-sky-300/25 bg-slate-950/95 px-4 py-2 text-sm text-sky-100 shadow-lg">
           <Loader2 className="h-4 w-4 motion-safe:animate-spin" /> Loading BG {bg}
