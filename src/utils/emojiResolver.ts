@@ -1,5 +1,29 @@
-import { Client } from "discord.js";
+import type { Client, GuildEmoji } from "discord.js";
 import { getApplicationEmojiMarkupByName } from "../services/applicationEmojiService";
+
+/** Share only within a response. Discord.js rebuilds client.emojis on every access. */
+export function createEmojiLookup(client: Client) {
+  let guildEmojis: Map<string, GuildEmoji> | undefined;
+
+  return (name: string): string | null => {
+    const fromApp = getApplicationEmojiMarkupByName(name);
+    if (fromApp) return fromApp;
+
+    if (!guildEmojis) {
+      guildEmojis = new Map();
+      // Match client.emojis.cache.find's order and first matching name.
+      for (const guild of client.guilds.cache.values()) {
+        if (!guild.available) continue;
+        for (const emoji of guild.emojis.cache.values()) {
+          if (emoji.name && !guildEmojis.has(emoji.name)) {
+            guildEmojis.set(emoji.name, emoji);
+          }
+        }
+      }
+    }
+    return guildEmojis.get(name)?.toString() ?? null;
+  };
+}
 
 /**
  * Creates a resolver function that rewrites custom emoji markup strings
@@ -8,42 +32,25 @@ import { getApplicationEmojiMarkupByName } from "../services/applicationEmojiSer
  * stored strings work across prod/dev where IDs differ but names are the same.
  */
 export function createEmojiResolver(client: Client): (text: string) => string {
-  // Simple per-resolver cache by name to resolved string to avoid repeated lookups
+  const lookup = createEmojiLookup(client);
+  const resolve = createMarkupResolver();
+  return (text) => resolve(text, lookup);
+}
+
+export function createMarkupResolver() {
+  // Keep misses local. The first occurrence preserves its markup, later ones render empty.
   const nameToMarkupCache = new Map<string, string>();
 
-  function resolveOne(name: string): string | null {
-    if (nameToMarkupCache.has(name)) {
-      return nameToMarkupCache.get(name)!;
-    }
-
-    // Primary source: application-owned emojis (bot application level)
-    const fromApp = getApplicationEmojiMarkupByName(name);
-    if (fromApp) {
-      nameToMarkupCache.set(name, fromApp);
-      return fromApp;
-    }
-
-    // Fallback: any client emoji
-    const fromClient = client.emojis.cache.find((e) => e.name === name) || null;
-
-    if (!fromClient) {
-      nameToMarkupCache.set(name, "");
-      return null;
-    }
-
-    const markup = fromClient.toString();
-    nameToMarkupCache.set(name, markup);
-    return markup;
-  }
-
-  return function resolveEmojisInText(text: string): string {
+  return function resolveEmojisInText(text: string, lookup: (name: string) => string | null): string {
     if (!text) return text;
 
-    // Replace any custom emoji-like markup by name. We ignore the stored ID and rebuild from cache.
-    return text.replace(/<a?:([A-Za-z0-9_]+):\d+>/g, (_match, p1: string) => {
-      const name = p1;
-      const resolved = resolveOne(name);
-      return resolved ?? _match; // fallback to original if not found
+    return text.replace(/<a?:([A-Za-z0-9_]+):\d+>/g, (match, name: string) => {
+      const cached = nameToMarkupCache.get(name);
+      if (cached !== undefined) return cached;
+
+      const markup = lookup(name);
+      nameToMarkupCache.set(name, markup ?? "");
+      return markup ?? match;
     });
   };
 }
