@@ -20,6 +20,30 @@ describe("mixed public modifier catalog", () => {
     expect(browsePublicModifiers(curated, game, { page: "-5" }).page).toBe(1)
     expect(browsePublicModifiers(curated, game, { q: "missing" }).total).toBe(0)
   })
+  it("sorts names numerically and breaks case and accent ties by origin then raw ID across pages", () => {
+    const reviewed = [
+      { ...curated[0], id: "z2", name: "Élan 2" },
+      { ...curated[0], id: "z10", name: "ELAN 2" },
+    ]
+    const native = [
+      { ...game[0], id: "a", name: "Elan 10" },
+      { ...game[0], id: "b", name: "elan 2" },
+    ]
+    const first = browsePublicModifiers(reviewed, native, {}, 2)
+    const last = browsePublicModifiers(reviewed, native, { page: "99" }, 2)
+    expect(first.items.map(row => row.id)).toEqual(["z10", "z2"])
+    expect(last).toMatchObject({ page: 2, pages: 2, total: 4 })
+    expect(last.items.map(row => row.id)).toEqual(["b", "a"])
+  })
+  it("applies game filters even for blank searches and searches alternate wording for nonblank queries", () => {
+    const native = [...game, { ...game[0], id: "other", missing: true, texts: ["Alternate wording"] }]
+    const filters = { source: "Local", target: "defender", binding: "missing" }
+    const blank = browsePublicModifiers(curated, native, { ...filters, q: "  " })
+    expect(blank.items.map(row => row.id)).toEqual(["other"])
+    expect(blank.counts).toEqual({ curated: 2, game: 2, matchingCurated: 0, matchingGame: 1 })
+    expect(browsePublicModifiers(curated, native, { ...filters, q: "  ALTERNATE " })).toEqual(blank)
+    expect(browsePublicModifiers(curated, native, { ...filters, q: "Recorded" }).total).toBe(0)
+  })
   it("accepts only explicit reviewed identity/version/hash associations and preserves unlinked records", () => {
     const binding = { curatedId: "curated-one", effectId: "native-one", versionHash: "native-version", curatedHash: curatedModifierHash(curated[0]) }
     expect(verifyCuratedAssociations(curated, game, [binding])[0].status).toBe("verified")

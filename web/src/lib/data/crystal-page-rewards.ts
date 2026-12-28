@@ -38,6 +38,10 @@ export function resolveCrystalPageOpening(family: CrystalCatalogDetails, incomin
     : ids.has(family.id) ? family.id : family.variants[0]?.sourceIds[0] ?? null
 }
 
+function isChampionReward(reward: CrystalOpeningReward) {
+  return reward.type === "hero" || reward.type === "hcos"
+}
+
 export function loadCrystalPageRewards(id: string, catalog: ReadonlyMap<string, CrystalCatalogReward> = new Map()) {
   const opening = getCrystalOpening(id)
   if (!opening) return null
@@ -54,15 +58,20 @@ export function loadCrystalPageRewards(id: string, catalog: ReadonlyMap<string, 
       imageUrl: entry?.imageUrl ?? artwork?.url ?? getStaticResourceRewardArtwork(reward.type, reward.data)?.url ?? publicResource?.imageUrl ?? publicDefinition?.imageUrl ?? (reward.type === "gs" && nested ? getCrystalPresentation(nested.id)?.artworkUrl ?? null : null),
       selection: nested?.selection ?? null }
   }
-  const categoryCards = opening.categories.map(category => ({ id: category.id, rewards: category.rewards.map(reward => card(reward, category.id)) }))
+  const odds = getCrystalOdds(id, opening.source.gachaSha256)
+  // Only captured rate matching needs champion cards. The pool and bonus triggers use the original rows.
+  const categoryCards = opening.categories.map(category => {
+    const rewards = odds?.status === "captured" ? category.rewards : category.rewards.filter(reward => !isChampionReward(reward))
+    return { id: category.id, rewards: rewards.map(reward => card(reward, category.id)) }
+  })
   const otherGroups = categoryCards.flatMap(category => {
-    const rewards = category.rewards.filter(reward => reward.type !== "hero" && reward.type !== "hcos")
+    const rewards = category.rewards.filter(reward => !isChampionReward(reward))
     return rewards.length ? [{ id: category.id, rewards }] : []
   })
   const byChampion = new Map<string, { championId: string; sourceName: string; rarities: Set<number>; firstEditionRarities: Set<number> }>()
   const unresolvedChampionRewards: CrystalOpeningReward[] = []
   for (const category of opening.categories) for (const reward of category.rewards) {
-    if (reward.type !== "hero" && reward.type !== "hcos") continue
+    if (!isChampionReward(reward)) continue
     if (!reward.gameId || !reward.rarity) { unresolvedChampionRewards.push(reward); continue }
     const row = byChampion.get(reward.gameId) ?? { championId: reward.gameId, sourceName: reward.displayName || reward.gameId, rarities: new Set<number>(), firstEditionRarities: new Set<number>() }
     row.rarities.add(reward.rarity)
@@ -70,7 +79,6 @@ export function loadCrystalPageRewards(id: string, catalog: ReadonlyMap<string, 
     byChampion.set(reward.gameId, row)
   }
   const champions = [...byChampion.values()].map(row => ({ ...row, rarities: [...row.rarities].sort((a, b) => b - a), firstEditionRarities: [...row.firstEditionRarities].sort((a, b) => b - a) }))
-  const odds = getCrystalOdds(id, opening.source.gachaSha256)
   const oddsVisuals = buildCrystalOddsVisuals(odds, otherGroups.flatMap(group => group.rewards))
   return { id: opening.id, name: opening.name, observedAt: opening.source.observedAt, selection: opening.selection ?? null,
     artworkUrl: getCrystalPresentation(id)?.artworkUrl ?? null, bannerArtworkUrl: getCrystalPresentation(id)?.bannerArtworkUrl ?? null,

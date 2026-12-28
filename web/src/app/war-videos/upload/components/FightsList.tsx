@@ -1,6 +1,6 @@
 import { FightBlock, type FightData } from "@/components/FightBlock";
 import { Swords, Plus } from "lucide-react";
-import type { Champion } from "@/types/champion";
+import type { ChampionChoice } from "@/types/champion";
 import type { WarNode as PrismaWarNode } from "@prisma/client";
 import styles from "../upload.module.css";
 
@@ -12,9 +12,9 @@ interface FightsListProps {
   onFightChange: (fight: FightData) => void;
   onRemoveFight: (id: string) => void;
   onAddFight: () => void;
-  initialChampions: Champion[];
+  initialChampions: ChampionChoice[];
   initialNodes: PrismaWarNode[];
-  prefightChampions: Champion[];
+  prefightChampions: ChampionChoice[];
   uploadMode: "single" | "multiple";
   sourceMode: "upload" | "link";
   savedRecordingIds: string[];

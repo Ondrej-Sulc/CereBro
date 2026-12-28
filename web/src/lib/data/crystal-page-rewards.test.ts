@@ -1,8 +1,8 @@
-import { expect, it } from "vitest"
+import { expect, it, vi } from "vitest"
 import { useRecordedCrystalOpenings } from "@/lib/data/fixtures/recorded-crystal-openings"
 import { getRewardArtwork } from "@cerebro/core/data/game-reward-artwork"
 import { crystalOddsSource, getCrystalOdds } from "@cerebro/core/data/game-crystal-odds"
-import { loadCrystalPageRewards } from "./crystal-page-rewards"
+import { loadCrystalPageRewards, type CrystalCatalogReward } from "./crystal-page-rewards"
 
 it("reuses the published gold, fragment and crystal artwork for the exact Banquet rate rows", () => {
   useRecordedCrystalOpenings("superior_banquet_crystal_dec25")
@@ -37,6 +37,19 @@ it("rejects recorded rates from a different opening snapshot", () => {
   expect(current.oddsVisuals).toEqual({})
   expect(current.rewardPresentation.hasRates).toBe(false)
   expect(current.otherRewards).toHaveLength(2)
+})
+
+it("skips champion card lookups without rates while keeping first editions and bonus triggers", () => {
+  const catalog = new Map<string, CrystalCatalogReward>()
+  const lookup = vi.spyOn(catalog, "get")
+  const opening = loadCrystalPageRewards("vfh_beast_stars_and_garters_crystal", catalog)!
+  expect(opening.odds?.status).not.toBe("captured")
+  expect(opening.champions.find(row => row.championId === "beast")).toMatchObject({
+    rarities: [7, 6, 5], firstEditionRarities: [7],
+  })
+  const bonus = opening.conditionalBonuses.find(row => row.trigger.type === "hcos" && row.trigger.gameId === "beast")!
+  expect(bonus.rewards[0].data).toBe("ascension_token_champion_beast")
+  expect(lookup).toHaveBeenCalledTimes(opening.otherRewards.length + opening.conditionalBonuses.flatMap(row => row.rewards).length)
 })
 
 it("does not expose raw selector object IDs as Jubilant reward names", () => {

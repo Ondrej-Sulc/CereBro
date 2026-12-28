@@ -3,6 +3,7 @@
 import { attemptLabel, creditLabel, isSolo } from '@cerebro/core/domain/war-attempts';
 import { getFightRecordings, canViewFightRecording } from '@cerebro/core/domain/war-recordings';
 import { getUserPlayerWithAlliance } from '@/lib/auth-helpers';
+import { getChampionImageUrlOrPlaceholder } from '@/lib/championHelper';
 
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
@@ -55,17 +56,45 @@ interface RawStatRow {
     sampleFightId: string | null;
 }
 
+type CounterRequest = { nodeNumber: number; defenderId: number };
+type CounterOptions = {
+  minSeason?: number;
+  maxTier?: number;
+  minTier?: number;
+  seasons?: number[];
+  allianceId?: string;
+  mapType?: WarMapType;
+};
+
+export type MapHistoricalCounter = Pick<HistoricalFightStat,
+  'attackerId' | 'solos' | 'deaths' | 'sampleVideoUrl' | 'sampleVideoInternalId'
+> & { attackerImageUrl: string };
+
 export const getBatchHistoricalCounters = withActionContext('getBatchHistoricalCounters', async (
-  requests: { nodeNumber: number, defenderId: number }[],
-  options: {
-      minSeason?: number;
-      maxTier?: number;
-      minTier?: number;
-      seasons?: number[];
-      allianceId?: string;
-      mapType?: WarMapType;
-  } = {}
-): Promise<Record<number, HistoricalFightStat[]>> => {
+  requests: CounterRequest[], options: CounterOptions = {}
+) => loadHistoricalCounters(requests, options, { includePrefights: true }));
+
+export const getMapHistoricalCounters = withActionContext('getMapHistoricalCounters', async (
+  requests: CounterRequest[], options: CounterOptions = {}
+): Promise<Record<number, MapHistoricalCounter[]>> => {
+  const ranked = await loadHistoricalCounters(requests, options, { includePrefights: false });
+  const result: Record<number, MapHistoricalCounter[]> = {};
+  for (const [node, counters] of Object.entries(ranked)) {
+    result[Number(node)] = counters.slice(0, 3).map(stat => ({
+      attackerId: stat.attackerId,
+      attackerImageUrl: getChampionImageUrlOrPlaceholder(stat.attackerImages, '64'),
+      solos: stat.solos,
+      deaths: stat.deaths,
+      sampleVideoUrl: stat.sampleVideoUrl,
+      sampleVideoInternalId: stat.sampleVideoInternalId,
+    }));
+  }
+  return result;
+});
+
+async function loadHistoricalCounters(
+  requests: CounterRequest[], options: CounterOptions, { includePrefights }: { includePrefights: boolean }
+): Promise<Record<number, HistoricalFightStat[]>> {
   const session = await auth();
   if (!session?.user?.id || requests.length === 0) return {};
 
@@ -116,9 +145,8 @@ export const getBatchHistoricalCounters = withActionContext('getBatchHistoricalC
   `;
 
   // Fetch prefight champions for all sample fights found
-  const sampleFightIds = rawStats.map((r) => r.sampleFightId).filter((id): id is string => !!id);
-  const fightPrefights = await prisma.warFight.findMany({
-    where: { id: { in: sampleFightIds } },
+  const fightPrefights = includePrefights ? await prisma.warFight.findMany({
+    where: { id: { in: rawStats.map(r => r.sampleFightId).filter((id): id is string => !!id) } },
     select: {
       id: true,
       prefightChampions: {
@@ -127,7 +155,7 @@ export const getBatchHistoricalCounters = withActionContext('getBatchHistoricalC
         }
       }
     }
-  });
+  }) : [];
   const prefightMap = new Map(fightPrefights.map(f => [
       f.id, 
       f.prefightChampions.map(p => p.champion as unknown as { name: string; images: ChampionImages })
@@ -179,7 +207,7 @@ export const getBatchHistoricalCounters = withActionContext('getBatchHistoricalC
   }
 
   return resultsByNode;
-});
+}
 
 export const getHistoricalNodeDefenseStats = withActionContext('getHistoricalNodeDefenseStats', async (
   nodeNumber: number,

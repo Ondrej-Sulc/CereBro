@@ -11,9 +11,14 @@ import { CONFIG } from './rosterConfig.js';
 import { GridCell } from './types.js';
 import { isClassRecruit } from '../../domain/champion-recruits.js';
 
+const BYTE_POPCOUNT = new Uint8Array(256);
+for (let i = 1; i < BYTE_POPCOUNT.length; i++) {
+  BYTE_POPCOUNT[i] = BYTE_POPCOUNT[i >> 1] + (i & 1);
+}
+
 interface ChampionPortrait {
   champion: Champion;
-  hash: string;
+  hash: Uint8Array;
   colors: Uint8Array;
 }
 
@@ -206,7 +211,7 @@ export class RosterChampionService {
       cropY: number, 
       cropW: number, 
       cropH: number
-  ): string {
+  ): Uint8Array {
       // "Cover" logic: use the largest centered square
       const size = Math.min(cropW, cropH);
       const startX = cropX + Math.floor((cropW - size) / 2);
@@ -243,27 +248,20 @@ export class RosterChampionService {
       
       const avg = totalSum / (targetSize * targetSize);
       
-      let hash = 0n;
+      // Pack the 16x16 samples in row order, most significant bit first.
+      const hash = new Uint8Array(values.length / 8);
       for (let i = 0; i < values.length; i++) {
           if (values[i] >= avg) {
-              hash |= 1n;
-          }
-          if (i < values.length - 1) {
-              hash <<= 1n;
+              hash[i >> 3] |= 0x80 >> (i & 7);
           }
       }
-      
-      return hash.toString(16).padStart(64, "0");
+      return hash;
   }
 
-  private compareHashes(hash1: string, hash2: string): number {
-    const h1 = BigInt(`0x${hash1}`);
-    const h2 = BigInt(`0x${hash2}`);
-    let xorResult = h1 ^ h2;
+  private compareHashes(hash1: Uint8Array, hash2: Uint8Array): number {
     let distance = 0;
-    while (xorResult > 0n) {
-      if (xorResult & 1n) distance++;
-      xorResult >>= 1n;
+    for (let i = 0; i < hash1.length; i++) {
+      distance += BYTE_POPCOUNT[hash1[i] ^ hash2[i]];
     }
     return distance;
   }

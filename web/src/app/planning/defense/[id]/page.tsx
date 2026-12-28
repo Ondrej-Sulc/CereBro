@@ -2,9 +2,10 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { Prisma } from "@prisma/client";
-import DefenseDetailsClient from "@/components/war-planning/defense-details-client";
+import DefensePlanner from "./defense-planner";
+import { encodePlannerRosters } from "@/lib/planner-rosters";
 import { updateDefensePlacement } from "../../defense-actions";
-import { getCachedChampions } from "@/lib/data/champions";
+import { getWarPlannerChampions } from "@/lib/data/champions";
 import FormPageBackground from "@/components/FormPageBackground";
 import { getUserPlayerWithAlliance } from "@/lib/auth-helpers";
 import { canPlanAllianceWar } from "@/lib/alliance-permissions";
@@ -87,7 +88,7 @@ export default async function DefenseDetailsPage({ params }: DefenseDetailsPageP
 
   const canPlan = canPlanAllianceWar(player, player.isBotAdmin);
 
-  const champions = await getCachedChampions();
+  const champions = await getWarPlannerChampions();
   const historySeasons = await getAvailableSeasons(plan.allianceId);
 
   // Fetch members of the PLAN's alliance, not necessarily the viewer's alliance
@@ -131,12 +132,12 @@ export default async function DefenseDetailsPage({ params }: DefenseDetailsPageP
   return (
     <>
       <FormPageBackground />
-      <DefenseDetailsClient
+      <DefensePlanner
         plan={plan}
         planId={id}
         updatePlacement={updateDefensePlacement}
         champions={champions}
-        players={allianceMembers}
+        players={encodePlannerRosters(allianceMembers)}
         availableTags={tags}
         latestHistorySeason={historySeasons[0] ?? null}
         isOfficer={canPlan}

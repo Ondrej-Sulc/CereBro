@@ -20,7 +20,7 @@ import { getBriefingVideos, getWarMapPng } from "@/app/planning/actions";
 import { exportPlayerText, exportPlayerMarkdown } from "@/lib/war-plan-export";
 import { useToast } from "@/hooks/use-toast";
 import { usePlayerColor } from "../player-color-context";
-import { Champion } from "@/types/champion";
+import type { WarPlannerChampion } from "@/types/champion";
 import { ChampionCombobox } from "@/components/comboboxes/ChampionCombobox";
 import {
   DropdownMenu,
@@ -36,7 +36,7 @@ interface PlayerBriefingModalProps {
     currentFights: FightWithNode[];
     extraChampions: ExtraChampion[];
     war: War;
-    champions: Champion[];
+    champions: WarPlannerChampion[];
     activeDefensePlan?: { placements: { defenderId: number | null; playerId: string | null }[] } | null;
     isReadOnly?: boolean;
     onAddExtra?: (playerId: string, championId: number) => void;

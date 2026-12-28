@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import logger from "@/lib/logger";
@@ -77,7 +78,7 @@ export const GET = withRouteContext(async (request) => {
                     name: true,
                     images: true,
                     class: true,
-                    tags: { select: { name: true } }
+                    tags: { orderBy: { id: 'asc' }, select: { name: true } }
                 }
             },
             player: {
@@ -88,12 +89,19 @@ export const GET = withRouteContext(async (request) => {
                 }
             }
         },
-        orderBy: {
-            node: { nodeNumber: 'asc' }
-        }
+        // The same node number appears in each battlegroup.
+        orderBy: [{ node: { nodeNumber: 'asc' } }, { battlegroup: 'asc' }, { id: 'asc' }]
     });
 
-    return NextResponse.json(placements);
+    // Validate the full authorized response, including player and defender metadata.
+    const body = JSON.stringify(placements);
+    const tag = `"${createHash('sha256').update(body).digest('base64url')}"`;
+    const headers = { 'Cache-Control': 'private, no-store', ETag: `W/${tag}` };
+    const validators = request.headers.get('if-none-match')?.split(',') ?? [];
+    if (validators.some(value => value.trim() === '*' || value.trim().replace(/^W\//, '') === tag)) {
+      return new NextResponse(null, { status: 304, headers });
+    }
+    return new NextResponse(body, { headers: { ...headers, 'Content-Type': 'application/json' } });
   } catch (error) {
     logger.error({ error }, "Error fetching placements");
     return NextResponse.json({ message: 'Internal server error' }, { status: 500 });

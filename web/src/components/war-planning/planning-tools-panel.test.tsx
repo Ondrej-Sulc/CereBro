@@ -4,6 +4,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { Player } from "@prisma/client";
+import type { getPlayerRoster } from "@/app/planning/actions";
 import PlanningToolsPanel from "./planning-tools-panel";
 import { PlayerColorProvider } from "./player-color-context";
 
@@ -15,14 +16,20 @@ vi.mock("@/app/planning/actions", () => ({
 vi.mock("@/hooks/use-toast", () => ({ useToast: () => ({ toast: mocks.toast }) }));
 
 const player = { id: "player", ingameName: "Planner", battlegroup: 1 } as Player;
-const rosterEntry = (stars: number) => ({
+const rosterEntry = (stars: number): Awaited<ReturnType<typeof getPlayerRoster>>[number] => ({
   id: `champion-${stars}`,
-  playerId: player.id,
   championId: 1,
-  champion: { id: 1, name: "Ghost", class: "TECH" },
+  champion: { id: 1, name: "Ghost", class: "TECH", portrait: "/ghost.png", tags: [{ name: "Tactic" }] },
   stars,
   rank: 3,
+  isAscended: true,
+  ascensionLevel: 2,
+  isAwakened: true,
+  sigLevel: 90,
+  reservedForAttack: false,
+  preferAvoidOnAttack: false,
 });
+const wasp = { id: 2, name: "Wasp", class: "SCIENCE", portrait: "/wasp.png", tags: [] };
 let root: Root;
 
 beforeEach(() => {
@@ -46,12 +53,30 @@ async function renderPanel(props: Partial<React.ComponentProps<typeof PlanningTo
   ));
 }
 
+it("renders the resolved portrait, rank and tactic and filters by class", async () => {
+  mocks.getPlayerRoster.mockResolvedValue([rosterEntry(7), {
+    ...rosterEntry(6), championId: wasp.id, champion: wasp,
+  }]);
+  await renderPanel({ activeTag: { id: 5, name: "Tactic", category: "War" } });
+
+  const image = document.querySelector<HTMLImageElement>('img[alt="Ghost"]')!;
+  expect(image.getAttribute("src")).toBe("/ghost.png");
+  const button = image.closest("button")!;
+  expect(button.textContent).toContain("7R3A2S90");
+  expect(button.querySelector('[aria-label="War tactic"]')).toBeTruthy();
+  expect(document.querySelectorAll('[aria-label="War tactic"]')).toHaveLength(1);
+  expect(document.body.textContent).toContain("Wasp");
+  await act(async () => document.querySelector<HTMLButtonElement>('button[title="TECH"]')!.click());
+  expect(document.body.textContent).toContain("Ghost");
+  expect(document.body.textContent).not.toContain("Wasp");
+});
+
 it("marks the copy placed on defense before the planner selects an attacker", async () => {
   mocks.getPlayerRoster.mockResolvedValue([rosterEntry(7), rosterEntry(6), {
     ...rosterEntry(7),
     id: "other-champion",
     championId: 2,
-    champion: { id: 2, name: "Wasp", class: "SCIENCE" },
+    champion: wasp,
   }]);
 
   await renderPanel({ activeDefensePlan: { placements: [
@@ -76,10 +101,12 @@ it("adds a reserved champion to the attack team without warning the planner", as
 });
 
 it("still warns when placing an attack-reserved champion on defense", async () => {
-  mocks.getPlayerRoster.mockResolvedValue([{ ...rosterEntry(7), reservedForAttack: true }]);
+  mocks.getPlayerRoster.mockResolvedValue([{ ...rosterEntry(7), reservedForAttack: true, preferAvoidOnAttack: true }]);
   const addChampion = vi.fn();
   await renderPanel({ planningSide: "defense", onAddExtra: addChampion });
 
+  expect(document.querySelector('[aria-label="Prefer to avoid on attack"]')).toBeNull();
+  expect(document.querySelector('[aria-label="Reserved for attack"]')).toBeTruthy();
   await act(async () => document.querySelector<HTMLElement>('img[alt="Ghost"]')!.click());
 
   expect(addChampion).toHaveBeenCalledWith(player.id, 1, 7);
@@ -107,7 +134,7 @@ it("ignores an earlier roster arriving after a different player is selected", as
   await renderPanel();
   expect(document.body.textContent).toContain("Loading");
   mocks.getPlayerRoster.mockResolvedValueOnce([{
-    ...rosterEntry(7), playerId: "second", champion: { id: 2, name: "Wasp", class: "SCIENCE" },
+    ...rosterEntry(7), championId: wasp.id, champion: wasp,
   }]);
   await renderPanel({ initialPlayerId: "second" });
   await act(async () => finish([rosterEntry(7)]));

@@ -1,7 +1,7 @@
 import { Trash2, Plus, Zap } from "lucide-react";
 import { ChampionCombobox } from "@/components/comboboxes/ChampionCombobox";
 import { PlayerCombobox } from "@/components/comboboxes/PlayerCombobox";
-import { Champion } from "@/types/champion";
+import type { WarPlannerChampion } from "@/types/champion";
 import { PlayerWithRoster } from "@cerebro/core/data/war-planning/types";
 import { getChampionImageUrl } from '@/lib/championHelper';
 import Image from "next/image";
@@ -16,8 +16,8 @@ interface PrefightEntry {
 interface PrefightSelectorProps {
   prefights: PrefightEntry[];
   onChange: (newPrefights: PrefightEntry[]) => void;
-  availableChampions: Champion[];
-  allChampions: Champion[];
+  availableChampions: WarPlannerChampion[];
+  allChampions: WarPlannerChampion[];
   players: PlayerWithRoster[];
   disabled?: boolean;
 }

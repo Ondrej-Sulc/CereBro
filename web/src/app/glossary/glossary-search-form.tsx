@@ -7,7 +7,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { ChevronRight, CornerDownLeft, Search, X } from 'lucide-react';
 import { glossaryHref } from '@/lib/glossary-navigation';
-import { rankGlossarySearchOptions, type GlossarySearchOption } from '@/lib/glossary-search';
+import { createGlossarySearch, type GlossarySearchOption } from '@/lib/glossary-search';
 import styles from './glossary-search-form.module.css';
 
 export function GlossarySearchForm({ options, initialQuery, categoryId, returnTo, clearHref, className }: {
@@ -23,7 +23,8 @@ export function GlossarySearchForm({ options, initialQuery, categoryId, returnTo
   const { query, open, active } = state;
   useEffect(() => { setQuery(query); }, [query, setQuery]);
   const scopedOptions = useMemo(() => categoryId === null ? options : options.filter(option => option.categories.some(category => category.id === categoryId)), [options, categoryId]);
-  const matches = useMemo(() => rankGlossarySearchOptions(scopedOptions, query), [scopedOptions, query]);
+  const search = useMemo(() => createGlossarySearch(scopedOptions), [scopedOptions]);
+  const matches = useMemo(() => search(query), [search, query]);
   const expanded = open && Boolean(query.trim());
   const listId = `${id}-options`, statusId = `${id}-status`, hintId = `${id}-hint`;
   const activeId = expanded && matches[active] ? `${id}-option-${active}` : undefined;

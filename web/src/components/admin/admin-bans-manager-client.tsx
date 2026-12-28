@@ -1,8 +1,9 @@
 "use client"
 
-import { useState } from "react"
+import { useMemo, useState } from "react"
 import type { SeasonBanWithChampion } from "@cerebro/core/data/war-planning/types"
-import type { Champion } from "@/types/champion"
+import type { Champion, ChampionImages } from "@/types/champion"
+import { toChampionImages } from "@/components/planning/types"
 import { addSeasonBan, deleteSeasonBan } from "@/app/admin/bans/actions"
 import dynamic from "next/dynamic"
 import Image from "next/image"
@@ -14,11 +15,19 @@ const ChampionCombobox = dynamic(
   { ssr: false }
 )
 
+type BanChampion = Pick<Champion, "id" | "name" | "class"> & {
+  images: Pick<ChampionImages, "p_64" | "p_128">
+}
+
 export default function AdminBansManagerClient({ initialBans, champions }: {
   initialBans: SeasonBanWithChampion[]
-  champions: Champion[]
+  champions: BanChampion[]
 }) {
   const [championId, setChampionId] = useState("")
+  const options = useMemo(() => champions.map(champion => ({
+    ...champion,
+    images: toChampionImages(champion.images),
+  })), [champions])
   return (
     <SeasonRules noun="ban" rules={initialBans} ready={!!championId} remove={deleteSeasonBan}
       describe={ban => ban.champion.name}
@@ -34,7 +43,7 @@ export default function AdminBansManagerClient({ initialBans, champions }: {
       }}>
       <div className="space-y-1">
         <p>Champion</p>
-        <ChampionCombobox champions={champions} value={championId} onSelect={setChampionId} />
+        <ChampionCombobox champions={options} value={championId} onSelect={setChampionId} />
       </div>
     </SeasonRules>
   )

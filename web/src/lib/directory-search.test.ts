@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   allianceMemberFilterMatches,
   buildAllianceSearchBaseWhere,
@@ -13,6 +13,7 @@ import {
   paginate,
   rankAllianceDirectoryMatch,
   rankPlayerDirectoryMatch,
+  sortDirectoryMatches,
 } from "./directory-search";
 
 describe("directory search", () => {
@@ -160,6 +161,36 @@ describe("directory search", () => {
 
   it("paginates arrays with one-indexed pages", () => {
     expect(paginate([1, 2, 3, 4, 5], 2, 2)).toEqual([3, 4]);
+  });
+
+  it("ranks each player once and preserves default-locale name ties across pages", () => {
+    const players = ["Nova Z", "Nova Å", "Nova E", "Nova É", "nova e", "Nova"].map((ingameName, id) => ({
+      id, query: "nova", ingameName, rosterCount: 10, championPrestige: null,
+    }));
+    const expected = [...players].sort((a, b) =>
+      rankPlayerDirectoryMatch(a) - rankPlayerDirectoryMatch(b) ||
+      a.ingameName.localeCompare(b.ingameName, undefined, { sensitivity: "base" }),
+    );
+    const rank = vi.fn(rankPlayerDirectoryMatch);
+    const sorted = sortDirectoryMatches(players, rank, player => player.ingameName);
+
+    expect(rank).toHaveBeenCalledTimes(players.length);
+    expect(sorted).toEqual(expected);
+    expect(paginate(sorted, 2, 3)).toEqual(expected.slice(3));
+  });
+
+  it("ranks filtered alliances by match before name and retains tied rows", () => {
+    const alliances = [
+      { name: "Nova Z", tag: null },
+      { name: "Zeta", tag: "NOVA" },
+      { name: "Nova A", tag: null },
+      { name: "Nova A", tag: null },
+    ].map((row, id) => ({ ...row, id, query: "nova", memberCount: 12, inviteOnly: false }));
+    const rank = vi.fn(rankAllianceDirectoryMatch);
+    const sorted = sortDirectoryMatches(alliances, rank, alliance => alliance.name);
+
+    expect(rank).toHaveBeenCalledTimes(alliances.length);
+    expect(sorted.map(alliance => alliance.id)).toEqual([1, 2, 3, 0]);
   });
 
   it("ranks player name matches by exactness before profile strength", () => {

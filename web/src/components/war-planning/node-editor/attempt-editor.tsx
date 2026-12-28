@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { ChampionCombobox } from "@/components/comboboxes/ChampionCombobox";
 import { PlayerCombobox } from "@/components/comboboxes/PlayerCombobox";
-import type { Champion } from "@/types/champion";
+import type { WarPlannerChampion } from "@/types/champion";
 import type { FightWithNode, PlayerWithRoster } from "@cerebro/core/data/war-planning/types";
 import { attemptLabel, creditLabel, setContribution, type AttemptInput } from "@cerebro/core/domain/war-attempts";
 import { saveWarAttempts } from "@/app/planning/attempt-actions";
@@ -21,7 +21,7 @@ const colors = ["#56ccff", "#a78bfa", "#34d399", "#fbbf24"];
 type Props = {
   fight: FightWithNode;
   players: PlayerWithRoster[];
-  champions: Champion[];
+  champions: WarPlannerChampion[];
   readOnly: boolean;
   pendingDeath: boolean;
   onSaved?: () => void;
@@ -38,7 +38,7 @@ function identityColor(index: number) {
   return { "--accent-color": colors[index % colors.length] } as CSSProperties;
 }
 
-function Fighter({ name, attacker }: { name: string; attacker: Pick<Champion, "name" | "class" | "images"> | null }) {
+function Fighter({ name, attacker }: { name: string; attacker: Pick<WarPlannerChampion, "name" | "class" | "images"> | null }) {
   const color = getChampionClassColors(attacker?.class).color;
   return <div className={styles.fighter}>
     {attacker && <Image width={46} height={46} alt="" unoptimized src={getChampionImageUrl(attacker.images, "64")}

@@ -1,11 +1,11 @@
 import { getFightRecordings, fightHasRecording, canViewFightRecording } from '../../domain/war-recordings';
 import { Client, TextChannel, MessageFlags, ContainerBuilder, TextDisplayBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, ThreadChannel, AttachmentBuilder, ChannelType, MediaGalleryBuilder, MediaGalleryItemBuilder, SeparatorBuilder } from 'discord.js';
 import { prisma } from '../prismaService';
-import { getEmoji, capitalize } from '../../commands/aw/utils';
+import { resolveChampionEmoji, capitalize } from '../../commands/aw/utils';
 import { MapImageService, NodeAssignment, LegendItem } from '../mapImageService';
 import { warNodesData, warNodesDataBig } from '../../data/war-planning/nodes-data';
 import { getPathInfo } from '../../data/war-planning/path-logic';
-import { WarMapType } from '@prisma/client';
+import { type Champion, WarMapType } from '@prisma/client';
 import logger from '../loggerService';
 import { getChampionImageUrl } from '../../utils/championHelper';
 import { stripEmojis } from '../../utils/emojiHelper';
@@ -364,28 +364,15 @@ export async function distributeWarPlan(
     });
 
     // Pre-process Prefights (Who places what)
-    // Map<PlayerID, PrefightTask[]>
-    const playerPrefightTasks = new Map<string, any[]>();
+    type PrefightTask = { champion: Champion; fight: (typeof war.fights)[number] };
+    const playerPrefightTasks = new Map<string, PrefightTask[]>();
     for (const fight of war.fights) {
         if (fight.prefightChampions && fight.prefightChampions.length > 0) {
             for (const pf of fight.prefightChampions) {
                 if (pf.playerId) {
                     const placerId = key(fight.battlegroup, pf.playerId);
-                    let championImage: string | undefined;
-                    if (pf.champion?.images) {
-                        championImage = getChampionImageUrl(pf.champion.images, '64', 'primary');
-                    }
-
                     if (!playerPrefightTasks.has(placerId)) playerPrefightTasks.set(placerId, []);
-                    playerPrefightTasks.get(placerId)!.push({
-                        championId: pf.champion.id,
-                        championName: pf.champion.name,
-                        championClass: pf.champion.class,
-                        championImage,
-                        targetNode: fight.node.nodeNumber,
-                        targetDefender: fight.defender?.name || 'Unknown',
-                        targetPlayer: fight.player?.ingameName || 'Unknown'
-                    });
+                    playerPrefightTasks.get(placerId)!.push({ champion: pf.champion, fight });
                 }
             }
         }
@@ -757,28 +744,27 @@ export async function distributeWarPlan(
         container.addSeparatorComponents(new SeparatorBuilder());
 
         // 2. Team (Unique Attackers + Prefight Champs + Extra Champs)
-        const attackers = new Map<number, string>(); // championId -> name
-        fights.forEach((f: any) => {
-            if (f.attacker) attackers.set(f.attacker.id, f.attacker.name);
+        const attackers = new Map<number, Champion>();
+        fights.forEach(({ attacker }) => {
+            if (attacker) attackers.set(attacker.id, attacker);
         });
-        myPrefights.forEach((p: any) => attackers.set(p.championId, p.championName));
-        myExtras.forEach((e: any) => {
-            if (e.champion) attackers.set(e.champion.id, e.champion.name);
+        myPrefights.forEach(({ champion }) => attackers.set(champion.id, champion));
+        myExtras.forEach(({ champion }) => {
+            if (champion) attackers.set(champion.id, champion);
         });
 
         if (attackers.size > 0) {
-            const attackerEntries = Array.from(attackers.entries());
-            const teamLines = await Promise.all(attackerEntries.map(async ([id, name]) => {
-                const emoji = await getEmoji(name, client);
-                const roster = bestRosterMap.get(playerObj.id)?.get(id);
+            const teamLines = Array.from(attackers.values(), champion => {
+                const emoji = resolveChampionEmoji(champion, client);
+                const roster = bestRosterMap.get(playerObj.id)?.get(champion.id);
                 let info = "";
                 if (roster) {
                     const awakened = roster.isAwakened || roster.sigLevel > 0;
                     const starSymbol = awakened ? "★" : "☆";
                     info = ` ${roster.stars}${starSymbol} R${roster.rank}`;
                 }
-                return `${emoji} **${name}**${info}`;
-            }));
+                return `${emoji} **${champion.name}**${info}`;
+            });
 
             const teamString = "**Your Team:**\n" + teamLines.join(" ");
             container.addTextDisplayComponents(
@@ -787,21 +773,21 @@ export async function distributeWarPlan(
         }
 
         // 3. Assignments
-        const assignmentLines = await Promise.all(fights.sort((a: any, b: any) => a.node.nodeNumber - b.node.nodeNumber).map(async (f: any) => {
-            const attackerEmoji = await getEmoji(f.attacker?.name || '', client);
-            const defenderEmoji = await getEmoji(f.defender?.name || '', client);
+        const assignmentLines = fights.sort((a, b) => a.node.nodeNumber - b.node.nodeNumber).map(f => {
+            const attackerEmoji = resolveChampionEmoji(f.attacker, client);
+            const defenderEmoji = resolveChampionEmoji(f.defender, client);
             const node = f.node.nodeNumber;
 
             let line = `- Node ${node}: ${attackerEmoji} **${f.attacker?.name || 'Unknown'}** vs ${defenderEmoji} **${f.defender?.name || 'Unknown'}**`;
 
             if (f.prefightChampions.length > 0) {
-                const prefightInfos = await Promise.all(f.prefightChampions.map(async (p: any) => {
-                    const emoji = await getEmoji(p.champion.name, client);
+                const prefightInfos = f.prefightChampions.map(p => {
+                    const emoji = resolveChampionEmoji(p.champion, client);
                     if (p.player && p.player.id !== playerObj.id) {
                         return `${emoji} (by ${p.player.ingameName})`;
                     }
                     return emoji;
-                }));
+                });
                 line += ` (Prefight: ${prefightInfos.join(' ')})`;
             }
 
@@ -828,7 +814,7 @@ export async function distributeWarPlan(
             if (f.notes) line += `\n  > *${f.notes}*`;
 
             return line;
-        }));
+        });
 
         container.addTextDisplayComponents(
             new TextDisplayBuilder().setContent("**Assignments**\n" + assignmentLines.join("\n"))
@@ -836,14 +822,13 @@ export async function distributeWarPlan(
 
         // 4. Pre-fights to Place
         if (myPrefights.length > 0) {
-            const pfLines = await Promise.all(myPrefights.map(async (p: any) => {
-                const champEmoji = await getEmoji(p.championName, client);
-                const defenderEmoji = await getEmoji(p.targetDefender, client);
-                return `- ${champEmoji} **${p.championName}** for ${p.targetPlayer.toLowerCase() === playerObj.ingameName.toLowerCase()
-                    ? `my ${defenderEmoji} **${p.targetDefender}**`
-                    : `${p.targetPlayer}'s ${defenderEmoji} **${p.targetDefender}**`
-                    } on Node ${p.targetNode}`;
-            }));
+            const pfLines = myPrefights.map(({ champion, fight }) => {
+                const champEmoji = resolveChampionEmoji(champion, client);
+                const defenderEmoji = resolveChampionEmoji(fight.defender, client);
+                const targetPlayer = fight.player?.ingameName || 'Unknown';
+                const owner = targetPlayer.toLowerCase() === playerName ? 'my' : `${targetPlayer}'s`;
+                return `- ${champEmoji} **${champion.name}** for ${owner} ${defenderEmoji} **${fight.defender?.name || 'Unknown'}** on Node ${fight.node.nodeNumber}`;
+            });
             container.addTextDisplayComponents(
                 new TextDisplayBuilder().setContent("**Pre-Fights to Place**\n" + pfLines.join("\n"))
             );

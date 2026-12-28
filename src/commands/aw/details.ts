@@ -4,7 +4,7 @@ import {
   ContainerBuilder,
   TextDisplayBuilder,
 } from "discord.js";
-import { capitalize, getEmoji } from "./utils";
+import { capitalize, resolveChampionEmoji } from "./utils";
 import { prisma } from "../../services/prismaService";
 import { getAlliance } from "../../utils/allianceHelper";
 
@@ -188,21 +188,18 @@ export async function handleDetails(interaction: ChatInputCommandInteraction) {
   for (const fight of filteredFights) {
     const nodeNumber = fight.node.nodeNumber;
     const defenderName = fight.defender?.name || "Unknown";
-    const defenderEmoji = await getEmoji(defenderName);
+    const defenderEmoji = resolveChampionEmoji(fight.defender);
 
     const attackerName = fight.attacker?.name || "Any";
-    const attackerEmoji = await getEmoji(attackerName);
+    const attackerEmoji = resolveChampionEmoji(fight.attacker);
 
     let assignmentText = `**Node ${nodeNumber}**\n`;
     assignmentText += `- ${attackerEmoji} **${attackerName}** vs ${defenderEmoji} **${defenderName}**`;
 
     // Add Prefights
     if (fight.prefightChampions.length > 0) {
-      const prefightNames = await Promise.all(
-        fight.prefightChampions.map(async (p) => {
-          const emoji = await getEmoji(p.champion.name);
-          return `${emoji} ${p.champion.name}`;
-        })
+      const prefightNames = fight.prefightChampions.map(
+        ({ champion }) => `${resolveChampionEmoji(champion)} ${champion.name}`
       );
       assignmentText += ` (Prefight: ${prefightNames.join(", ")})`;
     }

@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback, useMemo } from "react";
 import { summarizeWarDeaths } from "@/lib/war-death-summary";
 import { WarDeathSummaryDialog } from "./war-death-summary-dialog";
 import { WarFight, War, WarStatus } from "@prisma/client";
-import { Champion } from "@/types/champion";
+import type { WarPlannerChampion } from "@/types/champion";
 import { cn } from "@/lib/utils";
 import { PlayerWithRoster, SeasonBanWithChampion, WarBanWithChampion } from "@cerebro/core/data/war-planning/types";
 import type { ActiveDefensePlan } from "@cerebro/core/data/war-planning/types";
@@ -39,7 +39,7 @@ interface WarDetailsClientProps {
     prefightUpdates?: { championId: number; playerId?: string | null }[] 
   }) => Promise<{ success: boolean; error?: string }>;
   updateWarStatus: (warId: string, status: WarStatus) => Promise<WarMutationResult>;
-  champions: Champion[];
+  champions: WarPlannerChampion[];
   players: PlayerWithRoster[];
   seasonBans: SeasonBanWithChampion[];
   warBans: WarBanWithChampion[];

@@ -7,7 +7,7 @@ import { PlayerWithRoster, FightWithNode } from "@cerebro/core/data/war-planning
 import { War, WarMapType, ChampionClass } from "@prisma/client";
 import { getChampionImageUrlOrPlaceholder } from '@/lib/championHelper';
 import { ExtraChampion } from "../hooks/use-war-planning";
-import { Champion, ChampionImages } from "@/types/champion";
+import type { WarPlannerChampion, ChampionImages } from "@/types/champion";
 import { usePlayerColor } from "../player-color-context";
 import { useWarMasteries } from "../mastery-context";
 import { MasteryBadge } from "../mastery-check";
@@ -24,7 +24,7 @@ interface PlayerListContentProps {
   extraChampions: ExtraChampion[];
   onAddExtra: (playerId: string, championId: number) => void;
   onRemoveExtra: (extraId: string) => void;
-  champions: Champion[];
+  champions: WarPlannerChampion[];
   onClose?: () => void; 
   war: War; 
   isReadOnly?: boolean;

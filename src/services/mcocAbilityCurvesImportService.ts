@@ -1,9 +1,5 @@
 import { Prisma, PrismaClient } from '@prisma/client';
-import {
-  ChampionRecord,
-  MatchResult,
-  matchGameChampionIdentity,
-} from './mcocGameStatsImportService';
+import { createGameChampionMatcher, MatchResult } from './mcocGameStatsImportService';
 
 export type GameAbilityCurveRecord = {
   curveId: string;
@@ -110,20 +106,15 @@ export async function importMcocAbilityCurves(
   const dbChampions = await prisma.champion.findMany({
     select: { id: true, name: true, shortName: true, gameId: true },
   });
+  const matchChampion = createGameChampionMatcher(dbChampions);
   const matches = new Map<string, MatchResult>();
 
   for (const champion of data.champions) {
-    matches.set(
-      champion.gameId,
-      matchGameChampionIdentity(
-        {
-          gameId: champion.gameId,
-          gameFullName: champion.fullName || champion.gameId,
-          gameShortName: champion.shortName ?? '',
-        },
-        dbChampions as ChampionRecord[]
-      )
-    );
+    matches.set(champion.gameId, matchChampion({
+      gameId: champion.gameId,
+      gameFullName: champion.fullName || champion.gameId,
+      gameShortName: champion.shortName ?? '',
+    }));
   }
 
   const report = summarize(data, matches);

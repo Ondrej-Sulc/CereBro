@@ -4,7 +4,7 @@ import PlanningToolsPanel from "../planning-tools-panel";
 import type { ActiveDefensePlan } from "@cerebro/core/data/war-planning/types";
 import NodeEditor from "../node-editor";
 import { PlayerWithRoster, FightWithNode, SeasonBanWithChampion, WarBanWithChampion } from "@cerebro/core/data/war-planning/types";
-import { Champion } from "@/types/champion";
+import type { WarPlannerChampion } from "@/types/champion";
 import { War, WarFight } from "@prisma/client";
 import { HistoricalFightStat } from "@/app/planning/history-actions";
 import { ExtraChampion } from "../hooks/use-war-planning";
@@ -12,7 +12,7 @@ import { ExtraChampion } from "../hooks/use-war-planning";
 interface DesktopSidebarProps {
   rightPanelState: RightPanelState;
   players: PlayerWithRoster[];
-  champions: Champion[];
+  champions: WarPlannerChampion[];
   war: War;
   warId: string;
   currentBattlegroup: number;

@@ -3,11 +3,16 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { FightWithNode } from "@cerebro/core/data/war-planning/types";
+import type { WarPlannerChampion } from "@/types/champion";
+import { toChampionImages } from "@/components/planning/types";
 import NodeEditor from "./index";
 
 vi.mock("@/app/planning/attempt-actions", () => ({ saveWarAttempts: vi.fn() }));
 vi.mock("./node-history", () => ({ NodeHistory: () => null }));
-vi.mock("./prefight-selector", () => ({ PrefightSelector: () => null }));
+vi.mock("./prefight-selector", () => ({
+  PrefightSelector: ({ availableChampions }: { availableChampions: WarPlannerChampion[] }) =>
+    <output id="prefights">{availableChampions.map(c => c.name).join(", ")}</output>,
+}));
 vi.mock("./active-modifiers", () => ({ ActiveModifiers: () => null }));
 
 let root: Root;
@@ -29,15 +34,23 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function render(id: string | null = "fight", notes = "Original", death = 0, assignment?: Partial<FightWithNode>, readOnly = false) {
+function render(id: string | null = "fight", notes = "Original", death = 0, assignment?: Partial<FightWithNode>, readOnly = false, champions: WarPlannerChampion[] = []) {
   const fight = id ? { id, notes, death, defenderId: 1, battlegroup: 1, ...assignment } as FightWithNode : null;
   act(() => root.render(<NodeEditor warId="war" nodeId={id === "other" ? 5 : 4}
     isReadOnly={readOnly} onNavigate={navigate}
     battlegroup={1} currentFight={fight} onSave={payload => save(payload)} onClose={vi.fn()}
     historyFilters={{ onlyCurrentTier: false, onlyAlliance: false, minSeason: undefined }}
     onHistoryFiltersChange={vi.fn()} historyCache={{ current: new Map() }}
-    players={[]} champions={[]} currentFights={fight ? [fight] : []} extraChampions={[]} seasonBans={[]} warBans={[]} />));
+    players={[]} champions={champions} currentFights={fight ? [fight] : []} extraChampions={[]} seasonBans={[]} warBans={[]} />));
 }
+
+it("offers only prefight providers and keeps priority picks first", () => {
+  const champions: WarPlannerChampion[] = ["Apocalypse", "Nova", "Odin", "Magneto (House Of X)"].map((name, id) => ({
+    id, name, class: "COSMIC", images: toChampionImages({}), tags: [], hasPrefight: name !== "Nova",
+  }));
+  render("fight", "", 0, undefined, false, champions);
+  expect(document.querySelector("#prefights")?.textContent).toBe("Magneto (House Of X), Odin, Apocalypse");
+});
 
 const assigned = {
   playerId: "player", attackerId: 2, node: { nodeNumber: 4 },

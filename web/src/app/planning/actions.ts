@@ -562,6 +562,7 @@ export const getPlayerRoster = withActionContext('getPlayerRoster', async (playe
 
   const targetPlayer = await prisma.player.findUnique({
     where: { id: playerId },
+    select: { allianceId: true },
   });
 
   if (!targetPlayer) return [];
@@ -575,7 +576,26 @@ export const getPlayerRoster = withActionContext('getPlayerRoster', async (playe
   const [roster, preferences] = await Promise.all([
     prisma.roster.findMany({
       where: { playerId },
-      include: { champion: { include: { tags: true } } },
+      select: {
+        id: true,
+        championId: true,
+        stars: true,
+        rank: true,
+        isAscended: true,
+        ascensionLevel: true,
+        isAwakened: true,
+        sigLevel: true,
+        reservedForAttack: true,
+        champion: {
+          select: {
+            id: true,
+            name: true,
+            class: true,
+            images: true,
+            tags: { select: { name: true } },
+          },
+        },
+      },
       orderBy: [
         { stars: 'desc' },
         { rank: 'desc' },
@@ -590,7 +610,11 @@ export const getPlayerRoster = withActionContext('getPlayerRoster', async (playe
     }) : [],
   ]);
   const avoidedChampions = new Set(preferences.map(preference => preference.championId));
-  return roster.map(entry => ({ ...entry, preferAvoidOnAttack: avoidedChampions.has(entry.championId) }));
+  return roster.map(({ champion: { images, ...champion }, ...entry }) => ({
+    ...entry,
+    champion: { ...champion, portrait: getChampionImageUrl(images, "64") },
+    preferAvoidOnAttack: avoidedChampions.has(entry.championId),
+  }));
 });
 
 export const getOwnersOfChampion = withActionContext('getOwnersOfChampion', async (championId: number, allianceId: string, battlegroup?: number) => {

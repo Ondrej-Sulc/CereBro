@@ -32,12 +32,18 @@ export function parseSearchCriteria(criteria: SearchCriteria) {
 }
 export type ParsedSearchCriteria = ReturnType<typeof parseSearchCriteria>;
 
-export function matchesAbilitySource(effect: ChampionEffect, criteria: Pick<ParsedSearchCriteria, "effectForm" | "effectDirection">): boolean {
+export function matchesAbilitySource(
+  effect: Pick<ChampionEffect, "type" | "effectForm" | "effectDirection">,
+  criteria: Pick<ParsedSearchCriteria, "effectForm" | "effectDirection">,
+): boolean {
   return effect.type === "ABILITY" && (!criteria.effectForm || effect.effectForm === criteria.effectForm)
     && (!criteria.effectDirection || effect.effectDirection === criteria.effectDirection);
 }
 
-export function matchesProtection(effect: ChampionEffect, criteria: Pick<ParsedSearchCriteria, "includeResistances" | "minResistance">): boolean {
+export function matchesProtection(
+  effect: Pick<ChampionEffect, "type" | "resistance">,
+  criteria: Pick<ParsedSearchCriteria, "includeResistances" | "minResistance">,
+): boolean {
   if (effect.type === "IMMUNITY") return true;
   if (effect.type !== "RESISTANCE" || !criteria.includeResistances) return false;
   if (criteria.minResistance == null) return true;

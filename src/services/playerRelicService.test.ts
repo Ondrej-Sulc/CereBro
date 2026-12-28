@@ -5,6 +5,8 @@ import {
   updatePlayerRelic,
   removePlayerRelic,
   listPlayerRelics,
+  getPlayerRelicState,
+  importPlayerRelics,
 } from "./playerRelicService";
 import { recordPlayerPrestige } from "./playerPrestigeService";
 
@@ -38,6 +40,7 @@ const rarity = {
   },
 };
 function fixture() {
+  const player = { championPrestige: 10000, relicPrestige: 1000, summonerPrestige: 11000, relicPrestigeFromInventory: false };
   const row = {
     id: "owned",
     playerId: "p",
@@ -51,12 +54,14 @@ function fixture() {
   };
   const tx = {
     $executeRaw: vi.fn(),
-    $queryRaw: vi.fn().mockResolvedValue([{ championPrestige: 10000, relicPrestige: 1000, summonerPrestige: 11000, relicPrestigeFromInventory: false }]),
-    gameRelicRarity: { findFirst: vi.fn().mockResolvedValue(row.rarity) },
-    player: { update: vi.fn() },
+    $queryRaw: vi.fn().mockResolvedValue([player]),
+    gameRelicRarity: { findFirst: vi.fn().mockResolvedValue(row.rarity), findMany: vi.fn() },
+    player: { update: vi.fn(), findUniqueOrThrow: vi.fn().mockResolvedValue(player) },
     prestigeLog: { create: vi.fn() },
     playerRelic: {
       create: vi.fn().mockResolvedValue(row),
+      createMany: vi.fn(),
+      update: vi.fn(),
       findFirst: vi.fn().mockResolvedValue(row),
       findMany: vi.fn().mockResolvedValue([row]),
       updateMany: vi.fn().mockResolvedValue({ count: 1 }),
@@ -69,6 +74,118 @@ function fixture() {
   } as unknown as PrismaClient;
   return { db, tx, row };
 }
+describe("reviewed relic imports", () => {
+  const build = { relicId: "r", stars: 6, rank: 1, sigLevel: 0, expectedPrestige: 100 };
+
+  it.each([10, 180])("reads and inserts %i new exact pairs in two batch calls", async count => {
+    const { db, tx, row } = fixture();
+    tx.playerRelic.findMany.mockResolvedValue([]);
+    const { prestige } = await getPlayerRelicState(db, "p");
+    const entries = Array.from({ length: count }, (_, i) => ({
+      ...build, relicId: `relic-${i}`, stars: i % 2 ? 5 : 6,
+    }));
+    const catalog = entries.map(({ relicId, stars }, i) => ({
+      ...rarity, relicId, stars, sourceRarityId: `source-${i}`, maxRank: 1, maxSignature: 1,
+    }));
+    tx.gameRelicRarity.findMany.mockResolvedValue([...catalog].reverse());
+    const inserted = catalog.map((item, i) => ({
+      ...row, id: `owned-${i}`, relicId: item.relicId, sourceRarityId: item.sourceRarityId, rarity: item,
+    }));
+    tx.playerRelic.findMany.mockResolvedValueOnce([]).mockResolvedValue(inserted);
+    const now = vi.spyOn(Date, "now").mockReturnValue(stamp.getTime());
+    const result = await importPlayerRelics(db, "p", { revision: prestige.revision, entries })
+      .finally(() => now.mockRestore());
+    expect(result.entries).toHaveLength(count);
+    expect(result.prestige.ready).toBe(count >= 30);
+    expect(tx.prestigeLog.create).toHaveBeenCalledTimes(count >= 30 ? 1 : 0);
+    expect(tx.gameRelicRarity.findFirst).not.toHaveBeenCalled();
+    expect(tx.gameRelicRarity.findMany).toHaveBeenCalledExactlyOnceWith({
+      where: {
+        OR: entries.map(({ relicId, stars }) => ({ relicId, stars })),
+        selectable: true, isCurrent: true, relic: { isCurrent: true },
+      },
+      select: expect.any(Object),
+    });
+    expect(tx.playerRelic.createMany).toHaveBeenCalledExactlyOnceWith({
+      data: catalog.map(({ relicId, sourceRarityId }, i) => ({
+        playerId: "p", relicId, sourceRarityId, rank: 1, sigLevel: 0,
+        createdAt: new Date(stamp.getTime() - count + i + 1),
+      })),
+    });
+    expect(tx.playerRelic.create).not.toHaveBeenCalled();
+    expect(tx.playerRelic.update).not.toHaveBeenCalled();
+  });
+
+  it("coalesces repeated builds and updates only changed rows in a mixed import", async () => {
+    const { db, tx, row } = fixture();
+    row.rarity.maxRank = 1;
+    row.rarity.maxSignature = 1;
+    row.createdAt = new Date(0);
+    row.updatedAt = new Date(Date.now() + 60_000);
+    const { prestige } = await getPlayerRelicState(db, "p");
+    const upgrade = { ...build, sigLevel: 1, expectedPrestige: 120 };
+    const lower = { ...build, stars: 5 };
+    tx.gameRelicRarity.findMany.mockResolvedValue([row.rarity, { ...row.rarity, stars: 5, sourceRarityId: "t5" }]);
+    await importPlayerRelics(db, "p", { revision: prestige.revision, entries: [lower, upgrade, lower] });
+    expect(tx.playerRelic.update).toHaveBeenCalledExactlyOnceWith({
+      where: { id: row.id },
+      data: { rank: 1, sigLevel: 1, updatedAt: new Date(row.updatedAt.getTime() + 1) },
+    });
+    expect(tx.playerRelic.createMany).toHaveBeenCalledExactlyOnceWith({
+      data: [{ playerId: "p", relicId: "r", sourceRarityId: "t5", rank: 1, sigLevel: 0, createdAt: expect.any(Date) }],
+    });
+  });
+
+  it("keeps the original write order when a recent addition overlaps the batch window", async () => {
+    const { db, tx, row } = fixture();
+    const { prestige } = await getPlayerRelicState(db, "p");
+    const entries = ["first", "second", "third"].map(relicId => ({ ...build, relicId }));
+    tx.gameRelicRarity.findMany.mockResolvedValue(entries.map(({ relicId }) => ({
+      ...rarity, relicId, maxRank: 1, maxSignature: 1,
+    })));
+    const now = vi.spyOn(Date, "now").mockReturnValue(row.createdAt.getTime() + entries.length - 1);
+    await importPlayerRelics(db, "p", { revision: prestige.revision, entries })
+      .finally(() => now.mockRestore());
+    expect(tx.playerRelic.createMany).not.toHaveBeenCalled();
+    expect(tx.playerRelic.create.mock.calls).toEqual(entries.map(({ relicId }) => [{
+      data: { playerId: "p", relicId, sourceRarityId: "t6", rank: 1, sigLevel: 0 },
+    }]));
+  });
+
+  it("checks the revision before reading the catalog and rejects oversized or conflicting selections", async () => {
+    const { db, tx } = fixture();
+    const revision = "0".repeat(64);
+    await expect(importPlayerRelics(db, "p", { revision, entries: [build] })).rejects.toMatchObject({ status: 409 });
+    await expect(importPlayerRelics(db, "p", { revision, entries: Array(181).fill(build) })).rejects.toThrow();
+    await expect(importPlayerRelics(db, "p", {
+      revision, entries: [build, { ...build, expectedPrestige: 120 }],
+    })).rejects.toMatchObject({ status: 422 });
+    expect(tx.$queryRaw).toHaveBeenCalledOnce();
+    expect(tx.gameRelicRarity.findMany).not.toHaveBeenCalled();
+    expect(tx.playerRelic.createMany).not.toHaveBeenCalled();
+  });
+
+  it("reports the first invalid selection in review order and never inserts a valid prefix", async () => {
+    const { db, tx } = fixture();
+    const { prestige } = await getPlayerRelicState(db, "p");
+    const valid = { ...build, relicId: "new" };
+    const stale = { ...build, relicId: "stale" };
+    const missing = { ...build, stars: 4 };
+    const current = { ...rarity, relicId: valid.relicId, maxRank: 1, maxSignature: 1 };
+    tx.gameRelicRarity.findMany.mockResolvedValue([
+      { ...current, relicId: stale.relicId, prestige: { ...current.prestige, sourcePackageHash: "old" } },
+      current,
+    ]);
+    await expect(importPlayerRelics(db, "p", {
+      revision: prestige.revision, entries: [valid, stale, missing],
+    })).rejects.toMatchObject({ status: 409, message: expect.stringMatching(/no longer matches/) });
+    await expect(importPlayerRelics(db, "p", {
+      revision: prestige.revision, entries: [valid, missing, stale],
+    })).rejects.toMatchObject({ status: 422, message: expect.stringMatching(/no longer available/) });
+    expect(tx.playerRelic.createMany).not.toHaveBeenCalled();
+    expect(tx.prestigeLog.create).not.toHaveBeenCalled();
+  });
+});
 describe("player relic inventory", () => {
   it.each([29, 30, 31])("calculates prestige by default at 30 valid relics (%i owned)", async count => {
     const { db, tx, row } = fixture();
@@ -151,6 +268,9 @@ describe("player relic inventory", () => {
     expect(tx.playerRelic.findMany.mock.calls[0][0].where).toEqual({
       playerId: "other",
     });
+    expect(tx.playerRelic.findMany.mock.calls[0][0].orderBy).toEqual([
+      { rarity: { stars: "desc" } }, { createdAt: "desc" },
+    ]);
   });
   it("rejects stale updates without losing the newer build", async () => {
     const { db, tx } = fixture();

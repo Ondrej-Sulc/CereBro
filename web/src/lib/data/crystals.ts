@@ -174,12 +174,39 @@ export async function loadCrystalDetails(id: string, params: CrystalSearchParams
     poolChampions: all, classCounts: projection.classCounts, matchingBeforeClass: projection.matchingBeforeClass }
 }
 
+type PickerFamily = ReturnType<typeof getCrystalFamilies>[number]
+type PickerEntry = { family: PickerFamily; names?: string[] }
+let pickerEntries: PickerEntry[] | undefined
+
+// Only static acquisition sources belong in the picker. Unlike catalog search,
+// source IDs contribute edition labels but aren't themselves searchable.
+function pickerNames(family: PickerFamily) {
+  const names = new Set([family.name, ...family.variants.map(variant => variant.name)])
+  const edition = crystalEditionLabel(family.variants.flatMap(variant => variant.sourceIds), family.category)
+  if (edition) names.add(edition)
+  return Array.from(names, normalize)
+}
+
 export function searchCrystalOptions(params: CrystalSearchParams) {
-  const q = queryText(first(params.q)), rarity = star(first(params.rarity))
-  const matching = getCrystalFamilies().filter(family => family.variants.some(variant => variant.sourceIds.some(isCrystalAcquisitionSource)) && (q || family.isMainPool)
-    && (!rarity || family.rarities.includes(Number(rarity)))
-    && [family.name, ...family.variants.map(variant => variant.name), crystalEditionLabel(family.variants.flatMap(variant => variant.sourceIds), family.category) ?? ""].some(name => normalize(name).includes(normalize(q))))
-  return { total: matching.length, options: matching.slice(0, 20).map(({ id, name, artworkUrl, rarities, isMainPool, championCount, championCountsByRarity }) => ({ id, name, artworkUrl, rarities, isMainPool, championCount, championCountsByRarity })) }
+  const q = queryText(first(params.q)), rarity = Number(star(first(params.rarity)))
+  const query = normalize(q)
+  pickerEntries ??= getCrystalFamilies()
+    .filter(family => family.variants.some(variant => variant.sourceIds.some(isCrystalAcquisitionSource)))
+    .map<PickerEntry>(family => ({ family }))
+  const matching = pickerEntries.filter(entry => {
+    const { family } = entry
+    if (rarity && !family.rarities.includes(rarity)) return false
+    // Opening the picker needs only main pools and no normalized names.
+    if (!q) return family.isMainPool
+    if (!query) return true
+    entry.names ??= pickerNames(family)
+    return entry.names.some(name => name.includes(query))
+  })
+  const options = matching.slice(0, 20).map(({ family }) => {
+    const { id, name, artworkUrl, rarities, isMainPool, championCount, championCountsByRarity } = family
+    return { id, name, artworkUrl, rarities, isMainPool, championCount, championCountsByRarity }
+  })
+  return { total: matching.length, options }
 }
 
 export async function loadCrystalComparison(params: CrystalSearchParams) {

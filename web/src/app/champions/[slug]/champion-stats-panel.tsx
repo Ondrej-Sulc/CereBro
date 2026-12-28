@@ -3,8 +3,8 @@
 import { ChartNoAxesCombined, Shield, Swords } from "lucide-react"
 import { ChampionStatIcon, type ChampionStatIconKey } from "@/components/champions/champion-stat-icon"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
-import { applyAscensionToPrestige, expandMcocPrestigeCurve } from "@/lib/mcoc-prestige"
-import { PrestigeCurveChart } from "@/app/profile/roster/prestige-curve-chart"
+import { applyAscensionToPrestige, calculateMcocPrestige, expandMcocPrestigeCurve, type McocPrestigeEndpoint } from "@/lib/mcoc-prestige"
+import { DeferredPrestigeCurveChart } from "@/app/profile/roster/deferred-prestige-curve-chart"
 import { BuildReadout } from "./champion-ability-reader"
 import { ChampionAttackProfile } from "./champion-attack-profile"
 import type { ChampionDetailsView } from "./champion-details-types"
@@ -72,12 +72,8 @@ function PrestigeChartAction({ view }: { view: ChampionDetailsView }) {
   const stat = view.selectedStat
   if (!stat || !isRecordedValue(view.prestige)) return null
   const endpoints = view.champion.prestigeData.filter(point => point.rarity === stat.rarity && point.rank === stat.rank && isRecordedValue(point.prestige))
-  if (endpoints.length < 2) return null
-  const points = expandMcocPrestigeCurve({ gameId: view.champion.gameId, prestigeData: endpoints, stat }).map(point => ({
-    ...point,
-    prestige: applyAscensionToPrestige(point.prestige, stat.rarity, view.ascensionLevel)!,
-  }))
-  if (points.length < 2) return null
+  // A missing base or mismatched legacy tier cannot produce a curve.
+  if (endpoints.length < 2 || calculateMcocPrestige(endpoints, stat, 0, view.champion.gameId) == null) return null
 
   return <Popover>
     <PopoverTrigger asChild>
@@ -88,9 +84,20 @@ function PrestigeChartAction({ view }: { view: ChampionDetailsView }) {
     <PopoverContent align="start" sideOffset={12} collisionPadding={16} aria-labelledby="champion-prestige-chart-heading" className="w-[min(560px,calc(100vw-2rem))] max-h-[calc(100dvh-2rem)] overflow-y-auto border-white/15 bg-[#101620] p-4 text-slate-200">
       <h3 id="champion-prestige-chart-heading" className="text-base font-semibold text-white">Prestige by signature level</h3>
       <BuildReadout view={view} className="mb-3 mt-1 text-slate-400" />
-      <PrestigeCurveChart data={points} currentSig={view.sigLevel} championClass={view.champion.class} currentLabelPosition={view.sigLevel > view.maxSig / 2 ? "insideTopRight" : "insideTopLeft"} />
+      <BuildPrestigeChart view={view} endpoints={endpoints} />
     </PopoverContent>
   </Popover>
+}
+
+// Radix only mounts this child when the popover opens.
+function BuildPrestigeChart({ view, endpoints }: { view: ChampionDetailsView; endpoints: McocPrestigeEndpoint[] }) {
+  const stat = view.selectedStat
+  if (!stat) return null
+  const points = expandMcocPrestigeCurve({ gameId: view.champion.gameId, prestigeData: endpoints, stat }).map(point => ({
+    ...point,
+    prestige: applyAscensionToPrestige(point.prestige, stat.rarity, view.ascensionLevel)!,
+  }))
+  return <DeferredPrestigeCurveChart data={points} currentSig={view.sigLevel} championClass={view.champion.class} currentLabelPosition={view.sigLevel > view.maxSig / 2 ? "insideTopRight" : "insideTopLeft"} />
 }
 
 function RatingPanel({ name, detail, tone, icon: Icon, featured, ratings }: {

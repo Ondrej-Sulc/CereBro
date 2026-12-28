@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { War, WarFight, WarStatus, WarResult, WarTactic, WarMapType, WarNode, WarNodeAllocation, NodeModifier, Tag } from "@prisma/client";
-import { Champion } from "@/types/champion";
+import type { WarPlannerChampion } from "@/types/champion";
 import { HistoricalFightStat } from "@/app/planning/history-actions";
 import { getActiveTactic, addExtraChampion, removeExtraChampion, getExtraChampions, addWarBan, removeWarBan, getWarProgress, type WarProgress, type ExtraChampion, type WarMutationResult } from "@/app/planning/actions";
 
@@ -41,7 +41,7 @@ interface WarNodeWithAllocations extends WarNode {
 interface UseWarPlanningProps {
   war: War;
   warId: string;
-  champions: Champion[];
+  champions: WarPlannerChampion[];
   players: PlayerWithRoster[];
   updateWarFight: (updatedFight: Partial<WarFight> & {
     prefightUpdates?: { championId: number; playerId?: string | null }[]

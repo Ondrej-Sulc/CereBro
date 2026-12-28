@@ -6,7 +6,7 @@ import { Maximize2, Minimize2, History, Users, Minus, Plus, Scan } from 'lucide-
 import { NodeJump } from './node-jump';
 import styles from './war-map.module.css';
 import { cn } from '@/lib/utils';
-import { getBatchHistoricalCounters, HistoricalFightStat } from '@/app/planning/history-actions';
+import { getMapHistoricalCounters, type MapHistoricalCounter } from '@/app/planning/history-actions';
 import { WarTactic, War, WarMapType } from '@prisma/client';
 import { warNodesData, warNodesDataBig } from "@cerebro/core/data/war-planning/nodes-data";
 import { WarPlacement } from "@cerebro/core/data/war-planning/types";
@@ -39,6 +39,7 @@ interface WarMapProps {
     minSeason: number | undefined;
   };
   fights: WarPlacement[];
+  loadingFights: boolean;
   activeTactic?: WarTactic | null;
   activeTag?: { name: string } | null; // Added activeTag
   isFullscreen?: boolean;
@@ -58,6 +59,7 @@ const WarMap = memo(function WarMap({
   historyContext,
   historyFilters,
   fights,
+  loadingFights,
   activeTactic,
   activeTag,
   isFullscreen,
@@ -72,15 +74,40 @@ const WarMap = memo(function WarMap({
   const playerColorContextValue = useContext(PlayerColorContext);
   const [internalFullscreen, setInternalFullscreen] = useState(false);
 
-  // Conditionally define history states and effects
   const [showHistory, setShowHistory] = useState(false);
   const [historyData, setHistoryData] = useState<Map<number, {
-    battlegroup?: number; defender: number; counters: HistoricalFightStat[];
+    battlegroup?: number; defender: number; counters: MapHistoricalCounter[];
   }>>(new Map());
   const historyWarTier = historyContext?.warTier ?? currentWar?.warTier;
   const historyAllianceId = historyContext?.allianceId ?? currentWar?.allianceId;
   const historyMapType = historyContext?.mapType ?? currentWar?.mapType;
   const hasHistoryContext = Boolean(warId || historyContext);
+  const { onlyCurrentTier, onlyAlliance, minSeason } = historyFilters;
+  const planId = fights[0]?.type === 'defense' ? fights[0].planId : undefined;
+
+  // Compare the ordered action inputs by value across optimistic edits and polls.
+  // Loading can retain the previous BG's fights; wait for the refreshed snapshot.
+  const historyEnabled = hasHistoryContext && showHistory && !loadingFights;
+  const defenders = useMemo(() => {
+    if (!historyEnabled) return null;
+    const requests = fights.flatMap(({ node, defenderId }) =>
+      defenderId ? [{ nodeNumber: node.nodeNumber, defenderId }] : []);
+    return requests.length ? JSON.stringify(requests) : null;
+  }, [historyEnabled, fights]);
+
+  // Finished fights themselves contribute to historical stats, including attacker and death edits.
+  const finishedFights = currentWar?.status === 'FINISHED' ? fights : undefined;
+  const historyQuery = useMemo(() => {
+    if (!defenders) return null;
+    const requests: { nodeNumber: number; defenderId: number }[] = JSON.parse(defenders);
+    return {
+      requests, warId, planId, battlegroup, mapType, finishedFights,
+      historyWarTier, historyAllianceId, historyMapType, onlyCurrentTier, onlyAlliance, minSeason,
+    };
+  }, [defenders, warId, planId, battlegroup, mapType, finishedFights,
+    historyWarTier, historyAllianceId, historyMapType, onlyCurrentTier, onlyAlliance, minSeason]);
+  // Match this specific request lifetime, including when returning to the same map.
+  const [resolvedQuery, setResolvedQuery] = useState<typeof historyQuery>(null);
 
   const isFull = isFullscreen !== undefined ? isFullscreen : internalFullscreen;
   const containerRef = useRef<HTMLDivElement>(null);
@@ -107,34 +134,28 @@ const WarMap = memo(function WarMap({
     }
   };
 
-  // Fetch historical counters when this map has a war or defense-plan context.
   useEffect(() => {
+    if (!historyQuery) return;
+    const { requests, battlegroup, historyWarTier, historyAllianceId, historyMapType,
+      onlyCurrentTier, onlyAlliance, minSeason } = historyQuery;
     let active = true;
     async function fetchAllHistory() {
-      if (!hasHistoryContext || !showHistory || fights.length === 0) return;
-
-      const nodesWithDefenders = fights.filter(f => f.defenderId);
-      if (nodesWithDefenders.length === 0) return;
-
-      const requests = nodesWithDefenders.map(f => ({
-        nodeNumber: f.node.nodeNumber,
-        defenderId: f.defenderId!
-      }));
-
       try {
+        const tier = onlyCurrentTier && historyWarTier ? historyWarTier : undefined;
         const options = {
-          minTier: historyFilters.onlyCurrentTier && historyWarTier ? historyWarTier : undefined,
-          maxTier: historyFilters.onlyCurrentTier && historyWarTier ? historyWarTier : undefined,
-          allianceId: historyFilters.onlyAlliance && historyAllianceId ? historyAllianceId : undefined,
-          minSeason: historyFilters.minSeason,
+          minTier: tier,
+          maxTier: tier,
+          allianceId: onlyAlliance && historyAllianceId ? historyAllianceId : undefined,
+          minSeason,
           mapType: historyMapType ?? undefined,
         };
 
-        const batchResults = await getBatchHistoricalCounters(requests, options);
+        const batchResults = await getMapHistoricalCounters(requests, options);
         if (!active) return;
         setHistoryData(new Map(requests.map(({ nodeNumber, defenderId }) => [
           nodeNumber, { battlegroup, defender: defenderId, counters: batchResults[nodeNumber] ?? [] }
         ])));
+        setResolvedQuery(historyQuery);
       } catch (err) {
         if (active) console.error("Failed to fetch history batch:", err);
       }
@@ -142,7 +163,7 @@ const WarMap = memo(function WarMap({
 
     void fetchAllHistory();
     return () => { active = false; };
-  }, [battlegroup, hasHistoryContext, showHistory, fights, historyFilters, historyWarTier, historyAllianceId, historyMapType]);
+  }, [historyQuery]);
 
   const handleWheel = (e: KonvaEventObject<WheelEvent>) => {
     e.evt.preventDefault();
@@ -362,7 +383,7 @@ const WarMap = memo(function WarMap({
                 {currentNodesData.map(node => {
                   const numericId = typeof node.id === 'number' ? node.id : parseInt(node.id as string);
                   const fight = fightsByNode.get(numericId);
-                  const cached = historyData.get(numericId);
+                  const cached = historyQuery && historyQuery === resolvedQuery && historyData.get(numericId);
                   const history = showHistory && cached && cached.battlegroup === battlegroup &&
                     cached.defender === fight?.defenderId ? cached.counters : null;
                   const isSelected = selectedNodeId === numericId;

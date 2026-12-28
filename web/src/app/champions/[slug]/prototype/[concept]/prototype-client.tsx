@@ -34,7 +34,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { getChampionClassColors } from "@/lib/championClassHelper"
 import { getChampionImageUrlOrPlaceholder } from "@/lib/championHelper"
 import { applyAscensionToStatValue, expandMcocPrestigeCurve, maxSigForRarity, projectMcocPrestige } from "@/lib/mcoc-prestige"
-import { clampRecordedAscensionLevel, getAscensionEffects } from "@cerebro/core/domain/champion-ascension"
+import { clampRecordedAscensionLevel, getAscensionEffects } from "@cerebro/core/domain/champion-ascension-effects"
 import {
   formatGameText,
   prepareChampionAbilityTextView,

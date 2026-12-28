@@ -38,6 +38,7 @@ function* edges(pool: Candidate[], size: number) {
   const index = new Map(pool.map((c, i) => [c.tier, i]));
   const pairs = pool.map(() => new Array<Edge[] | undefined>(pool.length));
   const keys = new Map<string, number>();
+  const untargeted = new Map<string, (number | null)[]>();
   const bounds = pool.map(() => new Float64Array(pool.length));
   let work = 0;
   for (const rule of rules) {
@@ -50,7 +51,14 @@ function* edges(pool: Candidate[], size: number) {
       yield 0;
       work = 0;
     }
-    const amounts = pool.map((c) => bonus(c, rule));
+    // Many team-wide rules have identical parts. Only the recipient amounts
+    // are shared within this pool. Activation keys and partners stay separate.
+    const key = rule.targets.length ? undefined : JSON.stringify(rule.parts);
+    let amounts = key === undefined ? undefined : untargeted.get(key);
+    if (!amounts) {
+      amounts = pool.map((c) => bonus(c, rule));
+      if (key !== undefined) untargeted.set(key, amounts);
+    }
     if (amounts.every((v) => v === 0)) continue;
     // Rank by the known portion only. A missing recipient can still enable the entire rule.
     const gains = amounts.map((v) => v ?? 0);
@@ -163,20 +171,20 @@ export function* search(pool: Candidate[], locked: number, size: number): Genera
   const baseline = teams[0];
   if (count === 1) return { teams, count, poolSize: n, baseline };
 
-  // With k slots left, each future member can contribute at most its solo PI
-  // plus half its k-1 best pair bonuses. Both endpoints count their half.
+  // Charge each future pair to its earlier member. With k slots left, i can
+  // earn at most its solo PI plus its k-1 best bonuses with later members.
   const potential = Array.from({ length: size + 1 }, () => new Float64Array(n));
   for (let i = 0; i < n; i++) {
-    const row = bounds[i].slice().sort().reverse();
+    const row = bounds[i].slice(i + 1).sort().reverse();
     potential[1][i] = pool[i].solo;
-    for (let k = 2; k <= size; k++) potential[k][i] = potential[k - 1][i] + row[k - 2] / 2;
+    for (let k = 2; k <= size && k <= n - i; k++) potential[k][i] = potential[k - 1][i] + row[k - 2];
   }
   // Track bonuses to already chosen members separately, at full weight.
   const links = potential.map(() => new Float64Array(n));
   const suffix = potential.map(() => new Float64Array(n));
   let work = 0;
   function* visit(start: number, k: number, fixed: number): Generator<number> {
-    work += n - start;
+    work += (n - start) * Math.max(1, k - 1);
     if (work >= 32768) {
       work = 0;
       yield scored;
@@ -192,14 +200,20 @@ export function* search(pool: Candidate[], locked: number, size: number): Genera
       return;
     }
     const upper = suffix[k];
-    let bestLater = 0;
-    for (let i = n - 1; i >= start; i--) {
-      const value = potential[k][i] + linked[i];
-      upper[i] = value + (k - 1) * bestLater;
-      bestLater = Math.max(bestLater, value);
+    // After pass r, upper[i] bounds r distinct picks strictly after i.
+    // Read the previous pass before including i in the running maximum.
+    upper.fill(0, start);
+    for (let r = 1; r < k; r++) {
+      const values = potential[r];
+      let bestLater = 0;
+      for (let i = n - r; i >= start; i--) {
+        const take = values[i] + linked[i] + upper[i];
+        upper[i] = bestLater;
+        bestLater = Math.max(bestLater, take);
+      }
     }
     for (let i = start; i <= n - k; i++) {
-      if (teams.length === 5 && fixed + upper[i] <= teams[4].total) continue;
+      if (teams.length === 5 && fixed + potential[k][i] + linked[i] + upper[i] <= teams[4].total) continue;
       indices[size - k] = i;
       const next = links[k - 1];
       for (let j = i + 1; j < n; j++) next[j] = linked[j] + bounds[i][j];

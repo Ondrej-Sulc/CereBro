@@ -105,8 +105,8 @@ export function withActionContext<TArgs extends unknown[], TReturn>(
 /**
  * Wraps a Next.js API route handler to run inside request context.
  *
- * Every log line emitted inside the handler automatically includes
- * correlationId, userId, discordId, and path via Pino mixin.
+ * The Pino mixin includes correlationId and path. Public routes can skip
+ * the session lookup for userId and discordId. Handlers own authorization.
  *
  * Works with all route handler signatures:
  *   export const GET = withRouteContext(async (req) => { ... });
@@ -115,7 +115,8 @@ export function withActionContext<TArgs extends unknown[], TReturn>(
 export function withRouteContext<
   TArgs extends [NextRequest | Request, ...unknown[]],
 >(
-  handler: (...args: TArgs) => Promise<NextResponse | Response>
+  handler: (...args: TArgs) => Promise<NextResponse | Response>,
+  { enrichSession = true }: { enrichSession?: boolean } = {}
 ): (...args: TArgs) => Promise<NextResponse | Response> {
   return async (...args: TArgs) => {
     const req = args[0];
@@ -129,7 +130,7 @@ export function withRouteContext<
     };
 
     return requestContextStorage.run(ctx, async () => {
-      await enrichWithSession(ctx);
+      if (enrichSession) await enrichWithSession(ctx);
 
       try {
         const response = await handler(...args);

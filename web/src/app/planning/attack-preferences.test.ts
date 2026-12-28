@@ -23,26 +23,75 @@ beforeEach(() => {
   mocks.player.mockResolvedValue(owner);
 });
 
+const ghost = { id: 1, name: "Ghost", class: "TECH", tags: [{ name: "Tactic" }] };
+const champion = { ...ghost, images: { p_64: "/ghost.png", full_primary: "/large.png" } };
+
+it("loads only the planning fields in roster order and resolves one portrait", async () => {
+  const entry = {
+    id: "copy", championId: 1, stars: 7, rank: 3, isAscended: true, ascensionLevel: 2,
+    isAwakened: true, sigLevel: 90, reservedForAttack: true,
+  };
+  mocks.roster.mockResolvedValue([{ ...entry, champion }]);
+  mocks.preferences.mockResolvedValue([]);
+
+  await expect(getPlayerRoster(owner.id)).resolves.toEqual([{
+    ...entry, champion: { ...ghost, portrait: "/ghost.png" }, preferAvoidOnAttack: false,
+  }]);
+  expect(mocks.roster).toHaveBeenCalledWith({
+    where: { playerId: owner.id },
+    select: {
+      id: true, championId: true, stars: true, rank: true, isAscended: true, ascensionLevel: true,
+      isAwakened: true, sigLevel: true, reservedForAttack: true,
+      champion: { select: { id: true, name: true, class: true, images: true, tags: { select: { name: true } } } },
+    },
+    orderBy: [
+      { stars: "desc" }, { rank: "desc" }, { isAscended: "desc" }, { isAwakened: "desc" },
+      { sigLevel: "desc" }, { champion: { name: "asc" } },
+    ],
+  });
+});
+
 it("shows the preference on every owned rarity of that champion", async () => {
-  const sixStar = { championId: 1, stars: 6 };
-  const sevenStar = { championId: 1, stars: 7 };
-  const anotherChampion = { championId: 2, stars: 7 };
+  const sixStar = { championId: 1, stars: 6, champion };
+  const sevenStar = { championId: 1, stars: 7, champion };
+  const anotherChampion = { championId: 2, stars: 7, champion: { id: 2, images: { p_128: "/fallback.png" } } };
   mocks.roster.mockResolvedValue([sevenStar, sixStar, anotherChampion]);
   mocks.preferences.mockResolvedValue([{ championId: 1 }]);
 
   await expect(getPlayerRoster(owner.id)).resolves.toEqual([
-    { ...sevenStar, preferAvoidOnAttack: true },
-    { ...sixStar, preferAvoidOnAttack: true },
-    { ...anotherChampion, preferAvoidOnAttack: false },
+    { ...sevenStar, champion: { ...ghost, portrait: "/ghost.png" }, preferAvoidOnAttack: true },
+    { ...sixStar, champion: { ...ghost, portrait: "/ghost.png" }, preferAvoidOnAttack: true },
+    { ...anotherChampion, champion: { id: 2, portrait: "/fallback.png" }, preferAvoidOnAttack: false },
   ]);
 });
 
 it("does not show a teammate's preference to a member without planning access", async () => {
   mocks.requester.mockResolvedValue({ ...planner, isPlanner: false });
-  mocks.roster.mockResolvedValue([{ championId: 1 }]);
+  mocks.roster.mockResolvedValue([{ championId: 1, champion }]);
 
-  await expect(getPlayerRoster(owner.id)).resolves.toEqual([{ championId: 1, preferAvoidOnAttack: false }]);
+  await expect(getPlayerRoster(owner.id)).resolves.toMatchObject([{ championId: 1, preferAvoidOnAttack: false }]);
   expect(mocks.preferences).not.toHaveBeenCalled();
+});
+
+it("does not read rosters or preferences before authorizing access", async () => {
+  mocks.requester.mockResolvedValueOnce(null);
+  await expect(getPlayerRoster(owner.id)).resolves.toEqual([]);
+  expect(mocks.player).not.toHaveBeenCalled();
+  mocks.player.mockResolvedValueOnce(null).mockResolvedValueOnce({ allianceId: "other" });
+  await expect(getPlayerRoster(owner.id)).resolves.toEqual([]);
+  await expect(getPlayerRoster(owner.id)).resolves.toEqual([]);
+  expect(mocks.roster).not.toHaveBeenCalled();
+  expect(mocks.preferences).not.toHaveBeenCalled();
+});
+
+it.each([
+  { ...owner, isPlanner: false, isBotAdmin: false },
+  { ...planner, allianceId: "other", isBotAdmin: true },
+])("retains preference access for the owner and bot admins ($id)", async requester => {
+  mocks.requester.mockResolvedValue(requester);
+  mocks.roster.mockResolvedValue([{ championId: 1, champion }]);
+  mocks.preferences.mockResolvedValue([{ championId: 1 }]);
+  await expect(getPlayerRoster(owner.id)).resolves.toMatchObject([{ championId: 1, preferAvoidOnAttack: true }]);
 });
 
 it("shows preferences for the matching owners when looking up a champion", async () => {

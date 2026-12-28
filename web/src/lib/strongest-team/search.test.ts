@@ -115,16 +115,27 @@ describe("Strongest team", () => {
       [5, 5],
     ]) {
       const lineups = [];
-      for (let mask = 0; mask < 2 ** heroes.length; mask++) {
-        const team = heroes.filter((_, i) => mask & (1 << i));
+      // Enumerate in pick order so stable sorting also checks the tie break.
+      for (let mask = 2 ** heroes.length - 1; mask > 0; mask--) {
+        const team = heroes.filter((_, i) => mask & (1 << (heroes.length - 1 - i)));
         if (team.length !== size || team.slice(0, locked).some((c, i) => c !== heroes[i])) continue;
-        lineups.push(solve(team, size, size).teams[0].total);
+        lineups.push(solve(team, size, size).teams[0]);
       }
       const result = solve(heroes, size, locked);
       expect(result.count).toBe(lineups.length);
-      expect(result.teams.map((t) => t.total)).toEqual(lineups.sort((a, b) => b - a).slice(0, 5));
-      expect(result.baseline?.members).toEqual(heroes.slice(0, size));
+      expect(result.baseline).toEqual(lineups[0]);
+      expect(result.teams).toEqual(lineups.sort((a, b) => b.total - a.total).slice(0, 5));
     }
+  });
+  it("keeps the first five tied lineups and yields during a long search without synergies", () => {
+    const pool = projected(Array.from({ length: 30 }, (_, i) => row("unknown" + i, 30005)));
+    const result = solve(pool.slice(0, 9), 5, 1);
+    expect(result.teams.map((team) => team.members)).toEqual(
+      pool.slice(4, 9).map((last) => [...pool.slice(0, 4), last]),
+    );
+    const batch = search(pool, 0, 5).next();
+    expect(batch.done).toBe(false);
+    expect(batch.value).toBeGreaterThan(0);
   });
   it("uses only the highest owned copy and counts signature and ascension once", () => {
     const rows = [

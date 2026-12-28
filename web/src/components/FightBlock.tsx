@@ -5,7 +5,7 @@ import { MultiChampionCombobox } from "@/components/comboboxes/MultiChampionComb
 import { NodeCombobox } from "@/components/comboboxes/NodeCombobox";
 import { Check, Minus, Pencil, Plus, Skull, Trophy, X, Zap } from "lucide-react";
 import type { WarNode } from "@prisma/client";
-import type { Champion } from "@/types/champion";
+import type { ChampionChoice } from "@/types/champion";
 import { FightMatchup } from "./war-planning/my-war/briefing";
 import { RecordingInputs } from "./RecordingInputs";
 import type { RecordingDraft } from "@/lib/war-recording-upload";
@@ -39,9 +39,9 @@ interface FightBlockProps {
   onFightChange: (fight: FightData) => void;
   onRemove: (fightId: string) => void;
   canRemove: boolean;
-  initialChampions: Champion[];
+  initialChampions: ChampionChoice[];
   initialNodes: WarNode[];
-  prefightChampions: Champion[];
+  prefightChampions: ChampionChoice[];
   uploadMode: "single" | "multiple";
   sourceMode: "upload" | "link";
   savedRecordingIds?: string[];
