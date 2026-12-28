@@ -26,6 +26,21 @@ describe("quest encounter ordering", () => {
         db.$executeRaw.mockResolvedValue(2);
     });
 
+    it("gives both order paths 20 seconds at repeatable read", async () => {
+        const ids = ["b", "a"];
+        db.questEncounter.findMany.mockResolvedValueOnce(ids.map(id => ({ id, questPlanId: "quest" })))
+            .mockResolvedValue([]);
+        db.questRouteSection.findMany.mockResolvedValue([{
+            id: "section", paths: [{ id: "path", encounters: ids.map(id => ({ id })) }],
+        }]);
+
+        await reorderQuestEncounters("quest", ids);
+        await reorderQuestEncountersByRoute("quest");
+
+        const options = { isolationLevel: "RepeatableRead", timeout: 20_000 };
+        expect(db.$transaction.mock.calls.map(call => call[1])).toEqual([options, options]);
+    });
+
     it("reserves distinct free positions for a partial reorder and binds both updates to the plan", async () => {
         db.questEncounter.findMany
             .mockResolvedValueOnce(["a", "b"].map(id => ({ id, questPlanId: "quest" })))

@@ -409,6 +409,12 @@ export const deleteQuestEncounter = withActionContext('deleteQuestEncounter', as
     return { success: true };
 });
 
+// Allow slow plan reads and both updates to finish beyond Prisma's default 5s.
+const encounterOrderTransaction = {
+    isolationLevel: "RepeatableRead",
+    timeout: 20_000,
+} as const;
+
 async function writeEncounterOrder(tx: Prisma.TransactionClient, questPlanId: string, encounterIds: string[]) {
     const count = encounterIds.length;
     if (!count) return;
@@ -465,7 +471,7 @@ export const reorderQuestEncounters = withActionContext('reorderQuestEncounters'
         }
 
         await writeEncounterOrder(tx, questPlanId, encounterIds);
-    }, { isolationLevel: "RepeatableRead" });
+    }, encounterOrderTransaction);
 
     revalidatePath(`/admin/quests/${questPlanId}`);
     revalidatePath(`/planning/quests/${questPlanId}`);
@@ -515,7 +521,7 @@ export async function sortQuestEncountersByRoute(questPlanId: string) {
 
         await writeEncounterOrder(tx, questPlanId, orderedEncounterIds);
         return orderedEncounterIds.length;
-    }, { isolationLevel: "RepeatableRead" });
+    }, encounterOrderTransaction);
 }
 
 export const reorderQuestEncountersByRoute = withActionContext('reorderQuestEncountersByRoute', async (questPlanId: string) => {
