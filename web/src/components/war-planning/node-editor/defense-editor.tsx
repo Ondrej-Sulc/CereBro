@@ -3,7 +3,7 @@
 import { useNodeNavigation } from "./use-node-navigation";
 import { useState, useCallback, useMemo } from "react";
 import { WarDefensePlacement, WarMapType, WarNodeAllocation, NodeModifier } from "@prisma/client";
-import { Champion } from "@/types/champion";
+import type { WarPlannerChampion } from "@/types/champion";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
@@ -66,7 +66,7 @@ interface DefenseEditorProps {
   dbNodeId?: number;
   currentPlacement: PlacementWithNode | null;
   onSave: (updatedPlacement: Partial<WarDefensePlacement>) => void;
-  champions: Champion[];
+  champions: WarPlannerChampion[];
   players: PlayerWithRoster[];
   onNavigate?: (direction: 'up' | 'down' | 'left' | 'right') => void;
   activeTactic?: WarTacticWithTags | null;
@@ -240,8 +240,8 @@ export default function DefenseEditor({
           }
       });
 
-      const rosterChampions: (Champion & { group: string; originalName: string; rankData: DefenseRosterEntry })[] = [];
-      const otherChampions: (Champion & { group: string; originalName: string })[] = [];
+      const rosterChampions: (WarPlannerChampion & { group: string; originalName: string; rankData: DefenseRosterEntry })[] = [];
+      const otherChampions: (WarPlannerChampion & { group: string; originalName: string })[] = [];
 
       champions.forEach(champion => {
           const rankData = rosterMap.get(champion.id);

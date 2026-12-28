@@ -3,7 +3,7 @@ import { ChevronDown, ChevronUp } from "lucide-react";
 import styles from "./mobile-sheet.module.css";
 import NodeEditor from "../node-editor";
 import { PlayerWithRoster, FightWithNode, SeasonBanWithChampion, WarBanWithChampion } from "@cerebro/core/data/war-planning/types";
-import { Champion } from "@/types/champion";
+import type { WarPlannerChampion } from "@/types/champion";
 import { War, WarFight, WarTactic } from "@prisma/client";
 import { HistoricalFightStat } from "@/app/planning/history-actions";
 import { RightPanelState, ExtraChampion } from "../hooks/use-war-planning";
@@ -21,7 +21,7 @@ interface MobileSheetProps {
   selectedFight: FightWithNode | null;
   warId: string;
   war: War;
-  champions: Champion[];
+  champions: WarPlannerChampion[];
   players: PlayerWithRoster[];
   activeTactic: WarTactic | null;
   historyFilters: HistoryFilters;

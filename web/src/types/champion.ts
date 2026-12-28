@@ -13,6 +13,12 @@ export interface ChampionImages {
   s_128: string;
 }
 
+export type WarPlannerChampion = Pick<PrismaChampion, "id" | "name" | "class"> & {
+  images: ChampionImages;
+  tags: Pick<Tag, "id" | "name">[];
+  hasPrefight: boolean;
+};
+
 export interface Champion extends Omit<PrismaChampion, 'images'> {
   images: ChampionImages;
   /** Stars with an explicit collectible, non-event blueprint ascension path. Not owned status or affordability. */

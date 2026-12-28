@@ -4,12 +4,12 @@ import { Wrench } from "lucide-react";
 import PlanningToolsPanel from "./planning-tools-panel";
 import type { ActiveDefensePlan } from "@cerebro/core/data/war-planning/types";
 import { Player, Tag } from "@prisma/client";
-import { Champion } from "@/types/champion";
+import type { WarPlannerChampion } from "@/types/champion";
 
 
 interface PlanningToolsProps {
   players: Player[];
-  champions: Champion[];
+  champions: WarPlannerChampion[];
   allianceId: string;
   currentBattlegroup?: number;
   onAddExtra?: (playerId: string, championId: number) => void;

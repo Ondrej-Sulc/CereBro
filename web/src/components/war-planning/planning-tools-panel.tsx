@@ -15,12 +15,12 @@ import Image from "next/image";
 import { useToast } from "@/hooks/use-toast";
 import { usePlayerColor } from "./player-color-context";
 import { getChampionClassColors } from "@/lib/championClassHelper";
-import { Champion } from "@/types/champion";
+import type { Champion, WarPlannerChampion } from "@/types/champion";
 import { AttackPreferenceBadge } from "./attack-preference-badge";
 
 interface PlanningToolsPanelProps {
   players: Player[];
-  champions: Champion[];
+  champions: WarPlannerChampion[];
   allianceId: string;
   onClose?: () => void;
   currentBattlegroup?: number;

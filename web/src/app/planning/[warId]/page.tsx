@@ -4,7 +4,7 @@ import { prisma } from "@/lib/prisma";
 import WarDetailsClient from "@/components/war-planning/war-details-client";
 import { updateWarFight, updateWarStatus } from "../actions";
 import { getFromCache } from "@/lib/cache";
-import { getCachedChampions } from "@/lib/data/champions";
+import { getWarPlannerChampions } from "@/lib/data/champions";
 import { getUserPlayerWithAlliance } from "@/lib/auth-helpers";
 import { canPlanAllianceWar } from "@/lib/alliance-permissions";
 import { SeasonBanWithChampion, WarBanWithChampion } from "@cerebro/core/data/war-planning/types";
@@ -86,7 +86,7 @@ export default async function WarDetailsPage({ params, searchParams }: WarDetail
   const canPlan = canPlanAllianceWar(player, player.isBotAdmin);
 
   const [champions, historySeasons, defenderImportAccess] = await Promise.all([
-    getCachedChampions(),
+    getWarPlannerChampions(),
     getAvailableSeasons(war.allianceId),
     canPlan && war.mapType === "STANDARD"
       ? getWarDefenseImportAccess(war.allianceId, warId).catch(error => {
