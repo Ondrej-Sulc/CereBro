@@ -151,6 +151,7 @@ export default function DefenseDetailsClient(props: DefenseDetailsClientProps) {
     allPlacements,
     currentBattlegroup,
     loadingPlacements,
+    placementLoadError,
     
     handleNodeClick,
     handleNavigateNode,
@@ -655,6 +656,15 @@ export default function DefenseDetailsClient(props: DefenseDetailsClientProps) {
           toast({ title: "Distribution Failed", description: error.message || "Failed to start distribution.", variant: "destructive" });
       }
   };
+
+  if (placementLoadError) {
+    return (
+      <div className="flex flex-col items-center gap-3 p-8 text-center text-sm">
+        <p role="alert" className="text-amber-300">{placementLoadError} Retrying automatically.</p>
+        <Link href="/planning/defense" className="text-sky-300 underline">Back to defense plans</Link>
+      </div>
+    );
+  }
 
   return (
     <PlayerColorProvider players={props.players} paletteStyle={props.paletteStyle}>

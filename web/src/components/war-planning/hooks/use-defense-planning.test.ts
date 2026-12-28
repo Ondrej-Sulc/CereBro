@@ -28,11 +28,11 @@ async function render() {
   await act(async () => { KonvaRenderer.updateContainer(createElement(Probe), root, null); });
 }
 
-function trackReads() {
+function trackReads(nodeError = false) {
   const reads: RequestInit[] = [];
   const respond = vi.fn(async () => Response.json(rows, { headers: { ETag: '"first"' } }));
   vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
-    if (url.includes('/nodes?')) return Response.json(nodes);
+    if (url.includes('/nodes?')) return nodeError ? Response.error() : Response.json(nodes);
     reads.push(init);
     return respond();
   });
@@ -68,6 +68,84 @@ afterEach(async () => {
 });
 
 describe('defense placement polling', () => {
+  it.each([16, 20])('recovers when every placement read takes %i seconds', async seconds => {
+    const { reads, respond } = trackReads();
+    respond.mockImplementation(async () => {
+      await new Promise(resolve => setTimeout(resolve, seconds * 1000));
+      return Response.json(rows, { headers: { ETag: '"slow"' } });
+    });
+    await render();
+    await tick(15000);
+    const timeoutError = current.placementLoadError;
+    let firstDataAt: number | null = null;
+    for (let second = 16; second <= 60; second++) {
+      await tick(1000);
+      if (current.allPlacements.length && firstDataAt === null) firstDataAt = second;
+    }
+    console.info({ seconds, firstDataAt, rows: current.allPlacements.length, requests: reads.length });
+    expect(firstDataAt).toBeLessThanOrEqual(20 + seconds);
+    expect(timeoutError).toMatch(/timed out/i);
+    expect(current.error).toBeNull();
+    expect(current.allPlacements).toEqual(rows);
+  });
+
+  it.each([200, 304])('resets the timeout after a successful %i without hiding loaded placements', async status => {
+    const { reads, respond } = trackReads();
+    await render();
+    const stalled = () => new Promise<Response>(() => {});
+    respond.mockImplementationOnce(stalled)
+      .mockResolvedValueOnce(status === 304 ? new Response(null, { status }) : Response.json(rows))
+      .mockImplementationOnce(stalled);
+    await tick(30000);
+    expect(reads[1].signal?.aborted).toBe(true);
+    expect(reads[3].signal?.aborted).toBe(false);
+    await tick(15000);
+    expect(reads[3].signal?.aborted).toBe(true);
+    expect(current.placementLoadError).toBeNull();
+    expect(current.allPlacements).toEqual(rows);
+  });
+
+  it('caps repeated timeouts at one minute and keeps the initial error visible until recovery', async () => {
+    const { reads, respond } = trackReads();
+    respond.mockImplementation(() => new Promise<Response>(() => {}));
+    await render();
+    await tick(40000);
+    expect(reads[1].signal?.aborted).toBe(false);
+    await tick(60000);
+    expect(reads[2].signal?.aborted).toBe(false);
+    await tick(86000);
+    expect(reads[3].signal?.aborted).toBe(true);
+    expect(current.placementLoadError).toMatch(/timed out/i);
+  });
+
+  it('clears only the initial load error on an empty recovery after a failed retry', async () => {
+    const { respond } = trackReads(true);
+    respond.mockResolvedValueOnce(new Response(null, { status: 503 }))
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockResolvedValueOnce(Response.json([]));
+    await render();
+    expect(current.placementLoadError).toMatch(/could not load/i);
+    await tick();
+    expect(current.placementLoadError).toMatch(/could not load/i);
+    await tick();
+    expect(current.placementLoadError).toBeNull();
+    expect(current.error).toContain('map configuration');
+    expect(current.allPlacements).toEqual([]);
+  });
+
+  it('keeps a save error through a failed rollback read and its recovery', async () => {
+    const { respond } = trackReads();
+    props.updatePlacement = vi.fn().mockRejectedValue(new Error('Rejected'));
+    await render();
+    respond.mockResolvedValueOnce(new Response(null, { status: 503 }));
+    await act(async () => { await current.handleSavePlacement({ nodeId: 1001, defenderId: 9 }); });
+    expect(current.placementLoadError).toBeNull();
+    expect(current.error).toContain('Rejected');
+    await tick();
+    expect(current.currentPlacements[0].defenderId).toBe(7);
+    expect(current.error).toContain('Rejected');
+  });
+
   it('pauses while hidden, accepts an empty change and drops a missing validator', async () => {
     const { reads, respond, validator } = trackReads();
     await render();

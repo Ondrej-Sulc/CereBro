@@ -25,6 +25,9 @@ function placementKey({ battlegroup, nodeId }: Pick<WarDefensePlacement, 'battle
   return `${battlegroup}:${nodeId}`;
 }
 
+const DEFAULT_READ_TIMEOUT = 15_000;
+const MAX_READ_TIMEOUT = 60_000;
+
 interface PlacementSync {
   planId: string;
   etag: string | null;
@@ -78,6 +81,7 @@ export function useDefensePlanning({
   }, [filteredPlacements, selectedNodeId]);
 
   const [loadingPlacements, setLoadingPlacements] = useState(false);
+  const [placementLoadError, setPlacementLoadError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   // Fetch Static Node Data ONCE
@@ -110,6 +114,8 @@ export function useDefensePlanning({
   // A validator is usable only while the UI represents the complete server response.
   useEffect(() => {
     let inFlight: AbortController | undefined;
+    let readTimeout = DEFAULT_READ_TIMEOUT;
+    let hasLoaded = false;
     const sync: PlacementSync = {
       planId, etag: null, pending: new Set(),
       refresh: () => {
@@ -119,6 +125,7 @@ export function useDefensePlanning({
     };
     placementSync.current = sync;
     setCurrentPlacements([]);
+    setPlacementLoadError(null);
     setError(null);
 
     async function load(initial: boolean) {
@@ -130,9 +137,12 @@ export function useDefensePlanning({
       const protectedKeys = new Set(Array.from(sync.pending, save => save.key));
       sync.protectedKeys = protectedKeys;
       const timeout = setTimeout(() => {
+        // Only a real timeout extends the next attempt, never navigation or a save refresh.
+        readTimeout = Math.min(readTimeout * 2, MAX_READ_TIMEOUT);
         controller.abort();
+        if (!hasLoaded) setPlacementLoadError("Loading defense placements timed out.");
         if (initial) setLoadingPlacements(false);
-      }, 15_000);
+      }, readTimeout);
       signal.addEventListener('abort', () => clearTimeout(timeout), { once: true });
 
       try {
@@ -140,13 +150,22 @@ export function useDefensePlanning({
           signal, cache: 'no-store',
           headers: sync.etag ? { 'If-None-Match': sync.etag } : undefined,
         });
-        if (signal.aborted || res.status === 304) return;
+        if (signal.aborted) return;
+        if (res.status === 304 && hasLoaded) {
+          readTimeout = DEFAULT_READ_TIMEOUT;
+          return;
+        }
         if (!res.ok) {
           if (initial) throw new Error("Failed to load placements");
           return;
         }
         const data: PlacementWithNode[] = await res.json();
         if (signal.aborted) return;
+        readTimeout = DEFAULT_READ_TIMEOUT;
+        if (!hasLoaded) {
+          hasLoaded = true;
+          setPlacementLoadError(null);
+        }
         if (protectedKeys.size === 0) {
           sync.etag = res.headers.get('etag');
           setCurrentPlacements(data);
@@ -158,7 +177,7 @@ export function useDefensePlanning({
       } catch (err) {
         if (signal.aborted || (!initial && isTransientPollingError(err))) return;
         reportClientError(initial ? "defense_planning_fetch_placements" : "defense_planning_poll", err, { plan_id: planId });
-        if (initial) setError("Failed to load placements: " + (err instanceof Error ? err.message : String(err)));
+        if (!hasLoaded) setPlacementLoadError("Could not load defense placements.");
       } finally {
         clearTimeout(timeout);
         if (inFlight === controller) {
@@ -367,7 +386,8 @@ export function useDefensePlanning({
     allPlacements: mapPlacements, // Expose this map's placements for roster stats and warnings
     currentBattlegroup,
     loadingPlacements,
-    error,
+    placementLoadError,
+    error: placementLoadError ?? error,
     
     handleNodeClick,
     handleNavigateNode,
