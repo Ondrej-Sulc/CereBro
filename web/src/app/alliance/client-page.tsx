@@ -68,7 +68,7 @@ interface MembershipRequest {
     status: string;
     type: string;
     createdAt: Date;
-    player: Player;
+    player: Pick<Player, "ingameName" | "avatar">;
 }
 
 interface AllianceWithRequests {
@@ -87,16 +87,7 @@ interface AllianceWithRequests {
     linkCodeExpires: Date | null;
     removeMissingMembers: boolean;
     syncRolesFromDiscord: boolean;
-    officerRole: string | null;
-    plannerRole: string | null;
-    battlegroup1Role: string | null;
-    battlegroup2Role: string | null;
-    battlegroup3Role: string | null;
-    warVideosChannelId: string | null;
-    deathChannelId: string | null;
-    battlegroup1ChannelId: string | null;
-    battlegroup2ChannelId: string | null;
-    battlegroup3ChannelId: string | null;
+    discordLinked: boolean;
     screenshotUnlock?: {
         currentMonthMinor: number;
         thresholdMinor: number;
@@ -104,7 +95,7 @@ interface AllianceWithRequests {
     };
 }
 
-type PlayerWithRoster = Player & {
+type PlayerWithRoster = Pick<Player, "id" | "allianceId" | "ingameName" | "avatar" | "battlegroup" | "championPrestige" | "isOfficer" | "isPlanner"> & {
     _count: { roster: number };
     rosterLastUpdatedAt: Date | string | null;
     isSupporter?: boolean;
@@ -113,7 +104,7 @@ type PlayerWithRoster = Player & {
 interface ClientPageProps {
     initialView?: "board" | "list" | "masteries";
     members: PlayerWithRoster[];
-    currentUser: UserPlayerWithAlliance;
+    currentUser: Pick<UserPlayerWithAlliance, "id" | "allianceId" | "isOfficer" | "isBotAdmin">;
     alliance: AllianceWithRequests;
 }
 
@@ -402,7 +393,7 @@ export function AllianceManagementClient({ members: sourceMembers, currentUser, 
         }
     };
 
-    const handleToggleOfficer = async (player: Player) => {
+    const handleToggleOfficer = async (player: PlayerWithRoster) => {
         setLoadingId(player.id);
         try {
             await updatePlayerRole(player.id, { isOfficer: !player.isOfficer });
@@ -439,7 +430,7 @@ export function AllianceManagementClient({ members: sourceMembers, currentUser, 
         }
     };
 
-    const handleTogglePlanner = async (player: Player) => {
+    const handleTogglePlanner = async (player: PlayerWithRoster) => {
         setLoadingId(player.id);
         try {
             await updatePlayerRole(player.id, { isPlanner: !player.isPlanner });
@@ -813,9 +804,9 @@ export function AllianceManagementClient({ members: sourceMembers, currentUser, 
                             </div>
                             <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1">
                                 {alliance.description && <p className="max-w-2xl break-words text-xs leading-relaxed text-slate-300 sm:text-sm">{alliance.description}</p>}
-                                <span className={cn("inline-flex shrink-0 items-center gap-1.5 text-xs", alliance.guildId ? "text-emerald-300" : "text-slate-400")}>
+                                <span className={cn("inline-flex shrink-0 items-center gap-1.5 text-xs", alliance.discordLinked ? "text-emerald-300" : "text-slate-400")}>
                                     <Bot className="h-3.5 w-3.5" aria-hidden="true" />
-                                    {alliance.guildId ? "Discord linked" : "Discord not linked"}
+                                    {alliance.discordLinked ? "Discord linked" : "Discord not linked"}
                                 </span>
                             </div>
                         </div>

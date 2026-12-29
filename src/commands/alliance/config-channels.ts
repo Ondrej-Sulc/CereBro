@@ -1,14 +1,15 @@
+import type { Alliance } from "@prisma/client";
 import { ChatInputCommandInteraction, ChannelType } from 'discord.js';
 import { prisma } from '../../services/prismaService';
 import { getAlliance } from '../../utils/allianceHelper';
 
-export async function handleAllianceConfigChannels(interaction: ChatInputCommandInteraction) {
+export async function handleAllianceConfigChannels(interaction: ChatInputCommandInteraction, officerAlliance?: Alliance) {
   if (!interaction.guildId) {
     await interaction.editReply('This command can only be used in a server.');
     return;
   }
 
-  const alliance = await getAlliance(interaction);
+  const alliance = officerAlliance ?? await getAlliance(interaction);
   if (!alliance) {
     await interaction.editReply('Could not determine your alliance.');
     return;

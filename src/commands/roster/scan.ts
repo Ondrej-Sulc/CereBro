@@ -111,7 +111,17 @@ export async function handleScan(
         "Processing scan message"
       );
       try {
-        await processMessage(message, callerPlayer, targetPlayer, interaction.client);
+        const [caller, target] = await Promise.all([
+          getActivePlayer(userId),
+          getActivePlayer(targetPlayer.discordId),
+        ]);
+        if (!caller || !target || caller.id !== callerPlayer.id || target.id !== targetPlayer.id ||
+            !isAuthorizedToManage(caller, target)) {
+          collector.stop("access-changed");
+          await message.reply("Scan stopped because a profile or its permissions changed. Start a new scan.");
+          return;
+        }
+        await processMessage(message, caller, target, interaction.client);
       } catch (error) {
         logger.error({ error, msgId: message.id }, "Error processing scan message");
         await message.reply({

@@ -1,7 +1,8 @@
+import type { Alliance } from "@prisma/client";
 import { ChatInputCommandInteraction, MessageFlags } from 'discord.js';
 import loggerService from '../../../services/loggerService';
 
-export async function handleAllianceManageList(interaction: ChatInputCommandInteraction) {
+export async function handleAllianceManageList(interaction: ChatInputCommandInteraction, officerAlliance?: Alliance) {
   const { prisma } = await import('../../../services/prismaService.js');
   const { getAlliance } = await import('../../../utils/allianceHelper.js');
   if (!interaction.guildId) {
@@ -10,7 +11,7 @@ export async function handleAllianceManageList(interaction: ChatInputCommandInte
   }
 
   try {
-    const baseAlliance = await getAlliance(interaction);
+    const baseAlliance = officerAlliance ?? await getAlliance(interaction);
     const alliance = baseAlliance
       ? await prisma.alliance.findUnique({
           where: { id: baseAlliance.id },

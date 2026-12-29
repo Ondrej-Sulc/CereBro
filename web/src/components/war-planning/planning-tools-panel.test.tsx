@@ -146,7 +146,7 @@ it("ignores an earlier roster arriving after a different player is selected", as
   mocks.getPlayerRoster.mockResolvedValueOnce([{
     ...rosterEntry(7), championId: wasp.id, champion: wasp,
   }]);
-  await renderPanel({ initialPlayerId: "second" });
+  await renderPanel({ initialPlayerId: "second", players: [player, { ...player, id: "second" }] });
   await act(async () => finish([rosterEntry(7)]));
   expect(document.body.textContent).toContain("Wasp");
   expect(document.body.textContent).not.toContain("Ghost");
@@ -267,4 +267,11 @@ it("updates owner colors and uses the owner for assignment and clicks", async ()
   expect(props.onAddExtra).toHaveBeenCalledWith(owner.id, champion.id, 6);
   await renderPanel({ ...props, players, assignedChampions: [{ playerId: owner.id, championId: champion.id }] });
   expect(image.closest("button")?.disabled).toBe(true);
+});
+
+it("ignores an initial defense player from the previous battlegroup", async () => {
+  const bg2 = { ...player, id: "bg2", battlegroup: 2 };
+  await renderPanel({ planningSide: "defense", currentBattlegroup: 2, players: [player, bg2] });
+  expect(mocks.getPlayerRoster).not.toHaveBeenCalled();
+  expect(document.body.textContent).toContain("Choose a player");
 });

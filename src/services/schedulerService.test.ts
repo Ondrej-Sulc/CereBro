@@ -202,7 +202,9 @@ describe('startScheduler', () => {
     await morning().execute();
     expect(execute).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ user: expect.objectContaining({ id: 'creator' }), guildId: 'guild' }));
     expect(prisma.botUser.findUnique).toHaveBeenCalledTimes(2);
-    expect(prisma.botUser.findUnique).toHaveBeenLastCalledWith({ where: { discordId: 'creator' } });
+    expect(prisma.botUser.findUnique).toHaveBeenLastCalledWith({
+      where: { discordId: 'creator' }, select: { activeProfileId: true, isBotAdmin: true },
+    });
     expect(send).not.toHaveBeenCalled();
     expect(creatorSend).toHaveBeenCalledWith(expect.objectContaining({ content: 'private', flags: 0 }));
     expect(recordScheduleRun).toHaveBeenCalledOnce();

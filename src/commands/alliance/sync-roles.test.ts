@@ -191,6 +191,16 @@ describe('syncRolesForGuild', () => {
     expect(prisma.player.update).not.toHaveBeenCalled();
   });
 
+  it('revokes mapped roles when the last Discord role is lost without removing the player', async () => {
+    vi.mocked(prisma.alliance.findMany).mockResolvedValue([{ ...baseAlliance, plannerRole: 'planner' }] as never);
+    vi.mocked(prisma.player.findMany).mockResolvedValue([{ ...existingOfficer, isPlanner: true }] as never);
+    const result = await syncRolesForGuild(makeGuild([makeMember([])]) as never, 'alliance-1');
+    expect(result).toEqual({ updated: 1, removed: 0, created: 0 });
+    expect(prisma.player.update).toHaveBeenCalledWith({
+      where: { id: 'player-1', allianceId: 'alliance-1' }, data: { isOfficer: false, isPlanner: false },
+    });
+  });
+
   it('keeps current behavior when inbound Discord role sync is enabled', async () => {
     vi.mocked(prisma.alliance.findMany).mockResolvedValue([baseAlliance] as never);
     vi.mocked(prisma.player.findMany).mockResolvedValue([existingOfficer] as never);

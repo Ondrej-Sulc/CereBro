@@ -1,7 +1,7 @@
 "use client";
 
 import { memo, useState, useEffect, useCallback, useMemo } from "react";
-import type { Player, Roster, ChampionClass, Tag } from "@prisma/client";
+import type { Player, ChampionClass, Tag } from "@prisma/client";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Users, Shield, Wrench, X, Check, Swords, TriangleAlert, Plus, Search, Loader2 } from "lucide-react";
 import type { ActiveDefensePlan } from "@cerebro/core/data/war-planning/types";
@@ -34,7 +34,7 @@ interface PlanningToolsPanelProps {
 }
 
 type RosterWithChampion = Awaited<ReturnType<typeof getPlayerRoster>>[number];
-type RosterWithPlayer = Roster & { preferAvoidOnAttack: boolean; player: Player };
+type RosterWithPlayer = Awaited<ReturnType<typeof getOwnersOfChampion>>[number];
 
 function DefensePlacementBadge({ plan, playerId, championId, stars }: {
   plan?: ActiveDefensePlan | null;
@@ -82,7 +82,7 @@ export default function PlanningToolsPanel({
 }: PlanningToolsPanelProps) {
   const { getPlayerColor } = usePlayerColor();
   const [selectedChampionId, setSelectedChampionId] = useState("");
-  const [selectedPlayerId, setSelectedPlayerId] = useState(initialPlayerId ?? "");
+  const [requestedPlayerId, setSelectedPlayerId] = useState(initialPlayerId ?? "");
   const [selectedClass, setSelectedClass] = useState<ChampionClass | null>(null);
   const [prevInitialId, setPrevInitialId] = useState(initialPlayerId);
   if (initialPlayerId !== prevInitialId) {
@@ -94,9 +94,10 @@ export default function PlanningToolsPanel({
   const filteredPlayers = useMemo(() => currentBattlegroup
     ? players.filter(p => p.battlegroup === currentBattlegroup)
     : players, [players, currentBattlegroup]);
+  const selectedPlayerId = filteredPlayers.some(player => player.id === requestedPlayerId) ? requestedPlayerId : "";
   const assigned = useMemo(() => new Set(assignedChampions.map(a => a.playerId + ":" + a.championId)), [assignedChampions]);
   const getOwners = useCallback(async (id: string) => {
-    return await getOwnersOfChampion(Number(id), allianceId, currentBattlegroup) as RosterWithPlayer[];
+    return getOwnersOfChampion(Number(id), allianceId, currentBattlegroup);
   }, [allianceId, currentBattlegroup]);
   const roster = useLookup(selectedPlayerId, getPlayerRoster);
   const owners = useLookup(selectedChampionId, getOwners);

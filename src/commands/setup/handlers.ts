@@ -55,8 +55,15 @@ function battlegroupActions(bg: 1 | 2 | 3, allianceId: string) {
  * Register all handlers for the setup wizard
  */
 export function registerSetupHandlers() {
+  async function allowed(interaction: MessageComponentInteraction) {
+    if (interaction.guildId && interaction.memberPermissions?.has("Administrator")) return true;
+    await interaction.reply({ content: "Server administrator access is required for setup.", flags: MessageFlags.Ephemeral });
+    return false;
+  }
+
   // --- Step 0: Alliance Selection (for multi-alliance servers) ---
   registerSelectMenuHandler("setup:select_alliance", async (interaction) => {
+    if (!await allowed(interaction)) return;
     if (!interaction.isStringSelectMenu()) return;
     const allianceId = interaction.values[0];
 
@@ -106,6 +113,7 @@ export function registerSetupHandlers() {
 
   // --- Step 1: Officer Role Selection ---
   registerButtonHandler("setup:action:step1_intro", async (interaction) => {
+    if (!await allowed(interaction)) return;
     const allianceId = extractAndValidateAllianceId(interaction.customId);
     if (!allianceId) {
       await interaction.reply({ content: "Invalid alliance setup context.", flags: MessageFlags.Ephemeral });
@@ -143,6 +151,7 @@ export function registerSetupHandlers() {
   });
 
   registerSelectMenuHandler("setup:action:select_officer_role", async (interaction) => {
+    if (!await allowed(interaction)) return;
     if (!interaction.isRoleSelectMenu()) return;
     const allianceId = extractAndValidateAllianceId(interaction.customId);
     if (!allianceId) {
@@ -195,6 +204,7 @@ export function registerSetupHandlers() {
 
   // --- Step 2: BG1 Role ---
   registerSelectMenuHandler("setup:action:select_bg1_role", async (interaction) => {
+    if (!await allowed(interaction)) return;
     if (!interaction.isRoleSelectMenu()) return;
     const allianceId = extractAndValidateAllianceId(interaction.customId);
     if (!allianceId) {
@@ -231,6 +241,7 @@ export function registerSetupHandlers() {
   }
 
   registerSelectMenuHandler("setup:action:select_bg2_role", async (interaction) => {
+    if (!await allowed(interaction)) return;
     if (!interaction.isRoleSelectMenu()) return;
     const allianceId = extractAndValidateAllianceId(interaction.customId);
     if (!allianceId) {
@@ -266,6 +277,7 @@ export function registerSetupHandlers() {
   }
 
   registerSelectMenuHandler("setup:action:select_bg3_role", async (interaction) => {
+    if (!await allowed(interaction)) return;
     if (!interaction.isRoleSelectMenu()) return;
     const allianceId = extractAndValidateAllianceId(interaction.customId);
     if (!allianceId) {
@@ -328,6 +340,7 @@ export function registerSetupHandlers() {
   }
 
   registerButtonHandler("setup:action:trigger_sync", async (interaction) => {
+    if (!await allowed(interaction)) return;
     if (!interaction.guild) {
       await interaction.reply({ content: "This command can only be used in a server.", flags: MessageFlags.Ephemeral });
       return;

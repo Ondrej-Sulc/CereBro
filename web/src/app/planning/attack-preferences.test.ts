@@ -73,6 +73,18 @@ it("does not show a teammate's preference to a member without planning access", 
   expect(mocks.preferences).not.toHaveBeenCalled();
 });
 
+it("does not treat two unaffiliated profiles as teammates", async () => {
+  mocks.requester.mockResolvedValue({ ...planner, allianceId: null });
+  mocks.player.mockResolvedValue({ ...owner, allianceId: null });
+  await expect(getPlayerRoster(owner.id)).resolves.toEqual([]);
+  await expect(getOwnersOfChampion(1, null as never)).resolves.toEqual([]);
+  expect(mocks.roster).not.toHaveBeenCalled();
+  expect(mocks.preferences).not.toHaveBeenCalled();
+  mocks.roster.mockResolvedValue([]);
+  await getPlayerRoster(planner.id);
+  expect(mocks.roster).toHaveBeenCalledOnce();
+});
+
 it("does not read rosters or preferences before authorizing access", async () => {
   mocks.requester.mockResolvedValueOnce(null);
   await expect(getPlayerRoster(owner.id)).resolves.toEqual([]);

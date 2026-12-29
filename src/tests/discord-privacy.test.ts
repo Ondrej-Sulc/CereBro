@@ -81,3 +81,13 @@ it.each([1, 2, 3])("only an explicit admin clear removes the BG%i mapping", asyn
     where: { guildId: "server", id: "ali" }, data: { ["battlegroup" + bg + "Role"]: null },
   });
 });
+
+it("blocks a setup sync when the person who opened the menu lost administrator access", async () => {
+  registerSetupHandlers();
+  const reply = vi.fn();
+  await mocks.buttons.get("setup:action:trigger_sync")!({
+    customId: "setup:action:trigger_sync:ali", guildId: "server", guild: {},
+    memberPermissions: { has: () => false }, reply,
+  } as unknown as ButtonInteraction);
+  expect(reply).toHaveBeenCalledWith(expect.objectContaining({ flags: MessageFlags.Ephemeral }));
+});

@@ -1,10 +1,11 @@
+import type { Alliance } from "@prisma/client";
 import { ChatInputCommandInteraction, MessageFlags } from 'discord.js';
 import { prisma } from '../../services/prismaService';
 import loggerService from '../../services/loggerService';
 import { syncRolesForGuild } from './sync-roles';
 import { getAlliance } from '../../utils/allianceHelper';
 
-export async function handleAllianceConfigRoles(interaction: ChatInputCommandInteraction) {
+export async function handleAllianceConfigRoles(interaction: ChatInputCommandInteraction, officerAlliance?: Alliance) {
   const officerRole = interaction.options.getRole('officer');
   const plannerRole = interaction.options.getRole('planner');
   const bg1Role = interaction.options.getRole('battlegroup1');
@@ -17,7 +18,7 @@ export async function handleAllianceConfigRoles(interaction: ChatInputCommandInt
     return;
   }
 
-  const allianceData = await getAlliance(interaction);
+  const allianceData = officerAlliance ?? await getAlliance(interaction);
   if (!allianceData) {
     await interaction.editReply('Could not determine your alliance.');
     return;

@@ -1,3 +1,4 @@
+import { canManageAllianceMembers } from "@/lib/alliance-permissions";
 import { getUserPlayerWithAlliance } from "@/lib/auth-helpers";
 import { prisma } from "@/lib/prisma";
 import { redirect } from "next/navigation";
@@ -21,11 +22,15 @@ export default async function AlliancePage({ searchParams }: { searchParams: Pro
 
     logger.info({ userId: player.id, allianceId: player.allianceId }, "User accessing Alliance Management page");
 
-    const [members, alliance, screenshotUnlock] = await Promise.all([
+    const manage = canManageAllianceMembers(player, player.isBotAdmin);
+    const [members, alliance, screenshotUnlock, membershipRequests] = await Promise.all([
         prisma.player.findMany({
             where: { allianceId: player.allianceId },
             orderBy: { ingameName: 'asc' },
-            include: {
+            select: {
+                id: true, ingameName: true, avatar: true, allianceId: true,
+                battlegroup: true, championPrestige: true, isOfficer: true, isPlanner: true,
+                discordId: true, botUserId: true,
                 _count: {
                     select: { roster: true }
                 },
@@ -49,37 +54,29 @@ export default async function AlliancePage({ searchParams }: { searchParams: Pro
                 battlegroup2Color: true,
                 battlegroup3Color: true,
                 playerColorPalette: true,
-                linkCode: true,
-                linkCodeExpires: true,
-                removeMissingMembers: true,
-                syncRolesFromDiscord: true,
-                officerRole: true,
-                plannerRole: true,
-                battlegroup1Role: true,
-                battlegroup2Role: true,
-                battlegroup3Role: true,
-                warVideosChannelId: true,
-                deathChannelId: true,
-                battlegroup1ChannelId: true,
-                battlegroup2ChannelId: true,
-                battlegroup3ChannelId: true,
-                membershipRequests: {
-                    include: {
-                        player: true
-                    }
-                }
+                linkCode: manage,
+                linkCodeExpires: manage,
+                removeMissingMembers: manage,
+                syncRolesFromDiscord: manage,
             }
         }),
         getAllianceScreenshotUnlockStatus(player.allianceId),
+        manage ? prisma.allianceMembershipRequest.findMany({
+            where: { allianceId: player.allianceId, type: "REQUEST", status: "PENDING" },
+            select: {
+                id: true, createdAt: true, type: true, status: true,
+                player: { select: { ingameName: true, avatar: true } },
+            },
+        }) : [],
     ]);
 
     if (!alliance) return null;
 
     const { view } = await searchParams;
     const supporterPlayerIds = await listSupporterPlayerIds(members);
-    const membersWithSupportStatus = members.map(({ roster, ...member }) => ({
+    const membersWithSupportStatus = members.map(({ roster, botUserId: _bot, discordId: _discord, ...member }) => ({
         ...member,
-        rosterLastUpdatedAt: roster[0]?.updatedAt ?? null,
+        rosterLastUpdatedAt: manage ? roster[0]?.updatedAt ?? null : null,
         isSupporter: supporterPlayerIds.has(member.id),
     }));
 
@@ -87,8 +84,18 @@ export default async function AlliancePage({ searchParams }: { searchParams: Pro
         <AllianceManagementClient 
             members={membersWithSupportStatus}
             initialView={view === "masteries" || view === "list" ? view : "board"}
-            currentUser={player}
-            alliance={{ ...alliance, screenshotUnlock }}
+            currentUser={{ id: player.id, allianceId: player.allianceId, isOfficer: player.isOfficer, isBotAdmin: player.isBotAdmin }}
+            alliance={{
+                ...alliance,
+                discordLinked: !!alliance.guildId,
+                guildId: manage ? alliance.guildId : null,
+                linkCode: manage ? alliance.linkCode : null,
+                linkCodeExpires: manage ? alliance.linkCodeExpires : null,
+                removeMissingMembers: manage && alliance.removeMissingMembers,
+                syncRolesFromDiscord: manage && alliance.syncRolesFromDiscord,
+                membershipRequests,
+                screenshotUnlock,
+            }}
         />
     );
 }

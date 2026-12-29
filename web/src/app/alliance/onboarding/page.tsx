@@ -28,9 +28,10 @@ export default async function AllianceOnboardingPage() {
             type: 'INVITE',
             status: 'PENDING'
         },
-        include: {
-            alliance: true,
-            inviter: true
+        select: {
+            id: true,
+            alliance: { select: { id: true, name: true } },
+            inviter: { select: { ingameName: true } }
         }
     });
 
@@ -41,8 +42,9 @@ export default async function AllianceOnboardingPage() {
             type: 'REQUEST',
             status: 'PENDING'
         },
-        include: {
-            alliance: true
+        select: {
+            id: true,
+            alliance: { select: { id: true, name: true } }
         }
     });
 

@@ -1,3 +1,4 @@
+import { modalSubmission } from "../../../utils/modalSubmission";
 import {
   ChatInputCommandInteraction,
   MessageFlags,
@@ -261,8 +262,9 @@ export async function handleAqSchedule(
         if (action === "edit-time") {
           const timezone = activePlayer?.timezone || "UTC";
 
+          const modalId = "interactive:aq-schedule:modal-time:" + i.id;
           const modal = new ModalBuilder()
-            .setCustomId("interactive:aq-schedule:modal-time")
+            .setCustomId(modalId)
             .setTitle("Set AQ Start Time")
             .addComponents(
               new ActionRowBuilder<TextInputBuilder>().addComponents(
@@ -276,7 +278,7 @@ export async function handleAqSchedule(
             );
           await i.showModal(modal);
           try {
-            const submitted = await i.awaitModalSubmit({ time: 60000 });
+            const submitted = await i.awaitModalSubmit(modalSubmission(interaction.user.id, modalId));
             if (submitted) {
               await submitted.deferUpdate();
               const timeInput = submitted.fields.getTextInputValue("time");
@@ -296,8 +298,9 @@ export async function handleAqSchedule(
             // Modal timed out
           }
         } else if (action === "skip") {
+          const modalId = "interactive:aq-schedule:modal-skip:" + i.id;
           const modal = new ModalBuilder()
-            .setCustomId("interactive:aq-schedule:modal-skip")
+            .setCustomId(modalId)
             .setTitle("Skip AQ Schedule")
             .addComponents(
               new ActionRowBuilder<TextInputBuilder>().addComponents(
@@ -311,7 +314,7 @@ export async function handleAqSchedule(
             );
           await i.showModal(modal);
           try {
-            const submitted = await i.awaitModalSubmit({ time: 60000 });
+            const submitted = await i.awaitModalSubmit(modalSubmission(interaction.user.id, modalId));
             if (submitted) {
               await submitted.deferUpdate();
               const durationString =

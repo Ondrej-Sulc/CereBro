@@ -48,9 +48,20 @@ describe("Discord alliance membership changes", () => {
     db.prisma.botUser.upsert.mockResolvedValue({ id: "bot-user", activeProfileId: "departing" });
   });
 
+  it("rejects ambiguous removals instead of guessing a profile", async () => {
+    const command = interaction();
+    const before = structuredClone(db.read().members);
+    db.prisma.player.findMany.mockResolvedValueOnce([before[1], { ...before[1], id: "another" }]);
+    await handleAllianceManageRemove(command as unknown as ChatInputCommandInteraction, alliance as never);
+    expect(db.prisma.player.findMany).toHaveBeenCalledWith({
+      where: { discordId: "departing-discord", allianceId: alliance.id }, take: 2,
+    });
+    expect(db.read().members).toEqual(before);
+  });
+
   it("releases defense slots through the actual Discord remove handler", async () => {
     const command = interaction();
-    await handleAllianceManageRemove(command as unknown as ChatInputCommandInteraction);
+    await handleAllianceManageRemove(command as unknown as ChatInputCommandInteraction, alliance as never);
     expect(db.read().members[1].allianceId).toBeNull();
     expect(db.read().placements.find((row) => row.id === "assigned")).toMatchObject({ playerId: null, defenderId: null, starLevel: null });
     expect(command.editReply).toHaveBeenCalledWith({ embeds: expect.any(Array) });
@@ -96,7 +107,7 @@ describe("Discord alliance membership changes", () => {
     const before = structuredClone(db.read());
     const command = interaction();
     db.prisma.warDefensePlacement.updateMany.mockRejectedValueOnce(new Error("cleanup unavailable"));
-    await handleAllianceManageRemove(command as unknown as ChatInputCommandInteraction);
+    await handleAllianceManageRemove(command as unknown as ChatInputCommandInteraction, alliance as never);
     expect(db.read()).toEqual(before);
     expect(command.editReply).toHaveBeenCalledWith("An error occurred while removing the player.");
   });

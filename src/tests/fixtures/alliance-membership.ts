@@ -63,7 +63,9 @@ export function createMembershipDatabase() {
     findUnique: vi.fn(async ({ where }: { where: MemberWhere }) =>
       state.members.find((member) => matches(member, where)) ?? null),
     findFirst: vi.fn(async () => state.members.find((member) => member.id === "departing") ?? null),
-    findMany: vi.fn(async () => state.members.filter((member) => member.allianceId === "alliance-1")),
+    findMany: vi.fn(async ({ where }: { where: { allianceId?: string; discordId?: string } }) =>
+      state.members.filter(member => member.allianceId === (where.allianceId ?? "alliance-1") &&
+        (!where.discordId || member.discordId === where.discordId))),
     count: vi.fn(async ({ where }: { where: MemberWhere }) =>
       state.members.filter((member) => matches(member, where)).length),
     update: vi.fn(async ({ where, data }: { where: MemberWhere; data: Partial<Member> }) => {

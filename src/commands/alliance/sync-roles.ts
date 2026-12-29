@@ -1,3 +1,4 @@
+import type { Alliance } from "@prisma/client";
 import { ChatInputCommandInteraction, Guild, type GuildMember, MessageFlags } from 'discord.js';
 import { prisma } from '../../services/prismaService';
 import loggerService from '../../services/loggerService';
@@ -208,16 +209,22 @@ export async function syncRolesForGuild(guild: Guild, allianceId?: string, isMan
       } else {
         // No relevant roles
         if (existingAllianceMember) {
-          // Do not remove Bot Admins from the alliance even if they don't have roles
-          if (existingAllianceMember.botUser?.isBotAdmin) {
+          // Retaining membership does not preserve permissions from a lost Discord role.
+          if (!alliance.removeMissingMembers || existingAllianceMember.botUser?.isBotAdmin) {
+            const revokeOfficer = isOfficerRoleConfigured && existingAllianceMember.isOfficer;
+            const revokePlanner = isPlannerRoleConfigured && existingAllianceMember.isPlanner;
+            if (revokeOfficer || revokePlanner) {
+              await prisma.player.update({
+                where: { id: existingAllianceMember.id, allianceId: alliance.id },
+                data: {
+                  ...(revokeOfficer && { isOfficer: false }),
+                  ...(revokePlanner && { isPlanner: false }),
+                },
+              });
+              updatedCount++;
+            }
             continue;
           }
-
-          // Skip removal if the alliance has disabled strict membership removal
-          if (!alliance.removeMissingMembers) {
-            continue;
-          }
-
           // They are in the DB as part of this alliance, but don't have relevant roles in Discord.
           // Since this alliance has roles configured, we treat Discord as the source of truth.
           // Protection for GLOBAL alliance
@@ -278,14 +285,14 @@ export async function syncRolesForGuild(guild: Guild, allianceId?: string, isMan
 }
 
 
-export async function handleAllianceSyncRoles(interaction: ChatInputCommandInteraction) {
+export async function handleAllianceSyncRoles(interaction: ChatInputCommandInteraction, officerAlliance?: Alliance) {
   if (!interaction.guild) {
     await interaction.editReply('This command can only be used in a server.');
     return;
   }
 
   const { getAlliance } = await import('../../utils/allianceHelper.js');
-  const alliance = await getAlliance(interaction);
+  const alliance = officerAlliance ?? await getAlliance(interaction);
 
   if (!alliance) {
       await interaction.editReply('Could not determine your alliance. Please join an alliance first.');
