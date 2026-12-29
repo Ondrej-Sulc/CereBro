@@ -16,7 +16,7 @@ export async function handleSummarize(
 ): Promise<CommandResult> {
   const { channel, timeframe, language, customPrompt } = params;
   logger.info(
-    { channel: channel.id, timeframe, language, customPrompt },
+    { channel: channel.id, timeframe, language },
     "Handling summarize command"
   );
 

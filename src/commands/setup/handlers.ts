@@ -38,6 +38,19 @@ function extractAndValidateAllianceId(customId: string): string | null {
 
 type AllianceRoleField = 'officerRole' | 'battlegroup1Role' | 'battlegroup2Role' | 'battlegroup3Role';
 
+function battlegroupActions(bg: 1 | 2 | 3, allianceId: string) {
+  return new ActionRowBuilder<ButtonBuilder>().addComponents(
+    new ButtonBuilder()
+      .setCustomId(`setup:action:skip_bg${bg}:${allianceId}`)
+      .setLabel(`Skip BG${bg} (keep current)`)
+      .setStyle(ButtonStyle.Secondary),
+    new ButtonBuilder()
+      .setCustomId(`setup:action:clear_bg${bg}:${allianceId}`)
+      .setLabel(`Clear BG${bg} role`)
+      .setStyle(ButtonStyle.Danger),
+  );
+}
+
 /**
  * Register all handlers for the setup wizard
  */
@@ -168,12 +181,7 @@ export function registerSetupHandlers() {
           .setMaxValues(1)
       );
 
-      const row2 = new ActionRowBuilder<ButtonBuilder>().addComponents(
-        new ButtonBuilder()
-          .setCustomId(`setup:action:skip_bg1:${allianceId}`)
-          .setLabel("Skip BG1")
-          .setStyle(ButtonStyle.Secondary)
-      );
+      const row2 = battlegroupActions(1, allianceId);
 
       await interaction.update({
         embeds: [embed],
@@ -204,22 +212,6 @@ export function registerSetupHandlers() {
     }
   });
 
-  registerButtonHandler("setup:action:skip_bg1", async (interaction) => {
-    const allianceId = extractAndValidateAllianceId(interaction.customId);
-    if (!allianceId) {
-      await interaction.reply({ content: "Invalid alliance setup context.", flags: MessageFlags.Ephemeral });
-      return;
-    }
-
-    try {
-      await updateAllianceRole(allianceId, interaction.guildId!, "battlegroup1Role", null);
-      await promptBG2(interaction, allianceId);
-    } catch (error) {
-      logger.error({ error, allianceId }, "Failed to skip BG1");
-      await interaction.reply({ content: "Failed to save configuration. Please try /setup again.", flags: MessageFlags.Ephemeral });
-    }
-  });
-
   // --- Step 3: BG2 Role ---
   async function promptBG2(interaction: MessageComponentInteraction, allianceId: string) {
     const embed = new EmbedBuilder()
@@ -233,12 +225,7 @@ export function registerSetupHandlers() {
         .setPlaceholder("Select BG2 Role (Optional)")
         .setMaxValues(1)
     );
-    const row2 = new ActionRowBuilder<ButtonBuilder>().addComponents(
-      new ButtonBuilder()
-        .setCustomId(`setup:action:skip_bg2:${allianceId}`)
-        .setLabel("Skip BG2")
-        .setStyle(ButtonStyle.Secondary)
-    );
+    const row2 = battlegroupActions(2, allianceId);
 
     await interaction.update({ embeds: [embed], components: [row1, row2] });
   }
@@ -260,22 +247,6 @@ export function registerSetupHandlers() {
     }
   });
 
-  registerButtonHandler("setup:action:skip_bg2", async (interaction) => {
-    const allianceId = extractAndValidateAllianceId(interaction.customId);
-    if (!allianceId) {
-      await interaction.reply({ content: "Invalid alliance setup context.", flags: MessageFlags.Ephemeral });
-      return;
-    }
-
-    try {
-      await updateAllianceRole(allianceId, interaction.guildId!, "battlegroup2Role", null);
-      await promptBG3(interaction, allianceId);
-    } catch (error) {
-      logger.error({ error, allianceId }, "Failed to skip BG2");
-      await interaction.reply({ content: "Failed to save configuration. Please try /setup again.", flags: MessageFlags.Ephemeral });
-    }
-  });
-
   // --- Step 4: BG3 Role ---
   async function promptBG3(interaction: MessageComponentInteraction, allianceId: string) {
     const embed = new EmbedBuilder()
@@ -289,12 +260,7 @@ export function registerSetupHandlers() {
         .setPlaceholder("Select BG3 Role (Optional)")
         .setMaxValues(1)
     );
-    const row2 = new ActionRowBuilder<ButtonBuilder>().addComponents(
-      new ButtonBuilder()
-        .setCustomId(`setup:action:skip_bg3:${allianceId}`)
-        .setLabel("Skip BG3")
-        .setStyle(ButtonStyle.Secondary)
-    );
+    const row2 = battlegroupActions(3, allianceId);
 
     await interaction.update({ embeds: [embed], components: [row1, row2] });
   }
@@ -316,22 +282,27 @@ export function registerSetupHandlers() {
     }
   });
 
-  registerButtonHandler("setup:action:skip_bg3", async (interaction) => {
-    const allianceId = extractAndValidateAllianceId(interaction.customId);
-    if (!allianceId) {
-      await interaction.reply({ content: "Invalid alliance setup context.", flags: MessageFlags.Ephemeral });
-      return;
+  for (const bg of [1, 2, 3] as const) {
+    const next = [promptBG2, promptBG3, promptSync][bg - 1];
+    for (const action of ["skip", "clear"]) {
+      registerButtonHandler(`setup:action:${action}_bg${bg}:`, async interaction => {
+        const allianceId = extractAndValidateAllianceId(interaction.customId);
+        if (!allianceId || !interaction.guildId || !interaction.memberPermissions?.has("Administrator")) {
+          await interaction.reply({ content: "Only a server administrator can continue setup.", flags: MessageFlags.Ephemeral });
+          return;
+        }
+        try {
+          if (action === "clear") {
+            await updateAllianceRole(allianceId, interaction.guildId, `battlegroup${bg}Role`, null);
+          }
+          await next(interaction, allianceId);
+        } catch (error) {
+          logger.error({ error, allianceId, bg, action }, "Failed to continue battlegroup setup");
+          await interaction.reply({ content: "Could not continue setup. Please try /setup again.", flags: MessageFlags.Ephemeral });
+        }
+      });
     }
-
-    try {
-      await updateAllianceRole(allianceId, interaction.guildId!, "battlegroup3Role", null);
-      await promptSync(interaction, allianceId);
-    } catch (error) {
-      logger.error({ error, allianceId }, "Failed to skip BG3");
-      await interaction.reply({ content: "Failed to save configuration. Please try /setup again.", flags: MessageFlags.Ephemeral });
-    }
-  });
-
+  }
 
   // --- Step 5: Sync Confirmation ---
   async function promptSync(interaction: MessageComponentInteraction, allianceId: string) {
