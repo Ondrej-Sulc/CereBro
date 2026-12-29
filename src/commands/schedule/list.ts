@@ -7,11 +7,12 @@ import {
   ContainerBuilder,
   TextDisplayBuilder,
 } from "discord.js";
-import { getSchedules, Schedule } from "../../services/scheduleDbService";
+import { getOwnedSchedules, Schedule } from "../../services/scheduleDbService";
 import { safeReply } from "../../utils/errorHandler";
 
-export async function handleScheduleList(interaction: ChatInputCommandInteraction) {
-    const schedules = await getSchedules();
+export async function handleScheduleList(interaction: ChatInputCommandInteraction<"cached" | "raw">) {
+    const owner = { guildId: interaction.guildId, creatorId: interaction.user.id };
+    const schedules = await getOwnedSchedules(owner);
     if (!schedules.length) {
       await safeReply(interaction, "No active schedules found.");
       return;

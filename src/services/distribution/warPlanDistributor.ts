@@ -1,7 +1,8 @@
+import { createPlanThreadResolver } from "./privatePlanThread";
 import { getFightRecordings, fightHasRecording, canViewFightRecording } from '../../domain/war-recordings';
-import { Client, TextChannel, MessageFlags, ContainerBuilder, TextDisplayBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, ThreadChannel, AttachmentBuilder, ChannelType, MediaGalleryBuilder, MediaGalleryItemBuilder, SeparatorBuilder } from 'discord.js';
+import { Client, TextChannel, MessageFlags, ContainerBuilder, TextDisplayBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, AttachmentBuilder, ChannelType, MediaGalleryBuilder, MediaGalleryItemBuilder, SeparatorBuilder } from 'discord.js';
 import { prisma } from '../prismaService';
-import { createChampionEmojiResolver, capitalize } from '../../commands/aw/utils';
+import { createChampionEmojiResolver } from '../../commands/aw/utils';
 import { masteryLines } from '../../commands/aw/mastery-lines';
 import { MapImageService, NodeAssignment, LegendItem } from '../mapImageService';
 import { warNodesData, warNodesDataBig } from '../../data/war-planning/nodes-data';
@@ -427,7 +428,6 @@ export async function distributeWarPlan(
         3: alliance.battlegroup3ChannelId
     };
 
-    const threadCache = new Map<string, Map<string, ThreadChannel>>();
     const channelCache = new Map<string, TextChannel | null>();
 
     const getChannel = async (bg: number): Promise<TextChannel | null> => {
@@ -450,57 +450,7 @@ export async function distributeWarPlan(
         return null;
     }
 
-    const getThread = async (bg: number, playerName: string): Promise<ThreadChannel | null> => {
-        const channelId = channelMap[bg as keyof typeof channelMap];
-        if (!channelId) return null;
-
-        // Populate cache for this channel if needed
-        if (!threadCache.has(channelId)) {
-            try {
-                const channel = await getChannel(bg);
-                if (!channel) {
-                    threadCache.set(channelId, new Map());
-                    return null;
-                }
-
-                // Fetch active threads
-                const active = await channel.threads.fetch();
-
-                const map = new Map<string, ThreadChannel>();
-                active.threads.forEach(t => map.set(t.name.toLowerCase(), t));
-                threadCache.set(channelId, map);
-            } catch (e) {
-                threadCache.set(channelId, new Map());
-                return null;
-            }
-        }
-
-        const existing = threadCache.get(channelId)?.get(playerName.toLowerCase());
-        if (existing) return existing;
-
-        // Attempt to create new thread
-        try {
-            const channel = await getChannel(bg);
-            if (channel) {
-                // Determine user ID to mention if possible, otherwise just name
-                // We have playerObj available in the loop, but here we just have name.
-                // Just create with name for now.
-                const newThread = await channel.threads.create({
-                    name: capitalize(playerName), // Capitalize for nicer display
-                    type: ChannelType.PrivateThread,
-                    autoArchiveDuration: 10080, // 1 week
-                });
-
-                // Update cache
-                threadCache.get(channelId)?.set(playerName.toLowerCase(), newThread);
-                return newThread;
-            }
-        } catch (e) {
-            logger.error({ err: e, playerName }, `Failed to create thread for ${playerName}`);
-        }
-
-        return null;
-    };
+    const getThread = createPlanThreadResolver(getChannel, alliance.guildId);
 
     // Prepare Map Data
     const mapType = war.mapType || WarMapType.STANDARD;
@@ -723,7 +673,6 @@ export async function distributeWarPlan(
     for (const [recipientId, { player: playerObj, bg, fights }] of recipients) {
         const playerName = playerObj.ingameName.toLowerCase();
 
-        const thread = await getThread(bg, playerName);
 
         const myPrefights = playerPrefightTasks.get(recipientId) || [];
         const myExtras = war.extraChampions.filter(e => e.playerId === playerObj.id && e.battlegroup === bg);
@@ -891,17 +840,9 @@ export async function distributeWarPlan(
         };
 
         try {
+            const thread = await getThread(bg, playerName, playerObj.discordId);
             if (thread) {
                 await sendPages(message => thread.send(message));
-
-                // Add player to thread if they have a discord ID and are not already in it
-                if (playerObj.discordId) {
-                    try {
-                        await thread.members.add(playerObj.discordId);
-                    } catch (e) {
-                        // Ignore if already member or cant add
-                    }
-                }
             } else if (playerObj.discordId) {
                 // FALLBACK: Send via DM
                 try {

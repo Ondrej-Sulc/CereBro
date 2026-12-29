@@ -1,13 +1,14 @@
 import { ChatInputCommandInteraction } from "discord.js";
-import { getSchedules, deleteSchedule } from "../../services/scheduleDbService";
-import { startScheduler } from "../../services/schedulerService";
+import { getOwnedSchedules } from "../../services/scheduleDbService";
+import { cancelSchedule } from "../../services/schedulerService";
 import { safeReply } from "../../utils/errorHandler";
 
-export async function handleScheduleRemove(interaction: ChatInputCommandInteraction) {
+export async function handleScheduleRemove(interaction: ChatInputCommandInteraction<"cached" | "raw">) {
+    const owner = { guildId: interaction.guildId, creatorId: interaction.user.id };
     let id = interaction.options.getString("id");
     const number = interaction.options.getInteger("number");
     if (!id && number) {
-      const schedules = await getSchedules();
+      const schedules = await getOwnedSchedules(owner);
       if (number < 1 || number > schedules.length) {
         await safeReply(
           interaction,
@@ -24,12 +25,6 @@ export async function handleScheduleRemove(interaction: ChatInputCommandInteract
       );
       return;
     }
-    await deleteSchedule(id);
-    await startScheduler(interaction.client);
-    await safeReply(
-      interaction,
-      `❌ Schedule with ID 
-
-${id} has been removed (set inactive).`
-    );
+    const removed = await cancelSchedule(id, owner, interaction.client);
+    await safeReply(interaction, removed ? "Schedule removed." : "Active schedule not found.");
 }

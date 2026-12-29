@@ -1,5 +1,5 @@
 import { ButtonInteraction, MessageFlags } from "discord.js";
-import { deleteSchedule } from "../../services/scheduleDbService";
+import { cancelSchedule } from "../../services/schedulerService";
 import { registerButtonHandler } from "../../utils/buttonHandlerRegistry";
 
 /**
@@ -10,9 +10,11 @@ export async function handleRemoveScheduleButton(
   interaction: ButtonInteraction
 ) {
   const scheduleId = interaction.customId.replace("remove-schedule-", "");
-  await deleteSchedule(scheduleId);
+  const removed = interaction.guildId && await cancelSchedule(
+    scheduleId, { guildId: interaction.guildId, creatorId: interaction.user.id }, interaction.client
+  );
   await interaction.reply({
-    content: `❌ Schedule removed!`,
+    content: removed ? "Schedule removed." : "Active schedule not found.",
     flags: [MessageFlags.Ephemeral],
   });
 }

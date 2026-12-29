@@ -1,14 +1,19 @@
 import cron, { ScheduledTask } from "node-cron";
-import { getSchedules, updateSchedule, Schedule } from "./scheduleDbService";
+import { DateTime } from "luxon";
+import {
+  deactivateSchedule, getActiveSchedule, getSchedulerJobs, recordScheduleRun,
+  type NewSchedulePayload, type Schedule, type ScheduleOwner,
+} from "./scheduleDbService";
+import { canExecuteCommand, canScheduleCommand } from "../utils/commandAccess";
 import {
   Client,
   ChannelType,
-  TextChannel,
-  ThreadChannel,
-  CommandInteraction,
+  MessageFlagsBitField,
+  MessageFlags,
+  type InteractionReplyOptions,
   ChatInputCommandInteraction,
   InteractionType,
-  ApplicationCommandType,
+  ApplicationCommandOptionType,
 } from "discord.js";
 import { config } from "../config";
 import { commands } from "../utils/commandHandler";
@@ -103,11 +108,8 @@ function getCronExpressions(schedule: Schedule): string[] {
         crons.push(`${minute} ${hour} ${dayOfMonth} * *`);
         break;
       case "every":
-        const interval = schedule.interval
-          ? parseInt(schedule.interval, 10)
-          : 1;
         if (schedule.unit === "days") {
-          crons.push(`${minute} ${hour} */${interval} * *`);
+          crons.push(`${minute} ${hour} * * *`);
         } else if (schedule.unit === "weeks") {
           crons.push(`${minute} ${hour} * * ${dayOfWeek}`);
         }
@@ -121,7 +123,7 @@ function parseArgs(argsString: string): Map<string, string | null> {
   const args = new Map<string, string | null>();
   if (!argsString) return args;
 
-  const parts = argsString.split(/\s+(?=\w+:)/g);
+  const parts = argsString.split(/\s+(?=[\w-]+:)(?=(?:[^"]*"[^"]*")*[^"]*$)/g);
   for (const part of parts) {
     const [key, ...valueParts] = part.split(":");
     if (key && valueParts.length > 0) {
@@ -135,97 +137,142 @@ function parseArgs(argsString: string): Map<string, string | null> {
   return args;
 }
 
-async function executeScheduledCommand(client: Client, schedule: Schedule) {
-  if (!schedule.command) return;
+type ScheduleDestination = Pick<NewSchedulePayload,
+  "guildId" | "creatorId" | "target_channel_id" | "target_user_id" | "command"
+>;
 
-  const targetChannelId = schedule.target_channel_id;
-  const targetUserId = schedule.target_user_id;
+export async function resolveScheduleTarget(client: Client, schedule: ScheduleDestination) {
+  const { creatorId, guildId, target_channel_id: channelId, target_user_id: userId } = schedule;
+  if (!guildId || !creatorId || Boolean(channelId) === Boolean(userId)) return null;
+  if (userId && userId !== creatorId) return null;
 
-  if (!targetUserId && !targetChannelId) {
-    loggerService.warn(
-      `[Scheduler] No target specified for schedule: ${schedule.id}`
-    );
-    return;
-  }
+  try {
+    const guild = await client.guilds.fetch(guildId);
+    const member = await guild.members.fetch({ user: creatorId, force: true });
+    if (member.isCommunicationDisabled()) return null;
 
-  const commandString = schedule.command.replace(/^\//, "");
-  const commandParts = commandString.split(/\s+/);
-  const commandName = commandParts.shift()!;
-
-  const command = commands.get(commandName);
-  if (!command) {
-    loggerService.warn(
-      `[Scheduler] Command "${commandName}" not found for schedule: ${schedule.id}`
-    );
-    return;
-  }
-
-  const hasSubcommands = command.data
-    ?.toJSON()
-    .options?.some((o: any) => o.type === 1 || o.type === 2);
-  const subcommand = hasSubcommands ? commandParts.shift() : null;
-
-  const argsString = commandParts.join(" ");
-  const args = parseArgs(argsString);
-
-  let channel: TextChannel | ThreadChannel | null = null;
-  if (targetChannelId) {
-    try {
-      const fetchedChannel = await client.channels.fetch(targetChannelId);
-      if (
-        fetchedChannel &&
-        (fetchedChannel.type === ChannelType.GuildText ||
-          fetchedChannel.type === ChannelType.PublicThread ||
-          fetchedChannel.type === ChannelType.PrivateThread)
-      ) {
-        channel = fetchedChannel as TextChannel | ThreadChannel;
-      }
-    } catch (error) {
-      loggerService.error(
-        { error, channelId: targetChannelId },
-        `[Scheduler] Could not fetch channel ${targetChannelId}`
-      );
-      return;
+    if (userId) {
+      if (schedule.command && !member.permissions.has("UseApplicationCommands")) return null;
+      return { guild, member, memberPermissions: member.permissions, channel: null, target: member.user };
     }
+
+    const channel = await client.channels.fetch(channelId!, { force: true });
+    if (!channel || (channel.type !== ChannelType.GuildText &&
+        channel.type !== ChannelType.PublicThread && channel.type !== ChannelType.PrivateThread) ||
+        channel.guildId !== guildId) return null;
+
+    const memberPermissions = channel.permissionsFor(member);
+    if (!memberPermissions?.has(["ViewChannel", channel.isThread() ? "SendMessagesInThreads" : "SendMessages"]) ||
+        (schedule.command && !memberPermissions.has("UseApplicationCommands"))) return null;
+    if (channel.type === ChannelType.PrivateThread && !memberPermissions.has("ManageThreads") &&
+        !(await channel.members.fetch()).has(creatorId)) return null;
+    return { guild, member, memberPermissions, channel, target: channel };
+  } catch {
+    loggerService.warn("[Scheduler] Could not verify the creator or destination.");
+    return null;
   }
-  const guild = channel?.guild;
+}
 
-  const user = targetUserId ? await client.users.fetch(targetUserId) : null;
+type ScheduledResponse = Omit<InteractionReplyOptions, "flags"> & {
+  flags?: ConstructorParameters<typeof MessageFlagsBitField>[0];
+};
 
+type VerifiedTarget = NonNullable<Awaited<ReturnType<typeof resolveScheduleTarget>>>;
+
+export async function prepareScheduledCommand(
+  client: Client, commandText: string, destination: VerifiedTarget
+) {
+  const { guild, channel, member, memberPermissions, target } = destination;
+  const user = member.user;
+  const commandParts = commandText.trim().replace(/^\//, "").split(/\s+/);
+  const commandName = commandParts.shift()!;
+  const command = commands.get(commandName);
+  if (!command || !canScheduleCommand(command)) return null;
+
+  const definition = command.data.toJSON();
+  const required = definition.default_member_permissions;
+  if (required != null && !memberPermissions.has(required === "0" ? "Administrator" : BigInt(required))) {
+    return null;
+  }
+  const options = definition.options ?? [];
+  const groupOption = options.find(option =>
+    option.type === ApplicationCommandOptionType.SubcommandGroup && option.name === commandParts[0]);
+  const group = groupOption ? commandParts.shift() : null;
+  const children = groupOption?.type === ApplicationCommandOptionType.SubcommandGroup
+    ? groupOption.options ?? [] : options;
+  const sub = children.find(option =>
+    option.type === ApplicationCommandOptionType.Subcommand && option.name === commandParts[0]);
+  if (!sub && options.some(option => option.type === ApplicationCommandOptionType.Subcommand ||
+      option.type === ApplicationCommandOptionType.SubcommandGroup)) return null;
+
+  const subcommand = sub ? commandParts.shift() : null;
+  const args = parseArgs(commandParts.join(" "));
+  const parameters = sub?.type === ApplicationCommandOptionType.Subcommand ? sub.options ?? [] : options;
+  const channels = new Map<string, VerifiedTarget["channel"]>();
+  for (const option of parameters) {
+    const value = args.get(option.name);
+    if (!value) {
+      if ("required" in option && option.required) return null;
+      continue;
+    }
+    if (option.type === ApplicationCommandOptionType.Channel) {
+      // Commands such as /aq start can post to an option channel instead.
+      const id = /^\d{1,20}$/.test(value) ? value :
+        guild.channels.cache.find(c => c.name === value.replace(/^#/, ""))?.id;
+      if (!id) return null;
+      const verified = await resolveScheduleTarget(client, {
+        creatorId: user.id, guildId: guild.id, target_channel_id: id,
+        target_user_id: null, command: commandText,
+      });
+      if (!verified?.channel || (commandName === "summarize" &&
+          !verified.memberPermissions.has("ReadMessageHistory"))) return null;
+      channels.set(option.name, verified.channel);
+    }
+    if (option.type === ApplicationCommandOptionType.User ||
+        option.type === ApplicationCommandOptionType.Attachment ||
+        option.type === ApplicationCommandOptionType.Mentionable) return null;
+  }
+  if (commandName === "summarize" && !channels.has("channel") &&
+      (!channel || !memberPermissions.has("ReadMessageHistory"))) return null;
+
+  let authorized = false;
+  let privateReply = false;
+  const isPrivate = (options?: ScheduledResponse) =>
+    options?.ephemeral || new MessageFlagsBitField(options?.flags).has(MessageFlags.Ephemeral);
+  const reply = async (options: string | ScheduledResponse) => {
+    if (!authorized) return;
+    const payload = typeof options === "string" ? { content: options } : options;
+    privateReply ||= isPrivate(payload);
+    const recipient = privateReply ? user : target;
+    const flags = new MessageFlagsBitField(payload.flags).remove(MessageFlags.Ephemeral);
+    return recipient.send({ ...payload, flags: flags.bitfield, allowedMentions: { parse: [] } });
+  };
   const mockInteraction = {
-    client,
-    channel,
-    user,
-    guild,
-    commandName,
+    client, channel, user, guild, member, memberPermissions, commandName,
+    guildId: guild.id,
+    channelId: channel?.id,
     type: InteractionType.ApplicationCommand,
     applicationId: client.application?.id || "",
+    inGuild: () => true,
+    inCachedGuild: () => true,
     isChatInputCommand: () => true,
-    deferReply: async () => {},
-    editReply: async (options: any) => {
-      const target = channel || user;
-      if (target) {
-        await target.send(options);
-      }
+    isRepliable: () => authorized,
+    isMessageComponent: () => false,
+    deferReply: async (options?: ScheduledResponse) => {
+      privateReply = isPrivate(options);
+      mockInteraction.deferred = true;
     },
-    reply: async (options: any) => {
-      const target = channel || user;
-      if (target) {
-        await target.send(options);
-      }
-    },
-    followUp: async (options: any) => {
-      const target = channel || user;
-      if (target) {
-        await target.send(options);
-      }
-    },
+    editReply: reply,
+    reply,
+    followUp: reply,
     options: {
       data: [],
-      _group: null,
+      _group: group,
       _subcommand: subcommand,
       _hoistedOptions: [],
-      getSubcommand: (required = false) => subcommand,
+      get: () => null,
+      getSubcommandGroup: () => group,
+      getSubcommand: () => subcommand,
       getString: (name: string) => {
         const value = args.get(name);
         if (!value) return null;
@@ -237,21 +284,11 @@ async function executeScheduledCommand(client: Client, schedule: Schedule) {
         }
         return value;
       },
-      getInteger: (name: string) => parseInt(args.get(name) || "0"),
-      getBoolean: (name: string) => args.get(name) === "true",
+      getInteger: (name: string) => args.has(name) ? parseInt(args.get(name)!, 10) : null,
+      getBoolean: (name: string) => args.has(name) ? args.get(name) === "true" : null,
       getUser: (name: string) => null,
       getMember: (name: string) => null,
-      getChannel: (name: string) => {
-        const value = args.get(name);
-        if (!value) return null;
-        const channelName = value.replace(/^#/, "");
-        if (!guild) return null;
-        return (
-          guild.channels.cache.find(
-            (c) => c.name === channelName || c.id === value
-          ) || null
-        );
-      },
+      getChannel: (name: string) => channels.get(name) ?? null,
       getRole: (name: string) => {
         const value = args.get(name);
         if (!value) return null;
@@ -264,37 +301,45 @@ async function executeScheduledCommand(client: Client, schedule: Schedule) {
       },
       getMentionable: (name: string) => null,
       getAttachment: (name: string) => null,
-      getNumber: (name: string) => parseFloat(args.get(name) || "0"),
+      getNumber: (name: string) => args.has(name) ? parseFloat(args.get(name)!) : null,
     },
   } as unknown as ChatInputCommandInteraction;
 
-  try {
+  if (!await canExecuteCommand(command, mockInteraction)) return null;
+  return async () => {
+    authorized = true;
     await command.execute(mockInteraction);
-  } catch (error) {
-    loggerService.error(
-      { error, scheduleId: schedule.id },
-      `[Scheduler] Error executing command for schedule ${schedule.id}`
-    );
-  }
+  };
 }
 
-async function sendScheduledMessage(client: Client, schedule: Schedule) {
-  if (!schedule.message) return;
-
-  const target = schedule.target_user_id
-    ? await client.users.fetch(schedule.target_user_id)
-    : schedule.target_channel_id
-    ? await client.channels.fetch(schedule.target_channel_id)
-    : null;
-
-  if (target && "send" in target) {
-    await (target as TextChannel).send(schedule.message);
+export async function cancelSchedule(id: string, owner: ScheduleOwner, client: Client) {
+  if (!await deactivateSchedule(id, owner)) return false;
+  for (const [key, job] of jobs) {
+    if (job.schedule.id !== id) continue;
+    job.task.destroy();
+    jobs.delete(key);
   }
+  // Invalidate any older reload, even if its query was already in flight.
+  await startScheduler(client);
+  return true;
+}
+
+function isDue(schedule: Schedule, now: Date) {
+  if (schedule.frequency !== "every") return true;
+  const interval = Number(schedule.interval || 1);
+  if (!Number.isSafeInteger(interval) || interval < 1) return false;
+  const anchor = schedule.last_run ?? schedule.createdAt;
+  // Calendar days avoid DST changes, cron jitter and month-boundary resets.
+  const day = (date: Date) => DateTime.fromJSDate(date, { zone: config.TIMEZONE }).startOf("day");
+  const elapsedDays = day(now).diff(day(anchor), "days").days;
+  // Other configured times on the same eligible day should still run.
+  return (elapsedDays === 0 && !!schedule.last_run) ||
+    elapsedDays >= interval * (schedule.unit === "weeks" ? 7 : 1);
 }
 
 export async function startScheduler(client: Client) {
   const requestId = ++reloadId;
-  const schedules = await getSchedules();
+  const schedules = await getSchedulerJobs();
   if (requestId !== reloadId) return;
 
   // Inline node-cron tasks start and destroy synchronously. Keep the last
@@ -333,10 +378,10 @@ function canReuseJob(job: ScheduleJob, client: Client, schedule: Schedule) {
   const status = job.task.getStatus();
   if (job.client !== client || (status !== "idle" && status !== "running")) return false;
 
-  // The callback keeps its original snapshot, including during a reload.
-  // Only every-N-weeks callbacks use last_run or the creation date.
   const previous = job.schedule;
   return (
+    previous.guildId === schedule.guildId &&
+    previous.creatorId === schedule.creatorId &&
     previous.name === schedule.name &&
     previous.target_channel_id === schedule.target_channel_id &&
     previous.target_user_id === schedule.target_user_id &&
@@ -345,7 +390,7 @@ function canReuseJob(job: ScheduleJob, client: Client, schedule: Schedule) {
     previous.frequency === schedule.frequency &&
     previous.unit === schedule.unit &&
     previous.interval === schedule.interval &&
-    (schedule.frequency !== "every" || schedule.unit !== "weeks" ||
+    (schedule.frequency !== "every" ||
       (previous.last_run ?? previous.createdAt).getTime() ===
         (schedule.last_run ?? schedule.createdAt).getTime())
   );
@@ -357,7 +402,14 @@ function prepareScheduleJobs(
   nextJobs: Map<string, ScheduleJob>,
   created: ScheduledTask[]
 ) {
+  const unowned = schedules.filter(row => !row.guildId || !row.creatorId).length;
+  if (unowned) {
+    loggerService.warn({ count: unowned }, "[Scheduler] Skipping active schedules without a server or creator.");
+  }
+
   for (const schedule of schedules) {
+    if (!schedule.guildId || !schedule.creatorId) continue;
+    const owner = { guildId: schedule.guildId, creatorId: schedule.creatorId };
     const cronExprs = getCronExpressions(schedule);
 
     for (const [index, cronExpr] of cronExprs.entries()) {
@@ -377,9 +429,31 @@ function prepareScheduleJobs(
       const job = cron.createTask(
         cronExpr,
         async () => {
-          loggerService.info(
-            `[Scheduler] Triggering schedule: ${schedule.name} (${schedule.id})`
-          );
+          const now = new Date();
+          if (!isDue(schedule, now)) return;
+          const isActive = async () => {
+            const active = await getActiveSchedule(schedule.id, owner);
+            return !!active && isDue({ ...schedule, last_run: active.last_run ?? schedule.last_run }, now);
+          };
+
+          try {
+            const destination = await resolveScheduleTarget(client, { ...schedule, ...owner });
+            if (!destination) return;
+            if (schedule.message) {
+              if (!await isActive()) return;
+              await destination.target.send({ content: schedule.message, allowedMentions: { parse: [] } });
+            } else {
+              if (!schedule.command) return;
+              const run = await prepareScheduledCommand(client, schedule.command, destination);
+              if (!run || !await isActive()) return;
+              await run();
+            }
+            await recordScheduleRun(schedule.id, owner, now);
+            schedule.last_run = now;
+          } catch (error) {
+            loggerService.error({ error, scheduleId: schedule.id }, "[Scheduler] Failed scheduled delivery");
+            return;
+          }
 
           try {
             const posthogClient = await getPosthogClient();
@@ -401,27 +475,6 @@ function prepareScheduleJobs(
           } catch (e) {
             loggerService.error({ error: e }, "Error capturing PostHog event for schedule trigger");
           }
-
-          if (schedule.frequency === "every" && schedule.unit === "weeks") {
-            const interval = parseInt(schedule.interval || "1", 10);
-            const lastRun = schedule.last_run || schedule.createdAt;
-            const weeksSinceLastRun = Math.floor(
-              (new Date().getTime() - lastRun.getTime()) /
-                (1000 * 60 * 60 * 24 * 7)
-            );
-
-            if (weeksSinceLastRun < interval) {
-              return;
-            }
-          }
-
-          if (schedule.message) {
-            await sendScheduledMessage(client, schedule);
-          } else if (schedule.command) {
-            await executeScheduledCommand(client, schedule);
-          }
-
-          await updateSchedule(schedule.id, { last_run: new Date() });
         },
         { timezone: config.TIMEZONE }
       );

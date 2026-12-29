@@ -8,7 +8,7 @@ const db = vi.hoisted(() => ({
 }));
 vi.mock('../prismaService', () => ({ prisma: {
     alliance: { findUnique: async () => ({
-        id: 'alliance', battlegroup1ChannelId: 'bg1', battlegroup2ChannelId: 'bg2', battlegroup3ChannelId: 'bg3',
+        id: 'alliance', guildId: 'guild', battlegroup1ChannelId: 'bg1', battlegroup2ChannelId: 'bg2', battlegroup3ChannelId: 'bg3',
     }) },
     warDefensePlan: { findFirst: db.latest, findUnique: db.byId },
     roster: { findMany: db.roster },
@@ -56,7 +56,7 @@ const guilds = [
 ];
 const client = {
     channels: { fetch: async () => ({
-        type: ChannelType.GuildText, isTextBased: () => true, send: overview,
+        id: 'parent', guildId: 'guild', type: ChannelType.GuildText, isTextBased: () => true, send: overview,
         threads: { fetch: async () => ({ threads: [] }), create: createThread },
     }) },
     users: { fetch: vi.fn() },
@@ -74,7 +74,40 @@ describe('defense plan emojis', () => {
     beforeEach(() => {
         vi.resetAllMocks();
         db.roster.mockResolvedValue([]);
-        createThread.mockResolvedValue({ send: personal, members: { add: vi.fn() } });
+        createThread.mockImplementation(async ({ name }) => {
+            const members = new Map<string, object>();
+            return {
+                name, type: ChannelType.PrivateThread, parentId: 'parent', send: personal,
+                members: { add: async (id: string) => members.set(id, {}), fetch: async () => members },
+            };
+        });
+    });
+
+    it('requires confirmed membership on new private threads and sends a DM on failure', async () => {
+        db.latest.mockResolvedValue({ ...plan, placements: [placement(0)] });
+        const add = vi.fn();
+        createThread.mockResolvedValue({
+            type: ChannelType.PrivateThread, parentId: 'parent', send: personal,
+            members: { add, fetch: async () => new Map() },
+        });
+        const send = vi.fn();
+        client.users.fetch.mockResolvedValue({ send });
+        const result = await distribute();
+        expect(add).toHaveBeenCalledWith('discord-p0');
+        expect(personal).not.toHaveBeenCalled();
+        expect(send).toHaveBeenCalledOnce();
+        expect(result.sent).toContain('p0');
+    });
+
+    it('keeps same-name players in different battlegroups separate', async () => {
+        const first = placement(0);
+        const second = placement(51);
+        second.player.ingameName = first.player.ingameName.toUpperCase();
+        db.latest.mockResolvedValue({ ...plan, placements: [first, second] });
+        await distribute();
+        expect(personal).toHaveBeenCalledTimes(2);
+        expect(assignments(personal.mock.calls[0][0])).not.toContain('Baron Zemo');
+        expect(assignments(personal.mock.calls[1][0])).not.toContain('Gentle');
     });
 
     it('sends 150 placements across three battlegroups without waiting for champion lookups', async () => {

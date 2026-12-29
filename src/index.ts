@@ -13,10 +13,9 @@ import {
   TextChannel,
 } from "discord.js";
 import { config } from "./config";
-import { ensureCommandsLoaded, commands } from "./utils/commandHandler";
-import { Command, CommandAccess } from "./types/command";
-import { getPlayer } from "./utils/playerHelper";
-import { getAlliance } from "./utils/allianceHelper";
+import { ensureCommandsLoaded, commands, registerGlobalCommands } from "./utils/commandHandler";
+import { Command } from "./types/command";
+import { canExecuteCommand } from "./utils/commandAccess";
 import { getButtonHandler } from "./utils/buttonHandlerRegistry";
 import { startScheduler } from "./services/schedulerService";
 import { startAQScheduler } from "./services/aqSchedulerService";
@@ -75,15 +74,8 @@ client.once(Events.ClientReady, async (readyClient) => {
       logger.info(`HTTP health check server listening on port ${port}`);
     });
 
-  await ensureCommandsLoaded();
-  const commandData = Array.from(client.commands.values()).map((command) =>
-    command.data.toJSON()
-  );
   try {
-    await readyClient.application.commands.set(commandData);
-    logger.info(
-      `🔄 Successfully registered ${commandData.length} global slash command(s).`
-    );
+    await registerGlobalCommands(readyClient);
   } catch (error: unknown) {
     logger.error({ error: String(error) }, `❌ Failed to register global slash commands:`);
   }
@@ -353,7 +345,13 @@ client.on(Events.InteractionCreate, async (interaction) => {
 
   // Handle autocomplete interactions
   if (interaction.isAutocomplete()) {
-    await ensureCommandsLoaded();
+    try {
+      await ensureCommandsLoaded();
+    } catch (error) {
+      logger.error({ error }, "Failed to discover slash commands");
+      await interaction.respond([]);
+      return;
+    }
     const command = client.commands.get(interaction.commandName);
     if (command && command.autocomplete) {
       try {
@@ -371,7 +369,13 @@ client.on(Events.InteractionCreate, async (interaction) => {
 
   if (!interaction.isChatInputCommand()) return;
 
-  await ensureCommandsLoaded();
+  try {
+    await ensureCommandsLoaded();
+  } catch (error) {
+    logger.error({ error }, "Failed to discover slash commands");
+    await safeReply(interaction, "Commands are temporarily unavailable.");
+    return;
+  }
   const command = client.commands.get(interaction.commandName);
 
   if (!command) {
@@ -385,69 +389,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
     return;
   }
 
-  // Check command access
-  switch (command.access) {
-    case CommandAccess.PUBLIC:
-      // No checks needed
-      break;
-    case CommandAccess.USER: {
-      const player = await getPlayer(interaction);
-      if (!player) {
-        return;
-      }
-      break;
-    }
-    case CommandAccess.ALLIANCE_ADMIN: {
-      if (!interaction.inGuild()) {
-        await safeReply(
-          interaction,
-          "This command can only be used in a server."
-        );
-        return;
-      }
-      if (!interaction.memberPermissions?.has("Administrator")) {
-        await safeReply(
-          interaction,
-          "You must be an administrator to use this command."
-        );
-        return;
-      }
-      break;
-    }
-    case CommandAccess.BOT_ADMIN: {
-      const botUser = await prisma.botUser.findUnique({
-        where: { discordId: interaction.user.id },
-      });
-      
-      if (!botUser?.isBotAdmin) {
-        await safeReply(
-          interaction,
-          "You are not authorized to use this command."
-        );
-        return;
-      }
-      break;
-    }
-    case CommandAccess.FEATURE: {
-      if (!interaction.inGuild()) {
-        await safeReply(
-          interaction,
-          "This command can only be used in a server."
-        );
-        return;
-      }
-      const alliance = await getAlliance(interaction as any);
-      if (!alliance || !alliance.enabledFeatureCommands.includes(interaction.commandName)) {
-        await safeReply(
-          interaction,
-          "This feature is not enabled for this alliance."
-        );
-        return;
-      }
-      break;
-    }
-  }
-
+  if (!await canExecuteCommand(command, interaction)) return;
 
   try {
     const posthogClient = await getPosthogClient();

@@ -1,78 +1,59 @@
-import { readdirSync, statSync } from "node:fs";
-import { join } from "node:path";
-import { pathToFileURL } from "node:url";
-import { Collection } from "discord.js";
-import { Command } from "../types/command";
+import { readdirSync } from "node:fs";
+import { extname, join } from "node:path";
+import { type Client, Collection } from "discord.js";
+import type { Command } from "../types/command";
 import logger from "../services/loggerService";
-
-const commandsPath = join(__dirname, "..", "commands");
 
 export const commands = new Collection<string, Command>();
 let commandLoadPromise: Promise<void> | null = null;
-let commandsLoaded = false;
 
-async function findCommandFiles(dir: string): Promise<string[]> {
-  const entries = readdirSync(dir);
-  const files: string[] = [];
-  const isTsMode = process.env.TS_MODE_ENABLED === "true";
-  const fileExtension = isTsMode ? ".ts" : ".js";
+async function loadCommands() {
+  const dir = join(__dirname, "..", "commands");
+  const extension = extname(__filename);
+  const loaded = new Collection<string, Command>();
 
-  for (const entry of entries) {
-    const fullPath = join(dir, entry);
-    const stat = statSync(fullPath);
-
-    if (stat.isDirectory()) {
-      const indexFile = join(fullPath, `index${fileExtension}`);
-      try {
-        statSync(indexFile); // Check if index file exists
-        files.push(indexFile);
-      } catch (e) {
-        // Not a command directory, ignore
-      }
-    } else if (
-      entry.endsWith(fileExtension) &&
-      entry !== `index${fileExtension}`
-    ) {
-      files.push(fullPath);
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    // Every command directory must have its entrypoint. A missing build
+    // artifact must not silently remove the command from Discord.
+    const path = join(dir, entry.name);
+    if (!entry.isDirectory() && (!entry.name.endsWith(extension) ||
+        entry.name === `index${extension}` || /\.(test|spec|d)\.[jt]s$/.test(entry.name))) {
+      continue;
     }
-  }
-  return files;
-}
-
-export async function loadCommands() {
-  const commandFiles = await findCommandFiles(commandsPath);
-
-  logger.info(`🔎 Found ${commandFiles.length} command files.`);
-
-  for (const filePath of commandFiles) {
-    try {
-      const commandModule = await import(pathToFileURL(filePath).href);
-      const command = commandModule.command || commandModule.default;
-
-      if (command && "data" in command && "execute" in command) {
-        commands.set(command.data.name, command);
-        logger.info(`   ✅ Loaded command: /${command.data.name}`);
-      } else {
-        logger.warn(
-          `   ⚠️ [WARNING] The command at ${filePath} is missing a required "data" or "execute" property.`
-        );
-      }
-    } catch (error: unknown) {
-      logger.error({ error: String(error) }, `   ❌ Error loading command from ${filePath}:`);
+    const file = entry.isDirectory() ? join(path, `index${extension}`) : path;
+    // Both tsx and dist run CommonJS. require drops failed loads from its
+    // cache so the next interaction can retry the same entrypoint.
+    const module = require(file);
+    const command: Command = module.command ?? module.default;
+    if (!command?.data?.name || typeof command.execute !== "function" ||
+        typeof command.data.toJSON !== "function" || typeof command.access !== "number") {
+      throw new Error(`Invalid command module: ${file}`);
     }
+    const { name } = command.data.toJSON();
+    if (name !== command.data.name || loaded.has(name)) {
+      throw new Error(`Invalid or duplicate command name: ${name}`);
+    }
+    loaded.set(name, command);
   }
+  if (!loaded.size) throw new Error("No slash commands discovered");
+
+  // Keep the Collection identity shared with the client and scheduler.
+  commands.clear();
+  for (const [name, command] of loaded) commands.set(name, command);
 }
 
 export async function ensureCommandsLoaded() {
-  if (commandsLoaded) return;
-  if (!commandLoadPromise) {
-    commandLoadPromise = loadCommands()
-      .then(() => {
-        commandsLoaded = true;
-      })
-      .finally(() => {
-        commandLoadPromise = null;
-      });
-  }
+  commandLoadPromise ??= loadCommands().catch(error => {
+    commandLoadPromise = null;
+    throw error;
+  });
   await commandLoadPromise;
+}
+
+export async function registerGlobalCommands(client: Client<true>) {
+  await ensureCommandsLoaded();
+  const data = commands.map(command => command.data.toJSON());
+  if (!data.length) throw new Error("Refusing to clear global commands");
+  await client.application.commands.set(data);
+  logger.info(`Registered ${data.length} global slash commands.`);
 }

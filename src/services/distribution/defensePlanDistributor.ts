@@ -1,4 +1,5 @@
-import { Client, TextChannel, MessageFlags, ContainerBuilder, TextDisplayBuilder, AttachmentBuilder, MediaGalleryBuilder, MediaGalleryItemBuilder, SeparatorBuilder, ChannelType, ThreadChannel } from 'discord.js';
+import { createPlanThreadResolver } from "./privatePlanThread";
+import { Client, TextChannel, MessageFlags, ContainerBuilder, TextDisplayBuilder, AttachmentBuilder, MediaGalleryBuilder, MediaGalleryItemBuilder, SeparatorBuilder, ChannelType } from 'discord.js';
 import { prisma } from '../../services/prismaService';
 import { MapImageService, NodeAssignment, LegendItem } from '../mapImageService';
 import { warNodesData, warNodesDataBig } from '../../data/war-planning/nodes-data';
@@ -6,7 +7,7 @@ import { WarMapType } from '@prisma/client';
 import logger from '../loggerService';
 import { getChampionImageUrl } from '../../utils/championHelper';
 import { config } from '../../config';
-import { capitalize, createChampionEmojiResolver } from '../../commands/aw/utils';
+import { createChampionEmojiResolver } from '../../commands/aw/utils';
 import { filterWarMapPlacements } from '../../domain/war-map';
 
 export interface DistributeResult {
@@ -331,68 +332,26 @@ export async function distributeDefensePlan(
     const playerPlacements = new Map<string, DefensePlacement[]>();
     plan.placements.forEach(p => {
         if (!p.player) return;
-        const name = p.player.ingameName.toLowerCase();
-        if (!playerPlacements.has(name)) playerPlacements.set(name, []);
-        playerPlacements.get(name)!.push(p);
+        const key = JSON.stringify([p.battlegroup, p.player.id]);
+        if (!playerPlacements.has(key)) playerPlacements.set(key, []);
+        playerPlacements.get(key)!.push(p);
     });
 
-    // 2. Thread Cache Helper
-    const threadCache = new Map<string, Map<string, ThreadChannel>>();
-    
-    const getThread = async (bg: number, playerName: string): Promise<ThreadChannel | null> => {
-        const channelId = channelMap[bg as keyof typeof channelMap];
-        if (!channelId) return null;
-
-        if (!threadCache.has(channelId)) {
-            try {
-                const channel = await getChannel(bg);
-                if (!channel) {
-                    threadCache.set(channelId, new Map());
-                    return null;
-                }
-                const active = await channel.threads.fetch();
-                const map = new Map<string, ThreadChannel>();
-                active.threads.forEach(t => map.set(t.name.toLowerCase(), t));
-                threadCache.set(channelId, map);
-            } catch (e) {
-                threadCache.set(channelId, new Map());
-                return null;
-            }
-        }
-        
-        const existing = threadCache.get(channelId)?.get(playerName.toLowerCase());
-        if (existing) return existing;
-
-        try {
-            const channel = await getChannel(bg);
-            if (channel) {
-                const newThread = await channel.threads.create({
-                    name: capitalize(playerName),
-                    type: ChannelType.PrivateThread,
-                    autoArchiveDuration: 10080,
-                });
-                threadCache.get(channelId)?.set(playerName.toLowerCase(), newThread);
-                return newThread;
-            }
-        } catch (e) {
-            logger.error({ err: e, playerName }, `Failed to create thread for ${playerName}`);
-        }
-        return null;
-    };
+    const getThread = createPlanThreadResolver(getChannel, alliance.guildId);
 
     // 3. Process Each Player
     const resolveChampionEmoji = createChampionEmojiResolver(client);
-    for (const [playerName, placements] of playerPlacements) {
+    for (const placements of playerPlacements.values()) {
         // Skip if not in target BG
         if (targetBattlegroup && placements[0].battlegroup !== targetBattlegroup) continue;
 
         const bg = placements[0].battlegroup;
         const playerObj = placements[0].player;
         if (!playerObj) {
-            result.errors.push(`Skipped ${playerName}: no linked player record`);
+            result.errors.push("Skipped placements with no linked player record");
             continue;
         }
-        const thread = await getThread(bg, playerName);
+        const playerName = playerObj.ingameName.toLowerCase();
         
         // --- Generate Personalized Map ---
         const bgMap = bgNodeMaps.get(bg);
@@ -483,17 +442,13 @@ export async function distributeDefensePlan(
             const files = mapAttachment ? [mapAttachment] : [];
             let sent = false;
 
+            const thread = await getThread(bg, playerName, playerObj.discordId);
             if (thread) {
                 await thread.send({
                     components: [container],
                     flags: [MessageFlags.IsComponentsV2],
                     files: files
                 });
-                
-                // Add member to thread
-                if (playerObj.discordId) {
-                    try { await thread.members.add(playerObj.discordId); } catch {}
-                }
                 sent = true;
             } else if (playerObj.discordId) {
                 // Fallback DM
