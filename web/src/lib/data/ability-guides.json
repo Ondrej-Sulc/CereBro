@@ -604,7 +604,7 @@
             {
               "group": 0,
               "detail": "Critical Hits inflict instant Direct Damage Bleed reduced per opponent Armor Up Buff, with signature potency increasing based on current Prowess potency.",
-              "form": "",
+              "form": "Instant",
               "needs": []
             }
           ]
@@ -1143,7 +1143,7 @@
             {
               "group": 0,
               "detail": "SP1's first hit inflicts Instant Bleeds while Pure of Heart is active, benefiting from Longshot's Critical Damage multiplier.",
-              "form": "",
+              "form": "Instant",
               "needs": []
             }
           ]
@@ -1412,19 +1412,19 @@
             {
               "group": 0,
               "detail": "Blade Attacks, Evaded attacks, and Specials avoided with Dexterity inflict instant Bleeds on the opponent; SP2 activation temporarily increases their incoming Bleed potency through non-stacking Bleed Vulnerability, paused until SP2 ends.",
-              "form": "",
+              "form": "Instant",
               "needs": []
             },
             {
               "group": 0,
               "detail": "The final SP1 hit inflicts additional instant Bleeds on the opponent; SP2 activation temporarily increases their incoming Bleed potency through non-stacking Bleed Vulnerability, paused until SP2 ends.",
-              "form": "",
+              "form": "Instant",
               "needs": []
             },
             {
               "group": 0,
               "detail": "Evading triggers a Counter-Attack and instant Bleed on the opponent; SP2 activation temporarily increases their incoming Bleed potency through non-stacking Bleed Vulnerability, paused until SP2 ends.",
-              "form": "",
+              "form": "Instant",
               "needs": []
             }
           ]
@@ -1630,7 +1630,7 @@
             {
               "group": 0,
               "detail": "SP1 projectile hits against an opponent with a Bleed Debuff inflict instant Direct Damage Bleed scaling with their Bleed Debuff count.",
-              "form": "",
+              "form": "Instant",
               "needs": []
             }
           ]
@@ -1854,7 +1854,7 @@
             {
               "group": 0,
               "detail": "Tippy starts on Squirrel Girl; knockdown moves her to its victim, charged Heavy recalls her. Her timed opponent attachment consumes capped Combo, unaffected by Ability Accuracy; enough consumed Combo triggers Instant Bleed per Bleed and removes all Bleeds, with signature and separate SP3 per-Bleed refresh chances.",
-              "form": "",
+              "form": "Instant",
               "needs": []
             },
             {
@@ -1912,7 +1912,7 @@
             {
               "group": 0,
               "detail": "Striking the Opponent's Block with enough active Pierce effects inflicts instant Bleed damage scaling with Block Penetration; damage is unspecified.",
-              "form": "",
+              "form": "Instant",
               "needs": []
             }
           ]
@@ -1946,13 +1946,13 @@
             {
               "group": 0,
               "detail": "Critical Hits, including through Block, inflict Instant Bleed dealing burst Direct Damage.",
-              "form": "",
+              "form": "Instant",
               "needs": []
             },
             {
               "group": 0,
               "detail": "In Elimination Mode, Reversal against incoming Light or Heavy Attacks inflicts Instant Bleeds then costs Combo Meter; active SP1 Impact also permits Reversal against Mediums.",
-              "form": "",
+              "form": "Instant",
               "needs": []
             },
             {
@@ -2759,13 +2759,13 @@
             {
               "group": 0,
               "detail": "Blocking a contact attack in Shield Mode has a chance to inflict instant Shock dealing Energy Damage; Shield Mode normally starts on knockdown and ends on expiry or when another mode begins.",
-              "form": "",
+              "form": "Instant",
               "needs": []
             },
             {
               "group": 0,
               "detail": "Basic Attacks in Null Mode have a chance to inflict instant Shock dealing Energy Damage; Null Mode normally starts on SP3 and ends on expiry or when another mode begins.",
-              "form": "",
+              "form": "Instant",
               "needs": []
             },
             {
@@ -2805,7 +2805,7 @@
             {
               "group": 0,
               "detail": "Would-be natural Critical Hits instead inflict instant Shock Energy Damage scaling with Critical Damage Rating.",
-              "form": "",
+              "form": "Instant",
               "needs": []
             },
             {
@@ -2869,7 +2869,7 @@
             {
               "group": 0,
               "detail": "Would-be Critical Hits inflict instant Shock based on would-be Critical damage, except the opening Heavy hit; personal Shocks become instant Energy Power Burn while Aura is active.",
-              "form": "",
+              "form": "Instant",
               "needs": []
             },
             {
@@ -3087,7 +3087,7 @@
             {
               "group": 0,
               "detail": "Would-be Critical Hits inflict Instant Shock based on the Critical Damage replaced; damage is lower as Defender and potency scales with active Armor Ups up to a counting cap.",
-              "form": "",
+              "form": "Instant",
               "needs": []
             }
           ]
@@ -3280,25 +3280,25 @@
             {
               "group": 0,
               "detail": "When her Buff is Nullified, she inflicts Instant Shocks dealing Energy Burst damage.",
-              "form": "",
+              "form": "Instant",
               "needs": []
             },
             {
               "group": 0,
               "detail": "Each SP1 hit inflicts an Instant Shock dealing Energy Burst damage, even through Block.",
-              "form": "",
+              "form": "Instant",
               "needs": []
             },
             {
               "group": 0,
               "detail": "Each SP1 hit consumes her Buff to inflict additional Instant Shock Energy Burst damage, even through Block.",
-              "form": "",
+              "form": "Instant",
               "needs": []
             },
             {
               "group": 0,
               "detail": "SP3 inflicts Instant Shocks dealing Energy Burst damage.",
-              "form": "",
+              "form": "Instant",
               "needs": []
             }
           ]
@@ -3510,7 +3510,7 @@
             {
               "group": 0,
               "detail": "SP2 strikes against an already Shocked opponent inflict instant Shock damage.",
-              "form": "",
+              "form": "Instant",
               "needs": []
             }
           ]
@@ -3573,7 +3573,7 @@
             {
               "group": 0,
               "detail": "With MIDNIGHT ANGEL, Deep Wounds also affects Shock Debuffs and inflicts Instant Shocks.",
-              "form": "",
+              "form": "Instant",
               "needs": []
             }
           ]
@@ -3602,7 +3602,7 @@
             {
               "group": 0,
               "detail": "Opponent entry into an armed Sable Mine triggers instant Shock, excluding their Specials; the Mine then enters cooldown, cleared by Intercepts or Special punishes.",
-              "form": "",
+              "form": "Instant",
               "needs": []
             }
           ]
@@ -3673,7 +3673,7 @@
             {
               "group": 1,
               "detail": "With this non-stacking synergy, Immunity preventing Peni’s personal instant Incinerate instead inflicts instant Shock: SP2 Web Shooter Energy Damage scales per charge, while the signature Heal-Blocked healing trigger scales with healing prevented.",
-              "form": "",
+              "form": "Instant",
               "needs": [
                 [
                   "Iron Man (Infamous)"
@@ -3980,7 +3980,7 @@
             {
               "group": 0,
               "detail": "In the default Incinerate selection, all Special hits inflict instant Repulsor Incinerates dealing burst damage, strengthened by the signature ability.",
-              "form": "",
+              "form": "Instant",
               "needs": []
             }
           ]
@@ -3997,7 +3997,7 @@
             {
               "group": 0,
               "detail": "Against non-Mutants, Jack's would-be Critical Hits instead inflict instant Incinerate damage scaling with his Critical Damage Rating.",
-              "form": "",
+              "form": "Instant",
               "needs": []
             },
             {
@@ -4061,13 +4061,13 @@
             {
               "group": 0,
               "detail": "With her signature, healing attempted while Heal Blocked triggers instant Incinerate Energy Damage based on the healing prevented and removes active Salve Mastery.",
-              "form": "",
+              "form": "Instant",
               "needs": []
             },
             {
               "group": 0,
               "detail": "Each SP2 Web Shooter hit inflicts instant Incinerate Energy Damage scaling with Spider-Sense charges.",
-              "form": "",
+              "form": "Instant",
               "needs": []
             },
             {
@@ -4158,7 +4158,7 @@
             {
               "group": 0,
               "detail": "Each SP1 hit consumes Solar Energy for instant Incinerate, replaced by instant Plasma against Mutants; as a Defender, its damage scales only with Base Attack.",
-              "form": "",
+              "form": "Instant",
               "needs": []
             }
           ]
@@ -4355,7 +4355,7 @@
             {
               "group": 0,
               "detail": "While SP3 Incinerate is active, Critical Hit instant Bleeds become instant Incinerates with matching potency, retaining damage reduction per opponent Armor Up and signature scaling with current Prowess potency.",
-              "form": "",
+              "form": "Instant",
               "needs": []
             }
           ]
@@ -4681,7 +4681,7 @@
             {
               "group": 0,
               "detail": "Replacing an Incinerate at its stack cap inflicts an Instant Incinerate with increased ordinary potency.",
-              "form": "",
+              "form": "Instant",
               "needs": []
             }
           ]
@@ -5274,7 +5274,7 @@
             {
               "group": 1,
               "detail": "With non-stacking Peni Parker synergy, immunity preventing personal would-be-critical instant Shock instead causes instant Incinerate based on would-be Critical damage, excluding the opening Heavy hit; it counts as Shock for his abilities.",
-              "form": "",
+              "form": "Instant",
               "needs": [
                 [
                   "Peni Parker"
@@ -5538,7 +5538,7 @@
             {
               "group": 0,
               "detail": "Would-be natural Critical Hits inflict instant Ruptures dealing Physical Damage that scales with Critical Damage Rating.",
-              "form": "",
+              "form": "Instant",
               "needs": []
             },
             {
@@ -5556,7 +5556,7 @@
             {
               "group": 0,
               "detail": "With signature, an opponent's failed Miss or ability failing due to low Ability Accuracy triggers an instant Physical Rupture scaling only with Base Attack.",
-              "form": "",
+              "form": "Instant",
               "needs": []
             },
             {
@@ -5591,7 +5591,7 @@
             {
               "group": 0,
               "detail": "With Rupture selected pre-fight, Special hits inflict instant Repulsor Ruptures dealing burst damage, strengthened by the signature ability.",
-              "form": "",
+              "form": "Instant",
               "needs": []
             },
             {
@@ -5683,7 +5683,7 @@
             {
               "group": 0,
               "detail": "When Ruby would land a Critical Hit, replace it with Instant Rupture dealing the Critical Damage that hit would have dealt.",
-              "form": "",
+              "form": "Instant",
               "needs": []
             }
           ]
@@ -5746,13 +5746,13 @@
             {
               "group": 0,
               "detail": "Each hit of an Empowered Special inflicts an Instant Rupture; blocked hits inflict it at half potency.",
-              "form": "",
+              "form": "Instant",
               "needs": []
             },
             {
               "group": 0,
               "detail": "Each Special 2 hit inflicts an Instant Rupture for each Rupture on the opponent at the start of the attack.",
-              "form": "",
+              "form": "Instant",
               "needs": []
             },
             {
@@ -5952,7 +5952,7 @@
             {
               "group": 0,
               "detail": "SP1 activation removes every personal Rupture; each hit inflicts Instant Physical Rupture per removed Rupture, scaled by remaining duration relative to base duration, up to a damage cap.",
-              "form": "",
+              "form": "Instant",
               "needs": []
             },
             {
@@ -5981,7 +5981,7 @@
             {
               "group": 0,
               "detail": "With his signature, after Portal Block ends, each hit of his next successful Light, Heavy or Special deals Instant Physical Rupture damage per Spot gained during that Portal Block.",
-              "form": "",
+              "form": "Instant",
               "needs": []
             },
             {
@@ -6096,7 +6096,7 @@
             {
               "group": 0,
               "detail": "With Signature, being struck inflicts Instant Rupture Physical Damage based on damage personal Protection prevented, subject to a damage cap, and Destroys an opponent Indestructible or Immortality Buff.",
-              "form": "",
+              "form": "Instant",
               "needs": []
             }
           ]

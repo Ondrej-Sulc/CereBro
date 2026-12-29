@@ -57,6 +57,49 @@ it("keeps ability posters, trigger details and synergy options separate from cou
     .toEqual([[["Moon Knight", "Punisher"]], [["Guillotine"]]]);
 });
 
+it("keeps explicit forms, mixed kits and unrelated instant effects distinct", () => {
+  const forms = (effect: string, name: string) => new Set(guideForEffect(effect, "abilities")!
+    .entries.find(e => e.name === name)!.conditions.map(c => c.form));
+  expect(forms("Shock", "Spider-Woman (Jessica Drew)")).toEqual(new Set(["Instant"]));
+  expect(forms("Shock", "Storm (Pyramid X)")).toContain("Debuff");
+  expect(forms("Shock", "Storm (Pyramid X)")).toContain("Passive");
+  expect(forms("Bleed", "Blade")).not.toContain("Instant");
+  expect(forms("Bleed", "Apocalypse")).toContain("");
+});
+
+it("highlights forms and groups repeated triggers without losing special attacks", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const el = document.createElement("div");
+  document.body.append(el);
+  const root = createRoot(el);
+  try {
+    const guide = guideForEffect("Shock", "abilities")!;
+    await act(async () => root.render(<EffectGuide {...guideProps(guide)} />));
+    const instant = [...el.querySelectorAll<HTMLButtonElement>('[role="group"] button')].find(b => b.textContent === "Instant")!;
+    await act(async () => instant.click());
+    const spider = el.querySelector<HTMLButtonElement>('figure button[aria-label^="Spider-Woman"]')!;
+    expect(instant.getAttribute("aria-pressed")).toBe("true");
+    expect(spider.dataset.dim).not.toBe("true");
+    expect(spider.getAttribute("aria-label")).toContain("Instant");
+    expect(el.querySelector('[aria-live="polite"]')?.textContent).toContain("highlighted");
+    expect(el.querySelector('figure button[aria-label^="Arcade"]')?.getAttribute("data-dim")).toBe("true");
+    expect(el.querySelector("#counter-list")?.textContent).not.toContain("Arcade");
+    await act(async () => spider.click());
+    const dialog = document.querySelector('[role="dialog"]')!;
+    expect(dialog.textContent?.match(/In their kit/g)).toHaveLength(1);
+    expect(dialog.querySelectorAll("section")).toHaveLength(1);
+    expect(dialog.querySelector("h3")?.textContent).toContain("Instant");
+    expect(dialog.querySelectorAll("li")).toHaveLength(4);
+    expect([...dialog.querySelectorAll("li strong")].map(e => e.textContent)).toEqual(["SP1", "SP1", "SP3"]);
+    await act(async () => dialog.querySelector<HTMLButtonElement>('button[aria-label="Close champion details"]')!.click());
+    await act(async () => instant.click());
+    expect(el.querySelector("#counter-list")?.textContent).toContain("Arcade");
+  } finally {
+    await act(async () => root.unmount());
+    el.remove();
+  }
+});
+
 it("switches between Bleed guides and opens ability sources for the selected champion", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const el = document.createElement("div");
@@ -153,7 +196,7 @@ it("shows partner names, separate choices and a link to the source from a portra
     const dialog = document.querySelector('[role="dialog"]')!;
     expect(dialog.textContent).toContain("Required teammate");
     expect(dialog.textContent).toContain("Choose one");
-    expect(dialog.querySelectorAll("img")).toHaveLength(6);
+    expect(dialog.querySelectorAll("section img")).toHaveLength(5);
     expect(dialog.querySelector("a")?.getAttribute("href")).toBe("/glossary/" + guide.id + "?group=IMMUNITY&q=Galan");
     await act(async () => dialog.querySelector<HTMLButtonElement>('[aria-label="Close champion details"]')!.click());
     expect(document.querySelector('[role="dialog"]')).toBeNull();
