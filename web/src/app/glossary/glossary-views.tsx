@@ -85,7 +85,7 @@ export function GlossaryDetailView({ data }: { data: GlossaryDetail }) {
       <Link className={styles.backLink} href={filters.returnTo || '/glossary'}><ArrowLeft size={16} aria-hidden="true" />Effect glossary</Link>
       {(guide || abilityGuide) && <div className={styles.guideLinks}>
         {guide && <Link prefetch={false} href={'/glossary/guides/' + guide.slug} className={styles.guideLink}><Images size={16} aria-hidden />Counter guide</Link>}
-        {abilityGuide && <Link prefetch={false} href={'/glossary/guides/' + abilityGuide.slug} className={styles.guideLink}><Images size={16} aria-hidden />Ability guide</Link>}
+        {abilityGuide && <Link prefetch={false} href={'/glossary/guides/' + abilityGuide.slug} className={styles.guideLink}><Images size={16} aria-hidden />{abilityGuide.direction === "GAIN" ? "Gains" : "Inflicts"} guide</Link>}
       </div>}
     </div>
     <header className={styles.detailHero}><EffectIcon effect={effect} size={60} /><div><h1>{effect.name}</h1><div className={styles.detailCategories}>{effect.categories.map(category => <Link key={category.id} href={`/glossary?category=${category.id}`}><EffectGlyph kind="category" name={category.name} size={12}/>{category.name}</Link>)}</div></div></header>

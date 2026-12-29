@@ -6,7 +6,7 @@ import Link from "next/link";
 import { ArrowLeft, ArrowUpRight, ChevronDown, ChevronLeft, ChevronRight, Download, Search, UsersRound, X, ZoomIn, ZoomOut } from "lucide-react";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import type { Guide, guideProps } from "@/lib/data/effect-guides";
-import symbols from "@/lib/data/inflict-symbols.json";
+import symbols from "@/lib/data/effect-form-symbols.json";
 import styles from "./guides.module.css";
 
 type Props = ReturnType<typeof guideProps>;
@@ -30,9 +30,9 @@ const href = (slug: string) => "/glossary/guides/" + slug;
 
 function effectAccent(effect: string) {
   if (/Bleed|Rupture|Armor|Crush/.test(effect)) return "#ff786e";
-  if (/Poison|Regeneration|Wither|Heal Block/.test(effect)) return "#75df95";
-  if (/Incinerate|Flame|Stun|Fury|Power Burn/.test(effect)) return "#ffb453";
-  if (/Nullify|Stagger|Buff|Fate Seal|Neutralize|Degen/.test(effect)) return "#c297ff";
+  if (/Poison|Regeneration|Wither|Heal Block|Energize|Indestructible/.test(effect)) return "#75df95";
+  if (/Incinerate|Flame|Stun|Fury|Power Burn|Precision|Cruelty|Aptitude/.test(effect)) return "#ffb453";
+  if (/Nullify|Stagger|Buff|Fate Seal|Neutralize|Degen|Power Gain|Prowess/.test(effect)) return "#c297ff";
   return "#70cfff";
 }
 
@@ -172,7 +172,7 @@ function ChampionDetails({ entry, guide, titles, portraits }: Pick<Props, "guide
   </DialogContent>;
 }
 
-export function EffectGuide({ guide, index, portraits, titles, date, alternateSlug, sameEffect }: Props) {
+export function EffectGuide({ guide, index, portraits, titles, date, modes }: Props) {
   const ability = Boolean(guide.direction);
   const action = guide.direction === "GAIN" ? "gain" : "inflict";
   const [selected, setSelected] = useState<Entry>();
@@ -181,8 +181,7 @@ export function EffectGuide({ guide, index, portraits, titles, date, alternateSl
   const [zoom, setZoom] = useState(false);
   const [teamsOnly, setTeamsOnly] = useState(false);
   const [highlight, setHighlight] = useState<Form>();
-  const inflicts = guide.direction === "INFLICT";
-  const available = inflicts ? forms.filter(f => guide.entries.some(e => entryForms(e).includes(f))) : [];
+  const available = ability ? forms.filter(f => guide.entries.some(e => entryForms(e).includes(f))) : [];
   const hasTeams = guide.entries.some(e => e.conditions.some(c => c.needs.length));
   const image = "/effect-guides/" + guide.slug + ".webp";
   const term = search.trim().toLowerCase();
@@ -199,12 +198,11 @@ export function EffectGuide({ guide, index, portraits, titles, date, alternateSl
     <div className={styles.layout}>
       <aside className={styles.side}>
         <nav className={styles.modes} aria-label="Guide type">
-          <Link prefetch={false} aria-current={!ability ? "page" : undefined} href={href(ability ? alternateSlug : guide.slug)}>
-            {ability && !sameEffect ? "Browse counters" : "Counters"}
-          </Link>
-          <Link prefetch={false} aria-current={ability ? "page" : undefined} href={href(ability ? guide.slug : alternateSlug)}>
-            {!ability && !sameEffect ? "Browse abilities" : "Abilities"}
-          </Link>
+          {Object.entries(modes).map(([label, slug]) =>
+            <Link key={label} prefetch={false} href={href(slug)} aria-current={slug === guide.slug ? "page" : undefined}>
+              {label}
+            </Link>
+          )}
         </nav>
         <GuidePicker guide={guide} index={index} />
         {!!available.length && <div className={styles.filters} role="group" aria-label="Highlight champions by effect form">
@@ -232,8 +230,8 @@ export function EffectGuide({ guide, index, portraits, titles, date, alternateSl
               const first = entry.conditions.find(c => c.needs.length && (teamsOnly || (term && c.needs.flat().some(name => name.toLowerCase().includes(term))))) ?? entry.conditions[0];
               return <button key={entry.name} onClick={() => setSelected(entry)}>
                 <Face name={entry.name} portraits={portraits}/>
-                <span>{entry.name}<small>{titles[first.group]}{first.amount && " · " + first.amount}{!inflicts && first.form && " · " + first.form}</small>
-                  {inflicts && <span className={styles.rowForms}>{entryForms(entry).map(form => <FormLabel key={form} form={form}/>)}</span>}
+                <span>{entry.name}<small>{titles[first.group]}{first.amount && " · " + first.amount}</small>
+                  {ability && <span className={styles.rowForms}>{entryForms(entry).map(form => <FormLabel key={form} form={form}/>)}</span>}
                   {!!first.needs.length && <span className={styles.allies}>
                     {first.needs.map((team, i) => <span key={i}>
                       {i > 0 && <b>+</b>}
@@ -262,14 +260,14 @@ export function EffectGuide({ guide, index, portraits, titles, date, alternateSl
           <img src={image} width="1080" height="1920" alt={ability ? `Champions who ${action} ${guide.effect}` : guide.effect + " counters"} />
           {guide.entries.map(entry => {
             const [x,y,w,h] = entry.rect;
-            return <button key={entry.name} aria-label={[entry.name, titles[entry.conditions[0].group], ...(inflicts ? entryForms(entry) : [])].join(" · ")}
+            return <button key={entry.name} aria-label={[entry.name, titles[entry.conditions[0].group], ...(ability ? entryForms(entry) : [])].join(" · ")}
               data-dim={highlight && !entryForms(entry).includes(highlight)}
-              title={[entry.name, ...(inflicts ? entryForms(entry) : [])].join(" · ")} onClick={() => setSelected(entry)}
+              title={[entry.name, ...(ability ? entryForms(entry) : [])].join(" · ")} onClick={() => setSelected(entry)}
               style={{ left: x / 10.8 + "%", top: y / 19.2 + "%", width: w / 10.8 + "%", height: h / 19.2 + "%" }}/>;
           })}
         </figure>
         </div>
-        {inflicts && <p>Icons show recorded forms. Unmarked champions have no confirmed form.</p>}
+        {ability && <p>Icons show recorded forms. Unmarked champions have no confirmed form.</p>}
         <p>Guide updated {date}. {ability
           ? "Based on recorded abilities. Champions with the effect in their own kit appear once. Check the glossary for rarities and additional synergies."
           : "Resistance reduces an effect and may still let it apply."}</p>

@@ -9,7 +9,7 @@ const source = process.argv[2];
 assert(source, "Pass the path to the Effect Guides Generator directory");
 const root = fileURLToPath(new URL("../web/", import.meta.url));
 const dir = join(root, "public/effect-guides");
-const symbols = JSON.parse(await readFile(join(root, "src/lib/data/inflict-symbols.json"), "utf8"));
+const symbols = JSON.parse(await readFile(join(root, "src/lib/data/effect-form-symbols.json"), "utf8"));
 const { titles, guides } = JSON.parse(await readFile(join(source, "catalog.json"), "utf8"));
 const { roster, date, rows } = JSON.parse(await readFile(join(source, "snapshot.json"), "utf8"));
 const abilities = process.argv.includes("--abilities");
@@ -58,7 +58,7 @@ const records = guides.map(g => {
 await mkdir(dir, { recursive: true });
 // Burn the same form symbols into the downloadable guide and the interactive
 // poster. Keep portraits, synergy partners and their click targets in place.
-function inflictOverlay(entries) {
+function formOverlay(entries) {
   function badge(form, x, y, size) {
     const { color, path } = symbols[form];
     return `<g transform="translate(${x} ${y}) scale(${size / 24})">
@@ -74,7 +74,8 @@ function inflictOverlay(entries) {
     // corner of the centered main portrait, leaving every partner visible.
     const synergy = conditions[0].needs.length > 0;
     const side = synergy ? Math.min(...entries.filter(e => e.rect[1] === y).map(e => e.rect[2])) : w;
-    const size = Math.min(42, (side - 2) / active.length);
+    // Leave room for faces on dense guides like Fury (over 200 portraits).
+    const size = Math.min(42, Math.round(side * (synergy ? .36 : .42)), (side - 2) / active.length);
     const left = x + (w - side) / 2 + 1;
     return active.map((f,i) => badge(f, left + i * size, synergy ? y : y + h - size + 2, size)).join("");
   });
@@ -92,7 +93,7 @@ for (const { slug, direction, entries } of records) {
   const image = sharp(join(source, "gallery", filename + ".png"));
   const { width, height } = await image.metadata();
   assert(width === 1080 && height === 1920);
-  if (direction === "INFLICT") image.composite([{ input: inflictOverlay(entries) }]);
+  if (direction) image.composite([{ input: formOverlay(entries) }]);
   await image.webp({ quality: 88 }).toFile(join(dir, slug + ".webp"));
 }
 await writeFile(join(root, "src/lib/data", abilities ? "ability-guides.json" : "effect-guides.json"),

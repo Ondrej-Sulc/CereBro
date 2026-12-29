@@ -1,5 +1,6 @@
 {
   "Debuff": { "color": "#ff8086", "path": "M4 5h16v6l-8 9-8-9z" },
+  "Buff": { "color": "#79ecaa", "path": "M4 19h16v-6l-8-9-8 9z" },
   "Passive": { "color": "#77eaff", "path": "M12 2 22 12 12 22 2 12ZM12 8 8 12l4 4 4-4Z" },
   "Instant": { "color": "#ffcf63", "path": "M12 2H21L14 10H20L5 23 10 14H4Z" }
 }

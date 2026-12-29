@@ -35,7 +35,8 @@ function makeIndex(collection: Guide[]) {
   })).sort((a, b) => b.count - a.count || a.effect.localeCompare(b.effect, "en"));
 }
 export const guideIndex = makeIndex(guides);
-const abilityIndex = makeIndex(abilityGuides);
+const inflictIndex = makeIndex(abilityGuides.filter(g => g.direction === "INFLICT"));
+const gainIndex = makeIndex(abilityGuides.filter(g => g.direction === "GAIN"));
 
 export function guideForEffect(name: string, mode: "counters" | "abilities" = "counters") {
   return (mode === "abilities" ? abilityGuides : guides).find(g => g.effect === name);
@@ -44,13 +45,12 @@ export function guideForEffect(name: string, mode: "counters" | "abilities" = "c
 export function guideProps(guide: Guide) {
   const { titles, date, portraits }: { titles: string[]; date: string; portraits: Record<string, string> } =
     guide.direction ? abilities : catalog;
-  const alternate = guide.direction ? guideIndex : abilityIndex;
-  const sibling = alternate.find(g => g.effect === guide.effect);
+  const index = guide.direction === "GAIN" ? gainIndex : guide.direction === "INFLICT" ? inflictIndex : guideIndex;
+  const destination = (list: typeof guideIndex) => (list.find(g => g.effect === guide.effect) ?? list[0]).slug;
   const names = new Set(guide.entries.flatMap(e => [e.name, ...e.conditions.flatMap(c => c.needs.flat())]));
   return {
-    guide, index: guide.direction ? abilityIndex : guideIndex, titles, date,
-    alternateSlug: sibling?.slug ?? alternate[0].slug,
-    sameEffect: Boolean(sibling),
+    guide, index, titles, date,
+    modes: { Counters: destination(guideIndex), Inflicts: destination(inflictIndex), Gains: destination(gainIndex) },
     portraits: Object.fromEntries([...names].map(name => [name, portraits[name]])),
   };
 }

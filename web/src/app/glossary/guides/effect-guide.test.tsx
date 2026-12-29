@@ -13,7 +13,10 @@ vi.mock("next/link", () => ({
 
 afterEach(() => vi.unstubAllGlobals());
 
-it.each([["counters", guides], ["abilities", abilityGuides]] as const)(
+const inflicts = abilityGuides.filter(g => g.direction === "INFLICT");
+const gains = abilityGuides.filter(g => g.direction === "GAIN");
+
+it.each([["counters", guides], ["inflicts", inflicts], ["gains", gains]] as const)(
   "orders %s by champion count, with alphabetical ties", (_, collection) => {
     const { index } = guideProps(collection[0]);
     expect(new Set(index.map(row => row.slug))).toEqual(new Set(collection.map(g => g.slug)));
@@ -100,6 +103,28 @@ it("highlights forms and groups repeated triggers without losing special attacks
   }
 });
 
+it("links to Gains and filters Fury buffs separately from passives", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const el = document.createElement("div");
+  const root = createRoot(el);
+  const guide = guideForEffect("Fury", "abilities")!;
+  try {
+    expect(guideProps(guideForEffect("Bleed")!).modes.Gains).toBe(guide.slug);
+    expect(guideProps(guide).index.every(row => gains.some(g => g.slug === row.slug))).toBe(true);
+    await act(async () => root.render(<EffectGuide {...guideProps(guide)} />));
+    expect(el.querySelector('nav[aria-label="Guide type"] a[aria-current]')?.textContent).toBe("Gains");
+    expect(el.querySelector("figure img")?.getAttribute("alt")).toBe("Champions who gain Fury");
+    const filters = [...el.querySelectorAll<HTMLButtonElement>('[role="group"] button')];
+    expect(filters.map(f => f.textContent)).toEqual(["Buff", "Passive"]);
+    await act(async () => filters[0].click());
+    const buffs = guide.entries.filter(e => e.conditions.some(c => c.form === "Buff"));
+    expect(el.querySelectorAll('figure button[data-dim="false"]')).toHaveLength(buffs.length);
+    expect(el.querySelectorAll('#counter-list button:not([aria-pressed])')).toHaveLength(buffs.length);
+  } finally {
+    await act(async () => root.unmount());
+  }
+});
+
 it("switches between Bleed guides and opens ability sources for the selected champion", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const el = document.createElement("div");
@@ -107,21 +132,21 @@ it("switches between Bleed guides and opens ability sources for the selected cha
   const root = createRoot(el);
   const guide = guideForEffect("Bleed", "abilities")!;
   try {
-    expect(guideProps(guideForEffect("Bleed")!).alternateSlug).toBe(guide.slug);
+    expect(guideProps(guideForEffect("Bleed")!).modes.Inflicts).toBe(guide.slug);
     await act(async () => root.render(<EffectGuide {...guideProps(guide)} />));
     expect(el.querySelector('nav[aria-label="Guide type"] a')?.getAttribute("href")).toBe("/glossary/guides/bleed");
     expect(el.querySelector("figure img")?.getAttribute("alt")).toBe("Champions who inflict Bleed");
     const picker = el.querySelector("details")!;
-    expect(picker.querySelector("summary small")?.textContent).toBe("Guide 3 of 7");
+    expect(picker.querySelector("summary small")?.textContent).toBe("Guide 1 of 5");
     expect(new URL(picker.querySelector<HTMLImageElement>("summary img")!.src).pathname).toBe("/api/game-icons/glossary-icons/bleed.svg");
-    expect(picker.previousElementSibling?.getAttribute("href")).toBe("/glossary/guides/abilities-unblockable");
+    expect(picker.previousElementSibling?.getAttribute("href")).toBe("/glossary/guides/abilities-poison");
     expect(picker.nextElementSibling?.getAttribute("href")).toBe("/glossary/guides/abilities-incinerate");
     await act(async () => {
       picker.open = true;
       picker.dispatchEvent(new Event("toggle"));
     });
-    expect(picker.querySelectorAll("nav [data-effect-icon]")).toHaveLength(abilityGuides.length);
-    expect(picker.querySelector("nav a")?.getAttribute("href")).toBe("/glossary/guides/abilities-regeneration");
+    expect(picker.querySelectorAll("nav [data-effect-icon]")).toHaveLength(inflicts.length);
+    expect(picker.querySelector("nav a")?.getAttribute("href")).toBe("/glossary/guides/abilities-bleed");
     expect(el.querySelector("a[download]")?.getAttribute("href")).toBe("/effect-guides/abilities-bleed.webp");
     await act(async () => el.querySelector<HTMLButtonElement>('button[aria-label^="Doctor Strange ·"]')!.click());
     const dialog = document.querySelector('[role="dialog"]')!;
