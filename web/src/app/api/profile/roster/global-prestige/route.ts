@@ -49,6 +49,15 @@ export const GET = withRouteContext(async (req: NextRequest) => {
       targetRank: defaultRosterPrestigeTargetRank(roster),
     }, "api");
 
+    // The target rank covers the global list. Only owned champions need a second rank.
+    const ownedIdsByRank = new Map<number, number[]>();
+    for (const { stars, rank, championId } of roster) {
+      if (stars !== options.rarity || rank === options.rank) continue;
+      const ids = ownedIdsByRank.get(rank) ?? [];
+      ids.push(championId);
+      ownedIdsByRank.set(rank, ids);
+    }
+
     const [champions, prestigeRows] = await Promise.all([
       prisma.champion.findMany({
         select: {
@@ -64,7 +73,14 @@ export const GET = withRouteContext(async (req: NextRequest) => {
         },
       }),
       prisma.championPrestige.findMany({
-        where: { sig: { in: prestigeProjectionSigs } },
+        where: {
+          rarity: options.rarity,
+          sig: { in: prestigeProjectionSigs },
+          OR: [
+            { rank: options.rank },
+            ...Array.from(ownedIdsByRank, ([rank, ids]) => ({ rank, championId: { in: ids } })),
+          ],
+        },
         select: prestigeProjectionSelect,
       }),
     ]);
