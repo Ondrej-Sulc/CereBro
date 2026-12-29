@@ -66,6 +66,20 @@ function defenseBox(mark = "") {
 
 describe("mastery screenshot recognition", () => {
   const ranks = label(319, 390, 1, 9) + label(573, 343, 3, 3);
+  it.each([
+    { tree: "Offense", tab: 531, first: "strength", y: 390, cap: 9 },
+    { tree: "Defense", tab: 800, first: "vitality", y: 414, cap: 9 },
+    { tree: "Proficiencies", tab: 1069, first: "parry", y: 438, cap: 3 },
+  ])("aligns $tree with extra artwork below the controls", async ({ tree, tab, first, y, cap }) => {
+    const tick = '<path d="M-13 0L-4 10L14 -11" stroke="#38d138" stroke-width="5" fill="none"/>';
+    const image = await screenshot([tab], tabLabel(tab + 28, "2") +
+      label(319, y, 1, cap) + label(445, y, 1, cap === 3 ? 5 : 9) + setupRow([1], 56) + defenseBox(tick))
+      .resize(1956, 880, { fit: "fill" }).extend({ bottom: 43, background: "#20162e" }).png().toBuffer();
+    expect(await readMasteryScreenshot(image)).toMatchObject({
+      tree, ranks: { [first]: 1 }, tabPoints: 2, slot: 1, isDefense: true,
+    });
+  });
+
   it.each([0, 7, 8, 16, 21, 22, 32, 45, 59])("reads the displayed %i independently of rank sums", async points => {
     const png = await screenshot([531], ranks + tabLabel(559, String(points)) + tabLabel(828, "12"))
       .png().toBuffer();
