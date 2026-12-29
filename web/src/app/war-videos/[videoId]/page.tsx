@@ -1,6 +1,7 @@
 import { fightHasRecording, getFightRecordings, canViewFightRecording } from '@cerebro/core/domain/war-recordings';
 import { getUserPlayerWithAlliance } from '@/lib/auth-helpers';
 import type { Metadata } from "next";
+import type { War } from "@prisma/client";
 import { prisma } from '@cerebro/core/services/prismaService';
 import { notFound } from 'next/navigation';
 import WarVideoDisplay, { type WarVideo } from './WarVideoDisplay';
@@ -40,13 +41,27 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     };
   }
 
-  const firstFight = await prisma.warFight.findFirst({
-    where: fightHasRecording({ id: videoId }),
-    orderBy: { createdAt: 'asc' },
-    select: { war: true },
-  });
-  const war = firstFight?.war;
-  if (!war) {
+  // Keep both videoId indexes usable and recheck publication in the same snapshot as the links.
+  const wars = await prisma.$queryRaw<Pick<War, 'season' | 'warNumber' | 'warTier' | 'enemyAlliance'>[]>`
+    WITH earliest AS (
+      SELECT "warId", "createdAt" FROM "WarFight" WHERE "videoId" = ${videoId}
+      UNION ALL
+      SELECT f."warId", f."createdAt"
+      FROM "WarFightVideo" link JOIN "WarFight" f ON f.id = link."fightId"
+      WHERE link."videoId" = ${videoId}
+      ORDER BY "createdAt" ASC FETCH FIRST 1 ROW WITH TIES
+    )
+    SELECT season, "warNumber", "warTier", "enemyAlliance"
+    FROM "War"
+    WHERE id IN (SELECT "warId" FROM earliest)
+      AND EXISTS (
+        SELECT 1 FROM "WarVideo"
+        WHERE id = ${videoId} AND status = 'PUBLISHED' AND visibility = 'public'
+      )
+    LIMIT 2
+  `;
+  // Duplicate links to one war are harmless. Don't name an opponent for a cross-war tie.
+  if (wars.length !== 1) {
     return {
       title: "Alliance War Video - CereBro",
       description:
@@ -54,6 +69,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     };
   }
 
+  const [war] = wars;
   const opponent = warOpponent(war);
   const title = `MCOC AW: S${war.season}${war.warNumber ? ` W${war.warNumber}` : " Offseason"} T${war.warTier}${opponent ? ` vs ${opponent}` : ""} - CereBro`;
 

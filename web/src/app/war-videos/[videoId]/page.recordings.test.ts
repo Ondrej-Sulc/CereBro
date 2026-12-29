@@ -2,11 +2,12 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ video: vi.fn(), fights: vi.fn(), firstFight: vi.fn(), viewer: vi.fn(), notFound: vi.fn() }));
+const mocks = vi.hoisted(() => ({ video: vi.fn(), fights: vi.fn(), metadataWars: vi.fn(), viewer: vi.fn(), notFound: vi.fn() }));
 vi.mock('@cerebro/core/services/prismaService', () => ({
   prisma: {
     warVideo: { findUnique: mocks.video },
-    warFight: { findMany: mocks.fights, findFirst: mocks.firstFight },
+    warFight: { findMany: mocks.fights },
+    $queryRaw: mocks.metadataWars,
   },
 }));
 vi.mock('@/lib/auth-helpers', () => ({ getUserPlayerWithAlliance: mocks.viewer }));
@@ -94,14 +95,37 @@ describe('fight recording playback', () => {
     await expect(WarVideoPage({ params: Promise.resolve({ videoId: hidden.id }) })).rejects.toThrow('Not found');
   });
 
-  it('keeps alliance video metadata generic and asks search engines to exclude it', async () => {
-    mocks.video.mockResolvedValue({ ...hidden, submittedBy });
+  it.each([
+    hidden,
+    { ...published, visibility: 'private' },
+    { ...published, status: 'UPLOADED' },
+    { ...published, status: 'REJECTED' },
+    { ...published, status: 'PLANNING' },
+  ])('skips war metadata for $visibility $status videos and excludes them from search', async video => {
+    mocks.video.mockResolvedValue({ ...video, submittedBy });
 
-    const metadata = await generateMetadata({ params: Promise.resolve({ videoId: hidden.id }) });
+    const metadata = await generateMetadata({ params: Promise.resolve({ videoId: video.id }) });
     expect(metadata.robots).toMatchObject({ index: false, follow: false });
-    expect(mocks.firstFight).not.toHaveBeenCalled();
-    expect(JSON.stringify(metadata)).not.toContain(hidden.url);
+    expect(mocks.metadataWars).not.toHaveBeenCalled();
+    expect(JSON.stringify(metadata)).not.toContain(video.url);
     expect(JSON.stringify(metadata)).not.toContain(war.enemyAlliance);
     expect(JSON.stringify(metadata)).not.toContain(submittedBy.ingameName);
+  });
+
+  it('names the unique earliest war for a published public recording', async () => {
+    mocks.metadataWars.mockResolvedValueOnce([{ season: 64, warNumber: 3, warTier: 2, enemyAlliance: 'Opponent' }]);
+    const metadata = await generateMetadata({ params: Promise.resolve({ videoId: published.id }) });
+    expect(metadata.title).toBe('MCOC AW: S64 W3 T2 vs Opponent - CereBro');
+    expect(metadata.description).toContain(submittedBy.ingameName);
+  });
+
+  it.each([
+    { reason: 'no linked war', wars: [] },
+    { reason: 'a tie between wars', wars: [war, { ...war, enemyAlliance: 'Other' }] },
+  ])('keeps public metadata generic for $reason', async ({ wars }) => {
+    mocks.metadataWars.mockResolvedValueOnce(wars);
+    const metadata = await generateMetadata({ params: Promise.resolve({ videoId: published.id }) });
+    expect(metadata.title).toBe('Alliance War Video - CereBro');
+    expect(metadata.description).not.toContain(submittedBy.ingameName);
   });
 });
