@@ -18,7 +18,7 @@ export const tools = {
   dashboard: { title: "Dashboard", icon: LayoutDashboard, description: "Review open work and jump to your admin tools." },
   "data-health": { title: "Data Health", icon: ClipboardCheck, description: "Find missing data and conflicting rules, then open the affected records." },
   "audit-log": { title: "Audit Log", icon: History, description: "Review recorded admin changes and compare field values." },
-  insights: { title: "Insights", icon: LineChart, permission: "VIEW_INSIGHTS", description: "Track growth, roster size and player prestige." },
+  insights: { title: "Insights", icon: LineChart, permission: "VIEW_INSIGHTS", description: "Track growth, Masteries usage, roster size and player prestige." },
   business: { title: "Business", icon: ChartNoAxesCombined, permission: "MANAGE_SYSTEM", description: "Compare support revenue, import results and operating costs." },
   usage: { title: "Upload usage", icon: Activity, permission: "VIEW_INSIGHTS", description: "Inspect roster processing across the web and Discord." },
   users: { title: "Users", icon: Users, permission: "MANAGE_USERS", description: "Find player profiles and manage admin permissions." },

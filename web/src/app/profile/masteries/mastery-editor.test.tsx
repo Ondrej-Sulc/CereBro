@@ -5,6 +5,9 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { CATALOG_VERSION } from "@/lib/masteries/catalog";
 import type { MasteryPreset } from "@/lib/masteries/types";
 import { MasteryEditor } from "./mastery-editor";
+import { captureClientEvent } from "@/lib/observability/client";
+
+vi.mock("@/lib/observability/client", () => ({ captureClientEvent: vi.fn() }));
 
 let root: Root;
 let container: HTMLDivElement;
@@ -14,6 +17,7 @@ const preset: MasteryPreset = {
 };
 
 beforeEach(() => {
+  vi.mocked(captureClientEvent).mockReset();
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   container = document.createElement("div");
   document.body.append(container);
@@ -266,12 +270,16 @@ it("retains edits after a failed save and clears the local copy only on success"
   await click("Increase Strength");
   vi.mocked(fetch).mockRejectedValueOnce(new Error("offline"));
   await click("Save setup");
+  expect(captureClientEvent).not.toHaveBeenCalled();
   await render([], "other");
   await render();
   expect(field("Strength rank").value).toBe("2");
   const updated = { ...preset, ranks: { ...preset.ranks, strength: 2 }, revision: 4 };
   vi.mocked(fetch).mockResolvedValueOnce(Response.json({ preset: updated, presets: [updated] }));
+  vi.mocked(captureClientEvent).mockImplementationOnce(() => { throw new Error("tracking blocked"); });
   await click("Save setup");
+  expect(captureClientEvent).toHaveBeenCalledExactlyOnceWith("mastery_setup_saved", { operation: "update" });
+  expect(container.textContent).not.toContain("Check your connection");
   await render([], "other");
   await render();
   expect(field("Strength rank").value).toBe("1");

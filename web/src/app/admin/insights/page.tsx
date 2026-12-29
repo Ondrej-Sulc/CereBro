@@ -34,6 +34,8 @@ export const metadata: Metadata = {
 }
 
 import { GrowthCharts } from "./growth-charts"
+import { getMasteryUsage } from "./mastery-usage"
+import { MasteryUsageCard } from "./mastery-usage-card"
 import { getGrowthData, getRosterDistribution, getPrestigeDistribution } from "./growth-data"
 import { TimeframeSelector } from "./timeframe-selector"
 import { subDays, startOfDay } from "date-fns"
@@ -64,7 +66,8 @@ export default async function InsightsPage(props: {
     topPrestigePlayers,
     growthData,
     rosterDistribution,
-    prestigeDistribution
+    prestigeDistribution,
+    masteryUsage
   ] = await Promise.all([
     prisma.player.count(),
     prisma.player.count({ where: { createdAt: { gte: startDate } } }),
@@ -110,7 +113,8 @@ export default async function InsightsPage(props: {
     }),
     getGrowthData(days),
     getRosterDistribution(),
-    getPrestigeDistribution()
+    getPrestigeDistribution(),
+    getMasteryUsage(startDate)
   ])
 
   return (
@@ -122,7 +126,7 @@ export default async function InsightsPage(props: {
             <LastUpdated createdAtIso={lastUpdated} />
           <Refresh />
       </AdminHeader>
-      <SectionLinks sections={{ growth: "Growth and activity", rankings: "Rankings and recent joins" }} />
+      <SectionLinks sections={{ masteries: "Masteries", growth: "Growth and activity", rankings: "Rankings and recent joins" }} />
 
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
         <Card className="relative overflow-hidden">
@@ -181,6 +185,8 @@ export default async function InsightsPage(props: {
           </CardContent>
         </Card>
       </div>
+
+      <MasteryUsageCard usage={masteryUsage} days={days} />
 
       <div id="growth" className="space-y-4">
         <div className="flex items-center justify-between">

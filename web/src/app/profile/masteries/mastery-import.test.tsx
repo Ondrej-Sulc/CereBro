@@ -3,7 +3,10 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { MasteryImport, type ImportContext } from "./mastery-import";
+import { captureClientEvent } from "@/lib/observability/client";
 import type { PersonalScreenshotAccess } from "@cerebro/core/services/rosterScreenshotQuotaService";
+
+vi.mock("@/lib/observability/client", () => ({ captureClientEvent: vi.fn() }));
 
 let root: Root;
 let host: HTMLDivElement;
@@ -14,6 +17,7 @@ const scan = () => Response.json({
 });
 
 beforeEach(() => {
+  vi.mocked(captureClientEvent).mockReset();
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   host = document.createElement("div");
   document.body.append(host);
@@ -198,8 +202,22 @@ it("reviews three scans, keeps the first per tree, and applies explicit edits an
   expect(document.body.textContent).toContain("3 ranks selected");
   await press("Apply to draft");
   expect(apply).toHaveBeenCalledExactlyOnceWith({ strength: 1, courage: 1, vitality: 0 }, 1, undefined);
+  expect(vi.mocked(captureClientEvent).mock.calls).toEqual([
+    ["mastery_scan_finished", { screenshot_count: 3, accepted_tree_count: 2, outcome: "partial" }],
+    ["mastery_import_applied", { tree_count: 2 }],
+  ]);
   expectPreviewsReleased(3);
   expect(document.querySelector('[role="dialog"]')).toBeNull();
+});
+
+it("counts a failed batch without sending image data, file names or response text", async () => {
+  await render();
+  await press("Import screenshots");
+  vi.mocked(fetch).mockResolvedValueOnce(Response.json({ error: "No ranks recognized" }, { status: 422 }));
+  await upload(file);
+  expect(captureClientEvent).toHaveBeenCalledExactlyOnceWith("mastery_scan_finished", {
+    screenshot_count: 1, accepted_tree_count: 0, outcome: "failure",
+  });
 });
 
 it("reports each pending screenshot, then retains earlier results after a failed scan", async () => {
@@ -302,6 +320,9 @@ it.each([true, false])("reviews detected setup and AW defense (%s) before applyi
   expect(apply).not.toHaveBeenCalled();
   await press("Apply to draft");
   expect(apply).toHaveBeenCalledExactlyOnceWith({ vitality: 1, strength: 1, courage: 3, pierce: 2 }, 2, isDefense);
+  expect(captureClientEvent).toHaveBeenNthCalledWith(1, "mastery_scan_finished", {
+    screenshot_count: 2, accepted_tree_count: 2, outcome: "success",
+  });
 });
 
 it("skips a different setup and lets the user copy to another slot without moving defense", async () => {

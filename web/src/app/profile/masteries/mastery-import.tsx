@@ -1,5 +1,8 @@
 "use client";
 
+import { ProductEvents } from "@/lib/observability/events";
+import { trackMastery } from "./usage";
+
 import { ScreenshotScanner } from "@/components/screenshot-scanner";
 
 import { useEffect, useRef, useState } from "react";
@@ -243,6 +246,11 @@ function Importer({ playerId, slot, presets, drafts, apply, access }: Props) {
     }
     if (controller.signal.aborted) return;
     setProgress(undefined);
+    trackMastery(ProductEvents.masteryScanFinished, {
+      screenshot_count: files.length,
+      accepted_tree_count: accepted.length,
+      outcome: !accepted.length ? "failure" : accepted.length < files.length ? "partial" : "success",
+    });
     if (!accepted.length) cancel();
     setReviews(accepted);
     setRanks(scanned);
@@ -342,7 +350,10 @@ function Importer({ playerId, slot, presets, drafts, apply, access }: Props) {
           </div>
           <button className={controls.primary} type="button" disabled={!count} onClick={() => {
             if (!session.current || session.current.controller.signal.aborted) return;
-            if (apply(ranks, destination, defense)) dismiss();
+            if (apply(ranks, destination, defense)) {
+              trackMastery(ProductEvents.masteryImportApplied, { tree_count: reviews.length });
+              dismiss();
+            }
           }}><Check size={16} /> Apply to draft</button>
         </footer>}
       </Dialog.Content>

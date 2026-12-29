@@ -1,5 +1,8 @@
 "use client";
 
+import { ProductEvents } from "@/lib/observability/events";
+import { trackMastery } from "./usage";
+
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import {
   ArrowRight, Check, Copy, GitCompareArrows,
@@ -231,6 +234,7 @@ function ProfileEditor({ playerId, playerName, initialPresets, renderImport }: P
         setSlot(slot);
         setRenaming(false);
         setPresets(result.presets);
+        trackMastery(ProductEvents.masterySetupSaved, { operation: saved ? "update" : "create" });
       }
     } catch {
       setError("Couldn’t confirm the update. Check your connection and try again.");
