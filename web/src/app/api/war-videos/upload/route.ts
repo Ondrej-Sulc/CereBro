@@ -2,10 +2,9 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import logger from '@/lib/logger';
 import { getYouTubeService } from '@cerebro/core/services/youtubeService';
-import { parseFormData } from '@/lib/parseFormData';
+import { cleanupUpload, InvalidUploadForm, parseFormData } from '@/lib/parseFormData';
 import { existsSync } from 'fs';
-import fs from 'fs/promises';
-import { validateUploadToken, FightMismatchError } from '@/lib/api/submission-helpers';
+import { validateUploadToken, FightMismatchError, InvalidFightInput } from '@/lib/api/submission-helpers';
 import { InvalidFightTime, submitWarRecording, validateRecordingTimes, WarRecordingAccessError } from '@/lib/api/war-recording-submission';
 import { withRouteContext } from '@/lib/with-request-context';
 
@@ -33,15 +32,9 @@ export const POST = withRouteContext(async (req: NextRequest) => {
     const parsedWarTier = parseInt(warTier);
     const parsedBattlegroup = parseInt(battlegroup);
 
-    logger.info({
-        parsedSeason, parsedWarNumber, parsedWarTier, parsedBattlegroup, mapType,
-        newFightsCount: newFightsJson ? JSON.parse(newFightsJson).length : 0
-    }, "Processing upload request");
-
     // 1. Validation
     const auth = await validateUploadToken(prisma, token, true);
     if (!auth.success) {
-       if (tempFilePath && existsSync(tempFilePath)) await fs.unlink(tempFilePath);
        return NextResponse.json({ error: auth.error }, { status: auth.status });
     }
     const { player } = auth;
@@ -77,14 +70,10 @@ export const POST = withRouteContext(async (req: NextRequest) => {
     });
     saved = true;
 
-    // 6. Cleanup
-    await fs.unlink(tempFilePath).catch(error => logger.warn({ error }, 'Could not clean up uploaded video temporary file'));
-
     return NextResponse.json(result, { status: 200 });
 
   } catch (error: unknown) {
     interface ApiError extends Error {
-        meta?: unknown;
         errors?: { reason: string; message: string }[];
         response?: {
             data?: {
@@ -96,18 +85,13 @@ export const POST = withRouteContext(async (req: NextRequest) => {
     }
     const err = error as ApiError;
     if (uploadedYoutubeId && !saved) {
-      await getYouTubeService().deleteVideo(uploadedYoutubeId).catch(error => logger.error({ error }, 'Could not clean up unlinked YouTube upload'));
+      await getYouTubeService().deleteVideo(uploadedYoutubeId).catch(() => logger.error({ uploadedYoutubeId }, 'Could not clean up unlinked YouTube upload'));
     }
-    logger.error({
-      error: err,
-      message: err.message,
-      meta: err.meta,
-      stack: err.stack
-    }, 'Upload error detail');
+    if (error instanceof SyntaxError || error instanceof InvalidUploadForm) {
+      return NextResponse.json({ error: 'Invalid upload data' }, { status: 400 });
+    }
 
-    if (tempFilePath && existsSync(tempFilePath)) await fs.unlink(tempFilePath);
-
-    if (error instanceof InvalidFightTime) return NextResponse.json({ error: error.message }, { status: 400 });
+    if (error instanceof InvalidFightTime || error instanceof InvalidFightInput) return NextResponse.json({ error: error.message }, { status: 400 });
     if (error instanceof FightMismatchError) {
       return NextResponse.json({
         error: 'Fight details do not match this war',
@@ -126,6 +110,9 @@ export const POST = withRouteContext(async (req: NextRequest) => {
       }
     }
 
-    return NextResponse.json({ error: err.message || 'Upload failed' }, { status: 500 });
+    logger.error('War video upload failed');
+    return NextResponse.json({ error: 'Upload failed' }, { status: 500 });
+  } finally {
+    await cleanupUpload(tempFilePath);
   }
 });

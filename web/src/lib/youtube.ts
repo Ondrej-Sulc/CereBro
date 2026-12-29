@@ -1,3 +1,11 @@
+export function isVideoUrl(value: string) {
+    try {
+        return ["https:", "http:"].includes(new URL(value).protocol);
+    } catch {
+        return false;
+    }
+}
+
 /** Only explicitly recognized YouTube links may trigger thumbnail and title requests. */
 export function youtubePreviewId(value: string): string | null {
     try {

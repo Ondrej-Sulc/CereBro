@@ -95,6 +95,13 @@ describe('fight recording playback', () => {
     await expect(WarVideoPage({ params: Promise.resolve({ videoId: hidden.id }) })).rejects.toThrow('Not found');
   });
 
+  it.each(['private', 'legacy'])('hides %s recordings even with a matching alliance fight', async visibility => {
+    mocks.viewer.mockResolvedValue({ id: 'member', allianceId: 'alliance' });
+    mocks.video.mockResolvedValue({ ...hidden, visibility, submittedBy });
+    await expect(WarVideoPage({ params: Promise.resolve({ videoId: hidden.id }) })).rejects.toThrow('Not found');
+    expect(mocks.fights).not.toHaveBeenCalled();
+  });
+
   it.each([
     hidden,
     { ...published, visibility: 'private' },

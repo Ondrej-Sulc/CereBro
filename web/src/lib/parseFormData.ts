@@ -1,11 +1,12 @@
-import { NextRequest } from 'next/server';
-import busboy, { FileInfo } from 'busboy';
-import os from 'os';
-import path from 'path';
-import fs from 'fs';
-import crypto from 'crypto';
-import { pipeline, Readable } from 'stream';
-import type { ReadableStream as NodeReadableStream } from 'stream/web';
+import type { NextRequest } from 'next/server';
+import busboy from 'busboy';
+import os from 'node:os';
+import path from 'node:path';
+import fs from 'node:fs';
+import crypto from 'node:crypto';
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
+import type { ReadableStream as NodeReadableStream } from 'node:stream/web';
 import logger from "@/lib/logger";
 
 interface ParsedFormData {
@@ -13,98 +14,51 @@ interface ParsedFormData {
   tempFilePath: string | null;
 }
 
-export const parseFormData = async (req: NextRequest): Promise<ParsedFormData> => {
-  return new Promise(async (resolve, reject) => {
-    try {
-      const headers = Object.fromEntries(req.headers.entries());
-      const bb = busboy({ headers: headers });
-      const fields: Record<string, string> = {};
-      let tempFilePath: string | null = null;
-      const fileWritePromises: Promise<void>[] = [];
+export class InvalidUploadForm extends Error {}
 
-      bb.on('file', (fieldname: string, file: NodeJS.ReadableStream, info: FileInfo) => {
-        const { filename } = info;
-        const tempDir = os.tmpdir();
-        
-        // Generate a secure, random filename to prevent path traversal.
-        const randomName = crypto.randomBytes(16).toString('hex');
-        const extension = path.extname(filename);
-        const safeFilename = randomName + extension;
-        tempFilePath = path.join(tempDir, safeFilename);
+export async function cleanupUpload(tempFilePath: string | null) {
+  if (!tempFilePath) return;
+  try {
+    await fs.promises.rm(tempFilePath, { force: true });
+  } catch {
+    logger.warn("Could not clean up temporary video file");
+  }
+}
 
-        const writeStream = fs.createWriteStream(tempFilePath);
-        
-        const writePromise = new Promise<void>((resolveWrite, rejectWrite) => {
-          pipeline(file, writeStream, (err: NodeJS.ErrnoException | null) => {
-            if (err) {
-              rejectWrite(err);
-            } else {
-              resolveWrite();
-            }
-          });
-        });
-        
-        // Attach a dummy catch to prevent unhandled rejections if busboy crashes 
-        // the main pipeline stream before Promise.all is called
-        writePromise.catch(() => {});
-        fileWritePromises.push(writePromise);
-      });
-
-      bb.on('field', (fieldname: string, val: string) => {
-        fields[fieldname] = val;
-      });
-
-      bb.on('finish', async () => {
-        try {
-          await Promise.all(fileWritePromises);
-          resolve({ fields, tempFilePath });
-        } catch (err) {
-          cleanup();
-          reject(err);
-        }
-      });
-
-      const cleanup = () => {
-        if (tempFilePath) {
-          fs.unlink(tempFilePath, (err) => {
-            if (err && err.code !== 'ENOENT') {
-              logger.error({ err, tempFilePath }, "Failed to cleanup temp file");
-            }
-          });
-        }
-      };
-
-      bb.on('error', (err) => {
-        logger.error({ 
-            err, 
-            headers: Object.keys(headers).length ? headers : undefined, 
-            contentLength: headers['content-length'] 
-        }, "Busboy emitted error during formal data parsing");
-        cleanup();
-        reject(err);
-      });
-
-      if (req.body) {
-        // Use Node.js stream utility to properly handle backpressure and chunks
-        const nodeStream = Readable.fromWeb(req.body as unknown as NodeReadableStream<Uint8Array>);
-        
-        nodeStream.on('aborted', () => {
-            logger.warn({ contentLength: headers['content-length'] }, "Client aborted the stream prematurely (e.g. timeout or closed tab)");
-        });
-
-        // Use pipeline to safely pipe and catch unhandled stream destruction errors
-        pipeline(nodeStream, bb, (err: NodeJS.ErrnoException | null) => {
-            if (err && err.message === 'Unexpected end of form') {
-                logger.warn("Pipeline successfully caught 'Unexpected end of form' due to client stream drop");
-            } else if (err) {
-                logger.error({ err }, "Stream pipeline encountered an error");
-            }
-        });
-      } else {
-        bb.end();
+export async function parseFormData(req: NextRequest): Promise<ParsedFormData> {
+  const fields: Record<string, string> = Object.create(null);
+  let tempFilePath: string | null = null;
+  let invalidFile = false;
+  let write: Promise<void> | undefined;
+  try {
+    if (!req.body) throw new InvalidUploadForm();
+    const parser = busboy({ headers: { 'content-type': req.headers.get('content-type') ?? '' } });
+    parser.on('file', (field, file, { filename }) => {
+      if (field !== 'videoFile' || tempFilePath || !filename) {
+        invalidFile = true;
+        file.resume();
+        return;
       }
-    } catch (err) {
-      reject(err);
-    }
-  });
-};
+      const extension = path.extname(filename);
+      const suffix = /^\.[a-z0-9]{1,10}$/i.test(extension) ? extension : '';
+      tempFilePath = path.join(os.tmpdir(), crypto.randomBytes(16).toString('hex') + suffix);
+      write = pipeline(file, fs.createWriteStream(tempFilePath));
+      // A file write can fail before the request stream has finished.
+      void write.catch(() => parser.destroy(new Error("Upload write failed")));
+    });
+    parser.on('field', (name, value, info) => {
+      if (info.valueTruncated) invalidFile = true;
+      fields[name] = value;
+    });
+    await pipeline(Readable.fromWeb(req.body as unknown as NodeReadableStream<Uint8Array>), parser);
+    await write;
+    if (invalidFile) throw new InvalidUploadForm();
+    return { fields, tempFilePath };
+  } catch {
+    await write?.catch(() => {});
+    await cleanupUpload(tempFilePath);
+    const length = Number(req.headers.get('content-length'));
+    logger.warn({ contentLength: Number.isSafeInteger(length) && length > 0 ? length : undefined }, "Invalid video upload form");
+    throw new InvalidUploadForm("Invalid video upload form");
+  }
+}

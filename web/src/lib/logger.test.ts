@@ -23,6 +23,7 @@ it("reuses one logger across module reloads and retains the current request cont
     const msg = 'Open failed: /quests/q?plan=1&share=private-token';
     console.error(new Error(msg));
     console.warn('Redirect to %s', '/quests/q?resume=private-nonce');
+    console.warn('/api/upload-session/private-path', '/war-videos/upload?session_token=private-session', '/api/form-data?token=private-form');
     Array.from(loggers)[0].error({err:new Error(msg), path:'/planning/quests/saved/private-run'}, 'Failed request');
     console.log(JSON.stringify({reloadReport:true,loggers:loggers.size,contexts:contexts.size,counts}));
   `

@@ -331,9 +331,20 @@ it("edits a single recording and keeps the existing fight IDs, prefights and vis
   click("Increase deaths for Node 16");
   await act(async () => submit().click());
   expect(send).toHaveBeenCalledWith("/api/war-videos/v", expect.objectContaining({ method: "PATCH" }));
-  expect(JSON.parse(send.mock.calls[0][1].body)).toMatchObject({
-    visibility: "alliance", description: "Test", fights: [
-      { id: "fight-7", prefightChampionIds: ["2", "3"] }, { id: "fight-16", death: 1 },
+  const body = JSON.parse(send.mock.calls[0][1].body);
+  expect(body).not.toHaveProperty("visibility");
+  expect(body.fights[0]).not.toHaveProperty("prefightChampionIds");
+  expect(body).toMatchObject({
+    description: "Test", fights: [
+      { id: "fight-7" }, { id: "fight-16", death: 1 },
     ],
   });
+});
+
+it.each(["private", "legacy"])("keeps a %s recording private on an unrelated edit", async visibility => {
+  reopen({ mode: "edit", editVideoId: "v", initialVideo: { url: "https://youtu.be/example", visibility } });
+  expect(el.textContent).toContain("Private video");
+  click("Increase deaths for Node 16");
+  await act(async () => submit().click());
+  expect(JSON.parse(send.mock.calls[0][1].body)).not.toHaveProperty("visibility");
 });

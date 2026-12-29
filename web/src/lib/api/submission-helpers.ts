@@ -43,6 +43,23 @@ export type EditableFightInput = FightInput & {
     startSeconds?: number | null;
 };
 
+export class InvalidFightInput extends Error {}
+
+function isGameId(value: unknown): boolean {
+    return (typeof value === "number" || (typeof value === "string" && /^\d+$/.test(value))) &&
+        Number.isInteger(Number(value)) && Number(value) > 0 && Number(value) <= 2147483647;
+}
+
+export function validateFightInputs(fights: EditableFightInput[]) {
+    if (!Array.isArray(fights) || !fights.length || fights.some(f =>
+        !f || ![f.nodeId, f.attackerId, f.defenderId].every(isGameId) ||
+        !Number.isInteger(f.death) || f.death < 0 ||
+        (f.prefightChampionIds !== undefined &&
+            (!Array.isArray(f.prefightChampionIds) || !f.prefightChampionIds.every(isGameId))))) {
+        throw new InvalidFightInput("Invalid fight details");
+    }
+}
+
 export type SyncWarVideoEditParams = {
     videoId: string;
     allianceId: string | null;
@@ -55,7 +72,7 @@ export type SyncWarVideoEditParams = {
     playerId: string;
     customPlayerName?: string;
     isGlobal?: boolean;
-    videoUpdates?: { url: string | null; description: string; visibility: string };
+    videoUpdates?: { url?: string | null; description?: string; visibility?: string };
     notifySourceChange?: boolean;
 };
 
@@ -66,7 +83,7 @@ export async function validateUploadToken(
   token: string, 
   requireFileUploadPermission: boolean
 ): Promise<ValidationResult> {
-  if (!token) {
+  if (typeof token !== 'string' || !token) {
     logger.warn("Upload token validation failed: Missing token");
     return { success: false, error: 'Missing upload token', status: 400 };
   }
@@ -81,8 +98,8 @@ export async function validateUploadToken(
   });
   
   if (!uploadToken || uploadToken.expiresAt < new Date()) {
-    logger.warn({ token }, "Upload token validation failed: Invalid or expired");
-    if (uploadToken) await prisma.uploadToken.delete({ where: { id: uploadToken.id } });
+    logger.warn("Upload token validation failed: Invalid or expired");
+    if (uploadToken) await prisma.uploadToken.deleteMany({ where: { id: uploadToken.id } });
     return { success: false, error: 'Invalid or expired upload token', status: 401 };
   }
 
@@ -95,7 +112,7 @@ export async function validateUploadToken(
     }
   }
 
-  logger.info({ playerId: player.id, token }, "Upload token validated successfully");
+  logger.info({ playerId: player.id }, "Upload token validated successfully");
   return { success: true, player, uploadToken };
 }
 
@@ -201,12 +218,6 @@ export async function processNewFights(
                     status: 'FINISHED',
                 },
             });
-        } else {
-            logger.info({ warId: war.id }, "Updating existing Offseason war");
-            war = await prisma.war.update({
-                where: { id: war.id },
-                data: { warTier, status: 'FINISHED' }, // Update tier just in case
-            });
         }
     } else {
         // Regular War
@@ -219,11 +230,7 @@ export async function processNewFights(
                     warNumber,
                 },
             },
-            update: { 
-                warTier,
-                mapType,
-                status: 'FINISHED',
-            },
+            update: {},
             create: {
                 season,
                 warTier,
@@ -252,10 +259,10 @@ export async function processNewFights(
         // a recording to another player's attempt with the same attacker.
         const match = (fight: FightInput) => {
             const candidates = existingFights.filter(f => f.nodeId === Number(fight.nodeId));
-            if (!candidates.some(f => f.attemptCount > 1)) return candidates[0];
+            if (candidates.length <= 1 && !candidates.some(f => f.attemptCount > 1)) return candidates[0];
             const matches = candidates.filter(f => f.playerId === finalPlayerId &&
                 f.attackerId === Number(fight.attackerId) && f.defenderId === Number(fight.defenderId));
-            if (matches.length !== 1) throw new Error("Choose the specific attempt in the War Archive to add this video.");
+            if (matches.length !== 1) throw new InvalidFightInput("Choose the specific attempt in the War Archive to add this video.");
             return matches[0];
         };
 
@@ -367,15 +374,6 @@ export async function processFightUpdates(prisma: PrismaLike, updates: FightUpda
                 verifyAttempt(existingFight, update);
                 return existingFight.id;
             }
-            const existingPrefightsMap = new Map<number, string | null>();
-            if (existingFight) {
-                existingFight.prefightChampions.forEach(pf => existingPrefightsMap.set(pf.championId, pf.playerId));
-            }
-
-            const newPrefightIds = (update.prefightChampionIds || [])
-                .map((id: string) => parseInt(id))
-                .filter((id: number) => !isNaN(id));
-
             await prisma.warFight.update({
                 where: { id: update.id, attemptCount: 1 },
                 data: {
@@ -384,13 +382,7 @@ export async function processFightUpdates(prisma: PrismaLike, updates: FightUpda
                     defenderId: parseInt(update.defenderId),
                     death: update.death,
                     battlegroup: update.battlegroup ? parseInt(update.battlegroup) : undefined,
-                    prefightChampions: {
-                        deleteMany: {},
-                        create: newPrefightIds.map(id => ({
-                            championId: id,
-                            playerId: existingPrefightsMap.has(id) ? existingPrefightsMap.get(id) : null
-                        }))
-                    }
+                    prefightChampions: prefightChanges(existingFight?.prefightChampions ?? [], update.prefightChampionIds, null),
                 }
             });
             return update.id;
@@ -398,7 +390,7 @@ export async function processFightUpdates(prisma: PrismaLike, updates: FightUpda
         logger.info({ count: ids.length }, "Successfully processed all fight updates");
         return ids;
     } catch (error) {
-        logger.error({ error, updates }, "Failed to process fight updates");
+        logger.error({ count: updates.length }, "Failed to process fight updates");
         throw error;
     }
 }
@@ -407,9 +399,12 @@ export async function syncWarVideoEditedFights(
     database: PrismaClient,
     params: SyncWarVideoEditParams
 ): Promise<{ fightIds: string[]; fightListChanged: boolean }> {
-    if (!Array.isArray(params.fights) || params.fights.length === 0) throw new Error("At least one fight is required");
+    validateFightInputs(params.fights);
     return database.$transaction(async tx => {
-        const currentFights = await tx.warFight.findMany({ where: fightHasRecording({ id: params.videoId }) });
+        const currentFights = await tx.warFight.findMany({
+            where: fightHasRecording({ id: params.videoId }),
+            include: { prefightChampions: { select: { championId: true } } },
+        });
         const currentIds = new Set(currentFights.map(fight => fight.id));
         const existingUpdates = params.fights.filter((fight): fight is EditableFightInput & { id: string } => !!fight.id);
         if (existingUpdates.some(fight => !currentIds.has(fight.id))) throw new Error("One or more fights do not belong to this video");
@@ -433,7 +428,7 @@ export async function syncWarVideoEditedFights(
                 }
                 continue;
             }
-            await updateFightForVideoEdit(tx, { fight, warId: resolved.warId, playerId: resolved.playerId, battlegroup: resolved.battlegroup });
+            await updateFightForVideoEdit(tx, { fight, ...resolved, prefights: current.prefightChampions });
         }
         const fightIds = existingUpdates.map(fight => fight.id);
         for (const fight of newFights) {
@@ -451,6 +446,7 @@ export async function syncWarVideoEditedFights(
                 fightIds.push(created.id);
             }
         }
+        if (new Set(fightIds).size !== fightIds.length) throw new InvalidFightInput("Duplicate fights");
         await appendFightRecording(tx, fightIds, params.videoId);
         const ordered = [...existingUpdates, ...newFights];
         for (const [index, fightId] of fightIds.entries()) {
@@ -542,11 +538,6 @@ async function resolveWarAndPlayer(
                     status: 'FINISHED',
                 },
             });
-        } else {
-            war = await prisma.war.update({
-                where: { id: war.id },
-                data: { warTier: params.warTier, status: 'FINISHED' },
-            });
         }
     } else {
         war = await prisma.war.upsert({
@@ -557,11 +548,8 @@ async function resolveWarAndPlayer(
                     warNumber: params.warNumber,
                 },
             },
-            update: {
-                warTier: params.warTier,
-                mapType: params.mapType,
-                status: 'FINISHED',
-            },
+            // Recording edits must not finish or reconfigure an existing plan.
+            update: {},
             create: {
                 season: params.season,
                 warTier: params.warTier,
@@ -637,6 +625,7 @@ async function updateFightForVideoEdit(
     prisma: Prisma.TransactionClient,
     params: {
         fight: EditableFightInput & { id: string };
+        prefights: { championId: number }[];
         warId: string;
         playerId: string;
         battlegroup: number;
@@ -652,15 +641,22 @@ async function updateFightForVideoEdit(
             defenderId: parseInt(params.fight.defenderId),
             death: params.fight.death,
             battlegroup: params.battlegroup,
-            prefightChampions: {
-                deleteMany: {},
-                create: parsePrefightIds(params.fight.prefightChampionIds).map(championId => ({
-                    championId,
-                    playerId: params.playerId,
-                })),
-            },
+            prefightChampions: prefightChanges(params.prefights, params.fight.prefightChampionIds, params.playerId),
         },
     });
+}
+
+function prefightChanges(current: { championId: number }[], ids: string[] | undefined, playerId: string | null) {
+    if (ids === undefined) return undefined;
+    const before = new Set(current.map(p => p.championId));
+    const after = new Set(parsePrefightIds(ids));
+    const removed = [...before].filter(id => !after.has(id));
+    const added = [...after].filter(id => !before.has(id));
+    if (!removed.length && !added.length) return undefined;
+    return {
+        ...(removed.length && { deleteMany: { championId: { in: removed } } }),
+        ...(added.length && { create: added.map(championId => ({ championId, playerId })) }),
+    };
 }
 
 function buildPrefightCreate(prefightChampionIds: string[] | undefined, playerId: string) {

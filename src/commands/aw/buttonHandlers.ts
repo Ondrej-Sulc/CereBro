@@ -32,7 +32,8 @@ export async function handleGenerateUploadLink(interaction: ButtonInteraction) {
   const fights = await prisma.warFight.findMany({
     where: {
       warId: warId,
-      playerId: playerId,
+      playerId,
+      player: { discordId: interaction.user.id },
       // Include recorded fights so another attempt can be uploaded later.
     },
     select: {
@@ -59,7 +60,8 @@ export async function handleGenerateUploadLink(interaction: ButtonInteraction) {
   const session = await prisma.uploadSession.create({
     data: {
       token,
-      fightIds: fightIds,
+      playerId,
+      fightIds,
       expiresAt: add(new Date(), { hours: 24 }), // Session expires in 24 hours
     },
   });

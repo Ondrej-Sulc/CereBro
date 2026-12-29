@@ -139,6 +139,7 @@ export default async function PlayerProfilePage({ params, searchParams }: Player
                 OR: [
                     { visibility: "public" },
                     ...(currentUser?.allianceId ? [{
+                        visibility: "alliance",
                         OR: [
                           { fights: { some: { war: { allianceId: currentUser.allianceId } } } },
                           { fightLinks: { some: { fight: { war: { allianceId: currentUser.allianceId } } } } },

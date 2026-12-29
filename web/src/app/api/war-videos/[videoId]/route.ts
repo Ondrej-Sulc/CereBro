@@ -1,18 +1,19 @@
 import { NextRequest, NextResponse } from "next/server";
 import { existsSync } from "fs";
-import fs from "fs/promises";
 import { prisma } from "@/lib/prisma";
 import logger from "@/lib/logger";
-import { parseFormData } from "@/lib/parseFormData";
+import { parseFormData, InvalidUploadForm, cleanupUpload } from "@/lib/parseFormData";
 import { withRouteContext } from "@/lib/with-request-context";
 import { getWarVideoEditAccess } from "@/lib/war-video-edit-auth";
 import {
   FightMismatchError,
+  InvalidFightInput,
+  validateFightInputs,
   syncWarVideoEditedFights,
 } from "@/lib/api/submission-helpers";
 import type { EditableFightInput } from "@/lib/api/submission-helpers";
 import { getYouTubeService } from "@cerebro/core/services/youtubeService";
-import { getYoutubeVideoId } from "@/lib/youtube";
+import { isVideoUrl } from "@/lib/youtube";
 import { WarMapType } from "@prisma/client";
 import { validFightTime } from "@/lib/war-video-time";
 
@@ -37,13 +38,13 @@ export const PATCH = withRouteContext(async (
 ) => {
   const { videoId } = await context.params;
   let tempFilePath: string | null = null;
+  let replacementId: string | null = null;
 
   try {
     const video = await prisma.warVideo.findUnique({
       where: { id: videoId },
       include: {
         submittedBy: { include: { alliance: true } },
-        fights: { include: { war: true } },
       },
     });
 
@@ -67,9 +68,12 @@ export const PATCH = withRouteContext(async (
       payload = await req.json();
     }
 
+    if (!payload || (payload.visibility !== undefined && !["public", "alliance", "private"].includes(payload.visibility)) ||
+        (payload.description !== undefined && typeof payload.description !== "string")) {
+      return NextResponse.json({ error: "Invalid video details" }, { status: 400 });
+    }
     const fights = parseFights(payload.fights);
     if (fights.some(f => f.startSeconds != null && !validFightTime(f.startSeconds))) {
-      await cleanupTempFile(tempFilePath);
       return NextResponse.json({ error: "Invalid fight timestamp" }, { status: 400 });
     }
     const parsedSeason = parseRequiredInt(payload.season, "season");
@@ -78,23 +82,17 @@ export const PATCH = withRouteContext(async (
     const parsedBattlegroup = parseRequiredInt(payload.battlegroup, "battlegroup");
     const mapType: WarMapType = payload.mapType === "BIG_THING" ? "BIG_THING" : "STANDARD";
     const isGlobal = payload.isGlobal === true || payload.isGlobal === "true";
-    const visibility = payload.visibility === "alliance" ? "alliance" : "public";
-    const description = typeof payload.description === "string" ? payload.description : "";
+    const description = payload.description ?? video.description ?? "";
 
     const canReplaceWithFile = access.isAdmin || !!video.submittedBy.alliance?.canUploadFiles;
     let nextUrl = typeof payload.videoUrl === "string" ? payload.videoUrl.trim() : video.url;
-    let replacedVideoFile = false;
-    let oldYoutubeIdToDelete: string | null = null;
 
     if (tempFilePath) {
       if (!canReplaceWithFile) {
-        await cleanupTempFile(tempFilePath);
-        tempFilePath = null;
         return NextResponse.json({ error: "Direct video upload is restricted to authorized alliances only." }, { status: 403 });
       }
 
       if (!existsSync(tempFilePath)) {
-        tempFilePath = null;
         return NextResponse.json({ error: "No video file found" }, { status: 400 });
       }
 
@@ -105,14 +103,11 @@ export const PATCH = withRouteContext(async (
         warTier: parsedWarTier,
         firstFight: fights[0],
       });
-      const youtubeVideoId = await youtube.uploadVideo(tempFilePath, title, description, "unlisted");
-      if (!youtubeVideoId) throw new Error("YouTube upload failed");
-
-      oldYoutubeIdToDelete = getYoutubeVideoId(video.url);
-      nextUrl = youtube.getVideoUrl(youtubeVideoId);
-      replacedVideoFile = true;
-    } else if (!nextUrl) {
-      return NextResponse.json({ error: "Video URL is required" }, { status: 400 });
+      replacementId = await youtube.uploadVideo(tempFilePath, title, description, "unlisted") ?? null;
+      if (!replacementId) throw new Error("YouTube upload failed");
+      nextUrl = youtube.getVideoUrl(replacementId);
+    } else if (!nextUrl || (nextUrl !== video.url && !isVideoUrl(nextUrl))) {
+      return NextResponse.json({ error: "A valid video URL is required" }, { status: 400 });
     }
 
     await syncWarVideoEditedFights(prisma, {
@@ -127,28 +122,28 @@ export const PATCH = withRouteContext(async (
       playerId: typeof payload.playerId === "string" ? payload.playerId : video.submittedById,
       customPlayerName: typeof payload.customPlayerName === "string" ? payload.customPlayerName : undefined,
       isGlobal,
-      videoUpdates: { url: nextUrl, description, visibility },
+      videoUpdates: {
+        ...(nextUrl !== video.url && { url: nextUrl }),
+        ...(payload.description !== undefined && { description }),
+        ...(payload.visibility !== undefined && { visibility: payload.visibility }),
+      },
       notifySourceChange: nextUrl !== video.url,
     });
 
-    if (replacedVideoFile && oldYoutubeIdToDelete) {
-      try {
-        await getYouTubeService().deleteVideo(oldYoutubeIdToDelete);
-      } catch (error) {
-        logger.error({ err: error, videoId, oldYoutubeIdToDelete }, "Failed to delete replaced YouTube video");
-      }
-    }
-
-    await cleanupTempFile(tempFilePath);
-    tempFilePath = null;
-
+    replacementId = null;
     return NextResponse.json({ message: "Video updated", videoIds: [videoId] }, { status: 200 });
   } catch (error: unknown) {
-    const err = error as Error;
-    logger.error({ err, videoId }, "War video edit failed");
-
-    await cleanupTempFile(tempFilePath);
-
+    if (replacementId) {
+      // Only a freshly uploaded ID is known to belong to this operation.
+      try {
+        await getYouTubeService().deleteVideo(replacementId);
+      } catch {
+        logger.warn({ videoId, replacementId }, "Failed to clean up unlinked replacement video");
+      }
+    }
+    if (error instanceof SyntaxError || error instanceof InvalidUploadForm || error instanceof InvalidFightInput) {
+      return NextResponse.json({ error: "Invalid video edit" }, { status: 400 });
+    }
     if (error instanceof FightMismatchError) {
       return NextResponse.json({
         error: "Fight details do not match this war",
@@ -156,36 +151,30 @@ export const PATCH = withRouteContext(async (
       }, { status: 409 });
     }
 
-    return NextResponse.json({ error: err.message || "Video update failed" }, { status: 500 });
+    logger.error({ videoId }, "War video edit failed");
+    return NextResponse.json({ error: "Video update failed" }, { status: 500 });
+  } finally {
+    await cleanupUpload(tempFilePath);
   }
 });
 
 function parseFights(value: EditPayload["fights"]): EditableFightInput[] {
   const fights = typeof value === "string" ? JSON.parse(value) : value;
-  if (!Array.isArray(fights) || fights.length === 0) {
-    throw new Error("At least one fight is required");
-  }
+  validateFightInputs(fights);
   return fights;
 }
 
-async function cleanupTempFile(tempFilePath: string | null) {
-  if (tempFilePath && existsSync(tempFilePath)) {
-    await fs.unlink(tempFilePath);
-  }
-}
-
 function parseRequiredInt(value: unknown, field: string): number {
-  const parsed = typeof value === "number" ? value : parseInt(String(value || ""));
-  if (Number.isNaN(parsed)) {
-    throw new Error(`${field} is required`);
+  const parsed = typeof value === "string" && /^\d+$/.test(value) ? Number(value) : value;
+  if (typeof parsed !== "number" || !Number.isSafeInteger(parsed)) {
+    throw new InvalidUploadForm(`${field} is required`);
   }
   return parsed;
 }
 
 function parseNullableInt(value: unknown): number | null {
   if (value === null || value === undefined || value === "") return null;
-  const parsed = typeof value === "number" ? value : parseInt(String(value));
-  return Number.isNaN(parsed) ? null : parsed;
+  return parseRequiredInt(value, "warNumber");
 }
 
 function buildEditTitle(params: {

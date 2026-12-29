@@ -11,13 +11,15 @@ function decode(value: string) {
 }
 
 export function redactPlannerAddresses(text: string, depth = 0): string {
-  if (!/quests/i.test(text)) return text;
+  if (!/quests|upload-session|token/i.test(text)) return text;
+  text = text.replace(/(\/api\/upload-session\/)(?!my-war(?:[?#\s"'<>\\]|$))[^/?#\s"'<>\\]+/gi, '$1[token]')
+    .replace(/([?&](?:amp;)?(?:session_)?token=)[^&#\s"'<>\\]+/gi, '$1[redacted]');
 
   // Return targets can be encoded again by the sign-in flow. Decode only nested
   // components, preserving the outer URL and unrelated values.
-  if (/%(?:25)*2fquests/i.test(text)) {
+  if (/%(?:25)*2f(?:quests|api%2fupload-session|war-videos|api%2fform-data)/i.test(text)) {
     text = text.replace(/[\w.%~+-]+/g, part => {
-      if (!/%(?:25)*2fquests/i.test(part)) return part;
+      if (!/%(?:25)*2f(?:quests|api%2fupload-session|war-videos|api%2fform-data)/i.test(part)) return part;
       const decoded = decode(part);
       if (decoded === part || depth >= 3) return '[redacted]';
       const clean = redactPlannerAddresses(decoded, depth + 1);
@@ -46,6 +48,7 @@ function privateReplayField(record: object, key: string, value: unknown): boolea
     return false;
   }
   const route = record.name.replace(/^https?:\/\/[^/]+/i, '');
+  if (/^\/(?:api\/(?:upload-session|form-data|war-videos)|war-videos\/upload)(?:[/?]|$)/i.test(route)) return true;
   if (snapshot.test(route)) return true;
   if (!explorer.test(route)) return false;
   const query = new URLSearchParams(route.slice(route.indexOf('?')));
