@@ -1,4 +1,4 @@
-import { ChatInputCommandInteraction } from 'discord.js';
+import { ChatInputCommandInteraction, MessageFlags } from 'discord.js';
 import loggerService from '../../../services/loggerService';
 
 export async function handleAllianceManageList(interaction: ChatInputCommandInteraction) {
@@ -43,13 +43,13 @@ export async function handleAllianceManageList(interaction: ChatInputCommandInte
       let currentMessage = '';
       for (const line of playerLines) {
         if (currentMessage.length + line.length + 1 > 1990) { // Leave some buffer
-          await interaction.followUp('```' + currentMessage + '```');
+          await interaction.followUp({ content: '```' + currentMessage + '```', flags: MessageFlags.Ephemeral });
           currentMessage = '';
         }
         currentMessage += line + '\n';
       }
       if (currentMessage) {
-        await interaction.followUp('```' + currentMessage + '```');
+        await interaction.followUp({ content: '```' + currentMessage + '```', flags: MessageFlags.Ephemeral });
       }
     }
 

@@ -30,8 +30,8 @@ export interface WarFight {
   defender: (Champion & { tags: Tag[] }) | null;
   prefightChampions: { champion: Champion }[];
   node: WarNode;
-  player: Player | null;
-  war: War;
+  player: Pick<Player, "id" | "ingameName"> | null;
+  war: Pick<War, "season" | "warNumber" | "warTier" | "enemyAlliance" | "mapType">;
 }
 
 export interface WarVideo {
@@ -40,7 +40,7 @@ export interface WarVideo {
   description: string | null;
   status: string;
   visibility: string;
-  submittedBy: Player;
+  submittedBy: Pick<Player, "id" | "ingameName">;
   createdAt: Date;
   fights: WarFight[];
 }

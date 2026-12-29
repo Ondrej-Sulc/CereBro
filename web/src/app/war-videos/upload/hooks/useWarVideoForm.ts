@@ -129,6 +129,7 @@ export function useWarVideoForm({
   });
   const [playerInVideoId, setPlayerInVideoId] = useState<string>(() => preFilledFights?.[0]?.player?.id || initialUserId);
   const [customPlayerName, setCustomPlayerName] = useState<string>(""); // New state for custom names
+  const privateVideo = mode === "edit" && !!initialVideo && !["alliance", "public"].includes(initialVideo.visibility);
   const [visibility, setVisibility] = useState<"public" | "alliance">(() => initialVideo?.visibility === "alliance" ? "alliance" : "public");
   const [description, setDescription] = useState<string>(() => initialVideo?.description || "");
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
@@ -242,7 +243,7 @@ export function useWarVideoForm({
   useEffect(() => {
     if (isSolo || contextMode === 'global') {
         setBattlegroup("0");
-        setVisibility("public");
+        if (!isEditMode) setVisibility("public");
         setIsOffseason(true);
         setWarNumber("");
     } else {
@@ -252,7 +253,7 @@ export function useWarVideoForm({
              setBattlegroup(defaultPlayer?.battlegroup?.toString() || "");
         }
     }
-  }, [isSolo, contextMode, initialPlayers, initialUserId, battlegroup]);
+  }, [isSolo, contextMode, initialPlayers, initialUserId, battlegroup, isEditMode]);
 
   // Effect to set default visibility based on source mode
   useEffect(() => {
@@ -553,16 +554,22 @@ export function useWarVideoForm({
           setCurrentUpload(sourceMode === 'upload' ? "Replacing video..." : "Saving changes...");
           const payload = {
             videoUrl,
-            visibility,
+            visibility: privateVideo || visibility === initialVideo?.visibility ? undefined : visibility,
             description,
             playerId: playerInVideoId,
             customPlayerName: customPlayerName || undefined,
             isGlobal,
-            fights: fights.map(fight => ({
-              ...fightPayload(fight),
-              id: preFilledFights?.some(saved => saved.id === fight.id) ? fight.id : undefined,
-              startSeconds: parseFightTime(recordings[0].starts?.[fight.id] ?? ""),
-            })),
+            fights: fights.map(fight => {
+              const saved = preFilledFights?.find(item => item.id === fight.id);
+              const unchanged = saved && saved.prefightChampions.length === fight.prefightChampionIds.length &&
+                saved.prefightChampions.every(c => fight.prefightChampionIds.includes(String(c.id)));
+              return {
+                ...fightPayload(fight),
+                prefightChampionIds: unchanged ? undefined : fight.prefightChampionIds,
+                id: saved?.id,
+                startSeconds: parseFightTime(recordings[0].starts?.[fight.id] ?? ""),
+              };
+            }),
             season,
             warNumber: isOffseason ? null : warNumber,
             warTier,
@@ -659,6 +666,8 @@ export function useWarVideoForm({
       warNumber,
       warTier,
       visibility,
+      privateVideo,
+      initialVideo,
       description,
       playerInVideoId,
       customPlayerName, // Dependency
@@ -725,7 +734,7 @@ export function useWarVideoForm({
     setCustomPlayerName, // Export
     contextMode, // Export
     setContextMode, // Export
-    visibility,
+    visibility: privateVideo ? "private" : visibility,
     setVisibility,
     description,
     setDescription,
@@ -760,12 +769,12 @@ export function useWarVideoForm({
 
 function buildEditFormData(payload: {
   videoUrl: string;
-  visibility: "public" | "alliance";
+  visibility?: "public" | "alliance";
   description: string;
   playerId: string;
   customPlayerName?: string;
   isGlobal: boolean;
-  fights: (Omit<FightData, 'id'> & { id?: string })[];
+  fights: (Omit<FightData, 'id' | 'prefightChampionIds'> & { id?: string; prefightChampionIds?: string[] })[];
   season: string;
   warNumber: string | null;
   warTier: string;
@@ -775,7 +784,7 @@ function buildEditFormData(payload: {
   const formData = new FormData();
   if (videoFile) formData.append("videoFile", videoFile);
   formData.append("videoUrl", payload.videoUrl);
-  formData.append("visibility", payload.visibility);
+  if (payload.visibility) formData.append("visibility", payload.visibility);
   formData.append("description", payload.description);
   if (payload.playerId) formData.append("playerId", payload.playerId);
   if (payload.customPlayerName) formData.append("customPlayerName", payload.customPlayerName);

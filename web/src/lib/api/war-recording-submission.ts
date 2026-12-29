@@ -1,7 +1,7 @@
 import { PrismaClient, Player, Alliance } from '@prisma/client';
 import { appendFightRecording } from '@cerebro/core/services/warRecordingService';
 import { fightHasRecording } from '@cerebro/core/domain/war-recordings';
-import { processNewFights, processFightUpdates, queueVideoNotification, FightInput, FightUpdate } from './submission-helpers';
+import { processNewFights, processFightUpdates, queueVideoNotification, FightInput, FightUpdate, InvalidFightInput, validateFightInputs } from './submission-helpers';
 import { validFightTime } from '@/lib/war-video-time';
 
 export type RecordingSubmission = {
@@ -35,6 +35,8 @@ export function validateRecordingTimes(values: unknown, count: number) {
 
 /** Fight resolution, video creation and the append either all commit or all roll back. */
 export async function submitWarRecording(prisma: PrismaClient, player: Player & { alliance: Alliance | null }, input: RecordingSubmission) {
+  if (input.fights?.length) validateFightInputs(input.fights);
+  if (input.fightUpdates) validateFightInputs(input.fightUpdates);
   return prisma.$transaction(async tx => {
     const existingVideo = await tx.warVideo.findUnique({ where: { url: input.url } });
     const admin = player.botUserId ? await tx.botUser.findUnique({ where: { id: player.botUserId }, select: { isBotAdmin: true } }) : null;
@@ -54,7 +56,10 @@ export async function submitWarRecording(prisma: PrismaClient, player: Player & 
       });
     } else {
       const ids = input.fightUpdates?.map(fight => fight.id) || input.fightIds || [];
-      if (!ids.length || ids.some(id => typeof id !== 'string' || !id)) throw new Error('No fight data provided');
+      if (!Array.isArray(ids) || !ids.length || ids.some(id => typeof id !== 'string' || !id)) {
+        throw new InvalidFightInput('No fight data provided');
+      }
+      if (new Set(ids).size !== ids.length) throw new InvalidFightInput('Duplicate fights');
       const fights = await tx.warFight.findMany({
         where: { id: { in: ids } },
         select: { id: true, playerId: true, war: { select: { allianceId: true } },
@@ -62,7 +67,7 @@ export async function submitWarRecording(prisma: PrismaClient, player: Player & 
           video: { select: { submittedById: true } },
         },
       });
-      if (fights.length !== new Set(ids).size || fights.some(fight => !admin?.isBotAdmin &&
+      if (fights.length !== ids.length || fights.some(fight => !admin?.isBotAdmin &&
         fight.playerId !== player.id &&
         !(player.allianceId && player.allianceId !== 'GLOBAL' && fight.war.allianceId === player.allianceId) &&
         !fight.recordings.length && fight.video?.submittedById !== player.id)) {
@@ -70,10 +75,10 @@ export async function submitWarRecording(prisma: PrismaClient, player: Player & 
       }
       fightIds = input.fightUpdates ? await processFightUpdates(tx, input.fightUpdates) : ids;
     }
-    const video = await tx.warVideo.upsert({
-      where: { url: input.url },
-      update: {},
-      create: {
+    if (new Set(fightIds).size !== fightIds.length) throw new InvalidFightInput('Duplicate fights');
+    // A concurrent insert must fail the transaction instead of returning an unchecked recording.
+    const video = existingVideo ?? await tx.warVideo.create({
+      data: {
         url: input.url,
         description: input.description,
         visibility: input.visibility === 'alliance' ? 'alliance' : 'public',

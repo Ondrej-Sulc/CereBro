@@ -70,6 +70,14 @@ it("keeps the playable picker separate from unrestricted session choices", async
   expect(data.expiresAt.getTime()).toBeLessThanOrEqual(Date.now() + 30 * 60000);
 });
 
+it("keeps alliance credentials out of picker and token responses", async () => {
+  const result = await read();
+  expect(result.headers.get("Cache-Control")).toContain("no-store");
+  const select = { id: true, allianceId: true, ingameName: true, battlegroup: true, alliance: { select: { canUploadFiles: true } } };
+  expect(db.uploadToken.findUnique.mock.calls[0][0].select.player).toEqual({ select });
+  expect(db.player.findMany.mock.calls[0][0].select).toEqual(select);
+});
+
 it("preserves picker, matchup and filmstrip fallbacks for incomplete artwork", async () => {
   const variants = [{ p_64: " ", full_primary: "/full", p_128: "/large" }, { p_32: "/tiny" }, { hero: "/hero" }, {}, null];
   db.champion.findMany.mockResolvedValue(variants.map((images, id) => ({ ...champion, id, images })));

@@ -1,5 +1,6 @@
 import { AutocompleteInteraction } from "discord.js";
 import { ScheduleFrequency } from "../../services/scheduleDbService";
+import { canScheduleCommand } from "../../utils/commandAccess";
 import { commands as loadedCommands } from "../../utils/commandHandler";
 
 /**
@@ -39,15 +40,14 @@ export async function handleScheduleAutocomplete(interaction: AutocompleteIntera
         choices = ["days", "weeks"];
         break;
       case "command": {
-        // Show all commands and all subcommands together
-        const allCommands = Array.from(loadedCommands.values());
+        const allCommands = Array.from(loadedCommands.values()).filter(canScheduleCommand);
         let allChoices: string[] = [];
         for (const cmd of allCommands) {
-          allChoices.push(`/${cmd.data.name}`);
-          // Use .toJSON().options to get plain option objects with type info
-          const options = cmd.data.toJSON().options;
-          if (options) {
+          const options = cmd.data.toJSON().options ?? [];
+          if (options.some(option => option.type === 1 || option.type === 2)) {
             extractSubcommands(options, cmd.data.name, allChoices);
+          } else {
+            allChoices.push(`/${cmd.data.name}`);
           }
         }
         choices = allChoices;

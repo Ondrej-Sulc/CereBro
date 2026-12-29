@@ -80,6 +80,16 @@ export const command: Command = {
         return;
       }
       const channel = channelOption;
+      const member = interaction.guild && channel.guildId === interaction.guildId
+        ? await interaction.guild.members.fetch({ user: interaction.user.id, force: true })
+        : null;
+      const permissions = member && channel.permissionsFor(member);
+      if (!permissions?.has(["ViewChannel", "ReadMessageHistory"]) ||
+          (channel.type === ChannelType.PrivateThread && !permissions.has("ManageThreads") &&
+            !(await channel.members.fetch()).has(interaction.user.id))) {
+        await interaction.editReply({ content: "You need access to this channel and its message history to summarize it." });
+        return;
+      }
 
       const language = interaction.options.getString("language") || "English";
       const customPrompt =

@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import logger from "@/lib/logger";
-import { getPlayableUploadChampions } from '@/lib/api/upload-form';
+import { getPlayableUploadChampions, uploadPlayerSelect } from '@/lib/api/upload-form';
 import { withRouteContext } from '@/lib/with-request-context';
 
 export const GET = withRouteContext(async (request: Request) => {
@@ -15,7 +15,7 @@ export const GET = withRouteContext(async (request: Request) => {
 
     const uploadToken = await prisma.uploadToken.findUnique({
       where: { token },
-      include: { player: true },
+      select: { expiresAt: true, player: { select: uploadPlayerSelect } },
     });
 
     if (!uploadToken || uploadToken.expiresAt < new Date()) {
@@ -49,7 +49,7 @@ export const GET = withRouteContext(async (request: Request) => {
       ? await prisma.player.findMany({
           where: { allianceId: uploadToken.player.allianceId },
           orderBy: { ingameName: 'asc' },
-          include: { alliance: true },
+          select: uploadPlayerSelect,
         })
       : [uploadToken.player];
 
@@ -58,10 +58,10 @@ export const GET = withRouteContext(async (request: Request) => {
       nodes,
       tactics,
       players: alliancePlayers,
-      user: uploadToken.player,
-    });
-  } catch (error) {
-    logger.error({ err: error }, 'Error fetching form data');
+      user: { id: uploadToken.player.id, allianceId: uploadToken.player.allianceId },
+    }, { headers: { "Cache-Control": "private, no-store" } });
+  } catch {
+    logger.error('Error fetching form data');
     return NextResponse.json({ error: 'Failed to fetch form data' }, { status: 500 });
   }
 });

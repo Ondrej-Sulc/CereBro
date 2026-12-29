@@ -331,7 +331,7 @@ export function RosterView({
   const top30Average = usePropsData ? initialTop30Average : clientTop30Average;
 
   const triggerPrestigeUpdate = useCallback((val: number) => {
-    if (!enablePrestigeInsights || !player) return;
+    if (!personalTeam || !player) return;
     if (val <= 0) return;
     
     // Check if we actually need to update to avoid redundant calls
@@ -341,11 +341,11 @@ export function RosterView({
     fetch("/api/profile/roster/update-prestige", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ championPrestige: val }),
+        body: JSON.stringify({ playerId: player.id }),
     }).catch(err => reportClientError("profile_roster_update_prestige", err, {
       player_id: player.id,
     }));
-  }, [enablePrestigeInsights, player]);
+  }, [personalTeam, player]);
 
   // Fetch Recommendations & Prestige
   useEffect(() => {

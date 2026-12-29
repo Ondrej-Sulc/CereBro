@@ -65,11 +65,13 @@ export function WarContextSection({ form, preFilledFights }: {
         </div>
       )}
       <div className={styles.sharing}>
-        {alliance ? (
+        {visibility === "private" ? <strong>Private video</strong> : alliance ? (
           <Choice label="Visibility" selected={visibility === "alliance"} onChange={limited => form.setVisibility(limited ? "alliance" : "public")}
             first={<><Globe size={16} />Public</>} second={<><Users size={16} />Alliance</>} />
-        ) : <strong>Public video</strong>}
-        <p className={styles.hint}>{visibility === "alliance"
+        ) : <strong>{visibility === "alliance" ? "Alliance" : "Public"} video</strong>}
+        <p className={styles.hint}>{visibility === "private"
+          ? "Only the uploader and moderators can view this recording."
+          : visibility === "alliance"
           ? "Listed for your alliance. Anyone with the direct link can watch."
           : "Visible to everyone in the war video archive."}</p>
       </div>

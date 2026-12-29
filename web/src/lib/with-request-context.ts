@@ -116,16 +116,16 @@ export function withRouteContext<
   TArgs extends [NextRequest | Request, ...unknown[]],
 >(
   handler: (...args: TArgs) => Promise<NextResponse | Response>,
-  { enrichSession = true }: { enrichSession?: boolean } = {}
+  { enrichSession = true, routePath }: { enrichSession?: boolean; routePath?: string } = {}
 ): (...args: TArgs) => Promise<NextResponse | Response> {
   return async (...args: TArgs) => {
     const req = args[0];
-    const url = new URL(req.url);
+    const path = routePath ?? new URL(req.url).pathname;
     const method = req.method;
 
     const ctx: RequestContext = {
       correlationId: crypto.randomUUID(),
-      path: url.pathname,
+      path,
       startTime: Date.now(),
     };
 
@@ -150,7 +150,7 @@ export function withRouteContext<
 
         captureServerOperation({
           kind: "api_route",
-          name: ctx.path ?? url.pathname,
+          name: path,
           method,
           status,
           durationMs,
@@ -178,7 +178,7 @@ export function withRouteContext<
           });
           captureServerOperation({
             kind: "api_route",
-            name: ctx.path ?? url.pathname,
+            name: path,
             method,
             durationMs,
             outcome: "exception",

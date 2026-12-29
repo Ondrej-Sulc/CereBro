@@ -1,6 +1,7 @@
 import type { CaptureResult } from 'posthog-js';
 import { getAppVersion } from '@/lib/app-version';
 import { isIgnoredBrowserErrorMessage } from './ignored-browser-errors';
+import { redactPlannerTelemetry } from './planner-addresses';
 
 function hydrationNavigation() {
   try {
@@ -36,11 +37,15 @@ function hydrationContext() {
 export function beforeSendPostHog(event: CaptureResult | null): CaptureResult | null {
   if (!event) return null;
   let hydration: ReturnType<typeof hydrationContext> | undefined;
+  let serializedExceptions: string | undefined;
   if (event.event === '$exception') {
     let exceptions: unknown = event.properties.$exception_list;
     if (typeof exceptions === 'string') {
-      try { exceptions = JSON.parse(exceptions); }
-      catch { exceptions = null; }
+      try {
+        const parsed: unknown = JSON.parse(exceptions);
+        exceptions = redactPlannerTelemetry(parsed);
+        if (exceptions !== parsed) serializedExceptions = JSON.stringify(exceptions);
+      } catch { exceptions = null; }
     }
     if (Array.isArray(exceptions) && exceptions.length > 0) {
       const messages = exceptions.map((exception: unknown) =>
@@ -54,10 +59,12 @@ export function beforeSendPostHog(event: CaptureResult | null): CaptureResult | 
       }
     }
   }
-  return {
+  // $set and $set_once can also be top-level fields on the capture envelope.
+  return redactPlannerTelemetry({
     ...event,
     properties: {
       ...event.properties,
+      ...(serializedExceptions && { $exception_list: serializedExceptions }),
       ...hydration,
       // Do not let a persisted super-property or an identity reset mislabel a release.
       app_version: getAppVersion(),
@@ -65,5 +72,5 @@ export function beforeSendPostHog(event: CaptureResult | null): CaptureResult | 
       env: process.env.NODE_ENV,
       deployment_tier: process.env.NEXT_PUBLIC_DEPLOYMENT_TIER ?? process.env.NODE_ENV,
     },
-  };
+  });
 }

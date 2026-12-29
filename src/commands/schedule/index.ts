@@ -1,4 +1,4 @@
-import { SlashCommandBuilder, ChatInputCommandInteraction, MessageFlags } from "discord.js";
+import { InteractionContextType, SlashCommandBuilder, ChatInputCommandInteraction, MessageFlags } from "discord.js";
 import { Command, CommandAccess } from "../../types/command";
 import { handleScheduleAdd } from "./add";
 import { handleScheduleList } from "./list";
@@ -8,6 +8,7 @@ import { handleScheduleAutocomplete } from "./autocomplete";
 export const command: Command = {
   data: new SlashCommandBuilder()
     .setName("schedule")
+    .setContexts(InteractionContextType.Guild)
     .setDescription("Manage scheduled tasks")
     .addSubcommand((sub) =>
       sub
@@ -38,7 +39,7 @@ export const command: Command = {
           option
             .setName("command")
             .setDescription(
-              "Command to run (e.g., /today, /exercise pullup). Leave empty if using 'message'."
+              "Command to run as you. Admin commands and /schedule are unavailable."
             )
             .setRequired(false)
             .setAutocomplete(true)
@@ -60,14 +61,14 @@ export const command: Command = {
         .addStringOption((option) =>
           option
             .setName("target_user_id")
-            .setDescription("Target user ID (optional)")
+            .setDescription("Your Discord ID for a private reminder. Leave the channel blank.")
             .setRequired(false)
         )
         .addStringOption((option) =>
           option
             .setName("day")
             .setDescription(
-              "Day of week (for weekly) or day of month (for monthly)"
+              "Weekday for weekly or every N weeks, day of month for monthly"
             )
             .setRequired(false)
             .setAutocomplete(true)
@@ -87,7 +88,7 @@ export const command: Command = {
         )
     )
     .addSubcommand((sub) =>
-      sub.setName("list").setDescription("List all active scheduled tasks")
+      sub.setName("list").setDescription("List your active scheduled tasks in this server")
     )
     .addSubcommand((sub) =>
       sub
@@ -114,6 +115,10 @@ export const command: Command = {
     color: "emerald",
   },
   async execute(interaction: ChatInputCommandInteraction) {
+    if (!interaction.inGuild()) {
+      await interaction.reply({ content: "Schedules are only available in servers.", flags: MessageFlags.Ephemeral });
+      return;
+    }
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
     const subcommand = interaction.options.getSubcommand(true);
     switch (subcommand) {

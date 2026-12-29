@@ -419,6 +419,8 @@ model Hit {
 }
 
 model Schedule {
+  guildId           String?
+  creatorId         String?
   id                String            @id @default(cuid())
   name              String
   frequency         ScheduleFrequency
@@ -434,6 +436,8 @@ model Schedule {
   last_run          DateTime?
   createdAt         DateTime          @default(now())
   updatedAt         DateTime          @updatedAt
+
+  @@index([guildId, creatorId, is_active])
 }
 
 model AQState {
@@ -1046,6 +1050,7 @@ model WarTactic {
 }
 
 model UploadSession {
+  playerId  String?
   id        String   @id @default(cuid())
   token     String   @unique
   fightIds  String[]

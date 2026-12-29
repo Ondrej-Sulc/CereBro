@@ -46,7 +46,8 @@ async function postVideoAction(path: string, videoId: string): Promise<VideoActi
     throw new Error(body?.error || "Request failed");
   }
 
-  return body || {};
+  if (typeof body?.message !== "string") throw new Error("Missing moderation result");
+  return body;
 }
 
 export function WarVideoRowActions({ videoId, status, uploader }: WarVideoRowActionsProps) {
@@ -136,7 +137,7 @@ export function WarVideoRowActions({ videoId, status, uploader }: WarVideoRowAct
               <AlertDialogHeader>
                 <AlertDialogTitle>Reject this war video?</AlertDialogTitle>
                 <AlertDialogDescription>
-                  This marks the submission as rejected. If the video was uploaded through CereBro and the YouTube URL can be parsed, CereBro may also delete the YouTube video.
+                  This rejects the submission in CereBro. The original video stays on YouTube.
                 </AlertDialogDescription>
               </AlertDialogHeader>
               <AlertDialogFooter>

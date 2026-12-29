@@ -1,4 +1,6 @@
+import { isRecipientThread } from "../../services/distribution/privatePlanThread";
 import {
+  ChannelType,
   ChatInputCommandInteraction,
   MessageFlags,
   ContainerBuilder,
@@ -26,7 +28,7 @@ export async function handleDetails(interaction: ChatInputCommandInteraction) {
     return;
   }
 
-  if (!interaction.channel || !interaction.channel.isThread()) {
+  if (interaction.channel?.type !== ChannelType.PrivateThread) {
     await interaction.editReply(
       "This command can only be used in a player's war thread."
     );
@@ -89,6 +91,11 @@ export async function handleDetails(interaction: ChatInputCommandInteraction) {
     await interaction.editReply(
       `Could not find a player named "${interaction.channel.name}" in this alliance.`
     );
+    return;
+  }
+
+  if (!await isRecipientThread(interaction.channel, player.discordId)) {
+    await interaction.editReply("This thread could not be verified as the player's private war thread.");
     return;
   }
 

@@ -31,7 +31,7 @@ vi.mock('../loggerService', () => ({ default: { info: vi.fn(), warn: vi.fn(), er
 vi.mock('../../config', () => ({ config: { botBaseUrl: 'https://cerebro.example' } }));
 
 const player = { id: 'assigned-player', ingameName: 'Assigned Player', discordId: 'discord-player', battlegroup: 1 };
-const alliance = { id: 'alliance-one', name: 'Test Alliance', battlegroup1ChannelId: null };
+const alliance = { guildId: 'guild', id: 'alliance-one', name: 'Test Alliance', battlegroup1ChannelId: null };
 const fight = {
     id: 'planned-fight', nodeId: 7, attackerId: 101, defenderId: 102,
     battlegroup: 1, playerId: player.id, player, prefightChampions: [],
@@ -63,7 +63,11 @@ function historicalFight(clips: WarVideo[], owner = player, allianceId = allianc
 type PlanMessage = { components: ContainerBuilder[] };
 const dmSend = vi.fn<(message: PlanMessage) => Promise<void>>();
 const threadSend = vi.fn<(message: PlanMessage) => Promise<void>>();
-const thread = { name: player.ingameName, send: threadSend, members: { add: vi.fn() } };
+const thread = {
+    type: ChannelType.PrivateThread, parentId: 'parent', client: { user: { id: 'bot' } },
+    name: player.ingameName, send: threadSend, members: { add: vi.fn(), fetch: vi.fn() },
+};
+const parent = { id: 'parent', guildId: 'guild', type: ChannelType.GuildText };
 const guild = {
     available: true,
     emojis: { cache: [
@@ -86,9 +90,9 @@ beforeEach(() => {
     db.roster.mockResolvedValue([]);
     dmSend.mockResolvedValue(undefined);
     threadSend.mockResolvedValue(undefined);
-    thread.members.add.mockResolvedValue(undefined);
+    thread.members.fetch.mockResolvedValue(new Map([[player.discordId, {}], ['bot', {}]]));
     client.users.fetch.mockResolvedValue({ send: dmSend });
-    client.channels.fetch.mockResolvedValue({ isTextBased: () => true,
+    client.channels.fetch.mockResolvedValue({ ...parent, isTextBased: () => true,
         threads: { fetch: async () => ({ threads: new Map([['player-thread', thread]]) }) },
     });
 });
@@ -112,6 +116,35 @@ const masteryRequirements = [
     { id: 'assassin', mode: 'recommended', rank: 1 },
 ];
 const masteryText = '- 🔒 **Required** · Deep Wounds 5/5\n  - 🚫 **Disabled** · Recoil\n  - 💡 **Recommended** · Assassin 1+';
+
+describe('private war delivery', () => {
+    it.each(['public', 'wrong recipient', 'extra member'])('avoids a matching thread with %s', async reason => {
+        db.alliance.mockResolvedValue({ ...alliance, battlegroup1ChannelId: 'parent' });
+        db.history.mockResolvedValue([]);
+        if (reason === 'wrong recipient') thread.members.fetch.mockResolvedValue(new Map([['other', {}]]));
+        if (reason === 'extra member') thread.members.fetch.mockResolvedValue(new Map([[player.discordId, {}], ['other', {}]]));
+        const add = vi.fn().mockRejectedValue(new Error('Cannot add recipient'));
+        const created = { ...thread, members: { add } };
+        const existing = reason === 'public' ? { ...thread, type: ChannelType.PublicThread } : thread;
+        client.channels.fetch.mockResolvedValue({ ...parent, isTextBased: () => true,
+            threads: { fetch: async () => ({ threads: [existing] }), create: async () => created },
+        });
+        dmSend.mockRejectedValueOnce(new Error('DM disabled'));
+        const result = await distributeWarPlan(client as unknown as Client, alliance.id, war.id, 1, player.id);
+        expect(threadSend).not.toHaveBeenCalled();
+        expect(thread.members.add).not.toHaveBeenCalled();
+        expect(add).toHaveBeenCalledWith(player.discordId);
+        expect(result.sent).toEqual([]);
+        expect(db.publish).not.toHaveBeenCalled();
+    });
+
+    it('does not resolve a player by a public thread name for /aw details', async () => {
+        await handleDetails({ guild: {}, deferReply: vi.fn(), editReply: vi.fn(),
+            channel: { ...thread, type: ChannelType.PublicThread, isThread: () => true },
+        } as unknown as ChatInputCommandInteraction);
+        expect(db.player).not.toHaveBeenCalled();
+    });
+});
 
 describe('war plan emojis', () => {
     const attackers = [
@@ -143,7 +176,7 @@ describe('war plan emojis', () => {
         db.history.mockResolvedValueOnce(fights);
         const editReply = vi.fn();
         await handleDetails({ guild: {}, deferReply: vi.fn(), editReply, options: { getString: () => null },
-            channel: { parentId: 'bg1', name: player.ingameName, isThread: () => true },
+            channel: { ...thread, parentId: 'bg1', name: player.ingameName, isThread: () => true },
         } as unknown as ChatInputCommandInteraction);
         expect(editReply).toHaveBeenCalledOnce();
         return editReply.mock.calls[0][0].components[0].toJSON().components.map((c: { content: string }) => c.content);
@@ -156,7 +189,7 @@ describe('war plan emojis', () => {
         db.players.mockResolvedValue(players);
         db.war.mockResolvedValue({ ...war, fights: players.flatMap((p, i) => fightsFor(p, (i % 10) * 5)) });
         const overview = vi.fn();
-        client.channels.fetch.mockResolvedValue({ isTextBased: () => true, send: overview,
+        client.channels.fetch.mockResolvedValue({ ...parent, isTextBased: () => true, send: overview,
             threads: { fetch: async () => ({ threads: players.map(p => ({ ...thread, name: p.ingameName })) }) } });
         const result = await distributeWarPlan(client as unknown as Client, alliance.id, war.id);
         expect(result.errors).toEqual([]);
@@ -310,7 +343,7 @@ describe('My War delivery', () => {
     it('publishes a successfully shared BG exactly once even if a thread fails', async () => {
         db.alliance.mockResolvedValue({ ...alliance, battlegroup1ChannelId: 'bg' });
         const overview = vi.fn();
-        client.channels.fetch.mockResolvedValue({ isTextBased: () => true, send: overview,
+        client.channels.fetch.mockResolvedValue({ ...parent, isTextBased: () => true, send: overview,
             threads: { fetch: async () => ({ threads: new Map([['thread', thread]]) }) } });
         threadSend.mockRejectedValueOnce(new Error('No permission'));
         const result = await send();

@@ -4,6 +4,11 @@ import { getChampionImageUrl, isChampionImages } from "@/lib/championHelper";
 import { add } from "date-fns";
 import crypto from "node:crypto";
 
+export const uploadPlayerSelect = {
+  id: true, allianceId: true, ingameName: true, battlegroup: true,
+  alliance: { select: { canUploadFiles: true } },
+} as const;
+
 async function loadUploadChampions(scope: "playable" | "all") {
   const champions = await prisma.champion.findMany({
     where: scope === "playable" ? { isPlayable: true } : undefined,
@@ -55,9 +60,9 @@ export async function uploadFormData(user: { id: string; allianceId: string | nu
       ? prisma.player.findMany({
           where: { allianceId: user.allianceId },
           orderBy: { ingameName: 'asc' },
-          select: { id: true, ingameName: true, battlegroup: true, alliance: { select: { canUploadFiles: true } } },
+          select: uploadPlayerSelect,
         })
-      : Promise.resolve([user]), // If user has no alliance, only return the user
+      : prisma.player.findMany({ where: { id: user.id }, select: uploadPlayerSelect }),
   ]);
 
   return { champions, nodes, players: alliancePlayers, token: uploadToken.token };

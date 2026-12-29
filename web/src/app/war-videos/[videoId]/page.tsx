@@ -17,8 +17,15 @@ interface PageProps {
     searchParams?: Promise<{ fight?: string }>;
 }
 
+const player = { select: { id: true, ingameName: true } } as const;
 const getWarVideo = cache((videoId: string) =>
-  prisma.warVideo.findUnique({ where: { id: videoId }, include: { submittedBy: true } })
+  prisma.warVideo.findUnique({
+    where: { id: videoId },
+    select: {
+      id: true, url: true, description: true, status: true, visibility: true,
+      submittedById: true, submittedBy: player, createdAt: true,
+    },
+  })
 );
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
@@ -91,7 +98,9 @@ export default async function WarVideoPage(props: PageProps) {
     getUserPlayerWithAlliance(),
     getWarVideoEditAccess(videoRecord.submittedById),
   ]);
-  if (!canEdit && videoRecord.status !== 'PUBLISHED') notFound();
+  // Only alliance recordings have the direct-link playback exception.
+  if (!canEdit && (videoRecord.status !== 'PUBLISHED' ||
+      (videoRecord.visibility !== 'public' && videoRecord.visibility !== 'alliance'))) notFound();
   const restrictFightDetails = !canEdit && videoRecord.visibility !== 'public';
   const allianceId = restrictFightDetails ? viewer?.allianceId : null;
   const linkedFights = restrictFightDetails && !allianceId
@@ -102,12 +111,15 @@ export default async function WarVideoPage(props: PageProps) {
           ...(allianceId ? { war: { allianceId } } : {}),
         },
         orderBy: { createdAt: 'asc' },
-        include: {
-          war: true, node: true, player: true, video: true,
+        select: {
+          id: true, playerId: true, battlegroup: true, death: true,
+          attemptCount: true, attemptNumber: true, contribution: true,
+          war: { select: { season: true, warNumber: true, warTier: true, allianceId: true, enemyAlliance: true, mapType: true } },
+          node: true, player, video: true,
           recordings: { include: { video: true }, orderBy: [{ position: 'asc' }, { videoId: 'asc' }] },
           attacker: { include: { tags: true, abilities: { include: { ability: true } } } },
           defender: { include: { tags: true, abilities: { include: { ability: true } } } },
-          prefightChampions: { include: { champion: { include: { abilities: { include: { ability: true } } } } } },
+          prefightChampions: { select: { champion: { include: { abilities: { include: { ability: true } } } } } },
         },
       });
 
@@ -133,8 +145,10 @@ export default async function WarVideoPage(props: PageProps) {
      activeTactic = await prisma.warTactic.findFirst({
         where: {
             season: war.season,
-            minTier: { lte: war.warTier },
-            maxTier: { gte: war.warTier }
+            AND: [
+              { OR: [{ minTier: null }, { minTier: { lte: war.warTier } }] },
+              { OR: [{ maxTier: null }, { maxTier: { gte: war.warTier } }] },
+            ],
         },
         include: { attackTag: true, defenseTag: true }
      });

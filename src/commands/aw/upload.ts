@@ -73,7 +73,7 @@ export async function handleUploadSubcommand(interaction: CommandInteraction) {
       flags: [MessageFlags.IsComponentsV2],
     });
 
-    loggerService.info({ discordId, token, expiresAt }, 'Generated upload token for player.');
+    loggerService.info({ discordId, expiresAt }, 'Generated upload token for player.');
   } catch (error) {
     const errorMessage = error instanceof Error ? error.message : 'An unknown error occurred';
     const errorStack = error instanceof Error ? error.stack : undefined;

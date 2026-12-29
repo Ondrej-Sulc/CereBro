@@ -9,8 +9,12 @@
 temp
 
 # Ignore local environment files
-.env
-*.env.local
+**/.env
+**/.env.*
+**/*.env
+**/*.env.*
+!**/.env.example
+!**/.env.sample
 
 # Ignore Git and VSCode directories
 .git

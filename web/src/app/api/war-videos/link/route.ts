@@ -1,16 +1,17 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import logger from '@/lib/logger';
-import { validateUploadToken, FightMismatchError } from '@/lib/api/submission-helpers';
+import { validateUploadToken, FightMismatchError, InvalidFightInput } from '@/lib/api/submission-helpers';
 import { InvalidFightTime, submitWarRecording, WarRecordingAccessError } from '@/lib/api/war-recording-submission';
 import { withRouteContext } from '@/lib/with-request-context';
+import { isVideoUrl } from '@/lib/youtube';
 
 export const POST = withRouteContext(async req => {
   try {
     const body = await req.json();
-    const auth = await validateUploadToken(prisma, body.token, false);
+    const auth = await validateUploadToken(prisma, body?.token, false);
     if (!auth.success) return NextResponse.json({ error: auth.error }, { status: auth.status });
-    if (!body.videoUrl || typeof body.videoUrl !== 'string') {
+    if (typeof body.videoUrl !== 'string' || !isVideoUrl(body.videoUrl.trim())) {
       return NextResponse.json({ error: 'Missing or invalid videoUrl' }, { status: 400 });
     }
     const result = await submitWarRecording(prisma, auth.player, {
@@ -25,9 +26,12 @@ export const POST = withRouteContext(async req => {
     });
     return NextResponse.json(result);
   } catch (error: unknown) {
-    if (error instanceof InvalidFightTime) return NextResponse.json({ error: error.message }, { status: 400 });
-    const err = error as Error;
-    logger.error({ error: err }, 'Link error');
-    return NextResponse.json({ error: err.message || 'Link failed' }, { status: error instanceof WarRecordingAccessError ? 403 : error instanceof FightMismatchError ? 409 : 500 });
+    if (error instanceof InvalidFightTime || error instanceof InvalidFightInput) return NextResponse.json({ error: error.message }, { status: 400 });
+    if (error instanceof SyntaxError) return NextResponse.json({ error: 'Invalid recording data' }, { status: 400 });
+    if (error instanceof WarRecordingAccessError || error instanceof FightMismatchError) {
+      return NextResponse.json({ error: error.message }, { status: error instanceof WarRecordingAccessError ? 403 : 409 });
+    }
+    logger.error('Link error');
+    return NextResponse.json({ error: 'Link failed' }, { status: 500 });
   }
 });

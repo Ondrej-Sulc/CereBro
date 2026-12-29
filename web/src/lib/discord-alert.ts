@@ -1,4 +1,5 @@
 import { getRequestContext } from "./request-context";
+import { redactPlannerTelemetry } from "./observability/planner-addresses";
 
 const DISCORD_ERROR_WEBHOOK_URL = process.env.DISCORD_ERROR_WEBHOOK_URL;
 
@@ -78,7 +79,7 @@ export function sendErrorToDiscord(opts: ErrorAlertOptions): void {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       username: "CereBro Web Alerts",
-      embeds: [embed],
+      embeds: [redactPlannerTelemetry(embed)],
     }),
   }).catch((e) => {
     // Use console.error to avoid circular dep with logger
