@@ -139,16 +139,17 @@ function readFraction(frame: Frame, node: Mastery, centerY: number, offset: numb
 }
 
 // At 720p the setup controls stay on this row even when the skill tree shifts.
-const controlsY = 568;
+const expectedControlsY = 568;
 
 function selectedBlue(r: number, g: number, b: number) {
   return b > 115 && b > r + 65 && g > r + 32 && b > g + 15;
 }
 
-function readSlot(frame: Frame) {
+function readSlot(frame: Frame, tolerance: number) {
   const search = Math.round(frame.width / 6);
-  const first = match(frame, search - 5, controlsY - 6, digits[1], 3, search - 16);
+  const first = match(frame, search - 5, expectedControlsY - 6, digits[1], tolerance, search - 16);
   if (first.score < 0.65) return;
+  const controlsY = expectedControlsY + first.dy;
   const x = search + first.dx;
   // The compact layout adds a fourth (+) button. Verify the three numbers
   // before reading the blue fill below them, away from the gold corner.
@@ -169,10 +170,10 @@ function readSlot(frame: Frame) {
       slot = n;
     } else if (grey < 20) return;
   }
-  return slot;
+  if (slot) return { slot, controlsY };
 }
 
-function readDefense(frame: Frame) {
+function readDefense(frame: Frame, controlsY: number) {
   // Find the 40px square next to the AW label. A dark background alone
   // cannot establish that the checkbox is present and unchecked.
   const at = (x: number, y: number) => frame.data[(controlsY + y) * frame.width + x];
@@ -234,26 +235,59 @@ const tabs = [
   { tree: "Proficiencies", centerY: 4 },
 ] as const;
 
-export async function readMasteryScreenshot(input: Buffer) {
-  const source = sharp(input, { limitInputPixels: 24_000_000 });
-  const { width, height } = (await source.metadata()).autoOrient;
-  if (width / height < 1.6 || width / height > 2.6) return null;
-  const { data, info } = await source.autoOrient().resize({ height: 720 }).removeAlpha()
-    .toColourspace("srgb").raw().toBuffer({ resolveWithObject: true });
+function activeTab(data: Buffer, width: number) {
   // A single blue tab identifies the tree. Never guess based on rank totals.
   const active = tabs.map((tab, i) => ({
-    ...tab, center: Math.round(info.width / 2) + (i - 1) * 269,
+    ...tab, center: Math.round(width / 2) + (i - 1) * 269,
   })).filter(({ center }) => {
     let blue = 0;
     for (let y = 100; y <= 136; y += 6) for (let x = center - 110; x <= center + 110; x += 10) {
-      const offset = (y * info.width + x) * 3;
+      const offset = (y * width + x) * 3;
       const [r, g, b] = [data[offset], data[offset + 1], data[offset + 2]];
       if (selectedBlue(r, g, b)) blue++;
     }
     return blue >= 105;
   });
-  if (active.length !== 1) return null;
-  const { tree, centerY, center } = active[0];
+  return active.length === 1 ? active[0] : null;
+}
+
+// Some phones extend the background below the loadout bar. The game UI is
+// anchored to the top, with the selected tab spanning rows 92..142 at 720p.
+function contentScale(data: Buffer, width: number, center: number) {
+  const rows: number[] = [];
+  for (let y = 76; y <= 150; y++) {
+    let blue = 0;
+    for (let dx = -110; dx <= 110; dx += 5) {
+      const i = (width * y + center + dx) * 3;
+      if (selectedBlue(data[i], data[i + 1], data[i + 2])) blue++;
+    }
+    if (blue >= 30) rows.push(y);
+  }
+  if (rows.length < 39) return 1;
+  const top = rows[0], bottom = rows[rows.length - 1] + 1;
+  const scale = (top + bottom) / (92 + 143);
+  if (scale < 0.9 || scale > 0.98 || Math.abs(bottom - top - 51 * scale) > 2) return 1;
+  return scale;
+}
+
+export async function readMasteryScreenshot(input: Buffer) {
+  const source = sharp(input, { limitInputPixels: 24_000_000 });
+  const { width, height } = (await source.metadata()).autoOrient;
+  if (width / height < 1.6 || width / height > 2.6) return null;
+  const normalize = (image: sharp.Sharp) => image.resize({ height: 720 }).removeAlpha()
+    .toColourspace("srgb").raw().toBuffer({ resolveWithObject: true });
+  let { data, info } = await normalize(source.clone().autoOrient());
+  let tab = activeTab(data, info.width);
+  if (!tab) return null;
+  const scale = contentScale(data, info.width, tab.center);
+  if (scale !== 1) {
+    const crop = { left: 0, top: 0, width, height: Math.round(height * scale) };
+    ({ data, info } = await normalize(source.autoOrient().extract(crop)));
+    const aligned = activeTab(data, info.width);
+    if (!aligned || aligned.tree !== tab.tree) return null;
+    tab = aligned;
+  }
+  const { tree, centerY, center } = tab;
   const green = Buffer.alloc(info.width * info.height);
   for (let i = 0; i < green.length; i++) green[i] = data[3 * i + 1];
   const ranks: Record<string, number> = {};
@@ -266,7 +300,10 @@ export async function readMasteryScreenshot(input: Buffer) {
   }
   // Ignore isolated incidental matches and leave every uncertain rank untouched.
   if (Object.keys(ranks).length < 2) return null;
-  const slot = readSlot(frame), isDefense = readDefense(frame);
+  const controls = readSlot(frame, scale === 1 ? 3 : 6);
+  const slot = controls?.slot;
+  const isDefense = readDefense(frame, expectedControlsY) ??
+    (controls && controls.controlsY !== expectedControlsY ? readDefense(frame, controls.controlsY) : undefined);
   const tabPoints = readTabPoints(frame, center);
   return {
     tree, ranks,
