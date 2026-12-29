@@ -20,7 +20,10 @@
 .controlActions{display:flex;align-items:center}
 .controls :is(button,select):focus-visible,.viewport:focus-visible{outline:2px solid #b8edff;outline-offset:2px}
 /* Controls float above the map; the viewport must stay flush with this surface. */
-.canvasWrap{position:relative;isolation:isolate;background-color:#071320;background-position:center;background-size:cover}
+.canvasWrap{position:relative;isolation:isolate;background-color:#071320}
+.terrain{position:absolute;inset:0;z-index:-2;pointer-events:none}
+.terrain img{display:block;width:100%;height:100%;object-fit:cover}
+.terrain::after{content:'';position:absolute;inset:0;background:linear-gradient(180deg,rgba(5,12,24,.76),rgba(4,10,20,.86))}
 .canvasWrap::before{content:'';position:absolute;inset:0;z-index:-1;pointer-events:none;background:radial-gradient(ellipse at 50% 18%,#0e8bb420,transparent 60%),radial-gradient(ellipse at 92% 90%,#493e7d19,transparent 40%),linear-gradient(0deg,#04101b8c,transparent 24%,transparent 70%,#071320bf);box-shadow:inset 0 0 95px #020914b3}
 .canvasWrap::after{content:'';position:absolute;inset:0;z-index:2;pointer-events:none;border:1px solid #a8d7ed06;background:linear-gradient(90deg,#0209143d,transparent 12%,transparent 88%,#0209143d)}
 .viewport{display:flex;position:relative;height:720px;overflow:auto;overflow-anchor:none;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#405c71 #08131e;cursor:grab;touch-action:none;user-select:none}
