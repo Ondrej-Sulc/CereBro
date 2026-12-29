@@ -85,8 +85,10 @@ export function RouteLayoutPanel({
 
     const handleSaveRouteSectionTitle = async (sectionId: string) => {
         const section = sections.find(s => s.id === sectionId);
-        const title = routeSectionTitles[sectionId]?.trim() || "Section";
-        if (!section || title === section.title) return;
+        const draft = routeSectionTitles[sectionId];
+        if (!section || draft === undefined || draft === section.title) return;
+        const title = draft.trim() || "Section";
+        if (title === section.title) return;
         try {
             await updateQuestRouteSection(questPlanId, sectionId, { title });
             router.refresh();
@@ -98,8 +100,10 @@ export function RouteLayoutPanel({
 
     const handleSaveRoutePathTitle = async (pathId: string) => {
         const path = sections.flatMap(s => s.paths).find(p => p.id === pathId);
-        const title = routePathTitles[pathId]?.trim() || "Path";
-        if (!path || title === path.title) return;
+        const draft = routePathTitles[pathId];
+        if (!path || draft === undefined || draft === path.title) return;
+        const title = draft.trim() || "Path";
+        if (title === path.title) return;
         try {
             await updateQuestRoutePath(questPlanId, pathId, { title });
             router.refresh();
