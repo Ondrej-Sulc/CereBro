@@ -47,14 +47,16 @@ const tabDigits = strokes.map(stroke => template(stroke, 1.13));
 const opening = template("11,-2 9,-1 8.5,1 8.5,12 9,13 11,14");
 const closing = template("-2,-2 0,-1 0.5,1 0.5,12 0,13 -2,14");
 
-type Frame = { rgb: Buffer; data: Buffer; width: number };
+type Frame = { rgb: Buffer; data: Buffer; width: number; originY: number };
 
 // Normalized correlation tolerates yellow, green, grey and red rank labels.
 function match(frame: Frame, x: number, y: number, mask: Float32Array, radius: number, horizontal = radius) {
   let score = 0, dx = 0, dy = 0;
   const left = Math.max(-horizontal, 2 - x);
+  const top = Math.max(-radius, 2 - y);
+  const bottom = Math.min(radius, frame.data.length / frame.width - 15 - y);
   const right = Math.min(horizontal, frame.width - 12 - x);
-  for (let j = -radius; j <= radius; j++) for (let i = left; i <= right; i++) {
+  for (let j = top; j <= bottom; j++) for (let i = left; i <= right; i++) {
     let sum = 0, squares = 0, dot = 0, k = 0;
     for (let row = y + j - 2; row <= y + j + 14; row++) {
       let index = row * frame.width + x + i - 2;
@@ -76,7 +78,7 @@ function match(frame: Frame, x: number, y: number, mask: Float32Array, radius: n
 function badgePosition(frame: Frame, node: Mastery, centerY: number) {
   // Builder grid spacing and the rank badge offset relative to each icon.
   const x = Math.round(frame.width / 2 + (node.x - 8) * 63.25 + 25);
-  const y = Math.round(360 + (node.y - centerY) * 46.5 + 24);
+  const y = Math.round(frame.originY + 360 + (node.y - centerY) * 46.5 + 24);
   return { x, y };
 }
 
@@ -97,6 +99,116 @@ function treeOffset(frame: Frame, nodes: readonly Mastery[], centerY: number) {
   const median = offsets[Math.floor(offsets.length / 2)];
   const aligned = offsets.filter(dx => Math.abs(dx - median) <= 6);
   return aligned.length > offsets.length / 2 ? median : 0;
+}
+
+// A tablet may give the tree its own scale and move it independently
+// of the tabs. Recover the transform from the fraction slashes themselves.
+function findSlashes(frame: Frame) {
+  const { data, width } = frame;
+  const hits: { x: number; y: number; score: number }[] = [];
+  // Bound work on noisy images with thousands of high-contrast edges.
+  let attempts = 0;
+  for (let y = Math.max(2, frame.originY + 150); y < data.length / width - 15; y++) {
+    for (let x = 2; x < width - 12; x++) {
+      // Three bright samples along a diagonal with a darker flank.
+      const i = y * width + x;
+      if (data[i + width + 7] < 38 || data[i + width + 7] < data[i + width + 4] + 24 ||
+        data[i + 6 * width + 4] < data[i + 6 * width + 1] + 24 ||
+        data[i + 11 * width + 1] < data[i + 11 * width + 4] + 24) continue;
+      if (++attempts > 12000) return;
+      const { score } = match(frame, x, y, fractionSlash, 0);
+      if (score < 0.57) continue;
+      const hit = { x: x + 5, y, score };
+      const near = hits.find(h => Math.abs(h.x - hit.x) < 7 && Math.abs(h.y - y) < 7);
+      if (!near) hits.push(hit);
+      else if (score > near.score) Object.assign(near, hit);
+      if (hits.length > 40) return;
+    }
+  }
+
+  return hits;
+}
+
+function locateGrid(frame: Frame, nodes: readonly Mastery[], centerY: number) {
+  const hits = findSlashes(frame);
+  if (!hits || hits.length < 4) return;
+  // Fit a uniform scale and translation. Only accept a unique consensus
+  // across multiple rows and columns. Two stray fractions cannot set a grid.
+  const points = nodes.map(node => ({ x: (node.x - 8) * 63.25, y: (node.y - centerY) * 46.5 }));
+  type Fit = { x: number; y: number; scale: number; count: number; error: number };
+  let best: Fit | undefined, ambiguous = false;
+  for (const a of hits) for (const b of hits) {
+    if (b.x - a.x < 160) continue;
+    for (const p of points) for (const q of points) {
+      if (q.x <= p.x) continue;
+      const scale = (b.x - a.x) / (q.x - p.x);
+      if (scale < 0.8 || scale > 1.2 || Math.abs(b.y - a.y - (q.y - p.y) * scale) > 6) continue;
+      const x = a.x - p.x * scale, y = a.y - p.y * scale;
+      if (Math.abs(x - frame.width / 2 - 25 * scale) > 90) continue;
+      let count = 0, error = 0, multiRow = false;
+      for (const point of points) {
+        const px = x + point.x * scale, py = y + point.y * scale;
+        const hit = hits.find(h => Math.abs(h.x - px) <= 6 && Math.abs(h.y - py) <= 6);
+        if (!hit) continue;
+        count++;
+        error += (hit.x - px) ** 2 + (hit.y - py) ** 2;
+        if (point.y !== p.y) multiRow = true;
+      }
+      if (count < 4 || !multiRow || count <= hits.length / 2) continue;
+      if (!best || count > best.count) {
+        best = { x, y, scale, count, error };
+        ambiguous = false;
+      } else if (count === best.count) {
+        if (Math.abs(best.x - x) > 15 || Math.abs(best.y - y) > 15 || Math.abs(best.scale - scale) > 0.04) {
+          ambiguous = true;
+        } else if (error < best.error) best = { x, y, scale, count, error };
+      }
+    }
+  }
+  if (!ambiguous) return best;
+}
+
+function makeFrame(rgb: Buffer, width: number, originY: number): Frame {
+  const data = Buffer.alloc(rgb.length / 3);
+  for (let i = 0; i < data.length; i++) data[i] = rgb[3 * i + 1];
+  return { rgb, data, width, originY };
+}
+
+async function readGrid(frame: Frame, nodes: readonly Mastery[], centerY: number, controlsY?: number) {
+  const decode = (grid: Frame, offset = treeOffset(grid, nodes, centerY)) => {
+    const ranks: Record<string, number> = {};
+    for (const node of nodes) {
+      const rank = readFraction(grid, node, centerY, offset);
+      if (rank != null) ranks[node.id] = rank;
+    }
+    return ranks;
+  };
+  const fit = locateGrid(frame, nodes, centerY);
+  if (fit) {
+    // Stay on the original sampling grid for subpixel differences.
+    const width = Math.abs(fit.scale - 1) < 0.01 ? frame.width : Math.round(frame.width / fit.scale);
+    const scale = width / frame.width;
+    const height = frame.data.length / frame.width;
+    if (width > 4096 || height * scale > 2048) return;
+    const originY = Math.round(fit.y * scale - 384);
+    const grid = width === frame.width ? { ...frame, originY } : makeFrame(
+      await sharp(frame.rgb, { raw: { width: frame.width, height, channels: 3 } }).resize(width).raw().toBuffer(),
+      width, originY,
+    );
+    const ranks = decode(grid, Math.round(fit.x * scale - width / 2 - 25));
+    if (Object.keys(ranks).length >= 4) return ranks;
+  }
+
+  // Trees with too few visible labels to fit a scale use the tab scale.
+  // Never combine ranks from different candidate alignments.
+  const ranks = decode(frame);
+  const gap = controlsY == null ? 0 : controlsY - frame.originY - 568;
+  if (Math.abs(gap) > 20) {
+    const centered = decode({ ...frame, originY: frame.originY + Math.round(gap / 2) });
+    if (Object.keys(centered).length === Object.keys(ranks).length) return;
+    if (Object.keys(centered).length > Object.keys(ranks).length) return centered;
+  }
+  return ranks;
 }
 
 function readFraction(frame: Frame, node: Mastery, centerY: number, offset: number) {
@@ -138,14 +250,11 @@ function readFraction(frame: Frame, node: Mastery, centerY: number, offset: numb
   if (best.score >= 0.56 && best.score - second.score > 0.045) return best.rank;
 }
 
-// At 720p the setup controls stay on this row even when the skill tree shifts.
-const expectedControlsY = 568;
-
 function selectedBlue(r: number, g: number, b: number) {
   return b > 115 && b > r + 65 && g > r + 32 && b > g + 15;
 }
 
-function readSlot(frame: Frame, tolerance: number) {
+function readSlot(frame: Frame, expectedControlsY: number, tolerance: number) {
   const search = Math.round(frame.width / 6);
   const first = match(frame, search - 5, expectedControlsY - 6, digits[1], tolerance, search - 16);
   if (first.score < 0.65) return;
@@ -173,9 +282,36 @@ function readSlot(frame: Frame, tolerance: number) {
   if (slot) return { slot, controlsY };
 }
 
+// The setup row can move down independently of the tabs on taller screens.
+// Look for the blue square first, then verify all three numbered buttons.
+// Limit expensive template matching even on noisy or unrelated images.
+function locateControls(frame: Frame, expectedY: number) {
+  const near = readSlot(frame, expectedY, 7);
+  if (near) return near;
+  const height = frame.data.length / frame.width;
+  const blue = (x: number, y: number) => {
+    const i = (y * frame.width + x) * 3;
+    return selectedBlue(frame.rgb[i], frame.rgb[i + 1], frame.rgb[i + 2]);
+  };
+  let attempts = 0;
+  for (let y = Math.max(26, expectedY - 100); y < height - 26; y += 3) {
+    for (let x = 20; x < frame.width / 3 + 132; x += 5) {
+      if (!blue(x, y - 15) || !blue(x, y + 15)) continue;
+      if (!blue(x - 15, y + 15) || !blue(x + 15, y + 15)) continue;
+      if (blue(x, y - 27) || blue(x, y + 27)) continue;
+      const row = readSlot(frame, y, 7);
+      if (row) return row;
+      if (++attempts >= 3) return;
+      y += 12;
+      break;
+    }
+  }
+}
+
 function readDefense(frame: Frame, controlsY: number) {
   // Find the 40px square next to the AW label. A dark background alone
   // cannot establish that the checkbox is present and unchecked.
+  if (controlsY < 24 || controlsY + 24 >= frame.data.length / frame.width) return;
   const at = (x: number, y: number) => frame.data[(controlsY + y) * frame.width + x];
   for (let x = Math.ceil(frame.width / 2); x < frame.width - 330; x++) {
     let border = 0;
@@ -211,18 +347,34 @@ function readDefense(frame: Frame, controlsY: number) {
 // The tab caption varies in length. Anchor on the closing parenthesis and
 // require a unique opening parenthesis one or two digit cells to its left.
 function readTabPoints(frame: Frame, center: number) {
-  const end = match(frame, center + 67, 113, closing, 2, 53);
+  const end = match(frame, center + 67, frame.originY + 113, closing, 2, 53);
   if (end.score < 0.8) return;
-  const right = center + 67 + end.dx, y = 113 + end.dy;
+  const right = center + 67 + end.dx, y = frame.originY + 113 + end.dy;
   const pitch = 13;
   const lengths = [1, 2].filter(n => match(frame, right - 16 - n * pitch, y, opening, 1, 2).score >= 0.6);
   if (lengths.length !== 1) return;
   let total = 0;
   for (let i = lengths[0]; i > 0; i--) {
     const x = right - 2 - i * pitch;
-    const [best, second] = tabDigits.map((mask, digit) => ({
-      digit, score: match(frame, x, y - 1, mask, 2).score,
+    const candidates = tabDigits.map((mask, digit) => ({
+      digit, ...match(frame, x, y - 1, mask, 2),
     })).sort((a, b) => b.score - a.score);
+    // Resampling can close the gap in a 6. Only disambiguate a close 6/8
+    // pair when the right edge is clearly open or clearly continuous.
+    const [a, b] = candidates;
+    if (b.score >= 0.68 && [6, 8].includes(a.digit) && [6, 8].includes(b.digit)) {
+      const six = a.digit === 6 ? a : b;
+      const edge = (row: number) => {
+        const i = (y - 1 + six.dy + row) * frame.width + x + six.dx + 8;
+        return Math.max(...frame.data.subarray(i, i + 4));
+      };
+      const upper = Math.min(edge(3), edge(4));
+      const lower = Math.max(edge(8), edge(9));
+      if (upper < lower * 0.72) candidates.splice(a.digit === 8 ? 0 : 1, 1);
+      else if (upper > lower * 0.88) candidates.splice(candidates.indexOf(six), 1);
+      else return;
+    }
+    const [best, second] = candidates;
     if (best.score < 0.68 || best.score - second.score < 0.045 || (i === 2 && !best.digit)) return;
     total = total * 10 + best.digit;
   }
@@ -235,75 +387,83 @@ const tabs = [
   { tree: "Proficiencies", centerY: 4 },
 ] as const;
 
-function activeTab(data: Buffer, width: number) {
-  // A single blue tab identifies the tree. Never guess based on rank totals.
-  const active = tabs.map((tab, i) => ({
-    ...tab, center: Math.round(width / 2) + (i - 1) * 269,
-  })).filter(({ center }) => {
-    let blue = 0;
-    for (let y = 100; y <= 136; y += 6) for (let x = center - 110; x <= center + 110; x += 10) {
-      const offset = (y * width + x) * 3;
-      const [r, g, b] = [data[offset], data[offset + 1], data[offset + 2]];
-      if (selectedBlue(r, g, b)) blue++;
+// A selected tab is a blue rectangle about five times as wide as it is
+// tall. Its top and bottom have solid runs even when the caption varies.
+// The tabs are centered as a group, one tab pitch apart.
+function locateTab(rgb: Buffer, width: number, height: number) {
+  type Band = { left: number; right: number; top: number; bottom: number; rows: number; index: number };
+  const bands: Band[] = [];
+  for (let y = 0; y < height / 2; y++) {
+    let start = 0;
+    for (let x = 0; x <= width; x++) {
+      const i = (y * width + x) * 3;
+      if (x < width && selectedBlue(rgb[i], rgb[i + 1], rgb[i + 2])) continue;
+      const left = start, span = x - left;
+      start = x + 1;
+      if (span < 72 || span * 3 > width) continue;
+      const position = ((left + x - width) / 2) / (span * 1.065);
+      const index = Math.round(position) + 1;
+      if (!tabs[index] || Math.abs(position - (index - 1)) > 0.13) continue;
+      const band = bands.find(b => b.index === index && y - b.top <= span * .24 &&
+        Math.abs(b.left - left) <= 4 && Math.abs(b.right - x) <= 4);
+      if (band) {
+        band.bottom = y + 1;
+        band.rows++;
+        if (span > band.right - band.left) { band.left = left; band.right = x; }
+      } else {
+        if (bands.length >= 100) return null;
+        bands.push({ left, right: x, top: y, bottom: y + 1, rows: 1, index });
+      }
     }
-    return blue >= 105;
-  });
-  return active.length === 1 ? active[0] : null;
-}
-
-// Some phones extend the background below the loadout bar. The game UI is
-// anchored to the top, with the selected tab spanning rows 92..142 at 720p.
-function contentScale(data: Buffer, width: number, center: number) {
-  const rows: number[] = [];
-  for (let y = 76; y <= 150; y++) {
-    let blue = 0;
-    for (let dx = -110; dx <= 110; dx += 5) {
-      const i = (width * y + center + dx) * 3;
-      if (selectedBlue(data[i], data[i + 1], data[i + 2])) blue++;
-    }
-    if (blue >= 30) rows.push(y);
   }
-  if (rows.length < 39) return 1;
-  const top = rows[0], bottom = rows[rows.length - 1] + 1;
-  const scale = (top + bottom) / (92 + 143);
-  if (scale < 0.9 || scale > 0.98 || Math.abs(bottom - top - 51 * scale) > 2) return 1;
-  return scale;
+  const found = bands.filter(b => {
+    const h = b.bottom - b.top, w = b.right - b.left;
+    return h >= w * .17 && h <= w * .23 && b.rows >= h * .38;
+  });
+  // A solid strip beside the text can itself resemble a smaller tab.
+  const distinct = found.filter(b => !found.some(other => other !== b &&
+    other.top <= b.top && other.bottom >= b.bottom && other.left <= b.left && other.right >= b.right));
+  return distinct.length === 1 ? distinct[0] : null;
 }
 
 export async function readMasteryScreenshot(input: Buffer) {
   const source = sharp(input, { limitInputPixels: 24_000_000 });
   const { width, height } = (await source.metadata()).autoOrient;
-  if (width / height < 1.6 || width / height > 2.6) return null;
-  const normalize = (image: sharp.Sharp) => image.resize({ height: 720 }).removeAlpha()
-    .toColourspace("srgb").raw().toBuffer({ resolveWithObject: true });
-  let { data, info } = await normalize(source.clone().autoOrient());
-  let tab = activeTab(data, info.width);
+  if (width <= height) return null;
+  // Measure on a bounded preview, then sample the original once at the
+  // scale of the glyph templates. Padding may be above or below the UI.
+  const preview = await source.clone().autoOrient()
+    .resize({ width: 2048, height: 1536, fit: "inside", withoutEnlargement: true })
+    .removeAlpha().toColourspace("srgb").raw().toBuffer({ resolveWithObject: true });
+  const tab = locateTab(preview.data, preview.info.width, preview.info.height);
   if (!tab) return null;
-  const scale = contentScale(data, info.width, tab.center);
-  if (scale !== 1) {
-    const crop = { left: 0, top: 0, width, height: Math.round(height * scale) };
-    ({ data, info } = await normalize(source.autoOrient().extract(crop)));
-    const aligned = activeTab(data, info.width);
-    if (!aligned || aligned.tree !== tab.tree) return null;
-    tab = aligned;
-  }
-  const { tree, centerY, center } = tab;
-  const green = Buffer.alloc(info.width * info.height);
-  for (let i = 0; i < green.length; i++) green[i] = data[3 * i + 1];
-  const ranks: Record<string, number> = {};
-  const frame = { rgb: data, data: green, width: info.width };
+  const { tree, centerY } = tabs[tab.index];
+  // Rounded tab edges can move by a pixel after compression. Prefer the
+  // exact full-height scale only when both the tab size and position agree.
+  const measured = 253 / (tab.right - tab.left);
+  const midY = (tab.top + tab.bottom) / 2;
+  const full = 720 / preview.info.height;
+  const fillsHeight = Math.abs(measured / full - 1) < .016 && Math.abs(midY * full - 117) <= 2;
+  const scale = fillsHeight ? full : measured;
+  const targetWidth = Math.round(preview.info.width * scale);
+  // Bound memory when a small blue element appears in a very large image.
+  if (targetWidth > 4096 || targetWidth * height / width > 2048) return null;
+  const { data, info } = await source.autoOrient().resize(fillsHeight ? { height: 720 } : { width: targetWidth })
+    .removeAlpha().toColourspace("srgb").raw().toBuffer({ resolveWithObject: true });
+  const center = Math.round((tab.left + tab.right) * scale / 2);
+  const originY = fillsHeight ? 0 : Math.round(midY * scale) - 117;
+  const frame = makeFrame(data, info.width, originY);
+  const expectedControlsY = originY + 568;
+  const controls = locateControls(frame, expectedControlsY);
   const nodes = MASTERIES.filter(node => node.tree === tree);
-  const offset = treeOffset(frame, nodes, centerY);
-  for (const node of nodes) {
-    const rank = readFraction(frame, node, centerY, offset);
-    if (rank != null) ranks[node.id] = rank;
-  }
-  // Ignore isolated incidental matches and leave every uncertain rank untouched.
-  if (Object.keys(ranks).length < 2) return null;
-  const controls = readSlot(frame, scale === 1 ? 3 : 6);
+  const ranks = await readGrid(frame, nodes, centerY, controls?.controlsY);
+  if (!ranks || Object.keys(ranks).length < 2) return null;
   const slot = controls?.slot;
-  const isDefense = readDefense(frame, expectedControlsY) ??
-    (controls && controls.controlsY !== expectedControlsY ? readDefense(frame, controls.controlsY) : undefined);
+  let isDefense: boolean | undefined;
+  for (const dy of [0, -1, 1, -2, 2]) {
+    isDefense = readDefense(frame, (controls?.controlsY ?? expectedControlsY) + dy);
+    if (isDefense != null) break;
+  }
   const tabPoints = readTabPoints(frame, center);
   return {
     tree, ranks,
