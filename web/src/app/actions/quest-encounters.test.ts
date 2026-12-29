@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const db = vi.hoisted(() => ({
+    $transaction: vi.fn(),
+    $executeRaw: vi.fn(),
+    questRouteSection: { findMany: vi.fn() },
     questEncounter: { findMany: vi.fn(), create: vi.fn() },
     champion: { findFirst: vi.fn() },
     nodeModifier: { findMany: vi.fn(), findFirst: vi.fn(), create: vi.fn() },
@@ -14,7 +17,69 @@ vi.mock("@/lib/admin-audit", () => ({}));
 vi.mock("@/lib/with-request-context", () => ({ withActionContext: (_: string, fn: unknown) => fn }));
 vi.mock("next/cache", () => cache);
 
-import { bulkImportNodeModifiersFromJson } from "./quest-encounters";
+import { bulkImportNodeModifiersFromJson, reorderQuestEncounters, reorderQuestEncountersByRoute } from "./quest-encounters";
+
+describe("quest encounter ordering", () => {
+    beforeEach(() => {
+        vi.resetAllMocks();
+        db.$transaction.mockImplementation(callback => callback(db));
+        db.$executeRaw.mockResolvedValue(2);
+    });
+
+    it("gives both order paths 20 seconds at repeatable read", async () => {
+        const ids = ["b", "a"];
+        db.questEncounter.findMany.mockResolvedValueOnce(ids.map(id => ({ id, questPlanId: "quest" })))
+            .mockResolvedValue([]);
+        db.questRouteSection.findMany.mockResolvedValue([{
+            id: "section", paths: [{ id: "path", encounters: ids.map(id => ({ id })) }],
+        }]);
+
+        await reorderQuestEncounters("quest", ids);
+        await reorderQuestEncountersByRoute("quest");
+
+        const options = { isolationLevel: "RepeatableRead", timeout: 20_000 };
+        expect(db.$transaction.mock.calls.map(call => call[1])).toEqual([options, options]);
+    });
+
+    it("reserves distinct free positions for a partial reorder and binds both updates to the plan", async () => {
+        db.questEncounter.findMany
+            .mockResolvedValueOnce(["a", "b"].map(id => ({ id, questPlanId: "quest" })))
+            .mockResolvedValueOnce([3, 5, 1002, 2147483647].map(sequence => ({ sequence })));
+
+        const ids = ["b", "a"];
+        await expect(reorderQuestEncounters("quest", ids)).resolves.toEqual({ success: true });
+        expect(db.$executeRaw.mock.calls.map(call => call.slice(1))).toEqual([
+            [ids, [4, 6], "quest"],
+            [ids, "quest"],
+        ]);
+        expect(cache.revalidateTag).toHaveBeenCalledWith("quest-plan-detail", "default");
+    });
+
+    it.each([1, 2])("rejects a short write in phase %i before cache invalidation", async phase => {
+        db.questRouteSection.findMany.mockResolvedValue([{
+            id: "section", paths: [{ id: "path", encounters: [{ id: "a", sequence: 2 }] }],
+        }]);
+        db.questEncounter.findMany.mockResolvedValueOnce([{ id: "b", sequence: 1 }]).mockResolvedValueOnce([]);
+        if (phase === 2) db.$executeRaw.mockResolvedValueOnce(2);
+        db.$executeRaw.mockResolvedValueOnce(1);
+
+        await expect(reorderQuestEncountersByRoute("quest")).rejects.toThrow("not found");
+        expect(db.$executeRaw).toHaveBeenCalledTimes(phase);
+        expect(db.$executeRaw.mock.calls[0][1]).toEqual(["a", "b"]);
+        expect(cache.revalidatePath).not.toHaveBeenCalled();
+        expect(cache.revalidateTag).not.toHaveBeenCalled();
+    });
+
+    it("rejects malformed, duplicate, missing and foreign IDs before writing", async () => {
+        db.questEncounter.findMany.mockResolvedValue([{ id: "a", questPlanId: "other" }]);
+        await expect(reorderQuestEncounters("quest", [null as unknown as string])).rejects.toThrow("not found");
+        await expect(reorderQuestEncounters("quest", ["a", "a"])).rejects.toThrow("not found");
+        await expect(reorderQuestEncounters("quest", ["a", "missing"])).rejects.toThrow("not found");
+        await expect(reorderQuestEncounters("quest", ["a"])).rejects.toThrow("do not belong");
+        expect(db.$executeRaw).not.toHaveBeenCalled();
+        expect(cache.revalidatePath).not.toHaveBeenCalled();
+    });
+});
 
 const entry = (titles: string[], champion = "Alpha") => ({
     champion, nodes: titles.map(title => ({ title, description: " effect " })),
