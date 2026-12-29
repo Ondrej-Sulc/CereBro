@@ -17,13 +17,20 @@ vi.mock("@/lib/admin-audit", () => ({}));
 vi.mock("@/lib/with-request-context", () => ({ withActionContext: (_: string, fn: unknown) => fn }));
 vi.mock("next/cache", () => cache);
 
-import { bulkImportNodeModifiersFromJson, reorderQuestEncounters, reorderQuestEncountersByRoute } from "./quest-encounters";
+import { bulkImportNodeModifiersFromJson, reorderQuestEncounters, reorderQuestEncountersByRoute, sortQuestEncountersByRoute } from "./quest-encounters";
 
 describe("quest encounter ordering", () => {
     beforeEach(() => {
         vi.resetAllMocks();
         db.$transaction.mockImplementation(callback => callback(db));
         db.$executeRaw.mockResolvedValue(2);
+    });
+
+    it("checks admin permission before a direct route sort", async () => {
+        requireBotAdmin.mockRejectedValueOnce(new Error("Forbidden"));
+        await expect(sortQuestEncountersByRoute("quest")).rejects.toThrow("Forbidden");
+        expect(requireBotAdmin).toHaveBeenCalledWith("MANAGE_QUESTS");
+        expect(db.$transaction).not.toHaveBeenCalled();
     });
 
     it("gives both order paths 20 seconds at repeatable read", async () => {

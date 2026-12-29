@@ -481,6 +481,7 @@ export const reorderQuestEncounters = withActionContext('reorderQuestEncounters'
 });
 
 export async function sortQuestEncountersByRoute(questPlanId: string) {
+    await requireBotAdmin("MANAGE_QUESTS");
     if (typeof questPlanId !== "string") throw new Error("Invalid quest plan ID.");
 
     return prisma.$transaction(async tx => {
@@ -525,8 +526,6 @@ export async function sortQuestEncountersByRoute(questPlanId: string) {
 }
 
 export const reorderQuestEncountersByRoute = withActionContext('reorderQuestEncountersByRoute', async (questPlanId: string) => {
-    await requireBotAdmin("MANAGE_QUESTS");
-
     const count = await sortQuestEncountersByRoute(questPlanId);
 
     revalidatePath(`/admin/quests/${questPlanId}`);
