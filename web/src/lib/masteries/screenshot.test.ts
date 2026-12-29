@@ -24,8 +24,8 @@ function label(x: number, y: number, rank: number, cap: number) {
   </g>`;
 }
 
-function screenshot(tabs: number[], labels: string) {
-  const svg = `<svg width="1600" height="720" xmlns="http://www.w3.org/2000/svg">
+function screenshot(tabs: number[], labels: string, width = 1600, height = 720) {
+  const svg = `<svg width="${width}" height="${height}" xmlns="http://www.w3.org/2000/svg">
     <rect width="100%" height="100%" fill="#101321"/>
     ${tabs.map(x => `<rect x="${x - 125}" y="92" width="250" height="51" fill="#2879ad"/>`).join("")}
     ${labels}
@@ -78,6 +78,46 @@ describe("mastery screenshot recognition", () => {
     expect(await readMasteryScreenshot(image)).toMatchObject({
       tree, ranks: { [first]: 1 }, tabPoints: 2, slot: 1, isDefense: true,
     });
+  });
+
+  it.each([
+    [2048, 1536], [2160, 1440], [1920, 1200], [2560, 1080],
+  ])("recognizes the same UI centered on a %i x %i canvas", async (width, height) => {
+    const png = await screenshot([531], ranks + tabLabel(559, "4") + setupRow([2], 56) + defenseBox())
+      .resize({ width, height, fit: "contain", background: "#20162e" }).png().toBuffer();
+    expect(await readMasteryScreenshot(png)).toEqual({
+      tree: "Offense", ranks: { strength: 1, pierce: 3 }, tabPoints: 4, slot: 2, isDefense: false,
+    });
+  });
+
+  it.each([0, 90])("finds the controls below a tree shifted down %i px on a 4:3 display", async shift => {
+    const image = await screenshot([600], tabLabel(628, "16") +
+      label(119, 414 + shift, 8, 9) + label(245, 414 + shift, 6, 9) + label(372, 506 + shift, 2, 4) +
+      `<g transform="translate(0 180)">${setupRow([3], 56)}</g>` +
+      `<g transform="translate(-400 180)">${defenseBox()}</g>`, 1200, 900)
+      .resize(2048).png().toBuffer();
+    expect(await readMasteryScreenshot(image)).toEqual({
+      tree: "Defense", ranks: { vitality: 8, "greater-vitality": 6, "block-proficiency": 2 },
+      tabPoints: 16, slot: 3, isDefense: false,
+    });
+  });
+
+  it.each([0.89, 1.11])("measures a tree at %f times the tab scale, without setup buttons", async scale => {
+    const labels = label(319, 414, 1, 9) + label(445, 414, 1, 9) + label(572, 506, 4, 4) +
+      label(698, 506, 1, 4) + label(572, 320, 3, 3) + label(698, 320, 3, 3);
+    const image = await screenshot([800], tabLabel(828, "13") +
+      `<g transform="translate(760 515) scale(${scale}) translate(-800 -360)">${labels}</g>`, 1600, 1200)
+      .png().toBuffer();
+    expect(await readMasteryScreenshot(image)).toEqual({
+      tree: "Defense", tabPoints: 13, ranks: {
+        vitality: 1, "greater-vitality": 1, "block-proficiency": 4, "perfect-block": 1, salve: 3, recovery: 3,
+      },
+    });
+  });
+
+  it("rejects competing active tabs even with extra vertical room", async () => {
+    const image = await screenshot([531, 800], ranks).extend({ bottom: 480 }).png().toBuffer();
+    expect(await readMasteryScreenshot(image)).toBeNull();
   });
 
   it.each([0, 7, 8, 16, 21, 22, 32, 45, 59])("reads the displayed %i independently of rank sums", async points => {
