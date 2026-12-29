@@ -6,6 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { projectSavedQuestPlanRosterMap } from "@/lib/saved-quest-plan-projection";
 import { withActionContext } from "@/lib/with-request-context";
 import { QuestPlanStatus } from "@prisma/client";
+import { BASE_QUEST_SCOPE_KEY } from "@/lib/quest-objectives";
 
 /**
  * Fetch a player's quest plan for read-only viewing. No auth required.
@@ -223,9 +224,14 @@ export const getPlayerQuestPlansForProfile = withActionContext('getPlayerQuestPl
  * Get or create the PlayerQuestPlan ID for the current user on a specific quest.
  * Used by the "Share" button to generate a shareable URL.
  */
-export const getShareablePlanId = withActionContext('getShareablePlanId', async (questPlanId: string) => {
+export const getShareablePlanId = withActionContext('getShareablePlanId', async (
+    questPlanId: string, scope: { playerId: string; scopeKey: string },
+) => {
     const actingUser = await getUserPlayerWithAlliance();
     if (!actingUser) throw new Error("Unauthorized");
+    if (scope?.scopeKey !== BASE_QUEST_SCOPE_KEY || scope.playerId !== actingUser.id) {
+        throw new Error("Open the base plan for your active profile before sharing.");
+    }
 
     const questPlan = await prisma.questPlan.findUnique({
         where: { id: questPlanId },
@@ -241,13 +247,13 @@ export const getShareablePlanId = withActionContext('getShareablePlanId', async 
             playerId_questPlanId_scopeKey: {
                 playerId: actingUser.id,
                 questPlanId: questPlanId,
-                scopeKey: "base"
+                scopeKey: BASE_QUEST_SCOPE_KEY
             }
         },
         create: {
             playerId: actingUser.id,
             questPlanId: questPlanId,
-            scopeKey: "base"
+            scopeKey: BASE_QUEST_SCOPE_KEY
         },
         update: {},
         select: { id: true }

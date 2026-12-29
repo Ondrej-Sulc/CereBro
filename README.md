@@ -63,6 +63,8 @@ After that release, the [parallel overview and ratings pass](docs/ux/champions/p
 The [reader refinement](docs/ux/champions/reader-refinement/notes.md) consolidates scoped search feedback and removes compounded group spacing without changing paragraph dimensions.
 The [three-iteration follow-up](docs/ux/champions/multi-pass/notes.md) improves recorded-hit summaries, narrow attack headers and build-editor alignment, with a baseline and review for each candidate.
 
+For a new database, set `DATABASE_URL` to an empty PostgreSQL database with the public schema and run `pnpm db:bootstrap` before starting the services. This decodes the historical UTF-16 initial migration, records its original checksum and applies the remaining migrations. Use the normal migration command for existing installations.
+
 Before deploying code that reads synergies, apply the database migrations with `pnpm exec prisma migrate deploy` and generate the client with `pnpm prisma:generate`. Refresh the champion catalog first so its game IDs and obtainable rarities are current.
 
 For an agent-led promotion of the complete reviewed local champion data, use

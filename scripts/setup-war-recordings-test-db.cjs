@@ -1,6 +1,5 @@
 // Bootstrap only a disposable local database, preserving deployed migration checksums.
-const fs = require('node:fs');
-const { spawnSync } = require('node:child_process');
+const { bootstrap } = require('./bootstrap-database.cjs');
 const postgres = require('postgres');
 
 async function main() {
@@ -22,26 +21,8 @@ async function main() {
       await admin.end();
     }
   }
-  const env = { ...process.env, DATABASE_URL: databaseUrl };
-  const runPrisma = (...args) => {
-    const result = spawnSync(process.execPath, [require.resolve('prisma/build/index.js'), ...args], { env, stdio: 'inherit' });
-    if (result.status !== 0) throw new Error(`Prisma ${args[0]} failed`);
-  };
-  const sql = postgres(databaseUrl, { max: 1 });
-  try {
-    const [table] = await sql`SELECT to_regclass('public."WarFight"') as existing`;
-    if (!table.existing) {
-      // 0_init is historically UTF-16. Prisma's SQL runner needs decoded text
-      // when creating a brand-new database; leave the original file unchanged.
-      const bytes = fs.readFileSync('prisma/migrations/0_init/migration.sql');
-      const encoding = bytes[0] === 0xff && bytes[1] === 0xfe ? 'utf16le' : 'utf8';
-      await sql.begin(tx => tx.unsafe(bytes.toString(encoding).replace(/^\uFEFF/, '')));
-      runPrisma('migrate', 'resolve', '--applied', '0_init');
-    }
-  } finally {
-    await sql.end();
-  }
-  runPrisma('migrate', 'deploy');
+  await bootstrap(databaseUrl);
+
 }
 
 main().catch(error => { console.error(error.message); process.exitCode = 1; });

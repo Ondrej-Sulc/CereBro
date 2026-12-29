@@ -1,5 +1,6 @@
 /** Public lookup display model. Exact region matches remain separate from fixed placements. */
 import { findChampionEncounters, findQuest, loadQuestMap } from "./index";
+import { questEncounterIsBoss } from "../../domain/game-quests/boss-display";
 import { permanentData } from "./permanent";
 import { loadQuestSpawnRegions } from "./spawn-regions";
 import { opponentQuest, projectFixedOpponentMatch, type QuestOpponentMatch } from "../../domain/game-quests/opponent-lookup";
@@ -16,9 +17,10 @@ function fixedBuild(quest:QuestSummary,occurrence:EncounterOccurrence,map:QuestM
   if(candidates.length!==1)return undefined;
   const encounter=candidates[0];
   if(encounter.gameId!==occurrence.gameId||encounter.rarity!==occurrence.rarity||encounter.final!==occurrence.final
-    ||encounter.coordinate[0]!==occurrence.coordinate[0]||encounter.coordinate[1]!==occurrence.coordinate[1]
-    ||![encounter.rank,encounter.level].every(value=>Number.isSafeInteger(value)&&value>0))return undefined;
-  return {rank:encounter.rank,level:encounter.level};
+    ||encounter.coordinate[0]!==occurrence.coordinate[0]||encounter.coordinate[1]!==occurrence.coordinate[1])return undefined;
+  const boss = questEncounterIsBoss(map, encounter);
+  if (![encounter.rank, encounter.level].every(value => Number.isSafeInteger(value) && value > 0)) return {boss};
+  return {boss, rank:encounter.rank, level:encounter.level};
 }
 
 export async function loadQuestOpponentMatches(gameId: string): Promise<QuestOpponentMatch[]> {

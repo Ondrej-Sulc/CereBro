@@ -446,6 +446,7 @@ export default async function QuestTimelinePage({
 
             <QuestTimelineClient
                 key={scopeKey}
+                shareScope={{ playerId: activePlayer.id, scopeKey }}
                 quest={quest}
                 activeObjective={activeObjective}
                 objectiveSlug={activeObjective?.slug ?? null}

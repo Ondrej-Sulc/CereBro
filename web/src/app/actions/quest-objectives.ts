@@ -190,50 +190,37 @@ export const upsertQuestObjective = withActionContext('upsertQuestObjective', as
     });
 
     const objective = await prisma.$transaction(async (tx) => {
-        const saved = await tx.questObjective.upsert({
-            where: input.id
-                ? { id: input.id }
-                : { questPlanId_slug: { questPlanId: input.questPlanId, slug } },
-            create: {
-                questPlanId: input.questPlanId,
-                slug,
-                title: input.title.trim(),
-                shortTitle: input.shortTitle?.trim() || null,
-                description: input.description?.trim() || null,
-                imageUrl: input.imageUrl?.trim() || null,
-                imageFit: input.imageFit || "cover",
-                imagePosition: input.imagePosition || "center",
-                order: input.order,
-                isVisible: input.isVisible ?? true,
-                teamLimitOverride: input.teamLimitOverride ?? null,
-                minStarLevel: input.minStarLevel ?? null,
-                maxStarLevel: input.maxStarLevel ?? null,
-                requiredClasses: input.requiredClasses ?? [],
-                requiredTagMode: input.requiredTagMode ?? QuestObjectiveTagMode.ALL,
-                endpointEncounterId: input.endpointEncounterId || null,
-                defaultShowContinuation: Boolean(input.defaultShowContinuation),
-                requiredTags: input.requiredTagIds ? { connect: input.requiredTagIds.map(id => ({ id })) } : undefined,
-            },
-            update: {
-                slug,
-                title: input.title.trim(),
-                shortTitle: input.shortTitle?.trim() || null,
-                description: input.description?.trim() || null,
-                imageUrl: input.imageUrl?.trim() || null,
-                imageFit: input.imageFit || "cover",
-                imagePosition: input.imagePosition || "center",
-                order: input.order,
-                isVisible: input.isVisible ?? true,
-                teamLimitOverride: input.teamLimitOverride ?? null,
-                minStarLevel: input.minStarLevel ?? null,
-                maxStarLevel: input.maxStarLevel ?? null,
-                requiredClasses: input.requiredClasses ?? [],
-                requiredTagMode: input.requiredTagMode ?? QuestObjectiveTagMode.ALL,
-                endpointEncounterId: input.endpointEncounterId || null,
-                defaultShowContinuation: Boolean(input.defaultShowContinuation),
-                requiredTags: { set: (input.requiredTagIds ?? []).map(id => ({ id })) },
-            },
-        });
+        const fields = {
+            slug,
+            title: input.title.trim(),
+            shortTitle: input.shortTitle?.trim() || null,
+            description: input.description?.trim() || null,
+            imageUrl: input.imageUrl?.trim() || null,
+            imageFit: input.imageFit || "cover",
+            imagePosition: input.imagePosition || "center",
+            order: input.order,
+            isVisible: input.isVisible ?? true,
+            teamLimitOverride: input.teamLimitOverride ?? null,
+            minStarLevel: input.minStarLevel ?? null,
+            maxStarLevel: input.maxStarLevel ?? null,
+            requiredClasses: input.requiredClasses ?? [],
+            requiredTagMode: input.requiredTagMode ?? QuestObjectiveTagMode.ALL,
+            endpointEncounterId: input.endpointEncounterId || null,
+            defaultShowContinuation: Boolean(input.defaultShowContinuation),
+        };
+        const tags = (input.requiredTagIds ?? []).map(id => ({ id }));
+        const update = { ...fields, requiredTags: { set: tags } };
+        // An edit must still belong to this quest. Never recreate a stale ID.
+        const saved = input.id
+            ? await tx.questObjective.update({
+                where: { id: input.id, questPlanId: input.questPlanId },
+                data: update,
+            })
+            : await tx.questObjective.upsert({
+                where: { questPlanId_slug: { questPlanId: input.questPlanId, slug } },
+                create: { ...fields, questPlanId: input.questPlanId, requiredTags: { connect: tags } },
+                update,
+            });
 
         if (input.routeChoices !== undefined) {
             await tx.questObjectiveRouteChoice.deleteMany({ where: { questObjectiveId: saved.id } });

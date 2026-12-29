@@ -30,7 +30,7 @@ type SelectedTeamPanelProps = {
     activeRevivesTotal: number;
     allRevivesTotal: number;
     onToggleExpanded: () => void;
-    onShare: () => void;
+    onShare?: () => void;
     onRemoveTeamMember: (rosterId: string, championId: number, championName: string) => void;
     onSelectSynergy: (championId: number) => void;
     scrollToEncounter: (encounterId: string) => void;
@@ -377,7 +377,7 @@ export function SelectedTeamPanel({
                             </div>
 
                             <div className="flex items-center gap-2">
-                                {!readOnly && quest.status === "VISIBLE" && (
+                                {!readOnly && onShare && (
                                     <button
                                         onClick={(event) => {
                                             event.stopPropagation();

@@ -173,6 +173,18 @@ function semanticHash(effects: Array<ExistingEffectLink | EffectCandidate | Save
   return artifactHash(values.sort((a, b) => canonicalSort(a).localeCompare(canonicalSort(b))));
 }
 const canonicalSort = (value: unknown) => artifactHash(value);
+// Enrichment approvals do not authorize deleting separately reviewed material.
+// The caller holds FOR UPDATE on the parent links, blocking new dependent rows.
+async function removeUnreviewedLinks(tx: Prisma.TransactionClient, championId: number, ids: number[]) {
+  if (!ids.length) return;
+  const removed = await tx.championAbilityLink.deleteMany({
+    where: { championId, id: { in: ids }, overviewSummary: null, resistances: { none: {} } },
+  });
+  if (removed.count !== ids.length) {
+    throw new Error('Enrichment would remove a reviewed overview or resistance. Refusing the entire champion change.');
+  }
+}
+
 async function ensureBackup(db: PrismaClient) {
   const backupFile = filePath('backup.json'), backupManifestFile = filePath('backup-manifest.json');
   if (fs.existsSync(backupFile)) {
@@ -184,9 +196,11 @@ async function ensureBackup(db: PrismaClient) {
     abilities: await tx.ability.findMany({ orderBy: { id: 'asc' } }),
     links: await tx.championAbilityLink.findMany({ orderBy: { id: 'asc' } }),
     synergies: await tx.championAbilitySynergy.findMany({ orderBy: { id: 'asc' } }),
+    overviews: await tx.championAbilityOverview.findMany({ orderBy: { championAbilityLinkId: 'asc' } }),
+    resistances: await tx.championAbilityResistance.findMany({ orderBy: [{ championAbilityLinkId: 'asc' }, { effectId: 'asc' }] }),
   }), { isolationLevel: 'RepeatableRead', timeout: 120000 });
   writeNew(backupFile, backup);
-  writeNew(backupManifestFile, { hash: artifactHash(backup), databaseIdentity: databaseConnectionIdentity(process.env.DATABASE_URL!), identityVersion: 2 });
+  writeNew(backupManifestFile, { hash: artifactHash(read(backupFile)), databaseIdentity: databaseConnectionIdentity(process.env.DATABASE_URL!), identityVersion: 2 });
 }
 async function createEffect(db: Prisma.TransactionClient, championId: number, effect: EffectCandidate) {
   let ability = await db.ability.findFirst({ where: { name: { equals: effect.name, mode: 'insensitive' } } });
@@ -260,7 +274,8 @@ async function apply(db: PrismaClient) {
       const createdAbilityIds: number[] = [];
       const createdAbilitySnapshots: CreatedAbilitySnapshot[] = [];
       // Remove changed identities first, so valid swaps/splits cannot hit transient unique-index collisions.
-      await tx.championAbilityLink.deleteMany({ where: { id: { in: validated.draft.dispositions.filter(d => d.action !== 'preserve').map(d => d.linkId) } } });
+      await removeUnreviewedLinks(tx, input.id,
+        validated.draft.dispositions.filter(d => d.action !== 'preserve').map(d => d.linkId));
       for (const disposition of validated.draft.dispositions) {
         if (disposition.action === 'update') {
           const original = before.find(link => link.id === disposition.linkId)!;
@@ -320,11 +335,18 @@ async function restore(db: PrismaClient) {
       // Idempotent recovery if a previous restore committed before its receipt was written.
       if (artifactHash(current) === receipt.beforeHash) return;
       if (artifactHash(current) !== receipt.afterHash) throw new Error(`Champion ${receipt.championId} changed after application; restore refused.`);
-      await tx.championAbilityLink.deleteMany({ where: { championId: receipt.championId } });
+      const unchanged = new Set(current.filter(link => receipt.before.some(original =>
+        original.id === link.id && artifactHash(original) === artifactHash(link))).map(link => link.id));
+      await removeUnreviewedLinks(tx, receipt.championId,
+        current.filter(link => !unchanged.has(link.id)).map(link => link.id));
       for (const original of receipt.before) {
+        if (unchanged.has(original.id)) continue;
         const { ability: _, synergyChampions, ...data } = original;
         await tx.championAbilityLink.create({ data });
         if (synergyChampions.length) await tx.championAbilitySynergy.createMany({ data: synergyChampions });
+      }
+      if (artifactHash(await savedLinks(tx, receipt.championId)) !== receipt.beforeHash) {
+        throw new Error('Restored links do not match the original receipt.');
       }
     }, { isolationLevel: 'ReadCommitted', maxWait: 15000, timeout: 120000 });
     writeNew(restoredFile, { restoredAt: new Date().toISOString(), restoredHash: receipt.beforeHash, championId: receipt.championId });

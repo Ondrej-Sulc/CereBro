@@ -4,6 +4,24 @@ import * as questData from "../../data/game-quests";
 import { loadQuestOpponentMatches } from "../../data/game-quests/opponent-lookup";
 import { opponentResults, projectFixedOpponentMatch, type QuestOpponentMatch } from "../../domain/game-quests/opponent-lookup";
 
+it("lists every marked boss in 9.3.2 even though the finish tile is empty", async () => {
+  const map = (await loadQuestMap("a09_ch03_q02"))!;
+  const bosses = map.encounters.filter(e => ["37,7", "37,13", "37,19"].includes(e.coordinate.join(",")));
+  expect(bosses).toHaveLength(3);
+  const occurrences = bosses.map(boss => findChampionEncounters(boss.gameId).filter(e => e.questId === map.questId));
+  const index = vi.spyOn(questData, "findChampionEncounters");
+  try {
+    for (const [i, boss] of bosses.entries()) {
+      index.mockReturnValueOnce(occurrences[i]);
+      expect(boss.final).toBe(false);
+      const matches = await loadQuestOpponentMatches(boss.gameId);
+      const result = opponentResults(matches, {bossOnly: true});
+      expect(result.groups.some(group => group.quest.id === map.questId &&
+        group.matches.some(m => m.key.endsWith(":" + boss.id)))).toBe(true);
+    }
+  } finally { index.mockRestore(); }
+});
+
 it("finds all five exact Absorbing Man placements and links directly to their selected encounters", async () => {
   const rows=await loadQuestOpponentMatches("absorbingman");
   expect(rows).toHaveLength(5);

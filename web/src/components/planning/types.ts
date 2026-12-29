@@ -23,6 +23,7 @@ export interface FilterMetadata {
 }
 
 export interface QuestTimelineProps {
+    shareScope?: { playerId: string; scopeKey: string };
     quest: QuestWithRelations;
     activeObjective?: QuestWithRelations["objectives"][number] | null;
     objectiveSlug?: string | null;

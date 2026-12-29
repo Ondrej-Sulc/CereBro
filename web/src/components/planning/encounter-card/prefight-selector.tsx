@@ -11,7 +11,7 @@ import { getChampionImageUrlOrPlaceholder } from "@/lib/championHelper";
 import { cn } from "@/lib/utils";
 import type { ChampionClass } from "@prisma/client";
 import type { EncounterWithRelations, QuestWithRelations, RosterWithChampion } from "../types";
-import { isChampionValidForEncounterOrQuest } from "../utils";
+import { isChampionValidForEncounterOrQuest, questEncounterSelectionConflictReason, unlimitedSwapsSelectionConflictReason } from "../utils";
 
 type PrefightRosterState = {
     roster: RosterWithChampion[];
@@ -34,12 +34,16 @@ export function PrefightSelector({
 }) {
     const { roster, filteredGlobalRoster, handleSelectPrefight } = rosterState;
     const counterRosterId = selections[encounter.id];
-    const counterChampionId = counterRosterId ? roster.find(r => r.id === counterRosterId)?.championId : null;
+    const counter = roster.find(r => r.id === counterRosterId);
+    const unlimited = quest.teamLimit === null;
     const selectedPrefightRosterId = prefightSelections[encounter.id] || null;
     const selectedPrefightRosterItem = selectedPrefightRosterId ? roster.find(r => r.id === selectedPrefightRosterId) : null;
     const [open, setOpen] = useState(false);
 
-    let encounterRoster = filteredGlobalRoster
+    const [query, setQuery] = useState("");
+    // Global search filters must not hide the only legal Unlimited Swaps pick.
+    const candidates = unlimited ? (counter ? [counter] : []) : filteredGlobalRoster;
+    let encounterRoster = candidates
         .filter(r => !r.isUnowned && isChampionValidForEncounterOrQuest(r, quest, encounter))
         .filter((r, index, self) => self.findIndex(item => item.id === r.id) === index)
         .sort((a, b) => {
@@ -50,7 +54,7 @@ export function PrefightSelector({
             return a.champion.name.localeCompare(b.champion.name);
         });
 
-    if (encounterRoster.length > 30) {
+    if (!query.trim() && encounterRoster.length > 30) {
         encounterRoster = encounterRoster.slice(0, 30);
     }
 
@@ -67,7 +71,7 @@ export function PrefightSelector({
                 </div>
             </div>
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-                <Popover open={open} onOpenChange={setOpen}>
+                <Popover open={open} onOpenChange={next => { setOpen(next); setQuery(""); }}>
                     <PopoverTrigger asChild>
                         <Button
                             type="button"
@@ -110,30 +114,7 @@ export function PrefightSelector({
                                     )}
                                 </div>
                             </div>
-                            <div className="ml-2 flex shrink-0 items-center gap-1">
-                                {selectedPrefightRosterId && (
-                                    <span
-                                        role="button"
-                                        tabIndex={0}
-                                        className="rounded-full p-1 text-slate-500 hover:bg-slate-800 hover:text-slate-200"
-                                        onClick={(event) => {
-                                            event.stopPropagation();
-                                            handleSelectPrefight(encounter.id, selectedPrefightRosterId);
-                                        }}
-                                        onKeyDown={(event) => {
-                                            if (event.key === "Enter" || event.key === " ") {
-                                                event.preventDefault();
-                                                event.stopPropagation();
-                                                handleSelectPrefight(encounter.id, selectedPrefightRosterId);
-                                            }
-                                        }}
-                                        aria-label="Clear prefight champion"
-                                    >
-                                        <X className="h-3.5 w-3.5" />
-                                    </span>
-                                )}
-                                <ChevronsUpDown className="h-4 w-4 text-slate-500" />
-                            </div>
+                            <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 text-slate-500" />
                         </Button>
                     </PopoverTrigger>
                     <PopoverContent
@@ -144,9 +125,9 @@ export function PrefightSelector({
                         onTouchMove={(event) => event.stopPropagation()}
                     >
                         <Command>
-                            <CommandInput placeholder="Search prefight champion..." />
+                            <CommandInput onValueChange={setQuery} placeholder="Search prefight champion..." />
                             <CommandList className="max-h-80">
-                                <CommandEmpty>No champion found.</CommandEmpty>
+                                <CommandEmpty>{unlimited && !counter ? "Select a counter first." : "No champion found."}</CommandEmpty>
                                 <CommandGroup>
                                     {selectedPrefightRosterId && (
                                         <CommandItem
@@ -165,13 +146,23 @@ export function PrefightSelector({
                                     )}
                                     {encounterRoster.map((rosterEntry) => {
                                         const isSelected = selectedPrefightRosterId === rosterEntry.id;
-                                        const isCounter = counterChampionId === rosterEntry.championId;
+                                        const isCounter = counter?.championId === rosterEntry.championId;
+                                        const conflict = unlimited
+                                            ? unlimitedSwapsSelectionConflictReason({
+                                                encounters: [{ questEncounterId: encounter.id, selectedChampionId: counter?.championId, selectedChampionStars: counter?.stars }],
+                                                replacement: { field: "prefightChampionId", questEncounterId: encounter.id, championId: rosterEntry.championId, championStars: rosterEntry.stars },
+                                            })
+                                            : questEncounterSelectionConflictReason({
+                                                field: "prefightChampionId",
+                                                candidateChampionId: rosterEntry.championId,
+                                                selectedChampionId: counter?.championId,
+                                            });
                                         const colors = getChampionClassColors(rosterEntry.champion.class as ChampionClass);
                                         return (
                                             <CommandItem
                                                 key={`prefight-option-${rosterEntry.id}`}
                                                 value={`${rosterEntry.champion.name} ${rosterEntry.champion.shortName || ""} ${rosterEntry.stars} star rank ${rosterEntry.rank}`}
-                                                disabled={isCounter}
+                                                disabled={Boolean(conflict)}
                                                 onSelect={() => {
                                                     handleSelectPrefight(encounter.id, rosterEntry.id);
                                                     setOpen(false);
@@ -179,7 +170,7 @@ export function PrefightSelector({
                                                 className={cn(
                                                     "flex cursor-pointer items-center gap-2 py-2 aria-selected:bg-slate-900",
                                                     isSelected && "bg-slate-900/80",
-                                                    isCounter && "cursor-not-allowed opacity-45"
+                                                    conflict && "cursor-not-allowed opacity-45"
                                                 )}
                                             >
                                                 <div className={cn("relative h-8 w-8 shrink-0 overflow-hidden rounded-full border-2 bg-slate-800", colors.border)}>
@@ -208,6 +199,18 @@ export function PrefightSelector({
                         </Command>
                     </PopoverContent>
                 </Popover>
+                {selectedPrefightRosterId && (
+                    <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="shrink-0 text-slate-500 hover:bg-slate-800 hover:text-slate-200"
+                        onClick={() => handleSelectPrefight(encounter.id, selectedPrefightRosterId)}
+                        aria-label="Clear prefight champion"
+                    >
+                        <X className="h-3.5 w-3.5" />
+                    </Button>
+                )}
             </div>
         </div>
     );

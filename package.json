@@ -37,6 +37,7 @@
     "start": "node dist/index.js",
     "dev": "tsx watch src/index.ts",
     "prisma:generate": "prisma generate --schema=prisma/schema.prisma",
+    "db:bootstrap": "node scripts/bootstrap-database.cjs",
     "prisma:migrate": "prisma migrate dev",
     "prisma:seed": "tsx prisma/seed.ts",
     "import:mcoc-game-stats": "tsx src/scripts/import-mcoc-game-stats.ts",

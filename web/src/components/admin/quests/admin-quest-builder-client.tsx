@@ -4,7 +4,7 @@ import { NodeModifierIcon } from "@/components/nodes/NodeModifierIcon";
 import { AdminHeader } from "@/app/admin/components/admin-header"
 
 
-import { useState, useEffect, useMemo, useRef, type ChangeEvent, type ReactNode } from "react";
+import { useState, useEffect, useLayoutEffect, useMemo, useRef, type ChangeEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { useToast } from "@/hooks/use-toast";
 import { QuestCategory, Tag, ChampionClass, QuestPlanStatus, EncounterDifficulty } from "@prisma/client";
@@ -190,10 +190,6 @@ function QuestSettingsPanel({ children }: { children: ReactNode }) {
     );
 }
 
-function areNumberArraysEqual(a: number[], b: number[]) {
-    return a.length === b.length && a.every((value, index) => value === b[index]);
-}
-
 function championMatchesRequiredTagIds(champion: Champion, requiredTagIds: number[], mode: "ALL" | "ANY" = "ALL") {
     if (requiredTagIds.length === 0) return true;
     const championTagIds = new Set((champion.tags || []).map(tag => tag.id));
@@ -216,12 +212,19 @@ export default function AdminQuestBuilderClient({ initialQuest, categories, tags
     const { toast } = useToast();
 
     const [editingEncounterId, setEditingEncounterId] = useState<string | null>(null);
-    const hasPendingEditorChangesRef = useRef(false);
+    const pendingSaveRef = useRef<(() => Promise<void>) | null>(null);
+    const savingRef = useRef<Promise<boolean> | null>(null);
+    const navigationRef = useRef(0);
+    const formatRequestRef = useRef(0);
     const [localEncounters, setLocalEncounters] = useState<EncounterWithRelations[]>(initialQuest.encounters);
 
+    const lastServerEncounters = useRef(initialQuest.encounters);
     useEffect(() => {
+        if (lastServerEncounters.current === initialQuest.encounters) return;
+        lastServerEncounters.current = initialQuest.encounters;
+        const pending = pendingSaveRef.current;
         setLocalEncounters(prev => {
-            if (!editingEncounterId || !hasPendingEditorChangesRef.current) {
+            if (!editingEncounterId || !pending) {
                 return initialQuest.encounters;
             }
 
@@ -236,17 +239,12 @@ export default function AdminQuestBuilderClient({ initialQuest, categories, tags
         });
     }, [initialQuest.encounters, editingEncounterId]);
 
-    const defaultSequence = String((localEncounters.length > 0
+    const defaultSequence = (localEncounters.length > 0
         ? Math.max(...localEncounters.map(e => e.sequence))
-        : 0) + 1);
+        : 0) + 1;
 
-    const [sequence, setSequence] = useState<string>(defaultSequence);
-
-    useEffect(() => {
-        if (!editingEncounterId) {
-            setSequence(defaultSequence);
-        }
-    }, [editingEncounterId, defaultSequence]);
+    const currentEditingEncounter = localEncounters.find(encounter => encounter.id === editingEncounterId);
+    const effectiveSequence = editingEncounterId ? currentEditingEncounter?.sequence : defaultSequence;
 
     const [defenderId, setDefenderId] = useState<string>("");
     const [tips, setTips] = useState<string>("");
@@ -254,7 +252,7 @@ export default function AdminQuestBuilderClient({ initialQuest, categories, tags
     const [videos, setVideos] = useState<EncounterVideoFormValue[]>([]);
     const [recommendedTags, setRecommendedTags] = useState<string[]>([]);
     const [encounterRequiredTagIds, setEncounterRequiredTagIds] = useState<number[]>([]);
-    const [recommendedChampionIds, setRecommendedChampionIds] = useState<number[]>([]);
+    const [recommendationDraft, setRecommendedChampionIds] = useState<number[] | null>(null);
     const [nodeModifierIds, setNodeModifierIds] = useState<string[]>([]);
     const [highlightedNodeModifierIds, setHighlightedNodeModifierIds] = useState<string[]>([]);
     const [difficulty, setDifficulty] = useState<EncounterDifficulty>("NORMAL");
@@ -341,6 +339,10 @@ export default function AdminQuestBuilderClient({ initialQuest, categories, tags
         () => visibleObjectives.find(objective => objective.id === adminScopeObjectiveId) || null,
         [visibleObjectives, adminScopeObjectiveId]
     );
+
+    const recommendedChampionIds = recommendationDraft ?? (currentEditingEncounter
+        ? getEffectiveEncounterRecommendedChampions(currentEditingEncounter, activeAdminObjective?.id).map(c => c.id)
+        : []);
 
     const bulkVideoActiveObjective = useMemo(
         () => visibleObjectives.find(objective => objective.id === bulkVideoScopeObjectiveId) || null,
@@ -474,7 +476,7 @@ export default function AdminQuestBuilderClient({ initialQuest, categories, tags
             return match ? match.id : null;
         });
 
-        const startSeq = parseInt(defaultSequence, 10);
+        const startSeq = defaultSequence;
         if (Number.isNaN(startSeq)) {
             toast({ title: "Error", description: "Could not determine the next sequence number. Add or refresh encounters first.", variant: "destructive" });
             return;
@@ -534,7 +536,6 @@ export default function AdminQuestBuilderClient({ initialQuest, categories, tags
         handleAddOrUpdateEncounterRef.current = handleAddOrUpdateEncounter;
         handleSaveSettingsRef.current = handleSaveSettings;
         cancelEditingRef.current = cancelEditing;
-        saveEncounterChangesRef.current = saveEncounterChanges;
     });
 
     // Keyboard Shortcuts
@@ -543,7 +544,7 @@ export default function AdminQuestBuilderClient({ initialQuest, categories, tags
             // Save shortcut (Cmd/Ctrl + S)
             if ((e.metaKey || e.ctrlKey) && e.key === 's') {
                 e.preventDefault();
-                if (editingEncounterId) {
+                if (editingEncounterId && new URLSearchParams(window.location.search).get("tab") !== "settings") {
                     handleAddOrUpdateEncounterRef.current();
                 } else {
                     handleSaveSettingsRef.current();
@@ -569,39 +570,6 @@ export default function AdminQuestBuilderClient({ initialQuest, categories, tags
         return () => window.removeEventListener('keydown', handleKeyDown);
     }, [editingEncounterId]);
 
-    // Autosave — fires 1.5s after any encounter field changes while in edit mode
-    useEffect(() => {
-        // When the encounter being edited changes, reset the ref and cancel pending saves
-        if (encIdForAutoSaveRef.current !== editingEncounterId) {
-            encIdForAutoSaveRef.current = editingEncounterId;
-            if (autoSaveTimerRef.current) clearTimeout(autoSaveTimerRef.current);
-            setSaveStatus('idle');
-            return;
-        }
-        if (!editingEncounterId) return;
-
-        // A field changed while editing the same encounter — schedule autosave
-        if (autoSaveTimerRef.current) clearTimeout(autoSaveTimerRef.current);
-        editorRevisionRef.current += 1;
-        hasPendingEditorChangesRef.current = true;
-        if (effectiveSequence) {
-            updateLocalEncounterFromEditor();
-        }
-        setSaveStatus('unsaved');
-        autoSaveTimerRef.current = setTimeout(() => {
-            autoSaveTimerRef.current = null;
-            saveEncounterChangesRef.current?.();
-        }, 1500);
-
-        return () => {
-            if (autoSaveTimerRef.current) {
-                clearTimeout(autoSaveTimerRef.current);
-                autoSaveTimerRef.current = null;
-            }
-        };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [editingEncounterId, defenderId, tips, videoUrl, videos, recommendedTags, encounterRequiredTagIds, recommendedChampionIds, nodeModifierIds, highlightedNodeModifierIds, sequence, difficulty, routePathId]);
-
     // Bulk Paste states
     const [bulkChampionText, setBulkChampionText] = useState("");
     const [bulkNodeText, setBulkNodeText] = useState("");
@@ -612,7 +580,7 @@ export default function AdminQuestBuilderClient({ initialQuest, categories, tags
         let matchedCount = 0;
 
         lines.forEach(line => {
-            const match = champions.find(c =>
+            const match = recommendedChampionOptions.find(c =>
                 c.name.toLowerCase() === line ||
                 (c.shortName && c.shortName.toLowerCase() === line)
             );
@@ -746,8 +714,6 @@ export default function AdminQuestBuilderClient({ initialQuest, categories, tags
         }
     };
 
-    const effectiveSequence = sequence;
-
     // Settings State
     const [title, setTitle] = useState(initialQuest.title);
     const [status, setStatus] = useState<QuestPlanStatus>(initialQuest.status);
@@ -788,6 +754,7 @@ export default function AdminQuestBuilderClient({ initialQuest, categories, tags
         const objectiveRequiredTagMode = activeAdminObjective?.requiredTagMode === "ANY" ? "ANY" : "ALL";
 
         return champions.filter(champion =>
+            champion.isPlayable &&
             championMatchesRequiredTagIds(champion, requiredTags) &&
             championMatchesRequiredTagIds(champion, encounterRequiredTagIds) &&
             championMatchesRequiredTagIds(champion, objectiveRequiredTagIds, objectiveRequiredTagMode)
@@ -797,9 +764,8 @@ export default function AdminQuestBuilderClient({ initialQuest, categories, tags
     // Autosave state & refs for the encounter editor
     const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'unsaved'>('idle');
     const autoSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-    const encIdForAutoSaveRef = useRef<string | null>(null);
-    const saveEncounterChangesRef = useRef<() => Promise<void>>(async () => {});
-    const editorRevisionRef = useRef(0);
+    const editorKey = JSON.stringify([editingEncounterId, adminScopeObjectiveId]);
+    const editorKeyRef = useRef(editorKey);
 
     const AVAILABLE_CLASSES: ChampionClass[] = ["SCIENCE", "SKILL", "MUTANT", "COSMIC", "TECH", "MYSTIC"];
 
@@ -823,7 +789,8 @@ export default function AdminQuestBuilderClient({ initialQuest, categories, tags
                 creatorIds
             });
             try {
-                await updateFeaturedPlayers(initialQuest.id, featuredPlayers.map(p => p.id));
+                const result = await updateFeaturedPlayers(initialQuest.id, featuredPlayers.map(p => p.id));
+                if (!result.success) throw new Error(result.error || "Failed to update featured players");
                 toast({ title: "Success", description: "Settings saved successfully!" });
             } catch (error: unknown) {
                 console.error(error);
@@ -867,7 +834,8 @@ export default function AdminQuestBuilderClient({ initialQuest, categories, tags
     };
 
     const handleMoveEncounter = async (encounterId: string, direction: 'up' | 'down') => {
-        const encounters = [...localEncounters].sort((a, b) => a.sequence - b.sequence);
+        if (!await flushAutoSave()) return;
+        const encounters = sortedPathEncounters;
         const currentIndex = encounters.findIndex(e => e.id === encounterId);
         const targetIndex = direction === 'up' ? currentIndex - 1 : currentIndex + 1;
         if (currentIndex === -1 || targetIndex < 0 || targetIndex >= encounters.length) return;
@@ -916,13 +884,13 @@ export default function AdminQuestBuilderClient({ initialQuest, categories, tags
         }
     };
 
-    const updateLocalEncounterFromEditor = (difficultyOverride?: EncounterDifficulty) => {
-        if (!editingEncounterId) return;
+    const updateLocalEncounterFromEditor = () => {
+        if (!editingEncounterId || effectiveSequence == null) return;
 
         const defender = defenderId
             ? champions.find(champion => champion.id === parseInt(defenderId))
             : null;
-        const selectedRecommendedChampions = champions.filter(champion => recommendedChampionIds.includes(champion.id)) as unknown as EncounterWithRelations["recommendedChampions"];
+        const selectedRecommendedChampions = recommendedChampionIds.map(id => champions.find(champion => champion.id === id)).filter(Boolean) as unknown as EncounterWithRelations["recommendedChampions"];
         const selectedNodes = nodeModifierIds
             .map(nodeId => nodeModifiers.find(modifier => modifier.id === nodeId))
             .filter((modifier): modifier is NodeModifier => Boolean(modifier));
@@ -933,8 +901,8 @@ export default function AdminQuestBuilderClient({ initialQuest, categories, tags
 
             return {
                 ...encounter,
-                sequence: parseInt(effectiveSequence),
-                difficulty: difficultyOverride ?? difficulty,
+                sequence: effectiveSequence,
+                difficulty,
                 defenderId: defender?.id ?? null,
                 defender: (defender ?? null) as EncounterWithRelations["defender"],
                 tips: tips || null,
@@ -942,7 +910,7 @@ export default function AdminQuestBuilderClient({ initialQuest, categories, tags
                 routePathId: routePathId || null,
                 recommendedTags,
                 recommendedChampions: activeAdminObjective ? encounter.recommendedChampions : selectedRecommendedChampions,
-                objectiveRecommendationSets: activeAdminObjective ? [
+                objectiveRecommendationSets: activeAdminObjective && recommendationDraft !== null ? [
                     ...(encounter.objectiveRecommendationSets || []).filter(set => set.questObjectiveId !== activeAdminObjective.id),
                     {
                         id: `local-objective-recommendations-${activeAdminObjective.id}-${encounter.id}`,
@@ -985,72 +953,107 @@ export default function AdminQuestBuilderClient({ initialQuest, categories, tags
         }));
     };
 
-    // Saves the currently-editing encounter without canceling edit mode (used by autosave + manual save)
-    const saveEncounterChanges = async (difficultyOverride?: EncounterDifficulty) => {
-        if (!editingEncounterId || !effectiveSequence) return;
-        const saveRevision = editorRevisionRef.current;
-        setSaveStatus('saving');
-        try {
-            await updateQuestEncounter({
-                id: editingEncounterId,
+    const saveEncounterChanges = async () => {
+        if (!editingEncounterId || effectiveSequence == null) throw new Error("Encounter no longer available.");
+        await updateQuestEncounter({
+            id: editingEncounterId,
+            questPlanId: initialQuest.id,
+            sequence: effectiveSequence,
+            difficulty,
+            defenderId: defenderId ? parseInt(defenderId) : null,
+            videoUrl: videoUrl || null,
+            videos: videos.map(v => ({ videoUrl: v.videoUrl, playerId: v.playerId })),
+            tips: tips || null,
+            routePathId: routePathId || null,
+            recommendedTagNames: recommendedTags,
+            recommendedChampionIds: activeAdminObjective ? undefined : recommendedChampionIds,
+            requiredTagIds: encounterRequiredTagIds,
+            nodeLinks: nodeModifierIds.map(nodeModifierId => ({
+                nodeModifierId,
+                isHighlighted: highlightedNodeModifierIds.includes(nodeModifierId)
+            }))
+        });
+        if (activeAdminObjective && recommendationDraft !== null) {
+            await saveQuestObjectiveEncounterRecommendations({
                 questPlanId: initialQuest.id,
-                sequence: parseInt(effectiveSequence),
-                difficulty: difficultyOverride ?? difficulty,
-                defenderId: defenderId ? parseInt(defenderId) : null,
-                videoUrl: videoUrl || null,
-                videos: videos.map(v => ({ videoUrl: v.videoUrl, playerId: v.playerId })),
-                tips: tips || null,
-                routePathId: routePathId || null,
-                recommendedTagNames: recommendedTags,
-                recommendedChampionIds: activeAdminObjective ? undefined : recommendedChampionIds,
-                requiredTagIds: encounterRequiredTagIds,
-                nodeLinks: nodeModifierIds.map(nodeModifierId => ({
-                    nodeModifierId,
-                    isHighlighted: highlightedNodeModifierIds.includes(nodeModifierId)
-                }))
+                questObjectiveId: activeAdminObjective.id,
+                questEncounterId: editingEncounterId,
+                championIds: recommendedChampionIds,
             });
-            if (activeAdminObjective) {
-                await saveQuestObjectiveEncounterRecommendations({
-                    questPlanId: initialQuest.id,
-                    questObjectiveId: activeAdminObjective.id,
-                    questEncounterId: editingEncounterId,
-                    championIds: recommendedChampionIds,
-                });
-            }
-            if (saveRevision === editorRevisionRef.current) {
-                updateLocalEncounterFromEditor(difficultyOverride);
-                hasPendingEditorChangesRef.current = false;
-                setSaveStatus('saved');
-                setTimeout(() => setSaveStatus(s => s === 'saved' ? 'idle' : s), 2500);
-            } else if (!autoSaveTimerRef.current) {
-                autoSaveTimerRef.current = setTimeout(() => {
-                    autoSaveTimerRef.current = null;
-                    saveEncounterChangesRef.current?.();
-                }, 0);
-            }
-        } catch (error: unknown) {
-            console.error(error);
-            setSaveStatus('idle');
-            const msg = error instanceof Error ? error.message : typeof error === "string" ? error : "Failed to save encounter";
-            toast({ title: "Error", description: msg, variant: "destructive" });
         }
     };
 
+    // A single writer drains edits made during an earlier request before navigation can continue.
+    const flushAutoSave = (): Promise<boolean> => {
+        if (savingRef.current) return savingRef.current;
+        if (!pendingSaveRef.current) return Promise.resolve(true);
+
+        const drain = async () => {
+            try {
+                while (pendingSaveRef.current) {
+                    const save = pendingSaveRef.current;
+                    if (autoSaveTimerRef.current) clearTimeout(autoSaveTimerRef.current);
+                    autoSaveTimerRef.current = null;
+                    setSaveStatus("saving");
+                    await save();
+                    if (pendingSaveRef.current === save) pendingSaveRef.current = null;
+                }
+                setSaveStatus("saved");
+                return true;
+            } catch (error) {
+                setSaveStatus("unsaved");
+                toast({ title: "Error", description: getErrorMessage(error, "Failed to save encounter"), variant: "destructive" });
+                return false;
+            } finally {
+                savingRef.current = null;
+            }
+        };
+        savingRef.current = drain();
+        return savingRef.current;
+    };
+
+    useLayoutEffect(() => {
+        if (editorKeyRef.current !== editorKey) {
+            editorKeyRef.current = editorKey;
+            setSaveStatus("idle");
+            return;
+        }
+        if (!editingEncounterId) return;
+
+        pendingSaveRef.current = saveEncounterChanges;
+        updateLocalEncounterFromEditor();
+        setSaveStatus("unsaved");
+        autoSaveTimerRef.current = setTimeout(flushAutoSave, 1500);
+        return () => {
+            if (autoSaveTimerRef.current) clearTimeout(autoSaveTimerRef.current);
+            autoSaveTimerRef.current = null;
+        };
+        // Only actual form fields should schedule writes, never server refreshes.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [editorKey, editingEncounterId, defenderId, tips, videoUrl, videos, recommendedTags, encounterRequiredTagIds, recommendationDraft, nodeModifierIds, highlightedNodeModifierIds, difficulty, routePathId]);
+
+    useEffect(() => {
+        if (saveStatus !== "saved") return;
+        const timer = setTimeout(() => setSaveStatus("idle"), 2500);
+        return () => clearTimeout(timer);
+    }, [saveStatus]);
+
+    useLayoutEffect(() => {
+        formatRequestRef.current++;
+        setIsFormattingTips(false);
+    }, [editorKey, tips]);
+
     const handleAddOrUpdateEncounter = async () => {
-        if (!effectiveSequence) return;
+        if (effectiveSequence == null) return;
 
         if (editingEncounterId) {
-            // Flush any pending debounce and save immediately
-            if (autoSaveTimerRef.current) {
-                clearTimeout(autoSaveTimerRef.current);
-                autoSaveTimerRef.current = null;
-            }
-            await saveEncounterChanges();
+            await flushAutoSave();
         } else {
             try {
+                const navigation = navigationRef.current;
                 const result = await createQuestEncounter({
                     questPlanId: initialQuest.id,
-                    sequence: parseInt(effectiveSequence),
+                    sequence: effectiveSequence,
                     difficulty,
                     defenderId: defenderId ? parseInt(defenderId) : undefined,
                     videoUrl: videoUrl || undefined,
@@ -1073,7 +1076,7 @@ export default function AdminQuestBuilderClient({ initialQuest, categories, tags
                         championIds: recommendedChampionIds,
                     });
                 }
-                cancelEditing();
+                if (navigation === navigationRef.current) resetEditor();
                 router.refresh();
             } catch (error: unknown) {
                 console.error(error);
@@ -1087,26 +1090,22 @@ export default function AdminQuestBuilderClient({ initialQuest, categories, tags
         encounter: EncounterWithRelations,
         options?: { scrollTimeline?: boolean }
     ) => {
-        hasPendingEditorChangesRef.current = false;
+        const navigation = navigationRef.current;
         setEditingEncounterId(encounter.id);
-        setSequence(String(encounter.sequence));
         setDefenderId(encounter.defenderId ? String(encounter.defenderId) : "");
         setTips(encounter.tips || "");
         setVideoUrl(encounter.videoUrl || "");
         setVideos(getEncounterVideos(encounter));
         setRecommendedTags(encounter.recommendedTags);
         setEncounterRequiredTagIds(encounter.requiredTags?.map(t => t.id) || []);
-        setRecommendedChampionIds(
-            activeAdminObjective
-                ? getEffectiveEncounterRecommendedChampions(encounter, activeAdminObjective.id).map(champion => champion.id)
-                : encounter.recommendedChampions?.map(c => c.id) || []
-        );
+        setRecommendedChampionIds(null);
         setNodeModifierIds(encounter.nodes?.map(n => n.nodeModifierId) || []);
         setHighlightedNodeModifierIds(encounter.nodes?.filter(n => n.isHighlighted).map(n => n.nodeModifierId) || []);
         setDifficulty(encounter.difficulty as EncounterDifficulty || "NORMAL");
         setRoutePathId(encounter.routePathId || "");
 
         setTimeout(() => {
+            if (navigation !== navigationRef.current) return;
             const el = document.getElementById("encounter-editor");
             if (el) {
                 const yOffset = -80;
@@ -1121,79 +1120,46 @@ export default function AdminQuestBuilderClient({ initialQuest, categories, tags
         }, 100);
     };
 
-    // Flush pending debounced autosave before navigating away from the current encounter
-    const flushAutoSave = async () => {
-        if (autoSaveTimerRef.current) {
-            clearTimeout(autoSaveTimerRef.current);
-            autoSaveTimerRef.current = null;
-        }
-        if (editingEncounterId && saveStatus === 'unsaved') {
-            await saveEncounterChangesRef.current?.();
-        }
+    const navigateEditor = async (target: EncounterWithRelations | null, scrollTimeline = false) => {
+        const navigation = ++navigationRef.current;
+        if (target?.id === editingEncounterId) return;
+        if (!await flushAutoSave() || navigation !== navigationRef.current) return;
+        if (target) startEditingEncounter(target, { scrollTimeline });
+        else resetEditor();
     };
 
-    const goToPreviousPathEncounter = async () => {
+    const goToPathEncounter = (step: -1 | 1) => {
         if (pathNavDisabled) return;
-        await flushAutoSave();
-        if (editingEncounterIndex === -1) {
-            startEditingEncounter(displayedPathEncounters[displayedPathEncounters.length - 1], { scrollTimeline: true });
-            return;
-        }
-        if (editingEncounterIndex === 0) {
-            cancelEditing();
-            return;
-        }
-        startEditingEncounter(displayedPathEncounters[editingEncounterIndex - 1], { scrollTimeline: true });
+        const index = editingEncounterIndex === -1
+            ? step === 1 ? 0 : displayedPathEncounters.length - 1
+            : editingEncounterIndex + step;
+        return navigateEditor(displayedPathEncounters[index] ?? null, true);
     };
 
-    const goToNextPathEncounter = async () => {
-        if (pathNavDisabled) return;
-        await flushAutoSave();
-        if (editingEncounterIndex === -1) {
-            startEditingEncounter(displayedPathEncounters[0], { scrollTimeline: true });
-            return;
-        }
-        if (editingEncounterIndex === displayedPathEncounters.length - 1) {
-            cancelEditing();
-            return;
-        }
-        startEditingEncounter(displayedPathEncounters[editingEncounterIndex + 1], { scrollTimeline: true });
-    };
+    const cancelEditing = () => navigateEditor(null);
 
-    const cancelEditing = () => {
-        hasPendingEditorChangesRef.current = false;
+    const resetEditor = () => {
         setEditingEncounterId(null);
-        setSequence(defaultSequence);
         setDefenderId("");
         setTips("");
         setVideoUrl("");
         setVideos([]);
         setRecommendedTags([]);
         setEncounterRequiredTagIds([]);
-        setRecommendedChampionIds([]);
+        setRecommendedChampionIds(null);
         setNodeModifierIds([]);
         setHighlightedNodeModifierIds([]);
         setDifficulty("NORMAL");
         setRoutePathId("");
     };
 
-    useEffect(() => {
-        if (!editingEncounterId) return;
-        const encounter = localEncounters.find(item => item.id === editingEncounterId);
-        if (!encounter) return;
-        const nextRecommendedChampionIds = activeAdminObjective
-            ? getEffectiveEncounterRecommendedChampions(encounter, activeAdminObjective.id).map(champion => champion.id)
-            : encounter.recommendedChampions?.map(c => c.id) || [];
-
-        setRecommendedChampionIds(prev =>
-            areNumberArraysEqual(prev, nextRecommendedChampionIds) ? prev : nextRecommendedChampionIds
-        );
-    }, [activeAdminObjective, editingEncounterId, localEncounters]);
-
     const handleDeleteEncounter = async (encounterId: string) => {
         if (!confirm("Remove this encounter?")) return;
+        const navigation = ++navigationRef.current;
+        if (!await flushAutoSave() || navigation !== navigationRef.current) return;
         try {
             await deleteQuestEncounter(initialQuest.id, encounterId);
+            if (editingEncounterId === encounterId && navigation === navigationRef.current) resetEditor();
             router.refresh();
         } catch (error) {
             console.error(error);
@@ -1203,19 +1169,22 @@ export default function AdminQuestBuilderClient({ initialQuest, categories, tags
 
     const handleFormatTips = async () => {
         if (!tips || tips.trim() === "") return;
+        const request = ++formatRequestRef.current;
         setIsFormattingTips(true);
         try {
             const result = await autoFormatTipsAction(tips);
+            if (request !== formatRequestRef.current) return;
             if (result.success && result.formattedTips) {
                 setTips(result.formattedTips);
             } else {
                 toast({ title: "Error", description: result.error || "Failed to format tips.", variant: "destructive" });
             }
         } catch (error: unknown) {
+            if (request !== formatRequestRef.current) return;
             console.error(error);
             toast({ title: "Error", description: "An error occurred while formatting tips.", variant: "destructive" });
         } finally {
-            setIsFormattingTips(false);
+            if (request === formatRequestRef.current) setIsFormattingTips(false);
         }
     };
 
@@ -1234,9 +1203,6 @@ export default function AdminQuestBuilderClient({ initialQuest, categories, tags
         }
     };
 
-    const currentEditingEncounter = editingEncounterId
-        ? localEncounters.find(encounter => encounter.id === editingEncounterId) || null
-        : null;
     const currentObjectiveRecommendationSet = currentEditingEncounter && activeAdminObjective
         ? getObjectiveRecommendationSet(currentEditingEncounter, activeAdminObjective.id)
         : null;
@@ -1250,6 +1216,8 @@ export default function AdminQuestBuilderClient({ initialQuest, categories, tags
 
     const handleUseBaseObjectiveRecommendations = async () => {
         if (!activeAdminObjective || !editingEncounterId) return;
+        const navigation = ++navigationRef.current;
+        if (!await flushAutoSave() || navigation !== navigationRef.current) return;
         setIsSavingObjectiveRecommendations(true);
         try {
             await deleteQuestObjectiveEncounterRecommendationOverride({
@@ -1266,8 +1234,7 @@ export default function AdminQuestBuilderClient({ initialQuest, categories, tags
                     }
                     : encounter
             )));
-            const baseEncounter = localEncounters.find(encounter => encounter.id === editingEncounterId);
-            setRecommendedChampionIds(baseEncounter?.recommendedChampions.map(champion => champion.id) || []);
+            if (navigation === navigationRef.current && !pendingSaveRef.current) setRecommendedChampionIds(null);
             toast({ title: "Objective override removed", description: "This fight now uses base recommendations." });
             router.refresh();
         } catch (error: unknown) {
@@ -1627,7 +1594,7 @@ export default function AdminQuestBuilderClient({ initialQuest, categories, tags
                             </div>
                             <div className="h-px bg-slate-800/60" />
                             <div className="space-y-3">
-                                <Label className="text-slate-300">Required Tags <span className="text-slate-500 font-normal">(any of the following)</span></Label>
+                                <Label className="text-slate-300">Required Tags <span className="text-slate-500 font-normal">(all of the following)</span></Label>
                                 <MultiTagCombobox
                                     tags={tags}
                                     values={requiredTags.map(id => tags.find(t => t.id === id)?.name || "").filter(Boolean)}
@@ -2126,7 +2093,7 @@ export default function AdminQuestBuilderClient({ initialQuest, categories, tags
                                         size="icon"
                                         className="h-8 w-8 text-slate-400 hover:text-white hover:bg-slate-800 disabled:opacity-30"
                                         disabled={pathNavDisabled}
-                                        onClick={goToPreviousPathEncounter}
+                                        onClick={() => goToPathEncounter(-1)}
                                         title={
                                             pathNavDisabled ? "No encounters on this path"
                                                 : editingEncounterIndex === -1 ? "Edit last encounter"
@@ -2150,7 +2117,7 @@ export default function AdminQuestBuilderClient({ initialQuest, categories, tags
                                         size="icon"
                                         className="h-8 w-8 text-slate-400 hover:text-white hover:bg-slate-800 disabled:opacity-30"
                                         disabled={pathNavDisabled}
-                                        onClick={goToNextPathEncounter}
+                                        onClick={() => goToPathEncounter(1)}
                                         title={
                                             pathNavDisabled ? "No encounters on this path"
                                                 : editingEncounterIndex === -1 ? "Edit first encounter"
@@ -2218,13 +2185,7 @@ export default function AdminQuestBuilderClient({ initialQuest, categories, tags
                                             <button
                                                 key={d}
                                                 type="button"
-                                                onClick={() => {
-                                                    setDifficulty(d);
-                                                    if (editingEncounterId) {
-                                                        if (autoSaveTimerRef.current) clearTimeout(autoSaveTimerRef.current);
-                                                        saveEncounterChanges(d);
-                                                    }
-                                                }}
+                                                onClick={() => setDifficulty(d)}
                                                 className={cn(
                                                     "flex-1 rounded-md border py-1.5 text-xs font-semibold uppercase tracking-wide transition-colors",
                                                     difficulty === d
@@ -2562,7 +2523,7 @@ export default function AdminQuestBuilderClient({ initialQuest, categories, tags
                                             onClick={handleAddOrUpdateEncounter}
                                             size="sm"
                                             className="bg-amber-600 hover:bg-amber-500 text-white shadow-md shadow-amber-900/30 font-semibold"
-                                            disabled={saveStatus === 'saving' || !effectiveSequence}
+                                            disabled={saveStatus === 'saving' || effectiveSequence == null}
                                         >
                                             <Save className="mr-1.5 h-3.5 w-3.5" /> Save Now
                                         </Button>
@@ -2574,7 +2535,7 @@ export default function AdminQuestBuilderClient({ initialQuest, categories, tags
                                     <Button
                                         onClick={handleAddOrUpdateEncounter}
                                         className="flex-1 font-semibold text-white shadow-md transition-all bg-sky-600 hover:bg-sky-500 shadow-sky-900/30"
-                                        disabled={!effectiveSequence}
+                                        disabled={effectiveSequence == null}
                                     >
                                         <Plus className="mr-2 h-4 w-4" /> Add Encounter
                                     </Button>
@@ -2597,9 +2558,13 @@ export default function AdminQuestBuilderClient({ initialQuest, categories, tags
                             <div className="flex flex-wrap gap-2">
                                 <select
                                     value={adminScopeObjectiveId}
-                                    onChange={(e) => {
-                                        setAdminScopeObjectiveId(e.target.value);
-                                        setShowAllAdminFights(!e.target.value);
+                                    onChange={async (e) => {
+                                        const objectiveId = e.target.value;
+                                        const navigation = ++navigationRef.current;
+                                        if (!await flushAutoSave() || navigation !== navigationRef.current) return;
+                                        setRecommendedChampionIds(null);
+                                        setAdminScopeObjectiveId(objectiveId);
+                                        setShowAllAdminFights(!objectiveId);
                                     }}
                                     className="h-9 rounded-md border border-slate-800 bg-slate-900 px-3 text-xs font-semibold text-slate-200 focus:outline-none focus:ring-2 focus:ring-sky-500"
                                 >
@@ -2753,7 +2718,7 @@ export default function AdminQuestBuilderClient({ initialQuest, categories, tags
                                                         "w-full ml-8 md:ml-12 bg-slate-950/80 border-slate-800 hover:border-slate-700 transition-all cursor-pointer overflow-hidden relative group/card scroll-mt-28",
                                                         editingEncounterId === encounter.id ? "ring-1 ring-sky-500/50 border-sky-500/50 shadow-[0_0_15px_rgba(2,132,199,0.1)]" : ""
                                                     )}
-                                                    onClick={() => startEditingEncounter(encounter)}
+                                                    onClick={() => navigateEditor(encounter)}
                                                 >
                                                     {/* Background Glow */}
                                                     <div className={cn("absolute inset-0 bg-gradient-to-br to-transparent pointer-events-none opacity-50", classGlow)} />

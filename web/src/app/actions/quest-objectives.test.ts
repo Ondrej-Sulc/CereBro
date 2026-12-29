@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const txFake = vi.hoisted(() => ({
   questObjective: {
     upsert: vi.fn(),
+    update: vi.fn(),
   },
   questObjectiveRouteChoice: {
     deleteMany: vi.fn(),
@@ -102,6 +103,7 @@ describe("quest objective actions", () => {
     ]);
     prismaFake.$transaction.mockImplementation(async (callback: (tx: typeof txFake) => unknown) => callback(txFake));
     txFake.questObjective.upsert.mockResolvedValue({ id: "objective_1" });
+    txFake.questObjective.update.mockResolvedValue({ id: "objective_1" });
     txFake.questObjectiveRouteChoice.deleteMany.mockResolvedValue({ count: 0 });
     txFake.questObjectiveRouteChoice.createMany.mockResolvedValue({ count: 0 });
     txFake.questObjectiveRouteRecommendation.deleteMany.mockResolvedValue({ count: 0 });
@@ -192,6 +194,25 @@ describe("quest objective actions", () => {
     await expect(seedNecropolisCarinaObjectives("quest_1")).rejects.toThrow(
       "Necropolis presets can only be seeded on The Necropolis quest plan."
     );
+  });
+
+  it("does not recreate a stale or foreign objective or replace its routes", async () => {
+    txFake.questObjective.update.mockRejectedValueOnce(new Error("Record not found"));
+    await expect(upsertQuestObjective({
+      id: "foreign", questPlanId: "quest_1", title: "Test", slug: "test", order: 1, routeChoices: [],
+    })).rejects.toThrow("Record not found");
+    expect(txFake.questObjective.update).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: "foreign", questPlanId: "quest_1" },
+    }));
+    expect(txFake.questObjective.upsert).not.toHaveBeenCalled();
+    expect(txFake.questObjectiveRouteChoice.deleteMany).not.toHaveBeenCalled();
+  });
+
+  it("still imports objectives by slug within their own quest", async () => {
+    await upsertQuestObjective({ questPlanId: "quest_1", title: "Test", slug: "test", order: 1 });
+    expect(txFake.questObjective.upsert).toHaveBeenCalledWith(expect.objectContaining({
+      where: { questPlanId_slug: { questPlanId: "quest_1", slug: "test" } },
+    }));
   });
 
   it("replaces objective recommended routes with validated choices", async () => {

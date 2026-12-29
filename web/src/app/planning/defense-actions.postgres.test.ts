@@ -34,7 +34,7 @@ let afterPlayerLock: (() => Promise<void>) | undefined;
 let beforeNextCommit: (() => Promise<void>) | undefined;
 
 Object.assign(boundary.prisma, {
-  $transaction: <T>(callback: (tx: Prisma.TransactionClient) => Promise<T>) => {
+  $transaction: <T>(callback: (tx: Prisma.TransactionClient) => Promise<T>, options?: { isolationLevel?: Prisma.TransactionIsolationLevel }) => {
     const beforeCommit = beforeNextCommit;
     beforeNextCommit = undefined;
     return client.$transaction(async (tx) => {
@@ -50,7 +50,7 @@ Object.assign(boundary.prisma, {
       }));
       await beforeCommit?.();
       return result;
-    }, { timeout: 10_000 });
+    }, { ...options, timeout: 10_000 });
   },
 });
 
@@ -100,6 +100,25 @@ describe.skipIf(!url)("defense assignment and departure on PostgreSQL", () => {
       id: "slot", planId: "plan", nodeId: 1, playerId: "departing", defenderId: 101, starLevel: 7,
     } });
     auth.getUserPlayerWithAlliance.mockResolvedValue({ id: "officer", allianceId: "alliance", isOfficer: true, isBotAdmin: false });
+  });
+
+  it("rolls back both nodes on a stale swap and swaps the refreshed assignments together", async () => {
+    const plan = { planId: "plan", battlegroup: 1, defenderId: 101 };
+    const first = { ...plan, id: "slot", nodeId: 1, playerId: "departing", starLevel: 7 };
+    const second = { ...plan, id: "other", nodeId: 2, playerId: "officer", starLevel: 6 };
+    await client.warDefensePlacement.create({ data: second });
+    const placements = () => client.warDefensePlacement.findMany({ orderBy: { nodeId: "asc" } });
+    const swap = (stars: number) => updateDefensePlacement(
+      { ...first, playerId: second.playerId, starLevel: stars },
+      { ...second, playerId: first.playerId, starLevel: first.starLevel },
+    );
+    await expect(swap(5)).rejects.toThrow("Defense changed");
+    expect(await placements()).toMatchObject([first, second]);
+    await swap(6);
+    expect(await placements()).toMatchObject([
+      { ...first, playerId: "officer", starLevel: 6 },
+      { ...second, playerId: "departing", starLevel: 7 },
+    ]);
   });
 
   const targets = ["id", "upsert-update", "upsert-create"] as const;

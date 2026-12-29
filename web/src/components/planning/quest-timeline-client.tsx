@@ -46,13 +46,13 @@ const EMPTY_FILTER_METADATA: NonNullable<QuestTimelineProps["filterMetadata"]> =
 };
 const EMPTY_ROSTER_MAP: NonNullable<QuestTimelineProps["rosterMap"]> = {};
 
-export default function QuestTimelineClient({ quest, activeObjective = null, objectiveSlug = null, roster = EMPTY_ROSTER, savedEncounters = EMPTY_SAVED_ENCOUNTERS, savedRouteChoices = EMPTY_SAVED_ROUTE_CHOICES, savedSynergies = EMPTY_SAVED_SYNERGIES, popularCounters = EMPTY_POPULAR_COUNTERS, featuredPicks = EMPTY_FEATURED_PICKS, alliancePicks = EMPTY_ALLIANCE_PICKS, filterMetadata = EMPTY_FILTER_METADATA, readOnly = false, rosterMap = EMPTY_ROSTER_MAP, initialSelections, initialPrefightSelections }: QuestTimelineProps) {
+export default function QuestTimelineClient({ quest, shareScope, activeObjective = null, objectiveSlug = null, roster = EMPTY_ROSTER, savedEncounters = EMPTY_SAVED_ENCOUNTERS, savedRouteChoices = EMPTY_SAVED_ROUTE_CHOICES, savedSynergies = EMPTY_SAVED_SYNERGIES, popularCounters = EMPTY_POPULAR_COUNTERS, featuredPicks = EMPTY_FEATURED_PICKS, alliancePicks = EMPTY_ALLIANCE_PICKS, filterMetadata = EMPTY_FILTER_METADATA, readOnly = false, rosterMap = EMPTY_ROSTER_MAP, initialSelections, initialPrefightSelections }: QuestTimelineProps) {
     const { toast } = useToast();
     const [searchQuery, setSearchQuery] = useState("");
     const [selectedClass, setSelectedClass] = useState<ChampionClass | null>(null);
     const [isTeamExpanded, setIsTeamExpanded] = useState(false);
     const [showVideoId, setShowVideoId] = useState<string | null>(null);
-    const { isSharing, shareSuccess, sharePlan } = useQuestPlanSharing({ quest, toast });
+    const { isSharing, shareSuccess, sharePlan } = useQuestPlanSharing({ quest, shareScope, toast });
     const {
         headerRef,
         expandedId,
