@@ -359,19 +359,21 @@ function readTabPoints(frame: Frame, center: number) {
     const candidates = tabDigits.map((mask, digit) => ({
       digit, ...match(frame, x, y - 1, mask, 2),
     })).sort((a, b) => b.score - a.score);
-    // Resampling can close the gap in a 6. Only disambiguate a close 6/8
-    // pair when the right edge is clearly open or clearly continuous.
+    // Resampling can close the gap in a 6 or 9. Compare the open side
+    // with the continuous stroke on the same edge of the digit.
     const [a, b] = candidates;
-    if (b.score >= 0.68 && [6, 8].includes(a.digit) && [6, 8].includes(b.digit)) {
-      const six = a.digit === 6 ? a : b;
+    const curved = a.digit === 8 ? b : b.digit === 8 ? a : undefined;
+    if (b.score >= 0.68 && curved && (curved.digit === 6 || (curved.digit === 9 && a.score - b.score < 0.045))) {
+      const isSix = curved.digit === 6;
       const edge = (row: number) => {
-        const i = (y - 1 + six.dy + row) * frame.width + x + six.dx + 8;
+        const i = (y - 1 + curved.dy + row) * frame.width + x + curved.dx + (isSix ? 8 : -1);
         return Math.max(...frame.data.subarray(i, i + 4));
       };
       const upper = Math.min(edge(3), edge(4));
       const lower = Math.max(edge(8), edge(9));
-      if (upper < lower * 0.72) candidates.splice(a.digit === 8 ? 0 : 1, 1);
-      else if (upper > lower * 0.88) candidates.splice(candidates.indexOf(six), 1);
+      const gap = isSix ? upper : lower, stroke = isSix ? lower : upper;
+      if (gap < stroke * 0.72) candidates.splice(a.digit === 8 ? 0 : 1, 1);
+      else if (gap > stroke * 0.88) candidates.splice(candidates.indexOf(curved), 1);
       else return;
     }
     const [best, second] = candidates;
@@ -389,7 +391,9 @@ const tabs = [
 
 // A selected tab is a blue rectangle about five times as wide as it is
 // tall. Its top and bottom have solid runs even when the caption varies.
-// The tabs are centered as a group, one tab pitch apart.
+// The tabs are one pitch apart. A crop on one edge can shift the group
+// by up to a quarter pitch while leaving the entire tree visible. Leave
+// the middle half between each pair of candidate positions ambiguous.
 function locateTab(rgb: Buffer, width: number, height: number) {
   type Band = { left: number; right: number; top: number; bottom: number; rows: number; index: number };
   const bands: Band[] = [];
@@ -403,7 +407,7 @@ function locateTab(rgb: Buffer, width: number, height: number) {
       if (span < 72 || span * 3 > width) continue;
       const position = ((left + x - width) / 2) / (span * 1.065);
       const index = Math.round(position) + 1;
-      if (!tabs[index] || Math.abs(position - (index - 1)) > 0.13) continue;
+      if (!tabs[index] || Math.abs(position - (index - 1)) > 0.25) continue;
       const band = bands.find(b => b.index === index && y - b.top <= span * .24 &&
         Math.abs(b.left - left) <= 4 && Math.abs(b.right - x) <= 4);
       if (band) {

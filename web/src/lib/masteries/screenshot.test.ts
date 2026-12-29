@@ -120,12 +120,33 @@ describe("mastery screenshot recognition", () => {
     expect(await readMasteryScreenshot(image)).toBeNull();
   });
 
+  it.each([0, 84])("reads Proficiencies with %i px cropped from the right", async right => {
+    const labels = label(319, 438, 3, 3) + label(445, 438, 5, 5) +
+      label(571, 343, 3, 3) + label(571, 529, 1, 3);
+    const image = await screenshot([1069], tabLabel(1135, "12") + labels + setupRow([3], 56) + defenseBox())
+      .extract({ left: 0, top: 0, width: 1600 - right, height: 720 }).jpeg().toBuffer();
+    expect(await readMasteryScreenshot(image)).toEqual({
+      tree: "Proficiencies", tabPoints: 12, slot: 3, isDefense: false,
+      ranks: { parry: 3, limber: 5, stupefy: 3, dexterity: 1 },
+    });
+  });
+
+  it("rejects a blue strip midway between possible tabs even with valid ranks", async () => {
+    const image = await screenshot([935], ranks).png().toBuffer();
+    expect(await readMasteryScreenshot(image)).toBeNull();
+  });
+
   it.each([0, 7, 8, 16, 21, 22, 32, 45, 59])("reads the displayed %i independently of rank sums", async points => {
     const png = await screenshot([531], ranks + tabLabel(559, String(points)) + tabLabel(828, "12"))
       .png().toBuffer();
     expect(await readMasteryScreenshot(png)).toMatchObject({
       tree: "Offense", ranks: { strength: 1, pierce: 3 }, tabPoints: points,
     });
+  });
+
+  it.each([18, 19])("reads a compressed tab total of %i even at a subpixel offset", async points => {
+    const image = await screenshot([531], ranks + tabLabel(559.75, String(points))).jpeg().toBuffer();
+    expect(await readMasteryScreenshot(image)).toMatchObject({ tabPoints: points });
   });
 
   it.each(["?2", "2?", "02", "99", "123"])("omits an uncertain or invalid count (%s)", async digits => {
