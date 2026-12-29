@@ -1,5 +1,5 @@
 import Image from "next/image";
-import { useMemo, type CSSProperties } from "react";
+import { memo, useMemo, type CSSProperties } from "react";
 import { Users, ChevronLeft, ChevronRight, TriangleAlert, Swords, MapPin, X, Zap } from "lucide-react";
 import styles from "./players.module.css";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
@@ -31,7 +31,7 @@ interface PlayerListContentProps {
   activeDefensePlan?: { placements: { defenderId: number | null; playerId: string | null }[] } | null;
 }
 
-export const PlayerListContent = ({
+export const PlayerListContent = memo(function PlayerListContent({
   players,
   currentFights,
   highlightedPlayerId,
@@ -43,7 +43,7 @@ export const PlayerListContent = ({
   onClose,
   war, 
   activeDefensePlan
-}: PlayerListContentProps) => {
+}: PlayerListContentProps) {
   const { getPlayerColor } = usePlayerColor();
   const championLimit = war.mapType === WarMapType.BIG_THING ? 2 : 3;
 
@@ -234,4 +234,4 @@ export const PlayerListContent = ({
       </div>
     </section>
   );
-};
+});
