@@ -28,6 +28,7 @@ import { questMapOverviewPaths } from "./quest-map-overview-paths";
 import { planBoardEdges } from "./planning/plan-path-geometry";
 import { PlanMapBadges } from "./planning/plan-map-badges";
 import type { PlanMap } from "./planning/plan-map";
+import { QuestTerrain, type QuestTerrainArtwork } from "./quest-terrain";
 
 const portalSymbol = getQuestPortalArtwork("small");
 const noPulsePhases: ReadonlyMap<string, number> = new Map();
@@ -36,7 +37,7 @@ const emptyFeatureLocations: QuestMapFeatureLocation[] = [];
 export function QuestBoard({ map, portraits, selected, pathIndex, onChoose, viewportRef, artwork, spawnRegions, selectedRegion, onChooseRegion, onChooseRoute, highlightRoute = true, routeControl, featureLocations = emptyFeatureLocations, className, mapClassName, inspector, plan }: {
   map: QuestMap; portraits: Record<string, QuestPortrait>; selected: string; pathIndex: number;
   onChoose: (c: Coordinate, center?: boolean) => void; viewportRef: RefObject<HTMLDivElement | null>;
-  artwork?: { url: string; theme: string } | null;
+  artwork?: QuestTerrainArtwork | null;
   spawnRegions?: QuestSpawnRegionLayer; selectedRegion?: string; onChooseRegion?: (id:string) => void;
   onChooseRoute?: (index: number) => void;
   highlightRoute?: boolean; routeControl?: ReactNode;
@@ -152,7 +153,8 @@ export function QuestBoard({ map, portraits, selected, pathIndex, onChoose, view
         </button>
       </div>
     </div>
-    <div className={styles.canvasWrap} style={artwork ? { backgroundImage: `linear-gradient(180deg,rgba(5,12,24,.76),rgba(4,10,20,.86)),url("${artwork.url}")` } : undefined}>
+    <div className={styles.canvasWrap}>
+      {artwork && <QuestTerrain artwork={artwork} className={styles.terrain} />}
       {plan?.routeDescription && <span id={routeDescriptionId} className="sr-only" aria-live="polite" aria-atomic="true">
         {plan.routeDescription}
       </span>}

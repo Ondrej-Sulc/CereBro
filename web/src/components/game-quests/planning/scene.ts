@@ -7,6 +7,7 @@ import type { PlanGuide } from "@/lib/explorer-planning/guide-types";
 import type { PlanSource } from "@/lib/explorer-planning/route-types";
 import type { RunWorkspace } from "@/lib/explorer-quest-runs/types";
 import type { PlanLocation } from "./run-draft";
+import type { QuestTerrainArtwork } from "../quest-terrain";
 
 export type MapScene = {
   kind: "quest";
@@ -14,7 +15,7 @@ export type MapScene = {
   regions?: QuestSpawnRegionLayer;
   features: QuestMapFeatureLocation[];
   portraits: Record<string, QuestPortrait>;
-  artwork?: { url:string; theme:string } | null;
+  artwork?: (QuestTerrainArtwork & { theme: string }) | null;
 };
 
 export type TowerScene = {

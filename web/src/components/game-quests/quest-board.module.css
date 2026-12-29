@@ -87,9 +87,10 @@
   position:relative;
   isolation:isolate;
   background-color:#071320;
-  background-position:center;
-  background-size:cover;
 }
+.terrain{position:absolute;inset:0;z-index:-2;pointer-events:none}
+.terrain img{display:block;width:100%;height:100%;object-fit:cover}
+.terrain::after{content:'';position:absolute;inset:0;background:linear-gradient(180deg,rgba(5,12,24,.76),rgba(4,10,20,.86))}
 .canvasWrap::before {
   content:'';
   position:absolute;
