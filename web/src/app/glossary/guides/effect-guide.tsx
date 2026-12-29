@@ -182,7 +182,9 @@ export function EffectGuide({ guide, index, portraits, titles, date, modes }: Pr
   const [teamsOnly, setTeamsOnly] = useState(false);
   const [highlight, setHighlight] = useState<Form>();
   const available = ability ? forms.filter(f => guide.entries.some(e => entryForms(e).includes(f))) : [];
+  const uniformForm = available.length === 1 && guide.entries.every(e => entryForms(e).includes(available[0]));
   const hasTeams = guide.entries.some(e => e.conditions.some(c => c.needs.length));
+  const hasRequiredGroups = guide.entries.some(e => e.conditions.some(c => c.needs.length > 1));
   const image = "/effect-guides/" + guide.slug + ".webp";
   const term = search.trim().toLowerCase();
   const highlighted = highlight ? guide.entries.filter(e => entryForms(e).includes(highlight)) : guide.entries;
@@ -205,7 +207,8 @@ export function EffectGuide({ guide, index, portraits, titles, date, modes }: Pr
           )}
         </nav>
         <GuidePicker guide={guide} index={index} />
-        {!!available.length && <div className={styles.filters} role="group" aria-label="Highlight champions by effect form">
+        {uniformForm ? <div className={styles.filters}><FormLabel form={available[0]}/></div> :
+          !!available.length && <div className={styles.filters} role="group" aria-label="Highlight champions by effect form">
           {available.map(form => <button key={form} aria-pressed={highlight === form}
             onClick={() => setHighlight(highlight === form ? undefined : form)}>
             <FormLabel form={form}/>
@@ -248,7 +251,7 @@ export function EffectGuide({ guide, index, portraits, titles, date, modes }: Pr
       </aside>
       <div className={styles.content}>
         <div className={styles.instructions}>
-          <p>Tap a portrait for conditions.{hasTeams && (ability ? " Small portraits show teammate options." : <> Pick one teammate per group. <b>+</b> joins required groups.</>)}</p>
+          <p>Tap a portrait for conditions.{hasTeams && (ability && !hasRequiredGroups ? " Small portraits show teammate options." : <> Pick one teammate per group. <b>+</b> joins required groups.</>)}</p>
           <button aria-pressed={zoom} aria-label="Zoom poster" onClick={() => setZoom(!zoom)}>
             {zoom ? <ZoomOut size={18}/> : <ZoomIn size={18}/>}
           </button>

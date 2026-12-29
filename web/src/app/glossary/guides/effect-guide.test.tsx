@@ -35,6 +35,7 @@ it("keeps ability posters, trigger details and synergy options separate from cou
   expect(new Set(slugs).size).toBe(slugs.length);
   for (const g of abilityGuides) {
     const { portraits, titles } = guideProps(g);
+    expect(resolveEffectIcon({ name: g.effect, iconUrl: g.iconUrl }).source).not.toBe("generic");
     expect(new Set(g.entries.map(e => e.name)).size).toBe(g.entries.length);
     for (const e of g.entries) {
       expect(portraits[e.name]).toBeTruthy();
@@ -58,6 +59,43 @@ it("keeps ability posters, trigger details and synergy options separate from cou
   expect(bleed.entries.map(e => e.name)).not.toContain("Mister Sinister");
   expect(bleed.entries.find(e => e.name === "Night Thrasher")?.conditions.map(c => c.needs))
     .toEqual([[["Moon Knight", "Punisher"]], [["Guillotine"]]]);
+});
+
+it("keeps unsupported triggers out of Stun and preserves all required Victorious teammates", () => {
+  const stun = guideForEffect("Stun", "abilities")!;
+  expect(stun.direction).toBe("INFLICT");
+  expect(stun.entries.some(e => e.name === "Hulk")).toBe(true);
+  expect(stun.entries.some(e => e.conditions.some(c => /legacy scope/i.test(c.detail)))).toBe(false);
+  expect(guideProps(guideForEffect("Stun")!).modes.Inflicts).toBe(stun.slug);
+  for (const [effect, name] of [
+    ["Wither", "Invisible Woman"], ["Spectre", "Thing"],
+    ["Tracking", "Mister Fantastic"], ["Halt", "Mister Fantastic"],
+  ]) {
+    const guide = guideForEffect(effect, "abilities")!;
+    const champion = guide.entries.find(e => e.name === name + " (Victorious)")!;
+    const allies = ["Human Torch", "Invisible Woman", "Mister Fantastic", "Thing"].filter(n => n !== name);
+    expect(champion.conditions[0].needs).toEqual(allies.map(n => [n + " (Victorious)"]));
+  }
+});
+
+it("shows a single form without a redundant filter and keeps the three required partners separate", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const el = document.createElement("div");
+  document.body.append(el);
+  const root = createRoot(el);
+  try {
+    const guide = guideForEffect("Spectre", "abilities")!;
+    await act(async () => root.render(<EffectGuide {...guideProps(guide)} />));
+    expect(el.querySelector('[aria-label="Highlight champions by effect form"]')).toBeNull();
+    expect(el.textContent).toContain("Debuff");
+    await act(async () => el.querySelector<HTMLButtonElement>('figure button[aria-label^="Thing (Victorious)"]')!.click());
+    const details = document.querySelector('[role="dialog"]')!;
+    expect(details.textContent?.match(/Required teammate/g)).toHaveLength(3);
+    expect(details.textContent).not.toContain("Choose one");
+  } finally {
+    await act(async () => root.unmount());
+    el.remove();
+  }
 });
 
 it("keeps explicit forms, mixed kits and unrelated instant effects distinct", () => {
@@ -137,16 +175,16 @@ it("switches between Bleed guides and opens ability sources for the selected cha
     expect(el.querySelector('nav[aria-label="Guide type"] a')?.getAttribute("href")).toBe("/glossary/guides/bleed");
     expect(el.querySelector("figure img")?.getAttribute("alt")).toBe("Champions who inflict Bleed");
     const picker = el.querySelector("details")!;
-    expect(picker.querySelector("summary small")?.textContent).toBe("Guide 1 of 5");
+    expect(picker.querySelector("summary small")?.textContent).toBe(`Guide 3 of ${inflicts.length}`);
     expect(new URL(picker.querySelector<HTMLImageElement>("summary img")!.src).pathname).toBe("/api/game-icons/glossary-icons/bleed.svg");
-    expect(picker.previousElementSibling?.getAttribute("href")).toBe("/glossary/guides/abilities-poison");
+    expect(picker.previousElementSibling?.getAttribute("href")).toBe("/glossary/guides/abilities-armor-break");
     expect(picker.nextElementSibling?.getAttribute("href")).toBe("/glossary/guides/abilities-incinerate");
     await act(async () => {
       picker.open = true;
       picker.dispatchEvent(new Event("toggle"));
     });
     expect(picker.querySelectorAll("nav [data-effect-icon]")).toHaveLength(inflicts.length);
-    expect(picker.querySelector("nav a")?.getAttribute("href")).toBe("/glossary/guides/abilities-bleed");
+    expect(picker.querySelector("nav a")?.getAttribute("href")).toBe("/glossary/guides/abilities-stun");
     expect(el.querySelector("a[download]")?.getAttribute("href")).toBe("/effect-guides/abilities-bleed.webp");
     await act(async () => el.querySelector<HTMLButtonElement>('button[aria-label^="Doctor Strange ·"]')!.click());
     const dialog = document.querySelector('[role="dialog"]')!;

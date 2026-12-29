@@ -4,6 +4,7 @@ import { readFile, mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import sharp from "sharp";
+import { isOfficialEffectIcon } from "../web/src/lib/game-icon-url.ts";
 
 const source = process.argv[2];
 assert(source, "Pass the path to the Effect Guides Generator directory");
@@ -51,7 +52,7 @@ const records = guides.map(g => {
     return { name, rect, conditions: [entry, ...other].map(c => condition(c, instant)) };
   });
   const iconUrl = icons.get(g.effectId) ?? null;
-  assert(!iconUrl || iconUrl.startsWith("https://storage.googleapis.com/champion-images/mcoc/glossary-icons/"));
+  assert(!iconUrl || isOfficialEffectIcon(iconUrl), "Unexpected effect icon for " + g.effect);
   const slug = abilities ? "abilities-" + g.slug : g.slug;
   return { effect: g.effect, id: g.effectId, slug, direction: g.direction, iconUrl, entries };
 });
