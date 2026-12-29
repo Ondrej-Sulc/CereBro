@@ -38,6 +38,18 @@ describe("defense placement membership", () => {
     auth.getUserPlayerWithAlliance.mockResolvedValue({ ...db.read().members[0], isBotAdmin: false });
   });
 
+  it("rolls back both sides if the second defender no longer matches", async () => {
+    const before = structuredClone(db.read());
+    const destination = { ...before.placements[3], defenderId: 101, playerId: "departing" };
+    const source = { ...before.placements[0], defenderId: 103, playerId: "officer" };
+    await expect(updateDefensePlacement({ ...destination, defenderId: 999 }, source)).rejects.toThrow("Defense changed");
+    expect(db.prisma.warDefensePlacement.update).toHaveBeenCalledOnce();
+    expect(db.read()).toEqual(before);
+    await updateDefensePlacement(destination, source);
+    expect(db.read().placements[0]).toEqual(source);
+    expect(db.read().placements[3]).toEqual(destination);
+  });
+
   it("rejects the departed player resubmitted by an already-open planner", async () => {
     const stalePlacement = { ...db.read().placements[0] };
     await removeMember("departing");

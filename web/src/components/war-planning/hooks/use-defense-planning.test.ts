@@ -168,21 +168,24 @@ describe('defense placement polling', () => {
     await render();
     await act(async () => { expect(await current.moveDefender(rows[0].id, 2)).toBeNull(); });
     expect(props.updatePlacement).toHaveBeenCalledOnce();
-    expect(props.updatePlacement).toHaveBeenCalledWith(expect.objectContaining({ id: rows[1].id, nodeId: 1002 }));
+    expect(props.updatePlacement).toHaveBeenCalledWith(expect.objectContaining({ id: rows[1].id, nodeId: 1002 }), expect.objectContaining({ id: rows[0].id }));
     expect(current.allPlacements).toEqual(rows);
   });
 
-  it.each([true, false])('reconciles an occupied target when the second swap write succeeds: %s', async succeeds => {
+  it.each([true, false])('submits both halves together and retains both original defenders on failure (success: %s)', async succeeds => {
     const { validator } = trackReads();
     rows = [placement(1), { ...placement(2), defenderId: 8, playerId: 'other', starLevel: 6 }];
-    props.updatePlacement = vi.fn(async change => {
-      if (!succeeds && change.nodeId === 1001) throw new Error('Rejected');
-      rows = rows.map(row => row.id === change.id ? { ...row, ...change } : row);
+    const original = structuredClone(rows);
+    props.updatePlacement = vi.fn(async (change, swap) => {
+      if (!succeeds) throw new Error('Rejected');
+      rows = rows.map(row => row.id === change.id ? { ...row, ...change } :
+        row.id === swap.id ? { ...row, ...swap } : row);
     });
     await render();
     await act(async () => { expect(await current.moveDefender(rows[0].id, 2)).toBe(succeeds ? 1 : null); });
-    expect(props.updatePlacement).toHaveBeenCalledTimes(2);
-    expect(rows[1]).toMatchObject({ defenderId: 7, playerId: 'player', starLevel: 7 });
+    expect(props.updatePlacement).toHaveBeenCalledOnce();
+    if (!succeeds) expect(rows).toEqual(original);
+    else expect(rows[1]).toMatchObject({ defenderId: 7, playerId: 'player', starLevel: 7 });
     expect(rows[0]).toMatchObject(succeeds
       ? { defenderId: 8, playerId: 'other', starLevel: 6 }
       : { defenderId: 7, playerId: 'player', starLevel: 7 });
@@ -215,8 +218,7 @@ describe('defense placement polling', () => {
     await act(async () => { expect(await current.moveDefender(rows[0].id, 2)).toBe(1); });
     expect(props.updatePlacement).toHaveBeenNthCalledWith(1, expect.objectContaining({
       nodeId: 1002, battlegroup: 1, planId: 'big', defenderId: 7, playerId: 'player',
-    }));
-    expect(props.updatePlacement).toHaveBeenNthCalledWith(2, expect.objectContaining({
+    }), expect.objectContaining({
       id: rows[0].id, nodeId: 1001, battlegroup: 1, defenderId: null, playerId: null, starLevel: null,
     }));
     await act(async () => { late.resolve(Response.json(rows)); });

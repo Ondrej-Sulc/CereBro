@@ -238,7 +238,7 @@ function RelicEditor({
   const [retry, setRetry] = useState(0);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [confirmRemove, setConfirmRemove] = useState(false);
+  const [removalId, setRemovalId] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   useEffect(() => {
     if (saved) savedFocusRef.current?.focus();
@@ -270,7 +270,7 @@ function RelicEditor({
     setRelicId(id);
     setPicking(false);
     setError("");
-    setConfirmRemove(false);
+    setRemovalId(null);
     requestAnimationFrame(() => buildFocusRef.current?.focus());
   };
   const chooseVariant = (id: string) => {
@@ -282,7 +282,7 @@ function RelicEditor({
     };
     setRelicId(id);
     setError("");
-    setConfirmRemove(false);
+    setRemovalId(null);
   };
   const changeSig = (value: number) =>
     setSig(String(Math.max(0, Math.min(option?.maxSignature ?? 0, value))));
@@ -368,6 +368,7 @@ function RelicEditor({
     const owned = entries.find(
       (entry) => entry.relicId === relicId && entry.stars === value,
     );
+    setRemovalId(null);
     setStars(value);
     setRank(String(owned?.rank ?? 1));
     setSig(String(owned?.sigLevel ?? 0));
@@ -417,7 +418,7 @@ function RelicEditor({
     }
   }
   async function remove() {
-    if (!existing || busy) return;
+    if (!existing || busy || removalId !== existing.id) return;
     setBusy(true);
     setError("");
     try {
@@ -831,7 +832,7 @@ function RelicEditor({
                 )}
                 {existing && (
                   <div className={styles.remove}>
-                    {confirmRemove ? (
+                    {removalId === existing.id ? (
                       <>
                         <p>
                           Remove this relic from {profile.name}’s collection?
@@ -842,7 +843,7 @@ function RelicEditor({
                         <button
                           type="button"
                           disabled={busy}
-                          onClick={() => setConfirmRemove(false)}
+                          onClick={() => setRemovalId(null)}
                         >
                           Keep relic
                         </button>
@@ -851,7 +852,7 @@ function RelicEditor({
                       <button
                         type="button"
                         disabled={busy}
-                        onClick={() => setConfirmRemove(true)}
+                        onClick={() => setRemovalId(existing.id)}
                       >
                         <Trash2 size={13} />
                         Remove from collection

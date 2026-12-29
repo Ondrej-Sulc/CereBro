@@ -1,7 +1,7 @@
 'use server';
 
 import { prisma } from "@/lib/prisma";
-import { WarMapType, WarDefensePlacement } from "@prisma/client";
+import { WarMapType, WarDefensePlacement, type Prisma } from "@prisma/client";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
@@ -84,7 +84,9 @@ export const createDefensePlan = withActionContext('createDefensePlan', async (f
   redirect(`/planning/defense/${plan.id}`);
 });
 
-export const updateDefensePlacement = withActionContext('updateDefensePlacement', async (updatedPlacement: Partial<WarDefensePlacement>) => {
+export const updateDefensePlacement = withActionContext('updateDefensePlacement', async (
+  updatedPlacement: Partial<WarDefensePlacement>, swapWith?: Partial<WarDefensePlacement>,
+) => {
   const player = await getUserPlayerWithAlliance();
 
   if (!player) {
@@ -97,77 +99,99 @@ export const updateDefensePlacement = withActionContext('updateDefensePlacement'
     throw new Error("You must be an Alliance Planner, Officer, or Bot Admin to update defense placements.");
   }
 
-  const { id, planId, nodeId, battlegroup, ...rest } = updatedPlacement;
+  if (swapWith && (!updatedPlacement.planId || !updatedPlacement.battlegroup || !updatedPlacement.nodeId ||
+    !swapWith.nodeId || swapWith.nodeId === updatedPlacement.nodeId ||
+    swapWith.planId !== updatedPlacement.planId || swapWith.battlegroup !== updatedPlacement.battlegroup)) {
+    throw new Error("A swap must use two different nodes in the same plan and battlegroup.");
+  }
+
+  await prisma.$transaction(async tx => {
+    await writePlacement(tx, updatedPlacement, player.allianceId, isBotAdmin, swapWith);
+    if (swapWith) await writePlacement(tx, swapWith, player.allianceId, isBotAdmin, updatedPlacement);
+  }, swapWith ? { isolationLevel: "Serializable" } : undefined);
+});
+
+async function writePlacement(
+  tx: Prisma.TransactionClient, change: Partial<WarDefensePlacement>,
+  allianceId: string | null, isBotAdmin: boolean, expected?: Partial<WarDefensePlacement>,
+) {
+  const { id, planId, nodeId, battlegroup, ...rest } = change;
 
   if (!id && !planId) throw new Error("Plan ID is required.");
   if (!id && (!nodeId || !battlegroup)) {
     throw new Error("PlanID, NodeID and Battlegroup required.");
   }
 
-  await prisma.$transaction(async (tx) => {
-    const existingPlacement = await tx.warDefensePlacement.findUnique({
-      where: id ? { id } : {
-        planId_battlegroup_nodeId: { planId: planId!, battlegroup: battlegroup!, nodeId: nodeId! }
-      },
-      include: { plan: true }
-    });
-    if (id && !existingPlacement) throw new Error("Placement not found.");
-
-    // An existing placement's plan is authoritative, even if the client sends a different planId.
-    const plan = existingPlacement?.plan ?? await tx.warDefensePlan.findUnique({ where: { id: planId! } });
-    if (!plan) throw new Error("Plan not found.");
-    if (!isBotAdmin && plan.allianceId !== player.allianceId) {
-      throw new Error("Unauthorized: Cannot edit placements from another alliance.");
-    }
-
-    const node = await tx.warNode.findUnique({ where: { id: existingPlacement?.nodeId ?? nodeId! } });
-    if (!node || !getWarMapNodeNumbers(plan.mapType).includes(node.nodeNumber)) {
-      throw new Error("Node does not exist on this plan's map.");
-    }
-
-    const assignedPlayerId = rest.playerId === undefined ? existingPlacement?.playerId ?? null : rest.playerId;
-    if (assignedPlayerId !== null) {
-      // Membership changes update Player before clearing placements. Hold the same
-      // row lock until this write commits so departure cannot race assignment.
-      const members = await tx.$queryRaw<{ id: string; allianceId: string | null }[]>`
-        SELECT "id", "allianceId" FROM "Player" WHERE "id" = ${assignedPlayerId} FOR UPDATE
-      `;
-      if (members[0]?.allianceId !== plan.allianceId) {
-        throw new Error("Player is not a member of this plan's alliance.");
-      }
-    }
-
-    // A partial edit may retain only the player we validated. A concurrent reassignment
-    // must fail rather than apply defender changes to a different, unlocked player.
-    const expectedPlayer = rest.playerId === undefined ? { playerId: assignedPlayerId } : {};
-    const updateData = {
-      defenderId: rest.defenderId,
-      playerId: rest.playerId,
-      starLevel: rest.starLevel,
-    };
-
-    if (id) {
-      await tx.warDefensePlacement.update({
-        where: { id, ...expectedPlayer },
-        data: updateData,
-      });
-    } else {
-      await tx.warDefensePlacement.upsert({
-        where: {
-          planId_battlegroup_nodeId: { planId: planId!, battlegroup: battlegroup!, nodeId: nodeId! },
-          ...expectedPlayer,
-        },
-        update: updateData,
-        create: {
-          planId: planId!,
-          battlegroup: battlegroup!,
-          nodeId: nodeId!,
-          ...updateData,
-        }
-      });
-    }
+  const existingPlacement = await tx.warDefensePlacement.findUnique({
+    where: id ? { id } : {
+      planId_battlegroup_nodeId: { planId: planId!, battlegroup: battlegroup!, nodeId: nodeId! }
+    },
+    include: { plan: true }
   });
-});
+  if (id && !existingPlacement) throw new Error("Placement not found.");
+  // Each half of a swap describes the assignment we expect at the other node.
+  if (expected && ((existingPlacement && (existingPlacement.planId !== planId ||
+      existingPlacement.battlegroup !== battlegroup || existingPlacement.nodeId !== nodeId)) ||
+      (existingPlacement?.defenderId ?? null) !== expected.defenderId ||
+      (existingPlacement?.playerId ?? null) !== expected.playerId ||
+      (existingPlacement?.starLevel ?? null) !== expected.starLevel)) {
+    throw new Error("Defense changed. Refresh and retry the swap.");
+  }
+
+  // An existing placement's plan is authoritative, even if the client sends a different planId.
+  const plan = existingPlacement?.plan ?? await tx.warDefensePlan.findUnique({ where: { id: planId! } });
+  if (!plan) throw new Error("Plan not found.");
+  if (!isBotAdmin && plan.allianceId !== allianceId) {
+    throw new Error("Unauthorized: Cannot edit placements from another alliance.");
+  }
+
+  const node = await tx.warNode.findUnique({ where: { id: existingPlacement?.nodeId ?? nodeId! } });
+  if (!node || !getWarMapNodeNumbers(plan.mapType).includes(node.nodeNumber)) {
+    throw new Error("Node does not exist on this plan's map.");
+  }
+
+  const assignedPlayerId = rest.playerId === undefined ? existingPlacement?.playerId ?? null : rest.playerId;
+  if (assignedPlayerId !== null) {
+    // Membership changes update Player before clearing placements. Hold the same
+    // row lock until this write commits so departure cannot race assignment.
+    const members = await tx.$queryRaw<{ id: string; allianceId: string | null }[]>`
+      SELECT "id", "allianceId" FROM "Player" WHERE "id" = ${assignedPlayerId} FOR UPDATE
+    `;
+    if (members[0]?.allianceId !== plan.allianceId) {
+      throw new Error("Player is not a member of this plan's alliance.");
+    }
+  }
+
+  // A partial edit may retain only the player we validated. A concurrent reassignment
+  // must fail rather than apply defender changes to a different, unlocked player.
+  const expectedPlayer = rest.playerId === undefined ? { playerId: assignedPlayerId } : {};
+  const updateData = {
+    defenderId: rest.defenderId,
+    playerId: rest.playerId,
+    starLevel: rest.starLevel,
+  };
+
+  if (id) {
+    await tx.warDefensePlacement.update({
+      where: { id, ...expectedPlayer },
+      data: updateData,
+    });
+  } else {
+    await tx.warDefensePlacement.upsert({
+      where: {
+        planId_battlegroup_nodeId: { planId: planId!, battlegroup: battlegroup!, nodeId: nodeId! },
+        ...expectedPlayer,
+      },
+      update: updateData,
+      create: {
+        planId: planId!,
+        battlegroup: battlegroup!,
+        nodeId: nodeId!,
+        ...updateData,
+      }
+    });
+  }
+}
 
 export const deleteDefensePlan = withActionContext('deleteDefensePlan', async (planId: string) => {
   const player = await getUserPlayerWithAlliance();

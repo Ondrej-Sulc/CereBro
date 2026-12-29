@@ -52,7 +52,7 @@ import { useHistoryFilters } from "./hooks/use-history-filters";
 interface DefenseDetailsClientProps {
   plan: WarDefensePlan;
   planId: string;
-  updatePlacement: (updatedPlacement: Partial<WarDefensePlacement>) => Promise<void>;
+  updatePlacement: (updatedPlacement: Partial<WarDefensePlacement>, swapWith?: Partial<WarDefensePlacement>) => Promise<void>;
   champions: WarPlannerChampion[];
   players: PlayerWithRoster[];
   availableTags: Tag[];

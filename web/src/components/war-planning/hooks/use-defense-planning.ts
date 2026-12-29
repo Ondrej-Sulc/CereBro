@@ -16,7 +16,7 @@ interface UseDefensePlanningProps {
   planId: string;
   champions: WarPlannerChampion[];
   players: PlayerWithRoster[];
-  updatePlacement: (updatedPlacement: Partial<WarDefensePlacement>) => Promise<void>;
+  updatePlacement: (updatedPlacement: Partial<WarDefensePlacement>, swapWith?: Partial<WarDefensePlacement>) => Promise<void>;
   userBattlegroup?: number | null;
   mapType: WarMapType;
 }
@@ -290,126 +290,99 @@ export function useDefensePlanning({
     setRightPanelState((prev: RightPanelState) => prev === 'tools' ? 'closed' : 'tools');
   }, []);
 
-    const handleSavePlacement = useCallback(async (updatedPlacement: Partial<WarDefensePlacement>) => {
-      const sync = placementSync.current;
-      if (!activePlan || !sync || sync.session !== activePlan.session) return false;
-      // The action targets persisted rows by ID. Never protect one slot while writing another.
-      if (updatedPlacement.planId != null && updatedPlacement.planId !== planId) return false;
-      if (updatedPlacement.battlegroup != null && updatedPlacement.battlegroup !== currentBattlegroup) return false;
-      const target = updatedPlacement.id ? filteredPlacements.find(p => p.id === updatedPlacement.id) : null;
-      const nodeId = updatedPlacement.nodeId ?? target?.nodeId;
-      if (nodeId == null || (updatedPlacement.id && target?.nodeId !== nodeId)) return false;
+  const handleSavePlacement = useCallback(async (
+    updatedPlacement: Partial<WarDefensePlacement>, swapWith?: Partial<WarDefensePlacement>,
+  ) => {
+    const sync = placementSync.current;
+    if (!activePlan || !sync || sync.session !== activePlan.session) return false;
+    function prepare(change: Partial<WarDefensePlacement>) {
+      if (change.planId != null && change.planId !== planId) return;
+      if (change.battlegroup != null && change.battlegroup !== currentBattlegroup) return;
+      const target = change.id ? filteredPlacements.find(p => p.id === change.id) : null;
+      const nodeId = change.nodeId ?? target?.nodeId;
+      if (nodeId == null || (change.id && target?.nodeId !== nodeId)) return;
       const save = { key: placementKey({ battlegroup: currentBattlegroup, nodeId }) };
+      const payload = {
+        ...change, id: change.id?.startsWith('temp-') ? undefined : change.id,
+        nodeId, battlegroup: currentBattlegroup, planId,
+      };
+      return { save, payload };
+    }
+    const first = prepare(updatedPlacement);
+    const second = swapWith && prepare(swapWith);
+    if (!first || (swapWith && !second)) return false;
+    const edits = second ? [first, second] : [first];
+    sync.etag = null;
+    for (const { save } of edits) {
       sync.pending.add(save);
       sync.protectedKeys?.add(save.key);
-      sync.etag = null;
-
-      // Until the next full read, edit a creation via the action's compound-key upsert.
-      const payload = {
-          ...updatedPlacement,
-          id: updatedPlacement.id?.startsWith('temp-') ? undefined : updatedPlacement.id,
-          nodeId,
+    }
+    // Publish both halves of a swap together, just like the server transaction.
+    setSnapshot(previous => {
+      if (previous?.session !== activePlan.session) return previous;
+      const rows = [...previous.rows];
+      for (const { save, payload } of edits) {
+        const index = rows.findIndex(p => placementKey(p) === save.key);
+        const current = rows[index];
+        const node = current?.node ?? Array.from(nodesMap.values()).find(n => n.id === payload.nodeId);
+        if (!node) return previous;
+        const defender = champions.find(c => c.id === payload.defenderId);
+        const player = players.find(p => p.id === payload.playerId);
+        const next: PlacementWithNode = {
+          ...current,
+          id: current?.id ?? payload.id ?? `temp-${save.key}`,
+          planId,
           battlegroup: currentBattlegroup,
-          planId
-      };
-  
-      // Optimistic Update
-      setSnapshot(previous => {
-        if (previous?.session !== activePlan.session) return previous;
-        const prev = previous.rows;
-        const existingIndex = prev.findIndex(p => placementKey(p) === save.key);
-  
-        const newDefender = updatedPlacement.defenderId ? champions.find(c => c.id === updatedPlacement.defenderId) : null;
-        // If setting to null explicit, use null. If undefined, keep existing (for updates), but for new it's null.
-        // Logic: if updatedPlacement.defenderId is undefined, it means "no change". But if it is null, it means "remove".
-        
-        const newPlayer = updatedPlacement.playerId ? players.find(player => player.id === updatedPlacement.playerId) : null;
-  
-        if (existingIndex !== -1) {
-            // Update Existing
-            const p = prev[existingIndex];
-            const updatedDefender = updatedPlacement.defenderId === undefined ? p.defender : (newDefender ? { 
-                id: newDefender.id, 
-                name: newDefender.name, 
-                images: newDefender.images, 
-                class: newDefender.class, 
-                tags: newDefender.tags 
-            } : null);
-            
-            const updatedPlayer = updatedPlacement.playerId === undefined ? p.player : (newPlayer ? { id: newPlayer.id, ingameName: newPlayer.ingameName, avatar: newPlayer.avatar } : null);
-  
-            const newArr = [...prev];
-            newArr[existingIndex] = {
-                ...p,
-                ...updatedPlacement,
-                id: p.id,
-                defender: updatedDefender,
-                player: updatedPlayer
-            } as PlacementWithNode;
-            return { ...previous, rows: newArr };
-        } else {
-            // Create New
-            const nodeEntry = Array.from(nodesMap.values()).find(n => n.id === nodeId);
-            if (!nodeEntry) return previous;
-  
-                      const newPlacement: PlacementWithNode = {
-                          id: updatedPlacement.id || `temp-${save.key}`,
-                          planId,
-                          battlegroup: currentBattlegroup,
-                          nodeId,
-                          node: { ...nodeEntry }, // Assuming WarNodeWithAllocations matches WarNode shape required
-                          defenderId: updatedPlacement.defenderId || null,
-                          playerId: updatedPlacement.playerId || null,
-                          starLevel: updatedPlacement.starLevel || null,
-                          defender: newDefender ? { 
-                            id: newDefender.id, 
-                            name: newDefender.name, 
-                            images: newDefender.images, 
-                            class: newDefender.class, 
-                            tags: newDefender.tags 
-                          } : null,
-                          player: newPlayer ? { id: newPlayer.id, ingameName: newPlayer.ingameName, avatar: newPlayer.avatar } : null,
-                          createdAt: new Date(),
-                          updatedAt: new Date(),
-                          type: "defense", // Add the missing discriminator property
-                      } as PlacementWithNode;  
-            return { ...previous, rows: [...prev, newPlacement] };
-        }
-      });
-  
-      let failed = false;
-      try {
-        await updatePlacement(payload);
-        return placementSync.current?.session === activePlan.session;
-      } catch (error: unknown) {
-        if (placementSync.current?.session !== activePlan.session) return false;
-        failed = true;
-        reportClientError("defense_planning_save_placement", error, {
-          plan_id: planId,
-          placement_id: updatedPlacement.id,
-          node_id: updatedPlacement.nodeId,
-        });
-        const msg = error instanceof Error ? error.message : String(error);
-        setError("Failed to save changes: " + msg);
-        return false;
-      } finally {
-        sync.pending.delete(save);
-        if (failed) sync.refresh();
+          nodeId: payload.nodeId,
+          node,
+          type: "defense",
+          starLevel: payload.starLevel === undefined ? current?.starLevel ?? null : payload.starLevel,
+          defenderId: payload.defenderId === undefined ? current?.defenderId ?? null : payload.defenderId,
+          playerId: payload.playerId === undefined ? current?.playerId ?? null : payload.playerId,
+          defender: payload.defenderId === undefined ? current?.defender ?? null : defender ? {
+            id: defender.id, name: defender.name, images: defender.images, class: defender.class, tags: defender.tags,
+          } : null,
+          player: payload.playerId === undefined ? current?.player ?? null : player ? {
+            id: player.id, ingameName: player.ingameName, avatar: player.avatar,
+          } : null,
+        };
+        if (index === -1) rows.push(next);
+        else rows[index] = next;
       }
-    }, [updatePlacement, champions, players, activePlan, filteredPlacements, currentBattlegroup, planId, nodesMap]);
+      return { ...previous, rows };
+    });
+    let failed = false;
+    try {
+      if (second) await updatePlacement(first.payload, second.payload);
+      else await updatePlacement(first.payload);
+      return placementSync.current?.session === activePlan.session;
+    } catch (error: unknown) {
+      if (placementSync.current?.session !== activePlan.session) return false;
+      failed = true;
+      reportClientError("defense_planning_save_placement", error, {
+        plan_id: planId,
+        placement_id: updatedPlacement.id,
+        node_id: updatedPlacement.nodeId,
+      });
+      const msg = error instanceof Error ? error.message : String(error);
+      setError("Failed to save changes: " + msg);
+      return false;
+    } finally {
+      for (const { save } of edits) sync.pending.delete(save);
+      if (failed) sync.refresh();
+    }
+  }, [updatePlacement, champions, players, activePlan, filteredPlacements, currentBattlegroup, planId, nodesMap]);
+
   const moveDefender = useCallback(async (placementId: string, targetNodeNumber: number) => {
     const source = filteredPlacements.find(p => p.id === placementId);
     const targetNode = nodesMap.get(targetNodeNumber);
     if (!source || !targetNode || source.nodeId === targetNode.id) return null;
     const target = filteredPlacements.find(p => p.nodeId === targetNode.id);
 
-    // Never clear the source if the target failed or the plan changed mid-swap.
-    const saved = await handleSavePlacement({
+    const swapped = await handleSavePlacement({
       id: target?.id, nodeId: targetNode.id,
       defenderId: source.defenderId, playerId: source.playerId, starLevel: source.starLevel,
-    });
-    if (!saved) return null;
-    const swapped = await handleSavePlacement({
+    }, {
       id: source.id, nodeId: source.nodeId,
       defenderId: target?.defenderId ?? null, playerId: target?.playerId ?? null, starLevel: target?.starLevel ?? null,
     });

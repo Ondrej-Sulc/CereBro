@@ -21,7 +21,7 @@ export const GET = withRouteContext(async (req: NextRequest) => {
       select: { allianceId: true }
     });
 
-    if (!targetPlayer || targetPlayer.allianceId !== currentUser.allianceId) {
+    if (!currentUser.allianceId || !targetPlayer || targetPlayer.allianceId !== currentUser.allianceId) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
   }
