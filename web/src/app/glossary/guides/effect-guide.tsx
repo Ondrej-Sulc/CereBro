@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { EffectGlyph } from "@/components/effect-glyph";
 import Link from "next/link";
-import { ArrowLeft, ArrowUpRight, ChevronDown, ChevronLeft, ChevronRight, Download, Search, UsersRound, X, ZoomIn, ZoomOut } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, ChevronDown, ChevronLeft, ChevronRight, Download, Search, ShieldCheck, Sparkles, Swords, UsersRound, X, ZoomIn, ZoomOut } from "lucide-react";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import type { Guide, guideProps } from "@/lib/data/effect-guides";
 import { forms, formSymbol, instantBolt, instantBurst, type Form } from "@/lib/effect-form-symbols";
@@ -41,7 +41,9 @@ function effectAccent(effect: string) {
   return "#70cfff";
 }
 
-function GuidePicker({ guide, index }: Pick<Props, "guide" | "index">) {
+const modeIcons = { Counters: ShieldCheck, Inflicts: Swords, Gains: Sparkles };
+
+function GuidePicker({ guide, index, modes, highlight }: Pick<Props, "guide" | "index" | "modes"> & { highlight?: Form }) {
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
   const picker = useRef<HTMLDetailsElement>(null);
@@ -64,46 +66,72 @@ function GuidePicker({ guide, index }: Pick<Props, "guide" | "index">) {
   const next = index[(position + 1) % index.length];
   const primary = guide.entries.filter(e => guide.direction ? !e.conditions[0].needs.length : e.conditions[0].group < 3).length;
   const secondary = guide.entries.length - primary;
+  const count = highlight ? guide.entries.filter(e => entryForms(e).includes(highlight)).length : 0;
   const accent = effectAccent(guide.effect);
+  const glossary = "/glossary/" + guide.id + "?group=";
+  // Instant is a guide annotation, not a glossary source form.
+  const formFilter = highlight && highlight !== "Instant" ? "&form=" + highlight.toUpperCase() : "";
+  const destination = guide.direction
+    ? glossary + "ABILITY&direction=" + guide.direction + formFilter
+    : glossary + (primary ? "IMMUNITY" : "RESISTANCE");
   return <div className={styles.picker} style={{ "--tint": accent } as CSSProperties}>
-    <Link prefetch={false} aria-label={"Previous effect, " + previous.effect} title={previous.effect} href={href(previous.slug)}><ChevronLeft size={20}/></Link>
-    <details ref={picker} onToggle={event => setOpen(event.currentTarget.open)} onKeyDown={event => {
-      if (event.key === "Escape") {
-        event.currentTarget.open = false;
-        event.currentTarget.querySelector("summary")?.focus();
-      }
-    }}>
-      <summary aria-label={"Choose effect, " + guide.effect}>
-        <span className={styles.emblem}>
-          <EffectGlyph name={guide.effect} iconUrl={guide.iconUrl} color={accent} variant="badge" size={44} />
-        </span>
-        <span className={styles.identity}>
-          <small>Guide {position + 1} of {index.length}</small>
-          <strong>{guide.effect}</strong>
-        </span>
-        <ChevronDown size={17} className={styles.caret}/>
-      </summary>
-      {open && <div className={styles.menu}>
-        <label className={styles.search}>
-          <Search size={16}/>
-          <input type="search" aria-label="Find a guide by effect or champion" placeholder="Effect or champion" value={query} onChange={event => setQuery(event.target.value)} />
-        </label>
-        <nav aria-label="Effect guides">
-          {matches.map(g => <Link prefetch={false} key={g.slug} href={href(g.slug)}
-            aria-current={g.slug === guide.slug ? "page" : undefined}
-            onClick={event => { if (g.slug === guide.slug) event.currentTarget.closest("details")?.removeAttribute("open"); }}>
-            <EffectGlyph name={g.effect} iconUrl={g.iconUrl} color={effectAccent(g.effect)} variant="badge" size={28} />
-            {g.effect}<span className={styles.count}>{g.count}</span>
-          </Link>)}
-          {!matches.length && <p>No matching guides.</p>}
-        </nav>
-      </div>}
-    </details>
-    <Link prefetch={false} aria-label={"Next effect, " + next.effect} title={next.effect} href={href(next.slug)}><ChevronRight size={20}/></Link>
+    <nav className={styles.modes} aria-label="Guide type">
+      {(Object.keys(modeIcons) as (keyof typeof modeIcons)[]).map(label => {
+        const Icon = modeIcons[label];
+        return <Link key={label} prefetch={false} href={href(modes[label])}
+          aria-current={modes[label] === guide.slug ? "page" : undefined}>
+          <Icon size={16} aria-hidden/>{label}
+        </Link>;
+      })}
+    </nav>
+    <div className={styles.selector}>
+      <details ref={picker} onToggle={event => setOpen(event.currentTarget.open)} onKeyDown={event => {
+        if (event.key === "Escape") {
+          event.currentTarget.open = false;
+          event.currentTarget.querySelector("summary")?.focus();
+        }
+      }}>
+        <summary aria-label={"Choose effect, " + guide.effect}>
+          <span className={styles.emblem}>
+            <EffectGlyph name={guide.effect} iconUrl={guide.iconUrl} color={accent} variant="badge" size={44} />
+          </span>
+          <span className={styles.identity}>
+            <small>Guide {position + 1} of {index.length}</small>
+            <strong>{guide.effect}<ChevronDown size={18} className={styles.caret}/></strong>
+          </span>
+        </summary>
+        {open && <div className={styles.menu}>
+          <label className={styles.search}>
+            <Search size={16}/>
+            <input type="search" aria-label="Find a guide by effect or champion" placeholder="Effect or champion" value={query} onChange={event => setQuery(event.target.value)} />
+          </label>
+          <nav aria-label="Effect guides">
+            {matches.map(g => <Link prefetch={false} key={g.slug} href={href(g.slug)}
+              aria-current={g.slug === guide.slug ? "page" : undefined}
+              onClick={event => { if (g.slug === guide.slug) event.currentTarget.closest("details")?.removeAttribute("open"); }}>
+              <EffectGlyph name={g.effect} iconUrl={g.iconUrl} color={effectAccent(g.effect)} variant="badge" size={28} />
+              {g.effect}<span className={styles.count}>{g.count}</span>
+            </Link>)}
+            {!matches.length && <p>No matching guides.</p>}
+          </nav>
+        </div>}
+      </details>
+      <div className={styles.steps}>
+        <Link prefetch={false} aria-label={"Previous effect, " + previous.effect} title={previous.effect} href={href(previous.slug)}><ChevronLeft size={20}/></Link>
+        <Link prefetch={false} aria-label={"Next effect, " + next.effect} title={next.effect} href={href(next.slug)}><ChevronRight size={20}/></Link>
+      </div>
+    </div>
     <div className={styles.breakdown}>
-      {primary > 0 && <span><b>{primary}</b> {guide.direction ? "In kit" : "Immunity"}</span>}
-      {secondary > 0 && <span><b>{secondary}</b> {guide.direction ? "Synergy" : "Resistance"}</span>}
-      <Link href={"/glossary/" + guide.id}>Glossary <ArrowUpRight size={14}/></Link>
+      <div aria-live="polite">
+        {highlight ? <span><b>{count}</b> of {guide.entries.length} highlighted</span> : guide.direction ? <>
+          {primary > 0 && <span><b>{primary}</b> In kit</span>}
+          {secondary > 0 && <span><b>{secondary}</b> Synergy</span>}
+        </> : <>
+          {primary > 0 && <Link prefetch={false} href={glossary + "IMMUNITY"}><b>{primary}</b> Immunity</Link>}
+          {secondary > 0 && <Link prefetch={false} href={glossary + "RESISTANCE"}><b>{secondary}</b> Resistance</Link>}
+        </>}
+      </div>
+      <Link prefetch={false} href={destination}>Glossary <ArrowUpRight size={15}/></Link>
     </div>
   </div>;
 }
@@ -181,87 +209,36 @@ export function EffectGuide({ guide, index, portraits, titles, date, modes }: Pr
   const ability = Boolean(guide.direction);
   const action = guide.direction === "GAIN" ? "gain" : "inflict";
   const [selected, setSelected] = useState<Entry>();
-  const [search, setSearch] = useState("");
-  const [showList, setShowList] = useState(false);
   const [zoom, setZoom] = useState(false);
-  const [teamsOnly, setTeamsOnly] = useState(false);
   const [highlight, setHighlight] = useState<Form>();
   const available = ability ? forms.filter(f => guide.entries.some(e => entryForms(e).includes(f))) : [];
   const uniformForm = available.length === 1 && guide.entries.every(e => entryForms(e).includes(available[0]));
   const hasTeams = guide.entries.some(e => e.conditions.some(c => c.needs.length));
   const hasRequiredGroups = guide.entries.some(e => e.conditions.some(c => c.needs.length > 1));
   const image = "/effect-guides/" + guide.slug + ".webp";
-  const term = search.trim().toLowerCase();
-  const highlighted = highlight ? guide.entries.filter(e => entryForms(e).includes(highlight)) : guide.entries;
-  const matches = highlighted.filter(e => (!teamsOnly || e.conditions.some(c => c.needs.length)) &&
-    [e.name, ...e.conditions.flatMap(c => c.needs.flat())].some(name => name.toLowerCase().includes(term)));
 
   return <div className={styles.page}>
     <div className={styles.top}>
-      <Link href="/glossary"><ArrowLeft size={15}/> Effect glossary</Link>
-      <a href={image} download={"CereBro-" + guide.slug + ".webp"}><Download size={15}/> Save image</a>
+      <Link href="/glossary" aria-label="Back to effect glossary" title="Effect glossary"><ArrowLeft size={20}/></Link>
+      <h1>Effect guides</h1>
+      <a href={image} download={"CereBro-" + guide.slug + ".webp"}><Download size={16}/> Save image</a>
     </div>
-    <h1>Effect guides</h1>
-    <div className={styles.layout}>
-      <aside className={styles.side}>
-        <nav className={styles.modes} aria-label="Guide type">
-          {Object.entries(modes).map(([label, slug]) =>
-            <Link key={label} prefetch={false} href={href(slug)} aria-current={slug === guide.slug ? "page" : undefined}>
-              {label}
-            </Link>
-          )}
-        </nav>
-        <GuidePicker guide={guide} index={index} />
-        {uniformForm ? <div className={styles.filters}><FormLabel guide={guide} form={available[0]}/></div> :
-          !!available.length && <div className={styles.filters} role="group" aria-label="Highlight champions by effect form">
-          {available.map(form => <button key={form} aria-pressed={highlight === form}
-            onClick={() => setHighlight(highlight === form ? undefined : form)}>
-            <FormLabel guide={guide} form={form}/>
-          </button>)}
-        </div>}
-        <div className={styles.meta}>
-          <strong aria-live="polite">{highlight ? `${highlighted.length} of ${guide.entries.length} highlighted` :
-            <>{guide.entries.length} {guide.entries.length === 1 ? "champion" : "champions"}{ability && ` who ${action} ${guide.effect}`}</>}</strong>
-          <button type="button" aria-expanded={showList} aria-controls="counter-list" onClick={() => setShowList(!showList)}>
-            <UsersRound size={15}/>{showList ? "Hide list" : "Show list"}
-          </button>
-        </div>
-        <div id="counter-list" className={styles.list} data-open={showList}>
-          <label className={styles.search}><Search size={16}/>
-            <input type="search" aria-label="Filter champions and teammates" value={search} onChange={event => setSearch(event.target.value)} placeholder="Champion or teammate"/>
-          </label>
-          {hasTeams && <button className={styles.toggle} aria-pressed={teamsOnly} onClick={() => setTeamsOnly(!teamsOnly)}>
-            <UsersRound size={15}/> Synergies only
-          </button>}
-          <div className={styles.rows}>
-            {matches.map(entry => {
-              const first = entry.conditions.find(c => c.needs.length && (teamsOnly || (term && c.needs.flat().some(name => name.toLowerCase().includes(term))))) ?? entry.conditions[0];
-              return <button key={entry.name} onClick={() => setSelected(entry)}>
-                <Face name={entry.name} portraits={portraits}/>
-                <span>{entry.name}<small>{titles[first.group]}{first.amount && " · " + first.amount}</small>
-                  {ability && <span className={styles.rowForms}>{entryForms(entry).map(form => <FormLabel guide={guide} key={form} form={form}/>)}</span>}
-                  {!!first.needs.length && <span className={styles.allies}>
-                    {first.needs.map((team, i) => <span key={i}>
-                      {i > 0 && <b>+</b>}
-                      {team.map(name => <span key={name} title={name}><Face name={name} portraits={portraits}/></span>)}
-                    </span>)}
-                  </span>}
-                </span>
-                <ChevronRight size={15}/>
-              </button>;
-            })}
-            {!matches.length && <p>No matching champions.</p>}
-          </div>
-        </div>
-      </aside>
-      <div className={styles.content}>
-        <div className={styles.instructions}>
-          <p>Tap a portrait for conditions.{hasTeams && (ability && !hasRequiredGroups ? " Small portraits show teammate options." : <> Pick one teammate per group. <b>+</b> joins required groups.</>)}</p>
-          <button aria-pressed={zoom} aria-label="Zoom poster" onClick={() => setZoom(!zoom)}>
-            {zoom ? <ZoomOut size={18}/> : <ZoomIn size={18}/>}
-          </button>
-        </div>
-        <div className={styles.viewport}>
+    <GuidePicker guide={guide} index={index} modes={modes} highlight={highlight} />
+    {uniformForm ? <div className={styles.filters}><FormLabel guide={guide} form={available[0]}/></div> :
+      !!available.length && <div className={styles.filters} role="group" aria-label="Highlight champions by effect form">
+        {available.map(form => <button key={form} aria-pressed={highlight === form}
+          onClick={() => setHighlight(highlight === form ? undefined : form)}>
+          <FormLabel guide={guide} form={form}/>
+        </button>)}
+    </div>}
+    <div className={styles.content}>
+      <div className={styles.instructions}>
+        <p>Tap a portrait for details.{hasTeams && (!hasRequiredGroups ? " Small portraits show teammate options." : <> Pick one teammate per group. <b>+</b> joins required groups.</>)}</p>
+        <button aria-pressed={zoom} aria-label="Zoom poster" onClick={() => setZoom(!zoom)}>
+          {zoom ? <ZoomOut size={18}/> : <ZoomIn size={18}/>}
+        </button>
+      </div>
+      <div className={styles.viewport}>
         <figure className={styles.poster} data-zoom={zoom}>
           {/* Keep the original aspect ratio and full resolution for the portrait targets and download. */}
           {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -274,12 +251,11 @@ export function EffectGuide({ guide, index, portraits, titles, date, modes }: Pr
               style={{ left: x / 10.8 + "%", top: y / 19.2 + "%", width: w / 10.8 + "%", height: h / 19.2 + "%" }}/>;
           })}
         </figure>
-        </div>
-        {ability && <p>A white ring marks a {guide.direction === "GAIN" ? "buff" : "debuff"}. A solid circle marks a passive. {available.includes("Instant") && "Gold sparks mark instant effects. "}Unmarked champions have no confirmed form.</p>}
-        <p>Guide updated {date}. {ability
-          ? "Based on recorded abilities. Champions with the effect in their own kit appear once. Check the glossary for rarities and additional synergies."
-          : "Resistance reduces an effect and may still let it apply."}</p>
       </div>
+      {ability && <p>A white ring marks a {guide.direction === "GAIN" ? "buff" : "debuff"}. A solid circle marks a passive. {available.includes("Instant") && "Gold sparks mark instant effects. "}Unmarked champions have no confirmed form.</p>}
+      <p>Guide updated {date}. {ability
+        ? "Based on recorded abilities. Champions with the effect in their own kit appear once. Check the glossary for rarities and additional synergies."
+        : "Resistance reduces an effect and may still let it apply."}</p>
     </div>
     <Dialog open={!!selected} onOpenChange={open => { if (!open) setSelected(undefined); }}>
       {selected && <ChampionDetails entry={selected} guide={guide} titles={titles} portraits={portraits}/>}

@@ -8,7 +8,7 @@ import { EffectGuide } from "./effect-guide";
 
 vi.mock("next/link", () => ({
   default: (props: React.ComponentProps<"a">) =>
-    <a href={props.href} onClick={props.onClick} aria-current={props["aria-current"]}>{props.children}</a>,
+    <a aria-label={props["aria-label"]} href={props.href} onClick={props.onClick} aria-current={props["aria-current"]}>{props.children}</a>,
 }));
 
 afterEach(() => vi.unstubAllGlobals());
@@ -124,7 +124,7 @@ it("highlights forms and groups repeated triggers without losing special attacks
     expect(spider.getAttribute("aria-label")).toContain("Instant");
     expect(el.querySelector('[aria-live="polite"]')?.textContent).toContain("highlighted");
     expect(el.querySelector('figure button[aria-label^="Arcade"]')?.getAttribute("data-dim")).toBe("true");
-    expect(el.querySelector("#counter-list")?.textContent).not.toContain("Arcade");
+    expect(el.querySelector('a[href$="group=ABILITY&direction=INFLICT"]')?.textContent).toContain("Glossary");
     await act(async () => spider.click());
     const dialog = document.querySelector('[role="dialog"]')!;
     expect(dialog.textContent?.match(/In their kit/g)).toHaveLength(1);
@@ -134,7 +134,7 @@ it("highlights forms and groups repeated triggers without losing special attacks
     expect([...dialog.querySelectorAll("li strong")].map(e => e.textContent)).toEqual(["SP1", "SP1", "SP3"]);
     await act(async () => dialog.querySelector<HTMLButtonElement>('button[aria-label="Close champion details"]')!.click());
     await act(async () => instant.click());
-    expect(el.querySelector("#counter-list")?.textContent).toContain("Arcade");
+    expect(el.querySelectorAll('figure button[data-dim="true"]')).toHaveLength(0);
   } finally {
     await act(async () => root.unmount());
     el.remove();
@@ -159,7 +159,9 @@ it("links to Gains and filters Fury buffs separately from passives", async () =>
     await act(async () => filters[0].click());
     const buffs = guide.entries.filter(e => e.conditions.some(c => c.form === "Buff"));
     expect(el.querySelectorAll('figure button[data-dim="false"]')).toHaveLength(buffs.length);
-    expect(el.querySelectorAll('#counter-list button:not([aria-pressed])')).toHaveLength(buffs.length);
+    expect(el.querySelector('a[href$="group=ABILITY&direction=GAIN&form=BUFF"]')?.textContent).toContain("Glossary");
+    await act(async () => filters[1].click());
+    expect(el.querySelector('a[href$="group=ABILITY&direction=GAIN&form=PASSIVE"]')?.textContent).toContain("Glossary");
   } finally {
     await act(async () => root.unmount());
   }
@@ -180,14 +182,13 @@ it("switches between Bleed guides and opens ability sources for the selected cha
     expect(filters.map(f => f.textContent)).toEqual(["Debuff", "Passive", "Instant"]);
     expect(filters.map(f => f.querySelector('[data-ring]')?.getAttribute("data-ring"))).toEqual(["true", "false", undefined]);
     expect(filters[2].querySelector("svg")).toBeTruthy();
-    const rows = [...el.querySelectorAll("#counter-list button")];
-    expect(rows.find(row => row.textContent?.startsWith("Punisher"))?.querySelectorAll("[data-ring]")).toHaveLength(2);
-    expect(rows.find(row => row.textContent?.startsWith("Apocalypse"))?.querySelectorAll("[data-ring]")).toHaveLength(0);
+    expect(el.querySelector('figure button[aria-label^="Punisher "]')?.getAttribute("aria-label")).toMatch(/Debuff .*Passive/);
+    expect(el.querySelector('figure button[aria-label^="Apocalypse "]')?.getAttribute("aria-label")).not.toMatch(/Debuff|Passive|Instant/);
     const picker = el.querySelector("details")!;
     expect(picker.querySelector("summary small")?.textContent).toBe(`Guide 3 of ${inflicts.length}`);
     expect(new URL(picker.querySelector<HTMLImageElement>("summary img")!.src).pathname).toBe("/api/game-icons/glossary-icons/bleed.svg");
-    expect(picker.previousElementSibling?.getAttribute("href")).toBe("/glossary/guides/abilities-armor-break");
-    expect(picker.nextElementSibling?.getAttribute("href")).toBe("/glossary/guides/abilities-incinerate");
+    expect(el.querySelector('a[aria-label^="Previous effect"]')?.getAttribute("href")).toBe("/glossary/guides/abilities-armor-break");
+    expect(el.querySelector('a[aria-label^="Next effect"]')?.getAttribute("href")).toBe("/glossary/guides/abilities-incinerate");
     await act(async () => {
       picker.open = true;
       picker.dispatchEvent(new Event("toggle"));
@@ -246,7 +247,12 @@ it("shows partner names, separate choices and a link to the source from a portra
     await act(async () => root.render(<EffectGuide {...guideProps(guide)} />));
     const picker = el.querySelector("details")!;
     expect(new URL(picker.querySelector<HTMLImageElement>("summary img")!.src).pathname).toBe("/api/game-icons/glossary-icons/bleed.svg");
-    expect(el.querySelector("aside")?.textContent).toContain("69 Immunity25 Resistance");
+    expect(el.querySelector("#counter-list")).toBeNull();
+    expect(el.textContent).not.toContain("Show list");
+    expect(el.querySelector('a[href$="group=IMMUNITY"]')?.textContent).toBe("69 Immunity");
+    expect(el.querySelector('a[href$="group=RESISTANCE"]')?.textContent).toBe("25 Resistance");
+    const glossary = [...el.querySelectorAll("a")].find(a => a.textContent?.includes("Glossary"));
+    expect(glossary?.getAttribute("href")).toBe("/glossary/" + guide.id + "?group=IMMUNITY");
     expect(picker.querySelector("nav")).toBeNull();
     await act(async () => {
       picker.open = true;
@@ -258,11 +264,6 @@ it("shows partner names, separate choices and a link to the source from a portra
     expect(picker.open).toBe(false);
     expect(el.querySelectorAll("figure button")).toHaveLength(guide.entries.length);
     expect(el.querySelector("a[download]")?.getAttribute("href")).toBe("/effect-guides/bleed.webp");
-    const toggle = el.querySelector<HTMLButtonElement>('#counter-list button[aria-pressed]')!;
-    await act(async () => toggle.click());
-    const galan = Array.from(el.querySelectorAll<HTMLButtonElement>('#counter-list button')).find(b => b.textContent?.startsWith("Galan"))!;
-    expect(galan.querySelectorAll("img")).toHaveLength(6);
-    expect(el.querySelector("#counter-list")?.textContent).not.toContain("Arnim Zola");
     await act(async () => el.querySelector<HTMLButtonElement>('[aria-label="Zoom poster"]')!.click());
     expect(el.querySelector("figure")?.getAttribute("data-zoom")).toBe("true");
     await act(async () => el.querySelector<HTMLButtonElement>('button[aria-label^="Galan ·"]')!.click());
