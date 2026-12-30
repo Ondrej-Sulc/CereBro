@@ -88,8 +88,16 @@ export function GlossaryDetailView({ data }: { data: GlossaryDetail }) {
         {abilityGuide && <Link prefetch={false} href={'/glossary/guides/' + abilityGuide.slug} className={styles.guideLink}><Images size={16} aria-hidden />{abilityGuide.direction === "GAIN" ? "Gains" : "Inflicts"} guide</Link>}
       </div>}
     </div>
-    <header className={styles.detailHero}><EffectIcon effect={effect} size={60} /><div><h1>{effect.name}</h1><div className={styles.detailCategories}>{effect.categories.map(category => <Link key={category.id} href={`/glossary?category=${category.id}`}><EffectGlyph kind="category" name={category.name} size={12}/>{category.name}</Link>)}</div></div></header>
-    <p className={styles.definition}>{effect.description || 'No definition is recorded for this effect yet.'}</p>
+    <header className={styles.detailHero}>
+      <EffectIcon effect={effect} size={52} />
+      <div className={styles.detailTitle}>
+        <h1>{effect.name}</h1>
+        {effect.categories.map(category => <Link key={category.id} href={`/glossary?category=${category.id}`}>
+          <EffectGlyph kind="category" name={category.name} size={14}/>{category.name}
+        </Link>)}
+      </div>
+      <p className={styles.definition}>{effect.description || 'No definition is recorded for this effect yet.'}</p>
+    </header>
     <ChampionResults data={data} />
     <Provenance />
   </GlossaryShell>;
@@ -101,22 +109,27 @@ function ChampionResults({ data }: { data: GlossaryDetail }) {
   const path = glossaryHref(effect.id);
   const singleGroup = availableGroups.length === 1;
   return <>
-    {singleGroup ? <h2 className={styles.groupHeading}>{availableGroups[0].label}</h2> :
-      <nav className={styles.groupTabs} aria-label="Champion effect groups">
-        {availableGroups.map(item => <Link prefetch={false} key={item.id} href={glossaryQuery(path, filters, { group: item.id, page: 1 })}
-          aria-current={filters.group === item.id ? 'page' : undefined} aria-label={`${item.label}, ${counts[item.id]} ${counts[item.id] === 1 ? 'champion' : 'champions'}`}>
-          <EffectGlyph name={effect.name} iconUrl={effect.iconUrl} categories={effect.categories.map(category => category.name)} kind={kitEffectKinds[item.id]} color={effect.color} size={24} variant="badge" />
-          {item.id === 'ABILITY' && availableGroups.length === 2
-            ? <><span className={styles.fullLabel}>{item.label}</span><span className={styles.shortLabel}>Has effect</span></>
-            : <span>{item.label}</span>}
-          <strong>{counts[item.id]}</strong>
-        </Link>)}
-      </nav>}
-    <ChampionFilters path={path} filters={filters} />
-    <div className={styles.resultToolbar}>
-      {singleGroup && <p>{results.total} {results.total === 1 ? 'champion' : 'champions'}</p>}
-      <details className={styles.groupInfo}><summary><Info size={14} aria-hidden="true" />{filters.group === 'ABILITY' ? 'About sources' : filters.group === 'IMMUNITY' ? 'About immunity' : 'About resistance'}</summary><p>{filters.group === 'ABILITY' ? 'Form and direction match the same source application.' : filters.group === 'IMMUNITY' ? 'Immunity can be conditional or require a synergy. Read each source.' : 'Resistance reduces a recorded mechanism. Even 100% does not establish immunity.'}</p></details>
-    </div>
+    <ChampionFilters path={path} filters={filters}>
+      <div className={styles.groupPicker}>
+        {singleGroup ? <div className={styles.groupHeading}>
+          <h2>{availableGroups[0].label}</h2>
+          <span>{results.total} {results.total === 1 ? 'champion' : 'champions'}</span>
+        </div> : <nav className={styles.groupTabs} aria-label="Champion effect groups">
+          {availableGroups.map(item => <Link prefetch={false} key={item.id} href={glossaryQuery(path, filters, { group: item.id, page: 1 })}
+            aria-current={filters.group === item.id ? 'page' : undefined} aria-label={`${item.label}, ${counts[item.id]} ${counts[item.id] === 1 ? 'champion' : 'champions'}`}>
+            <EffectGlyph name={effect.name} iconUrl={effect.iconUrl} categories={effect.categories.map(category => category.name)} kind={kitEffectKinds[item.id]} color={effect.color} size={22} variant="badge" />
+            {item.id === 'ABILITY'
+              ? <><span className={styles.fullLabel}>{item.label}</span><span className={styles.shortLabel}>{availableGroups.length === 2 ? 'Has effect' : 'Ability'}</span></>
+              : <span>{item.label}</span>}
+            <strong>{counts[item.id]}</strong>
+          </Link>)}
+        </nav>}
+        <details className={styles.groupInfo}>
+          <summary><Info size={16} aria-hidden="true" /><span>{filters.group === 'ABILITY' ? 'About sources' : filters.group === 'IMMUNITY' ? 'About immunity' : 'About resistance'}</span></summary>
+          <p>{filters.group === 'ABILITY' ? 'Form and direction match the same source application.' : filters.group === 'IMMUNITY' ? 'Immunity can be conditional or require a synergy. Read each source.' : 'Resistance reduces a recorded mechanism. Even 100% does not establish immunity.'}</p>
+        </details>
+      </div>
+    </ChampionFilters>
     {results.rows.length ? <GlossaryChampionGrid>{results.rows.map(champion =>
       <GlossaryChampionCard key={champion.id} champion={champion} stars={filters.stars} />
     )}</GlossaryChampionGrid> : <EmptyState title={`No matching ${filters.group === 'ABILITY' ? 'champions' : filters.group === 'IMMUNITY' ? 'immunities' : 'resistances'}`} description="Try a different search or clear the champion filters." href={championResetHref(path, filters)} label="Clear champion filters" />}
@@ -128,7 +141,7 @@ function championResetHref(path: string, filters: GlossaryFilters) {
   return glossaryQuery(path, { ...filters, q: '', category: null, stars: '', championClass: '', form: '', direction: '', page: 1 });
 }
 
-function ChampionFilters({ path, filters }: { path: string; filters: GlossaryFilters }) {
+function ChampionFilters({ path, filters, children }: { path: string; filters: GlossaryFilters; children: ReactNode }) {
   const ability = filters.group === 'ABILITY';
   const advanced = [filters.championClass && filters.championClass[0] + filters.championClass.slice(1).toLowerCase(),
     filters.stars && `${filters.stars}★`, filters.form && `${ability ? '' : 'Effect: '}${EFFECT_FORM_LABELS[filters.form as keyof typeof EFFECT_FORM_LABELS]}`,
@@ -139,19 +152,22 @@ function ChampionFilters({ path, filters }: { path: string; filters: GlossaryFil
     <input type="hidden" name="group" value={filters.group} />
     {filters.returnTo && <input type="hidden" name="returnTo" value={filters.returnTo} />}
     {!ability && <><input type="hidden" name="form" value={filters.form} /><input type="hidden" name="direction" value={filters.direction} /></>}
-    <div className={styles.championSearchRow}>
-      <label className={styles.championSearch}><span className={styles.srOnly}>Search champions</span><input type="search" name="q" defaultValue={filters.q} placeholder="Search champions…" maxLength={100} /></label>
-      <button type="submit" className={styles.searchButton} aria-label="Search champions"><Search size={17} aria-hidden="true" /></button>
-    </div>
-    <details className={styles.advancedFilters}>
-      <summary><SlidersHorizontal size={15} aria-hidden="true" />Filters{advanced.length > 0 && <span>{advanced.length}</span>}<ChevronDown size={13} aria-hidden="true" /></summary>
-      <div className={styles.advancedPanel}>
-        <label><span>Class</span><select name="class" defaultValue={filters.championClass}><option value="">All classes</option>{['COSMIC', 'TECH', 'MUTANT', 'SKILL', 'SCIENCE', 'MYSTIC', 'SUPERIOR'].map(value => <option key={value} value={value}>{value[0] + value.slice(1).toLowerCase()}</option>)}</select></label>
-        <label><span>Obtainable stars</span><select name="stars" defaultValue={filters.stars}><option value="">All stars</option>{[7, 6, 5, 4, 3, 2, 1].map(stars => <option value={stars} key={stars}>{stars}★</option>)}</select></label>
-        {ability && <><label><span>Source form</span><select name="form" defaultValue={filters.form}><option value="">All forms</option>{Object.entries(EFFECT_FORM_LABELS).map(([key, label]) => <option value={key} key={key}>{label}</option>)}</select></label><label><span>Direction</span><select name="direction" defaultValue={filters.direction}><option value="">All directions</option>{Object.entries(EFFECT_DIRECTION_LABELS).map(([key, label]) => <option value={key} key={key}>{label}</option>)}</select></label></>}
-        <div className={styles.filterActions}><button type="submit" className={styles.applyButton}>Apply filters<ArrowRight size={15} aria-hidden="true" /></button><Link href={reset}>Reset filters</Link></div>
+    {children}
+    <div className={styles.filterControls}>
+      <div className={styles.championSearchRow}>
+        <label className={styles.championSearch}><span className={styles.srOnly}>Search champions</span><input type="search" name="q" defaultValue={filters.q} placeholder="Search champions…" maxLength={100} /></label>
+        <button type="submit" className={styles.searchButton} aria-label="Search champions"><Search size={17} aria-hidden="true" /></button>
       </div>
-    </details>
+      <details className={styles.advancedFilters}>
+        <summary><SlidersHorizontal size={15} aria-hidden="true" />Filters{advanced.length > 0 && <span>{advanced.length}</span>}<ChevronDown size={13} aria-hidden="true" /></summary>
+        <div className={styles.advancedPanel}>
+          <label><span>Class</span><select name="class" defaultValue={filters.championClass}><option value="">All classes</option>{['COSMIC', 'TECH', 'MUTANT', 'SKILL', 'SCIENCE', 'MYSTIC', 'SUPERIOR'].map(value => <option key={value} value={value}>{value[0] + value.slice(1).toLowerCase()}</option>)}</select></label>
+          <label><span>Obtainable stars</span><select name="stars" defaultValue={filters.stars}><option value="">All stars</option>{[7, 6, 5, 4, 3, 2, 1].map(stars => <option value={stars} key={stars}>{stars}★</option>)}</select></label>
+          {ability && <><label><span>Source form</span><select name="form" defaultValue={filters.form}><option value="">All forms</option>{Object.entries(EFFECT_FORM_LABELS).map(([key, label]) => <option value={key} key={key}>{label}</option>)}</select></label><label><span>Direction</span><select name="direction" defaultValue={filters.direction}><option value="">All directions</option>{Object.entries(EFFECT_DIRECTION_LABELS).map(([key, label]) => <option value={key} key={key}>{label}</option>)}</select></label></>}
+          <div className={styles.filterActions}><button type="submit" className={styles.applyButton}>Apply filters<ArrowRight size={15} aria-hidden="true" /></button><Link href={reset}>Reset filters</Link></div>
+        </div>
+      </details>
+    </div>
     {active.length > 0 && <div className={styles.activeScope} aria-label="Active champion filters">{active.map(label => <span key={String(label)}>{label}</span>)}<Link href={reset}>Reset</Link></div>}
   </form>;
 }

@@ -57,7 +57,6 @@
 .kitCompactPanelClose:hover { background: rgb(255 255 255 / .05); color: #f1f5f9; }
 .kitCompactPanelClose:focus-visible { outline: 2px solid #cbd5e1; outline-offset: 2px; }
 .kitCompactPanelBody > [data-effect-sources] { border-color: color-mix(in srgb, var(--kit-effect-color) 12%, transparent); background: rgb(0 0 0 / .08); padding-block: 4px; }
-.kitCompactPanel [data-effect-sources] p { max-width: 72ch; }
 
 .kitCompactGrid[data-density="dense"] { grid-template-columns: repeat(auto-fill, minmax(min(100%, 104px), 1fr)); column-gap: 9px; }
 .kitCompactGrid[data-density="dense"] .kitCompactStatic, .kitCompactGrid[data-density="dense"] .kitCompactTile { min-height: 100px; gap: 7px; padding: 12px 8px 10px; margin-bottom: 9px; border-radius: 11px; }

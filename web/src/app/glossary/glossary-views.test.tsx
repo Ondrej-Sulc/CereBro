@@ -98,6 +98,23 @@ describe('glossary rendered behavior', () => {
     expect(doc.body.textContent).toContain('About this catalog');
     expect(doc.querySelector('input[name=group]')?.getAttribute('value')).toBe('ABILITY');
   });
+  it('keeps the definition, category and full group names accessible in the compact controls', () => {
+    const data = sourceCardDetail();
+    data.effect = { ...effect, categories: [{ id: 8, name: 'Damage Over Time (DoT)', description: 'Deals damage over time.' }] };
+    data.availableGroups = GLOSSARY_GROUPS.slice();
+    data.counts = { ABILITY: 101, IMMUNITY: 69, RESISTANCE: 25 };
+    const doc = documentFor(renderToStaticMarkup(<GlossaryDetailView data={data}/>));
+    const heading = doc.querySelector('header')!;
+    expect(heading.querySelector('h1')?.textContent).toBe('Bleed');
+    expect(heading.querySelector('a[href="/glossary?category=8"]')?.textContent).toBe('Damage Over Time (DoT)');
+    expect(heading.querySelector('p')?.textContent).toBe(effect.description);
+    const tabs = Array.from(doc.querySelectorAll('nav[aria-label="Champion effect groups"] a'));
+    expect(tabs.map(tab => tab.getAttribute('aria-label'))).toEqual([
+      'Champions with this effect, 101 champions', 'Immune, 69 champions', 'Resistant, 25 champions',
+    ]);
+    expect(tabs[0].getAttribute('aria-current')).toBe('page');
+    expect(doc.querySelectorAll('input[type="search"]')).toHaveLength(1);
+  });
   it('retains both protection tabs and the browse context when search yields no matches', () => {
     const data = sourceCardDetail();
     data.availableGroups = GLOSSARY_GROUPS.slice(1);
@@ -322,7 +339,8 @@ describe('glossary rendered behavior', () => {
     const identity = doc.querySelector('article > div');
     expect(identity?.textContent).not.toContain('7★');
     expect(identity?.querySelector('[aria-label^="Obtainable at"]')).toBeNull();
-    const advanced = doc.querySelector('form[aria-label="Find champions"] details');
+    const advanced = doc.querySelector('form[aria-label="Find champions"] details:has(select)');
+    expect(advanced?.querySelector('summary')?.textContent).toContain('Filters');
     expect(advanced?.hasAttribute('open')).toBe(false);
     expect(advanced?.querySelector('select[name=stars]')).not.toBeNull();
     expect(doc.querySelector('form[aria-label="Find champions"]')?.getAttribute('method')).toBe('get');

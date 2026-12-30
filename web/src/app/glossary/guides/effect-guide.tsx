@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { memo, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import { EffectGlyph } from "@/components/effect-glyph";
 import Link from "next/link";
 import { ArrowLeft, ArrowUpRight, ChevronDown, ChevronLeft, ChevronRight, Download, Search, ShieldCheck, Sparkles, Swords, UsersRound, X, ZoomIn, ZoomOut } from "lucide-react";
@@ -43,8 +43,66 @@ function effectAccent(effect: string) {
 
 const modeIcons = { Counters: ShieldCheck, Inflicts: Swords, Gains: Sparkles };
 
-function GuidePicker({ guide, index, modes, highlight }: Pick<Props, "guide" | "index" | "modes"> & { highlight?: Form }) {
+// Match the guide grid's two breakpoints. Keep the compact controls during SSR
+// and only mount the persistent index and inspector when space allows.
+const indexQuery = "(min-width: 960px)";
+const inspectorQuery = "(min-width: 1344px)";
+
+function subscribeLayout(notify: () => void) {
+  const queries = [indexQuery, inspectorQuery].map(query => window.matchMedia?.(query));
+  queries.forEach(query => query?.addEventListener("change", notify));
+  return () => queries.forEach(query => query?.removeEventListener("change", notify));
+}
+
+function guideLayout() {
+  if (window.matchMedia?.(inspectorQuery).matches) return "wide";
+  return window.matchMedia?.(indexQuery).matches ? "split" : "compact";
+}
+
+const GuideIndex = memo(function GuideIndex({ index, slug }: Pick<Props, "index"> & { slug: string }) {
   const [query, setQuery] = useState("");
+  const list = useRef<HTMLElement>(null);
+  const q = query.trim().toLowerCase();
+  const matches = index.filter(g => g.effect.toLowerCase().includes(q) || g.search.includes(q));
+
+  useEffect(() => {
+    const nav = list.current;
+    if (!nav) return;
+    // Reveal the current guide without moving the poster or the page.
+    const current = nav.querySelector<HTMLElement>("[aria-current]");
+    if (q || !current) {
+      nav.scrollTop = 0;
+      return;
+    }
+    const reveal = () => {
+      nav.scrollTop = current.offsetTop - (nav.clientHeight - current.offsetHeight) / 2;
+    };
+    reveal();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(reveal);
+    observer.observe(nav);
+    return () => observer.disconnect();
+  }, [q, slug]);
+
+  return <div className={styles.menu}>
+    <label className={styles.search}>
+      <Search size={16}/>
+      <input type="search" aria-label="Find a guide by effect or champion" placeholder="Effect or champion" value={query} onChange={event => setQuery(event.target.value)} />
+    </label>
+    <a className={styles.skip} href="#guide-poster">Skip to poster</a>
+    <nav ref={list} aria-label="Effect guides">
+      {matches.map(g => <Link prefetch={false} key={g.slug} href={href(g.slug)}
+        aria-current={g.slug === slug ? "page" : undefined}
+        onClick={event => { if (g.slug === slug) event.currentTarget.closest("details")?.removeAttribute("open"); }}>
+        <EffectGlyph name={g.effect} iconUrl={g.iconUrl} color={effectAccent(g.effect)} variant="badge" size={28} />
+        {g.effect}<span className={styles.count}>{g.count}</span>
+      </Link>)}
+      {!matches.length && <p>No matching guides.</p>}
+    </nav>
+  </div>;
+});
+
+function CompactPicker({ guide, index, children }: Pick<Props, "guide" | "index"> & { children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const picker = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
@@ -59,8 +117,21 @@ function GuidePicker({ guide, index, modes, highlight }: Pick<Props, "guide" | "
       document.removeEventListener("focusin", dismiss);
     };
   }, [open]);
-  const q = query.trim().toLowerCase();
-  const matches = index.filter(g => g.effect.toLowerCase().includes(q) || g.search.includes(q));
+
+  return <details ref={picker} onToggle={event => setOpen(event.currentTarget.open)} onKeyDown={event => {
+    if (event.key === "Escape") {
+      event.currentTarget.open = false;
+      event.currentTarget.querySelector("summary")?.focus();
+    }
+  }}>
+    <summary aria-label={"Choose effect, " + guide.effect}>{children}</summary>
+    {open && <GuideIndex index={index} slug={guide.slug}/>}
+  </details>;
+}
+
+function GuidePicker({ guide, index, modes, highlight, expanded, children }: Pick<Props, "guide" | "index" | "modes"> & {
+  highlight?: Form; expanded: boolean; children: ReactNode;
+}) {
   const position = index.findIndex(g => g.slug === guide.slug);
   const previous = index[(position + index.length - 1) % index.length];
   const next = index[(position + 1) % index.length];
@@ -74,7 +145,16 @@ function GuidePicker({ guide, index, modes, highlight }: Pick<Props, "guide" | "
   const destination = guide.direction
     ? glossary + "ABILITY&direction=" + guide.direction + formFilter
     : glossary + (primary ? "IMMUNITY" : "RESISTANCE");
-  return <div className={styles.picker} style={{ "--tint": accent } as CSSProperties}>
+  const identity = <>
+    <span className={styles.emblem}>
+      <EffectGlyph name={guide.effect} iconUrl={guide.iconUrl} color={accent} variant="badge" size={44} />
+    </span>
+    <span className={styles.identity}>
+      <small>Guide {position + 1} of {index.length}</small>
+      <strong>{guide.effect}{!expanded && <ChevronDown size={18} className={styles.caret}/>}</strong>
+    </span>
+  </>;
+  return <div className={styles.picker}>
     <nav className={styles.modes} aria-label="Guide type">
       {(Object.keys(modeIcons) as (keyof typeof modeIcons)[]).map(label => {
         const Icon = modeIcons[label];
@@ -85,37 +165,8 @@ function GuidePicker({ guide, index, modes, highlight }: Pick<Props, "guide" | "
       })}
     </nav>
     <div className={styles.selector}>
-      <details ref={picker} onToggle={event => setOpen(event.currentTarget.open)} onKeyDown={event => {
-        if (event.key === "Escape") {
-          event.currentTarget.open = false;
-          event.currentTarget.querySelector("summary")?.focus();
-        }
-      }}>
-        <summary aria-label={"Choose effect, " + guide.effect}>
-          <span className={styles.emblem}>
-            <EffectGlyph name={guide.effect} iconUrl={guide.iconUrl} color={accent} variant="badge" size={44} />
-          </span>
-          <span className={styles.identity}>
-            <small>Guide {position + 1} of {index.length}</small>
-            <strong>{guide.effect}<ChevronDown size={18} className={styles.caret}/></strong>
-          </span>
-        </summary>
-        {open && <div className={styles.menu}>
-          <label className={styles.search}>
-            <Search size={16}/>
-            <input type="search" aria-label="Find a guide by effect or champion" placeholder="Effect or champion" value={query} onChange={event => setQuery(event.target.value)} />
-          </label>
-          <nav aria-label="Effect guides">
-            {matches.map(g => <Link prefetch={false} key={g.slug} href={href(g.slug)}
-              aria-current={g.slug === guide.slug ? "page" : undefined}
-              onClick={event => { if (g.slug === guide.slug) event.currentTarget.closest("details")?.removeAttribute("open"); }}>
-              <EffectGlyph name={g.effect} iconUrl={g.iconUrl} color={effectAccent(g.effect)} variant="badge" size={28} />
-              {g.effect}<span className={styles.count}>{g.count}</span>
-            </Link>)}
-            {!matches.length && <p>No matching guides.</p>}
-          </nav>
-        </div>}
-      </details>
+      {expanded ? <div className={styles.current}>{identity}</div> :
+        <CompactPicker guide={guide} index={index}>{identity}</CompactPicker>}
       <div className={styles.steps}>
         <Link prefetch={false} aria-label={"Previous effect, " + previous.effect} title={previous.effect} href={href(previous.slug)}><ChevronLeft size={20}/></Link>
         <Link prefetch={false} aria-label={"Next effect, " + next.effect} title={next.effect} href={href(next.slug)}><ChevronRight size={20}/></Link>
@@ -133,6 +184,8 @@ function GuidePicker({ guide, index, modes, highlight }: Pick<Props, "guide" | "
       </div>
       <Link prefetch={false} href={destination}>Glossary <ArrowUpRight size={15}/></Link>
     </div>
+    {children}
+    {expanded && <GuideIndex index={index} slug={guide.slug}/>}
   </div>;
 }
 
@@ -163,12 +216,15 @@ function Detail({ text }: { text: string }) {
   )}</>;
 }
 
-function ChampionDetails({ entry, guide, titles, portraits }: Pick<Props, "guide" | "titles" | "portraits"> & { entry: Entry }) {
+function ChampionDetails({ entry, guide, titles, portraits, inline }: Pick<Props, "guide" | "titles" | "portraits"> & {
+  entry: Entry; inline?: boolean;
+}) {
   const sections = conditionGroups(entry);
   const first = entry.conditions[0];
   const group = guide.direction ? "ABILITY" : first.group < 3 ? "IMMUNITY" : "RESISTANCE";
   const tint = effectAccent(guide.effect);
-  return <DialogContent aria-describedby={undefined} className={styles.dialog} style={{ "--tint": tint } as CSSProperties}>
+  const Title = inline ? "h2" : DialogTitle;
+  return <>
     <header className={styles.hero}>
       <Face name={entry.name} portraits={portraits}/>
       <div>
@@ -176,9 +232,9 @@ function ChampionDetails({ entry, guide, titles, portraits }: Pick<Props, "guide
           <EffectGlyph name={guide.effect} iconUrl={guide.iconUrl} color={tint} size={20} />
           {guide.effect}{guide.direction && <span> · {titles[first.group]}</span>}
         </div>
-        <DialogTitle className={styles.title}>{entry.name}</DialogTitle>
+        <Title className={styles.title}>{entry.name}</Title>
       </div>
-      <DialogClose aria-label="Close champion details" className={styles.close}><X size={20}/></DialogClose>
+      {!inline && <DialogClose aria-label="Close champion details" className={styles.close}><X size={20}/></DialogClose>}
     </header>
     <div className={styles.sources}>
       {sections.map(({ source, details }, i) => {
@@ -202,13 +258,16 @@ function ChampionDetails({ entry, guide, titles, portraits }: Pick<Props, "guide
     <Link href={"/glossary/" + guide.id + "?group=" + group + "&q=" + encodeURIComponent(entry.name)}>
       Sources and rarities <ArrowUpRight size={17}/>
     </Link>
-  </DialogContent>;
+  </>;
 }
 
 export function EffectGuide({ guide, index, portraits, titles, date, modes }: Props) {
   const ability = Boolean(guide.direction);
   const action = guide.direction === "GAIN" ? "gain" : "inflict";
-  const [selected, setSelected] = useState<Entry>();
+  const layout = useSyncExternalStore(subscribeLayout, guideLayout, () => "compact");
+  const inline = layout === "wide";
+  const [selection, setSelection] = useState<{ entry: Entry; dialog: boolean }>();
+  const trigger = useRef<HTMLButtonElement>(null);
   const [zoom, setZoom] = useState(false);
   const [highlight, setHighlight] = useState<Form>();
   const available = ability ? forms.filter(f => guide.entries.some(e => entryForms(e).includes(f))) : [];
@@ -216,24 +275,35 @@ export function EffectGuide({ guide, index, portraits, titles, date, modes }: Pr
   const hasTeams = guide.entries.some(e => e.conditions.some(c => c.needs.length));
   const hasRequiredGroups = guide.entries.some(e => e.conditions.some(c => c.needs.length > 1));
   const image = "/effect-guides/" + guide.slug + ".webp";
+  const tint = { "--tint": effectAccent(guide.effect) } as CSSProperties;
+  const active = selection?.entry
+    ?? (highlight && guide.entries.find(e => entryForms(e).includes(highlight)))
+    ?? guide.entries[0];
 
-  return <div className={styles.page}>
-    <div className={styles.top}>
-      <Link href="/glossary" aria-label="Back to effect glossary" title="Effect glossary"><ArrowLeft size={20}/></Link>
-      <h1>Effect guides</h1>
-      <a href={image} download={"CereBro-" + guide.slug + ".webp"}><Download size={16}/> Save image</a>
+  return <div className={styles.page} style={tint}>
+    <div className={styles.navigator}>
+      <div className={styles.top}>
+        <Link href="/glossary" aria-label="Back to effect glossary" title="Effect glossary"><ArrowLeft size={20}/></Link>
+        <h1>Effect guides</h1>
+        <a href={image} download={"CereBro-" + guide.slug + ".webp"}><Download size={16}/> Save image</a>
+      </div>
+      <GuidePicker guide={guide} index={index} modes={modes} highlight={highlight} expanded={layout !== "compact"}>
+        {uniformForm ? <div className={styles.filters}><FormLabel guide={guide} form={available[0]}/></div> :
+          !!available.length && <div className={styles.filters} role="group" aria-label="Highlight champions by effect form">
+            {available.map(form => <button key={form} aria-pressed={highlight === form}
+              onClick={() => {
+                const next = highlight === form ? undefined : form;
+                setHighlight(next);
+                if (next && !entryForms(active).includes(next)) setSelection(undefined);
+              }}>
+              <FormLabel guide={guide} form={form}/>
+            </button>)}
+          </div>}
+      </GuidePicker>
     </div>
-    <GuidePicker guide={guide} index={index} modes={modes} highlight={highlight} />
-    {uniformForm ? <div className={styles.filters}><FormLabel guide={guide} form={available[0]}/></div> :
-      !!available.length && <div className={styles.filters} role="group" aria-label="Highlight champions by effect form">
-        {available.map(form => <button key={form} aria-pressed={highlight === form}
-          onClick={() => setHighlight(highlight === form ? undefined : form)}>
-          <FormLabel guide={guide} form={form}/>
-        </button>)}
-    </div>}
-    <div className={styles.content}>
+    <div className={styles.content} id="guide-poster" tabIndex={-1}>
       <div className={styles.instructions}>
-        <p>Tap a portrait for details.{hasTeams && (!hasRequiredGroups ? " Small portraits show teammate options." : <> Pick one teammate per group. <b>+</b> joins required groups.</>)}</p>
+        <p>Select a portrait for details.{hasTeams && (!hasRequiredGroups ? " Small portraits show teammate options." : <> Pick one teammate per group. <b>+</b> joins required groups.</>)}</p>
         <button aria-pressed={zoom} aria-label="Zoom poster" onClick={() => setZoom(!zoom)}>
           {zoom ? <ZoomOut size={18}/> : <ZoomIn size={18}/>}
         </button>
@@ -247,7 +317,13 @@ export function EffectGuide({ guide, index, portraits, titles, date, modes }: Pr
             const [x,y,w,h] = entry.rect;
             return <button key={entry.name} aria-label={[entry.name, titles[entry.conditions[0].group], ...(ability ? entryForms(entry) : [])].join(" · ")}
               data-dim={highlight && !entryForms(entry).includes(highlight)}
-              title={[entry.name, ...(ability ? entryForms(entry) : [])].join(" · ")} onClick={() => setSelected(entry)}
+              aria-current={inline && entry === active ? "true" : undefined}
+              aria-controls={inline ? "guide-champion" : undefined} aria-haspopup={inline ? undefined : "dialog"}
+              title={[entry.name, ...(ability ? entryForms(entry) : [])].join(" · ")}
+              onClick={event => {
+                trigger.current = event.currentTarget;
+                setSelection({ entry, dialog: !inline });
+              }}
               style={{ left: x / 10.8 + "%", top: y / 19.2 + "%", width: w / 10.8 + "%", height: h / 19.2 + "%" }}/>;
           })}
         </figure>
@@ -257,8 +333,16 @@ export function EffectGuide({ guide, index, portraits, titles, date, modes }: Pr
         ? "Based on recorded abilities. Champions with the effect in their own kit appear once. Check the glossary for rarities and additional synergies."
         : "Resistance reduces an effect and may still let it apply."}</p>
     </div>
-    <Dialog open={!!selected} onOpenChange={open => { if (!open) setSelected(undefined); }}>
-      {selected && <ChampionDetails entry={selected} guide={guide} titles={titles} portraits={portraits}/>}
-    </Dialog>
+    {inline ? <aside className={styles.inspector} id="guide-champion" aria-label="Champion details" aria-live="polite">
+      <div className={styles.caption}><UsersRound size={18}/> Champion details</div>
+      <div className={styles.panel} key={active.name}>
+        <ChampionDetails inline entry={active} guide={guide} titles={titles} portraits={portraits}/>
+      </div>
+    </aside> : <Dialog open={!!selection?.dialog} onOpenChange={open => { if (!open) setSelection(undefined); }}>
+      {selection?.dialog && <DialogContent aria-describedby={undefined} className={styles.dialog} style={tint}
+        onCloseAutoFocus={event => { event.preventDefault(); trigger.current?.focus({ preventScroll: true }); }}>
+        <ChampionDetails entry={selection.entry} guide={guide} titles={titles} portraits={portraits}/>
+      </DialogContent>}
+    </Dialog>}
   </div>;
 }

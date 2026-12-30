@@ -1,7 +1,7 @@
 .grid {
   --champion-card-gap: 16px;
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, clamp(22rem, 29vw, 26rem)), 1fr));
   gap: var(--champion-card-gap);
   align-items: start;
 }
@@ -19,6 +19,5 @@
 @media (max-width: 767px) {
   .grid {
     --champion-card-gap: 14px;
-    grid-template-columns: minmax(0, 1fr);
   }
 }

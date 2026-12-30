@@ -16,6 +16,78 @@ afterEach(() => vi.unstubAllGlobals());
 const inflicts = abilityGuides.filter(g => g.direction === "INFLICT");
 const gains = abilityGuides.filter(g => g.direction === "GAIN");
 
+function viewport(initialWidth: number) {
+  let width = initialWidth;
+  const changes = new EventTarget();
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: width >= Number(query.match(/min-width:\s*(\d+)px/)?.[1]),
+    addEventListener: changes.addEventListener.bind(changes),
+    removeEventListener: changes.removeEventListener.bind(changes),
+  }));
+  return (next: number) => {
+    width = next;
+    changes.dispatchEvent(new Event("change"));
+  };
+}
+
+it("keeps the active guide and poster together when resizing between the picker, sidebar and inline details", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const resize = viewport(390);
+  const el = document.createElement("div");
+  document.body.append(el);
+  const root = createRoot(el);
+  try {
+    const guide = guideForEffect("Bleed")!;
+    await act(async () => root.render(<EffectGuide {...guideProps(guide)}/>));
+    const menu = () => el.querySelector('nav[aria-label="Effect guides"]');
+    const galan = el.querySelector<HTMLButtonElement>('figure button[aria-label^="Galan ·"]')!;
+    expect(menu()).toBeNull();
+    await act(async () => resize(1100));
+    expect(el.querySelector("details")).toBeNull();
+    expect(menu()?.querySelectorAll("a")).toHaveLength(guides.length);
+    expect(menu()?.querySelector("[aria-current]")?.getAttribute("href")).toBe("/glossary/guides/bleed");
+    expect(galan.getAttribute("aria-haspopup")).toBe("dialog");
+    await act(async () => resize(1920));
+    await act(async () => galan.click());
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(el.querySelectorAll('figure [aria-current]')).toHaveLength(1);
+    expect(galan.getAttribute("aria-current")).toBe("true");
+    const panel = document.getElementById(galan.getAttribute("aria-controls")!)!;
+    expect(panel.querySelector("h2")?.textContent).toBe("Galan");
+    expect(panel.querySelectorAll("section img")).toHaveLength(5);
+    expect(panel.querySelector("a")?.getAttribute("href")).toBe("/glossary/" + guide.id + "?group=IMMUNITY&q=Galan");
+    await act(async () => resize(390));
+    expect(menu()).toBeNull();
+    expect(document.querySelector('aside, [role="dialog"]')).toBeNull();
+    await act(async () => galan.click());
+    expect(document.querySelector('[role="dialog"] h2')?.textContent).toBe("Galan");
+  } finally {
+    await act(async () => root.unmount());
+    el.remove();
+  }
+});
+
+it("follows a form highlight in the desktop panel and keeps the selected champion when the form matches", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  viewport(1920);
+  const el = document.createElement("div");
+  const root = createRoot(el);
+  try {
+    const guide = guideForEffect("Shock", "abilities")!;
+    await act(async () => root.render(<EffectGuide {...guideProps(guide)}/>));
+    const instant = [...el.querySelectorAll<HTMLButtonElement>('[role="group"] button')].find(b => b.textContent === "Instant")!;
+    await act(async () => instant.click());
+    expect(el.querySelector('figure [aria-current]')?.getAttribute("aria-label")).toContain("Instant");
+    await act(async () => el.querySelector<HTMLButtonElement>('figure button[aria-label^="Spider-Woman"]')!.click());
+    expect(el.querySelectorAll("aside li")).toHaveLength(4);
+    await act(async () => instant.click());
+    expect(el.querySelector("aside h2")?.textContent).toBe("Spider-Woman (Jessica Drew)");
+    expect(el.querySelectorAll('figure button[data-dim="true"]')).toHaveLength(0);
+  } finally {
+    await act(async () => root.unmount());
+  }
+});
+
 it.each([["counters", guides], ["inflicts", inflicts], ["gains", gains]] as const)(
   "orders %s by champion count, with alphabetical ties", (_, collection) => {
     const { index } = guideProps(collection[0]);
