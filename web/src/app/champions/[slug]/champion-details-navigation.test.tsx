@@ -3,7 +3,7 @@
 import { act, type ReactNode } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
-import { getChampionDeepDive } from "@/lib/data/champion-deep-dives"
+import { getChampionDeepDives } from "@/lib/data/champion-deep-dives"
 import { ChampionDetailsClient } from "./champion-details-client"
 import type { ChampionDetailsProps, ChampionStatRow } from "./champion-details-types"
 import { getChampionAscensionAcquisitionSources } from "@/lib/data/champion-ascension-acquisition"
@@ -117,8 +117,8 @@ it("links the official Deep Dive for the exact playable variant without embeddin
     ["kittypryde", "Kitty Pryde", "W4SN-Ltqv3o", "2021-08-29"],
     ["starlord_kittypryde", "Star-Lord (Kitty Pryde)", "8B2Xbe4OlRM", "2026-11-01"],
   ]) {
-    const deepDive = getChampionDeepDive({ gameId, isPlayable: true })
-    await act(async () => root.render(<ChampionDetailsClient {...props} champion={{ ...props.champion, gameId, name, deepDive }} />))
+    const deepDives = getChampionDeepDives({ gameId, isPlayable: true })
+    await act(async () => root.render(<ChampionDetailsClient {...props} champion={{ ...props.champion, gameId, name, deepDives }} />))
     const link = document.querySelector<HTMLAnchorElement>("a[data-champion-deep-dive]")!
     expect(link.href).toBe("https://www.youtube.com/watch?v=" + videoId)
     expect(link.target).toBe("_blank")
@@ -129,12 +129,26 @@ it("links the official Deep Dive for the exact playable variant without embeddin
   }
 })
 
+it("keeps earlier Deep Dives available after a rework and labels shared guides", async () => {
+  const renderChampion = async (name: string, gameId: string) => {
+    const deepDives = getChampionDeepDives({ gameId, isPlayable: true })
+    await act(async () => root.render(<ChampionDetailsClient {...props} champion={{ ...props.champion, gameId, name, deepDives }} />))
+    return [...document.querySelectorAll<HTMLAnchorElement>("a[data-champion-deep-dive]")]
+  }
+  const links = await renderChampion("Captain Britain", "captainbritain")
+  expect(links.map(link => link.querySelector("time")?.dateTime)).toEqual(["2025-06-02", "2022-03-06"])
+  expect(links[1].textContent).toContain("Earlier Deep Dive")
+  const [shared] = await renderChampion("Thing", "thing")
+  expect(shared.textContent).toContain("Fantastic Four Heroes")
+  expect(shared.href).toBe("https://www.youtube.com/watch?v=8wzf_cKuPwQ")
+})
+
 it("omits unverified and NPC videos even when a champion name matches", async () => {
-  expect(getChampionDeepDive({ gameId: "hercules", isPlayable: false })).toBeUndefined()
-  expect(getChampionDeepDive({ gameId: null, isPlayable: true })).toBeUndefined()
-  const deepDive = getChampionDeepDive({ gameId: "hercules_event", isPlayable: true })
-  expect(deepDive).toBeUndefined()
-  await act(async () => root.render(<ChampionDetailsClient {...props} champion={{ ...props.champion, name: "Hercules", deepDive }} />))
+  expect(getChampionDeepDives({ gameId: "hercules", isPlayable: false })).toEqual([])
+  expect(getChampionDeepDives({ gameId: null, isPlayable: true })).toEqual([])
+  const deepDives = getChampionDeepDives({ gameId: "hercules_event", isPlayable: true })
+  expect(deepDives).toEqual([])
+  await act(async () => root.render(<ChampionDetailsClient {...props} champion={{ ...props.champion, name: "Hercules", deepDives }} />))
   expect(document.querySelector('a[href*="youtube.com"]')).toBeNull()
 })
 

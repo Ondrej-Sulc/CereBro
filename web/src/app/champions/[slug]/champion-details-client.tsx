@@ -242,22 +242,7 @@ function ChampionDossier({ view, pageState, updatePageState, availability }: {
 
               <div className={styles.heroTitle}>
                 <ChampionHeroWordmark name={view.champion.name} accent={view.accent} />
-                {view.champion.deepDive ? (
-                  <a
-                    className={styles.deepDive}
-                    data-champion-deep-dive={view.champion.gameId}
-                    href={`https://www.youtube.com/watch?v=${view.champion.deepDive.videoId}`}
-                    target="_blank" rel="noopener noreferrer"
-                  >
-                    <Play aria-hidden size={16} fill="currentColor" />
-                    <span>
-                      Official Deep Dive<span className="sr-only"> for {view.champion.name}</span>
-                      <small>YouTube · <time dateTime={view.champion.deepDive.publishedOn}>{new Date(view.champion.deepDive.publishedOn).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })}</time></small>
-                    </span>
-                    <ArrowUpRight aria-hidden size={16} />
-                    <span className="sr-only">Opens in a new tab</span>
-                  </a>
-                ) : <div className="mt-5 h-1 w-24" style={{ background: view.accent }} />}
+                <ChampionDeepDives champion={view.champion} />
               </div>
 
             </div>
@@ -361,6 +346,36 @@ function DossierSectionNavigation({ tabs, value, onSelect, accent, championName,
       </TabsTrigger>)}
     </TabsList>
   </>
+}
+
+const publicationDate = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })
+
+function ChampionDeepDives({ champion }: { champion: ChampionDetailsView["champion"] }) {
+  if (!champion.deepDives?.length) return <div className="mt-5 h-1 w-24" style={{ background: "var(--champion-accent)" }} />
+
+  return (
+    <div className={styles.deepDives}>
+      {champion.deepDives.map(({ videoId, publishedOn, topic }, index) => (
+        <a
+          key={videoId}
+          className={styles.deepDive}
+          data-champion-deep-dive={champion.gameId}
+          href={`https://www.youtube.com/watch?v=${videoId}`}
+          target="_blank" rel="noopener noreferrer"
+        >
+          <Play aria-hidden size={16} fill="currentColor" />
+          <span>
+            {index === 0 ? "Official Deep Dive" : "Earlier Deep Dive"}
+            <span className="sr-only"> for {champion.name}</span>
+            {topic && <small>{topic}</small>}
+            <small>YouTube · <time dateTime={publishedOn}>{publicationDate.format(new Date(publishedOn))}</time></small>
+          </span>
+          <ArrowUpRight aria-hidden size={16} />
+          <span className="sr-only">Opens in a new tab</span>
+        </a>
+      ))}
+    </div>
+  )
 }
 
 function ChampionHeroWordmark({ name, accent }: { name: string; accent: string }) {

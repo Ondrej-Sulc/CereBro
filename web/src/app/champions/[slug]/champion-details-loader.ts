@@ -1,5 +1,5 @@
 import { AbilityLinkType, DuelStatus } from "@prisma/client"
-import { getChampionDeepDive } from "@/lib/data/champion-deep-dives"
+import { getChampionDeepDives } from "@/lib/data/champion-deep-dives"
 import { attachResistances, getResistanceIndex } from "@/lib/data/champion-resistances"
 import { unstable_cache } from "next/cache"
 import { prisma } from "@/lib/prisma"
@@ -238,7 +238,7 @@ export async function loadChampionDetails(slug: string) {
   return {
     champion: {
       ...champion,
-      deepDive: getChampionDeepDive(champion),
+      deepDives: getChampionDeepDives(champion),
       hasQuestEncounters: !!champion.gameId && hasChampionEncounters(champion.gameId),
       stats: getObtainableChampionStats(champion),
       gameSynergies,

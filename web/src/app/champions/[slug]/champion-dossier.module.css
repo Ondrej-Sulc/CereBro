@@ -13,8 +13,9 @@
 .heroContent { position: relative; z-index: 10; display: flex; min-height: 250px; flex-direction: column; justify-content: space-between; gap: 20px; padding: 24px 28px; }
 .heroPortrait { position: relative; width: 64px; height: 64px; flex-shrink: 0; overflow: hidden; border: 1px solid rgb(255 255 255 / .2); border-radius: 10px; background: rgb(0 0 0 / .4); }
 .heroTitle { width: 58%; margin-block: auto; padding-block: 8px; }
+.deepDives { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
 .deepDive {
-  display: inline-flex; align-items: center; gap: 12px; max-width: 100%; margin-top: 16px;
+  display: inline-flex; align-items: center; gap: 12px; max-width: 100%;
   padding: 8px 13px; border: 1px solid rgb(255 255 255 / .19); border-radius: 10px;
   background: rgb(8 13 22 / .86); color: #f8fafc; font-size: 14px; font-weight: 700; line-height: 1.3;
 }

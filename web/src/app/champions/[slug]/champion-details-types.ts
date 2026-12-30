@@ -16,7 +16,7 @@ export type ChampionDetailsPayload = {
   slug: string | null
   gameId: string | null
   isPlayable?: boolean
-  deepDive?: ChampionDeepDive
+  deepDives?: readonly ChampionDeepDive[]
   hasQuestEncounters?: boolean
   class: ChampionClass
   images: unknown
