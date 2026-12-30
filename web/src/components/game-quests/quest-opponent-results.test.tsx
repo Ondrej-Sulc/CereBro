@@ -37,8 +37,19 @@ it("preserves active filters in category links and form controls",async()=>{
   expect(host.querySelector('nav[aria-label="Filter by star level"] a[aria-current="page"]')?.textContent).toContain('7★');
 });
 
+it("finds the marked 9.2.4 boss even though the encounter is not the finish tile",async()=>{
+  const host=await render({bossOnly:true,query:"9.2.4"});
+  const links=host.querySelectorAll<HTMLAnchorElement>('[data-quest-opponent-result] a');
+  expect(links).toHaveLength(1);
+  expect(links[0].textContent).toContain("Boss");
+  const destination=new URL(links[0].href);
+  expect(destination.pathname).toBe("/quests/a09_ch02_q04");
+  expect(destination.searchParams.get("node")).toBe("29,5");
+  expect(host.querySelector('[data-boss-filter]')?.textContent).toMatch(/Bosses only\s*1$/);
+});
+
 it("provides filter recovery without implying a champion is unavailable in the game",async()=>{
-  const host=await render({bossOnly:true});
+  const host=await render({bossOnly:true,section:"Special"});
   expect(host.querySelectorAll('[data-quest-opponent-result]')).toHaveLength(0);
   expect(host.textContent).toContain('No quests match these filters');
   expect(host.querySelector('a[data-clear-opponent-filters]')?.getAttribute('href')).toBe('/quests/encounters?gameId=absorbingman');
@@ -53,14 +64,15 @@ it("identifies approximate NPC region results and links to regions rather than i
   expect(links.length).toBeGreaterThan(0);expect(links.some(link=>new URL(link.href).searchParams.has('region'))).toBe(true);
 });
 
-it("retains distinct matches in one quest and labels only the actual final boss",async()=>{
-  const first=(await loadQuestOpponentMatches("absorbingman"))[0];
-  const second={...first,key:"second-match",href:"/quests/a09_ch02_q04?node=1%2C1",rarity:6,boss:true};
-  const host=document.createElement('div');host.innerHTML=renderToStaticMarkup(<QuestOpponentResults gameId="absorbingman" matches={[first,second]} filters={{}}/>);
+it("retains distinct matches and labels only the marked boss in 9.2.4",async()=>{
+  const boss=(await loadQuestOpponentMatches("absorbingman")).find(match=>match.quest.id==="a09_ch02_q04")!;
+  const regular={...boss,key:"regular-match",href:"/quests/a09_ch02_q04?node=1%2C1",rarity:6,boss:false};
+  const host=document.createElement('div');host.innerHTML=renderToStaticMarkup(<QuestOpponentResults gameId="absorbingman" matches={[regular,boss]} filters={{}}/>);
   expect(host.querySelectorAll('[data-quest-opponent-result]')).toHaveLength(1);
   expect(host.querySelectorAll('[data-quest-opponent-result] a')).toHaveLength(2);
   expect(host.textContent).toContain("Match 1");expect(host.textContent).toContain("Match 2");
-  expect([...host.querySelectorAll('[data-quest-opponent-result] a')].filter(a=>a.textContent?.includes('Boss'))).toHaveLength(1);
+  const bosses=[...host.querySelectorAll('[data-quest-opponent-result] a')].filter(a=>a.textContent?.includes('Boss'));
+  expect(bosses.map(a=>a.getAttribute("href"))).toEqual([boss.href]);
 });
 
 it("uses the exact parent Act artwork for Story and Special encounter groups",async()=>{
@@ -115,10 +127,13 @@ it("shows contextual quest counts beside quick filters and preserves search, cat
 });
 
 it("keeps active zero-count filters clearable and shows truthful collapsible group counts",async()=>{
-  const empty=await render({bossOnly:true,sort:'boss'});
+  const empty=await render({bossOnly:true,section:"Special",sort:'boss'});
   const toggle=empty.querySelector<HTMLAnchorElement>('[data-boss-filter]')!;
-  expect(toggle.getAttribute('aria-current')).toBe('page');expect(toggle.textContent).toMatch(/0/);
-  expect(new URL(toggle.href).searchParams.get('role')).toBe('');expect(new URL(toggle.href).searchParams.get('sort')).toBe('boss');
+  expect(toggle.getAttribute('aria-current')).toBe('page');expect(toggle.textContent).toMatch(/Bosses only\s*0$/);
+  const cleared=new URL(toggle.href).searchParams;
+  expect(cleared.get('role')).toBe('');
+  expect(cleared.get('category')).toBe('Special');
+  expect(cleared.get('sort')).toBe('boss');
   const host=await render();
   const story=host.querySelector('section[aria-label="Act 9"]')!;
   const disclosure=story.querySelector('details')!;
