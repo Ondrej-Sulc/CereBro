@@ -154,6 +154,8 @@ it("links to Gains and filters Fury buffs separately from passives", async () =>
     expect(el.querySelector("figure img")?.getAttribute("alt")).toBe("Champions who gain Fury");
     const filters = [...el.querySelectorAll<HTMLButtonElement>('[role="group"] button')];
     expect(filters.map(f => f.textContent)).toEqual(["Buff", "Passive"]);
+    expect(filters[0].querySelector('[data-ring="true"] [data-effect-icon]')).toBeTruthy();
+    expect(filters[1].querySelector('[data-ring="false"] [data-effect-icon]')).toBeTruthy();
     await act(async () => filters[0].click());
     const buffs = guide.entries.filter(e => e.conditions.some(c => c.form === "Buff"));
     expect(el.querySelectorAll('figure button[data-dim="false"]')).toHaveLength(buffs.length);
@@ -174,6 +176,13 @@ it("switches between Bleed guides and opens ability sources for the selected cha
     await act(async () => root.render(<EffectGuide {...guideProps(guide)} />));
     expect(el.querySelector('nav[aria-label="Guide type"] a')?.getAttribute("href")).toBe("/glossary/guides/bleed");
     expect(el.querySelector("figure img")?.getAttribute("alt")).toBe("Champions who inflict Bleed");
+    const filters = [...el.querySelectorAll<HTMLButtonElement>('[role="group"] button')];
+    expect(filters.map(f => f.textContent)).toEqual(["Debuff", "Passive", "Instant"]);
+    expect(filters.map(f => f.querySelector('[data-ring]')?.getAttribute("data-ring"))).toEqual(["true", "false", undefined]);
+    expect(filters[2].querySelector("svg")).toBeTruthy();
+    const rows = [...el.querySelectorAll("#counter-list button")];
+    expect(rows.find(row => row.textContent?.startsWith("Punisher"))?.querySelectorAll("[data-ring]")).toHaveLength(2);
+    expect(rows.find(row => row.textContent?.startsWith("Apocalypse"))?.querySelectorAll("[data-ring]")).toHaveLength(0);
     const picker = el.querySelector("details")!;
     expect(picker.querySelector("summary small")?.textContent).toBe(`Guide 3 of ${inflicts.length}`);
     expect(new URL(picker.querySelector<HTMLImageElement>("summary img")!.src).pathname).toBe("/api/game-icons/glossary-icons/bleed.svg");
@@ -189,6 +198,7 @@ it("switches between Bleed guides and opens ability sources for the selected cha
     await act(async () => el.querySelector<HTMLButtonElement>('button[aria-label^="Doctor Strange ·"]')!.click());
     const dialog = document.querySelector('[role="dialog"]')!;
     expect(dialog.textContent).toContain("Black Widow (Claire Voyant)");
+    expect(dialog.querySelector('h3 [data-ring="true"] [data-effect-icon]')).toBeTruthy();
     expect(dialog.querySelector("a")?.getAttribute("href")).toBe("/glossary/" + guide.id + "?group=ABILITY&q=Doctor%20Strange");
   } finally {
     await act(async () => root.unmount());

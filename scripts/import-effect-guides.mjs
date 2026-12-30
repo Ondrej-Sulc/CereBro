@@ -4,16 +4,17 @@ import { readFile, mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import sharp from "sharp";
+import { forms as allForms, formSymbol, instantBolt, instantBurst } from "../web/src/lib/effect-form-symbols.ts";
 import { isOfficialEffectIcon } from "../web/src/lib/game-icon-url.ts";
 
 const source = process.argv[2];
 assert(source, "Pass the path to the Effect Guides Generator directory");
 const root = fileURLToPath(new URL("../web/", import.meta.url));
 const dir = join(root, "public/effect-guides");
-const symbols = JSON.parse(await readFile(join(root, "src/lib/data/effect-form-symbols.json"), "utf8"));
 const { titles, guides } = JSON.parse(await readFile(join(source, "catalog.json"), "utf8"));
 const { roster, date, rows } = JSON.parse(await readFile(join(source, "snapshot.json"), "utf8"));
 const abilities = process.argv.includes("--abilities");
+const iconsByName = abilities ? JSON.parse(await readFile(join(source, "assets.json"), "utf8")).icons : {};
 const icons = new Map(rows.filter(r => r.icon).map(r => [r.effectId, r.icon]));
 assert(guides.length && new Set(guides.map(g => g.slug)).size === guides.length);
 const portraits = {};
@@ -59,15 +60,27 @@ const records = guides.map(g => {
 await mkdir(dir, { recursive: true });
 // Burn the same form symbols into the downloadable guide and the interactive
 // poster. Keep portraits, synergy partners and their click targets in place.
-function formOverlay(entries) {
+async function formOverlay({ entries, effect, direction }) {
+  // Use the generator's local artwork. Rasterize the alpha mask once per guide.
+  const path = iconsByName[effect];
+  assert(/^art\/[a-z0-9_-]+\.svg$/i.test(path), "Missing game icon for " + effect);
+  const icon = await sharp(join(source, path), { density: 192 })
+    .resize(80, 80, { fit: "contain", background: "#0000" })
+    .ensureAlpha().linear([0, 0, 0, 1], [255, 255, 255, 0]).png().toBuffer();
   function badge(form, x, y, size) {
-    const { color, path } = symbols[form];
-    return `<g transform="translate(${x} ${y}) scale(${size / 24})">
-      <circle cx="12" cy="12" r="11.25" fill="#060d1b" stroke="${color}" stroke-width="1.5"/>
-      <path d="${path}" transform="translate(2.4 2.4) scale(.8)" fill-rule="evenodd" fill="${color}"/>
-    </g>`;
+    const { fill, ring } = formSymbol(form, direction);
+    const start = `<g transform="translate(${x} ${y}) scale(${size / 24})">`;
+    if (form === "Instant") {
+      return start + `<path d="${instantBurst}" fill="${fill}"/><path d="${instantBolt}" fill="#081321"/></g>`;
+    }
+    // A sub-10px mark on a phone still needs a clear rim, even without the glyph.
+    const inset = ring ? 4 : 2;
+    const glyph = size < 32 ? "" : `<use xlink:href="#effect" transform="translate(${inset} ${inset}) scale(${(24 - 2*inset) / 80})"/>`;
+    return start + `<circle cx="12" cy="12" r="11.5" fill="${fill}"/>
+      ${ring ? '<circle cx="12" cy="12" r="10" stroke="white" stroke-width="3" fill="none"/>' : ""}
+      ${glyph}</g>`;
   }
-  const forms = Object.keys(symbols).filter(f => entries.some(e => e.conditions.some(c => c.form === f)));
+  const forms = allForms.filter(f => entries.some(e => e.conditions.some(c => c.form === f)));
   const marks = entries.map(({ rect: [x,y,w,h], conditions }) => {
     const active = forms.filter(f => conditions.some(c => c.form === f));
     if (!active.length) return "";
@@ -84,17 +97,19 @@ function formOverlay(entries) {
     const x = 1040 - (forms.length - i) * 229;
     return badge(f, x, 1871, 39) + `<text x="${x+48}" y="1901" fill="#edf6ff" font-family="Arial, sans-serif" font-weight="bold" font-size="31">${f}</text>`;
   });
-  return Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1920">
+  return Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1080" height="1920">
+    <defs><image id="effect" width="80" height="80" xlink:href="data:image/png;base64,${icon.toString("base64")}"/></defs>
     ${marks.join("")}<rect x="310" y="1864" width="770" height="56" fill="#070e1c"/>${key.join("")}
   </svg>`);
 }
 
-for (const { slug, direction, entries } of records) {
+for (const record of records) {
+  const { slug, direction } = record;
   const filename = abilities ? slug.slice("abilities-".length) : slug;
   const image = sharp(join(source, "gallery", filename + ".png"));
   const { width, height } = await image.metadata();
   assert(width === 1080 && height === 1920);
-  if (direction) image.composite([{ input: formOverlay(entries) }]);
+  if (direction) image.composite([{ input: await formOverlay(record) }]);
   await image.webp({ quality: 88 }).toFile(join(dir, slug + ".webp"));
 }
 await writeFile(join(root, "src/lib/data", abilities ? "ability-guides.json" : "effect-guides.json"),

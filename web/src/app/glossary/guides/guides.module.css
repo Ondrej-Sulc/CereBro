@@ -111,7 +111,9 @@
 .filters button:hover { border-color: #567498; }
 .filters button[aria-pressed=true] { border-color: #b0d7ff; background: #1a304a; }
 .filters:has([aria-pressed=true]) button[aria-pressed=false] { opacity: .68; }
-.formLabel { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; font-weight: 650; vertical-align: middle; }
+.formLabel { color: #e4ecfc; display: inline-flex; align-items: center; gap: 5px; font-size: 13px; font-weight: 650; vertical-align: middle; }
+.formIcon { box-sizing: border-box; flex: none; display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; }
+.formIcon[data-ring=true] { border: 2px solid white; }
 .rowForms { display: flex; flex-wrap: wrap; gap: 4px 10px; }
 .rowForms .formLabel { font-size: 12px; }
 .poster button[data-dim=true]:not(:hover,:focus-visible) { background: #030813d9; }

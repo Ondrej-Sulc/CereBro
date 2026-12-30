@@ -6,24 +6,29 @@ import Link from "next/link";
 import { ArrowLeft, ArrowUpRight, ChevronDown, ChevronLeft, ChevronRight, Download, Search, UsersRound, X, ZoomIn, ZoomOut } from "lucide-react";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import type { Guide, guideProps } from "@/lib/data/effect-guides";
-import symbols from "@/lib/data/effect-form-symbols.json";
+import { forms, formSymbol, instantBolt, instantBurst, type Form } from "@/lib/effect-form-symbols";
 import styles from "./guides.module.css";
 
 type Props = ReturnType<typeof guideProps>;
 type Entry = Guide["entries"][number];
-type Form = keyof typeof symbols;
-const forms = Object.keys(symbols) as Form[];
 function entryForms(entry: Entry) {
   return forms.filter(form => entry.conditions.some(c => c.form === form));
 }
 
-function FormLabel({ form }: { form: Form }) {
-  const { color, path } = symbols[form];
-  return <span className={styles.formLabel} style={{ color }}>
-    <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true">
-      <circle cx="12" cy="12" r="11" stroke="currentColor" strokeWidth="1.5" fill="#060d1b"/>
-      <path d={path} transform="translate(2.4 2.4) scale(.8)" fill="currentColor" fillRule="evenodd"/>
-    </svg>{form}
+function FormLabel({ form, guide }: { form: Form; guide: Guide }) {
+  const { fill, ring } = formSymbol(form, guide.direction);
+  return <span className={styles.formLabel}>
+    {form === "Instant" ? (
+      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+        <path d={instantBurst} fill={fill}/>
+        <path d={instantBolt} fill="#081321"/>
+      </svg>
+    ) : (
+      <span className={styles.formIcon} data-ring={ring} style={{ backgroundColor: fill }}>
+        <EffectGlyph name={guide.effect} iconUrl={guide.iconUrl} color="white" size={ring ? 14 : 16}/>
+      </span>
+    )}
+    {form}
   </span>;
 }
 const href = (slug: string) => "/glossary/guides/" + slug;
@@ -154,7 +159,7 @@ function ChampionDetails({ entry, guide, titles, portraits }: Pick<Props, "guide
         const label = guide.direction ? form || "Form unspecified" : titles[group];
         return <section key={i}>
           <h3>
-            {symbol ? <FormLabel form={symbol}/> : label}
+            {symbol ? <FormLabel guide={guide} form={symbol}/> : label}
             {amount && <strong>{amount}{amount !== "See kit" && " " + kind}</strong>}
             {guide.direction && details.size > 1 && <small>{details.size} triggers</small>}
           </h3>
@@ -207,11 +212,11 @@ export function EffectGuide({ guide, index, portraits, titles, date, modes }: Pr
           )}
         </nav>
         <GuidePicker guide={guide} index={index} />
-        {uniformForm ? <div className={styles.filters}><FormLabel form={available[0]}/></div> :
+        {uniformForm ? <div className={styles.filters}><FormLabel guide={guide} form={available[0]}/></div> :
           !!available.length && <div className={styles.filters} role="group" aria-label="Highlight champions by effect form">
           {available.map(form => <button key={form} aria-pressed={highlight === form}
             onClick={() => setHighlight(highlight === form ? undefined : form)}>
-            <FormLabel form={form}/>
+            <FormLabel guide={guide} form={form}/>
           </button>)}
         </div>}
         <div className={styles.meta}>
@@ -234,7 +239,7 @@ export function EffectGuide({ guide, index, portraits, titles, date, modes }: Pr
               return <button key={entry.name} onClick={() => setSelected(entry)}>
                 <Face name={entry.name} portraits={portraits}/>
                 <span>{entry.name}<small>{titles[first.group]}{first.amount && " · " + first.amount}</small>
-                  {ability && <span className={styles.rowForms}>{entryForms(entry).map(form => <FormLabel key={form} form={form}/>)}</span>}
+                  {ability && <span className={styles.rowForms}>{entryForms(entry).map(form => <FormLabel guide={guide} key={form} form={form}/>)}</span>}
                   {!!first.needs.length && <span className={styles.allies}>
                     {first.needs.map((team, i) => <span key={i}>
                       {i > 0 && <b>+</b>}
@@ -270,7 +275,7 @@ export function EffectGuide({ guide, index, portraits, titles, date, modes }: Pr
           })}
         </figure>
         </div>
-        {ability && <p>Icons show recorded forms. Unmarked champions have no confirmed form.</p>}
+        {ability && <p>A white ring marks a {guide.direction === "GAIN" ? "buff" : "debuff"}. A solid circle marks a passive. {available.includes("Instant") && "Gold sparks mark instant effects. "}Unmarked champions have no confirmed form.</p>}
         <p>Guide updated {date}. {ability
           ? "Based on recorded abilities. Champions with the effect in their own kit appear once. Check the glossary for rarities and additional synergies."
           : "Resistance reduces an effect and may still let it apply."}</p>
