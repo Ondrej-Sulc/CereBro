@@ -5,7 +5,7 @@ import { ChampionQuestEncounterLink } from "@/components/game-quests/champion-qu
 import Image from "next/image"
 import { useSearchParams } from "next/navigation"
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react"
-import { BookOpen, Check, ChevronDown, Compass, Copy, Crosshair, Layers3, Link2, SlidersHorizontal, Swords, UserRound, Users } from "lucide-react"
+import { ArrowUpRight, BookOpen, Check, ChevronDown, Compass, Copy, Crosshair, Layers3, Link2, Play, SlidersHorizontal, Swords, UserRound, Users } from "lucide-react"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import * as Dialog from "@radix-ui/react-dialog"
 import { TooltipProvider } from "@/components/ui/tooltip"
@@ -242,7 +242,22 @@ function ChampionDossier({ view, pageState, updatePageState, availability }: {
 
               <div className={styles.heroTitle}>
                 <ChampionHeroWordmark name={view.champion.name} accent={view.accent} />
-                <div className="mt-5 h-1 w-24" style={{ background: view.accent }} />
+                {view.champion.deepDive ? (
+                  <a
+                    className={styles.deepDive}
+                    data-champion-deep-dive={view.champion.gameId}
+                    href={`https://www.youtube.com/watch?v=${view.champion.deepDive.videoId}`}
+                    target="_blank" rel="noopener noreferrer"
+                  >
+                    <Play aria-hidden size={16} fill="currentColor" />
+                    <span>
+                      Official Deep Dive<span className="sr-only"> for {view.champion.name}</span>
+                      <small>YouTube · <time dateTime={view.champion.deepDive.publishedOn}>{new Date(view.champion.deepDive.publishedOn).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })}</time></small>
+                    </span>
+                    <ArrowUpRight aria-hidden size={16} />
+                    <span className="sr-only">Opens in a new tab</span>
+                  </a>
+                ) : <div className="mt-5 h-1 w-24" style={{ background: view.accent }} />}
               </div>
 
             </div>

@@ -6,6 +6,7 @@ import type { KitResistance } from "@/lib/champion-kit"
 import type { ChampionCrystalAvailability } from "@cerebro/core/domain/champion-crystals"
 import type { ChampionAscensionRules } from "@cerebro/core/domain/champion-ascension"
 import type { ChampionAcquisition } from "@cerebro/core/domain/champion-acquisition"
+import type { ChampionDeepDive } from "@/lib/data/champion-deep-dives"
 import type { ChampionBannerArtwork } from "@/lib/championHelper"
 
 export type ChampionDetailsPayload = {
@@ -15,6 +16,7 @@ export type ChampionDetailsPayload = {
   slug: string | null
   gameId: string | null
   isPlayable?: boolean
+  deepDive?: ChampionDeepDive
   hasQuestEncounters?: boolean
   class: ChampionClass
   images: unknown

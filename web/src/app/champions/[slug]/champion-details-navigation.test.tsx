@@ -3,6 +3,7 @@
 import { act, type ReactNode } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
+import { getChampionDeepDive } from "@/lib/data/champion-deep-dives"
 import { ChampionDetailsClient } from "./champion-details-client"
 import type { ChampionDetailsProps, ChampionStatRow } from "./champion-details-types"
 import { getChampionAscensionAcquisitionSources } from "@/lib/data/champion-ascension-acquisition"
@@ -110,6 +111,32 @@ async function traverse(direction: "back" | "forward") {
     await popped
   })
 }
+
+it("links the official Deep Dive for the exact playable variant without embedding a player", async () => {
+  for (const [gameId, name, videoId, date] of [
+    ["kittypryde", "Kitty Pryde", "W4SN-Ltqv3o", "2021-08-29"],
+    ["starlord_kittypryde", "Star-Lord (Kitty Pryde)", "8B2Xbe4OlRM", "2026-11-01"],
+  ]) {
+    const deepDive = getChampionDeepDive({ gameId, isPlayable: true })
+    await act(async () => root.render(<ChampionDetailsClient {...props} champion={{ ...props.champion, gameId, name, deepDive }} />))
+    const link = document.querySelector<HTMLAnchorElement>("a[data-champion-deep-dive]")!
+    expect(link.href).toBe("https://www.youtube.com/watch?v=" + videoId)
+    expect(link.target).toBe("_blank")
+    expect(link.rel).toContain("noreferrer")
+    expect(link.textContent).toContain(name)
+    expect(link.querySelector("time")?.dateTime).toBe(date)
+    expect(document.querySelector('iframe, img[src*="ytimg"]')).toBeNull()
+  }
+})
+
+it("omits unverified and NPC videos even when a champion name matches", async () => {
+  expect(getChampionDeepDive({ gameId: "hercules", isPlayable: false })).toBeUndefined()
+  expect(getChampionDeepDive({ gameId: null, isPlayable: true })).toBeUndefined()
+  const deepDive = getChampionDeepDive({ gameId: "hercules_event", isPlayable: true })
+  expect(deepDive).toBeUndefined()
+  await act(async () => root.render(<ChampionDetailsClient {...props} champion={{ ...props.champion, name: "Hercules", deepDive }} />))
+  expect(document.querySelector('a[href*="youtube.com"]')).toBeNull()
+})
 
 it("identifies NPC champions and keeps a dossier with no collectible tiers viewable", async () => {
   const npcProps: ChampionDetailsProps = { ...props, champion: { ...props.champion, name: "Ares", shortName: "Ares", isPlayable: false, stats: [], attacks: [], abilities: [], abilityTexts: [], gameSynergies: [] } }
