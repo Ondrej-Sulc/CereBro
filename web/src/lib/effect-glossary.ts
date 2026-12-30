@@ -1,4 +1,4 @@
-import { projectChampionEffects, type ChampionEffect, type ChampionEffectSource, type EffectEvidenceRecord } from '@cerebro/core/domain/champion-effects';
+import { createChampionEffectProjector, type ChampionEffect, type ChampionEffectSource, type EffectEvidenceRecord } from '@cerebro/core/domain/champion-effects';
 import { isChampionKitSourceAvailableAtRarity } from '@cerebro/core/domain/champion-kit';
 import { getObtainableStarLevels } from './champion-obtainable';
 import { glossaryEffectId, normalizeGlossaryReturnTo } from './glossary-navigation';
@@ -17,7 +17,7 @@ export function normalizeGlossaryFilters(params: GlossaryParams) {
   return {
     q: value('q').trim().slice(0, 100),
     category: glossaryEffectId(value('category')),
-    page: /^\d{1,6}$/.test(value('page')) ? Math.max(1, Number(value('page'))) : 1,
+    access: value('access') === 'kit' || value('access') === 'team' ? value('access') : '',
     form: ['BUFF', 'DEBUFF', 'PASSIVE', 'UNKNOWN'].includes(value('form')) ? value('form') : '',
     direction: ['GAIN', 'INFLICT', 'UNKNOWN'].includes(value('direction')) ? value('direction') : '',
     stars: /^[1-7]$/.test(value('stars')) ? value('stars') : '',
@@ -41,22 +41,23 @@ export type GlossaryChampion = Omit<GlossaryChampionInput, 'abilities' | 'isPlay
 export function projectGlossaryChampions(champions: GlossaryChampionInput[], evidence: EffectEvidenceRecord[], effectId: number, filters: GlossaryFilters) {
   const groups: Record<GlossaryGroup, GlossaryChampion[]> = { ABILITY: [], IMMUNITY: [], RESISTANCE: [] };
   const available = new Set<GlossaryGroup>();
+  const project = createChampionEffectProjector(evidence);
   for (const champion of champions) {
     const stars = getObtainableStarLevels(champion);
     if (!champion.isPlayable || !stars.length) continue;
     // Only valid public sources establish availability, before any user filters.
-    const effects = projectChampionEffects(champion.abilities, evidence).filter(effect => effect.ability.id === effectId
+    const effects = project(champion.abilities).filter(effect => effect.ability.id === effectId
       && stars.some(star => isChampionKitSourceAvailableAtRarity(effect.source, star)));
     for (const effect of effects) available.add(effect.type);
     if ((filters.stars && !stars.some(star => star === Number(filters.stars)))
-      || (filters.championClass && champion.class !== filters.championClass)
-      || (filters.q && !champion.name.toLowerCase().includes(filters.q.toLowerCase()))) continue;
+      || (filters.championClass && champion.class !== filters.championClass)) continue;
     for (const group of GLOSSARY_GROUPS) {
       const applications = effects.filter(effect => effect.type === group.id
         && (!filters.stars || isChampionKitSourceAvailableAtRarity(effect.source, Number(filters.stars)))
         && (group.id !== 'ABILITY'
           || ((!filters.form || effect.effectForm === filters.form) && (!filters.direction || effect.effectDirection === filters.direction))));
       if (!applications.length) continue;
+      if (filters.access && (filters.access === 'team') !== applications.every(isSynergyApplication)) continue;
       groups[group.id].push({ id: champion.id, name: champion.name, slug: champion.slug, class: champion.class,
         images: champion.images, obtainable: champion.obtainable, stars: [...stars], applications });
     }
@@ -64,10 +65,4 @@ export function projectGlossaryChampions(champions: GlossaryChampionInput[], evi
   for (const group of GLOSSARY_GROUPS) groups[group.id].sort((a, b) => a.name.localeCompare(b.name, 'en') || a.id - b.id);
   const availableGroups = GLOSSARY_GROUPS.filter(group => available.has(group.id));
   return { groups, availableGroups };
-}
-
-export function glossaryPage<T>(rows: T[], requested: number, size: number) {
-  const pages = Math.max(1, Math.ceil(rows.length / size));
-  const page = Math.min(pages, Math.max(1, requested));
-  return { rows: rows.slice((page - 1) * size, page * size), page, pages, total: rows.length, size };
 }

@@ -30,7 +30,7 @@ export function GlossaryCategoryPicker({ filters, pinned, sections }: {
   sections: { group: string; items: CategoryChoice[] }[];
 }) {
   const { query = filters.q } = useGlossaryDraft();
-  const href = (category: number | null) => `${glossaryQuery('/glossary', filters, { category, page: 1, q: query.trim() })}#effects-results`;
+  const href = (category: number | null) => `${glossaryQuery('/glossary', filters, { category, q: query.trim() })}#effects-results`;
   const current = (item: CategoryChoice) => item.id === filters.category;
   const section = sections.find(({ items }) => items.some(current));
   const selected = section?.items.find(current) ?? pinned.find(current);

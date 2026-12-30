@@ -23,7 +23,7 @@ vi.mock('next/link', () => ({ default: ({ prefetch, ...props }: AnchorHTMLAttrib
 const options: GlossarySearchOption[] = [{ id: 1, name: 'Bleed', description: 'Deals damage over time.', iconUrl: '/bleed.svg', color: '#f55', secondaryColor: '#511', categories: [{ id: 52, name: 'Damage Over Time' }] },
   ...Array.from({ length: 10 }, (_, i) => ({ id: i + 2, name: `Bleed variant ${i + 1}`, description: 'A recorded effect.', iconUrl: null, color: '#f55', secondaryColor: '#511', categories: [{ id: 52, name: 'Damage Over Time' }] })),
   { id: 20, name: 'Fury', description: 'Increases attack.', iconUrl: null, color: '#ffa500', secondaryColor: '#531', categories: [{ id: 14, name: 'Attack' }] }];
-const returnTo = '/glossary?q=bleed&category=52&page=2#effects-results';
+const returnTo = '/glossary?q=bleed&category=52#effects-results';
 let container: HTMLDivElement, root: Root;
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);

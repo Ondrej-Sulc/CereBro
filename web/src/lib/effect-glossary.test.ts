@@ -18,15 +18,17 @@ describe('effect glossary identities and filters', () => {
     expect(glossaryEffectId('5')).toBe(5);
   });
   it('bounds input and clamps invalid filter values', () => {
-    expect(normalizeGlossaryFilters({ q: [' a ', 'ignored'], page: '-5', form: 'BUFF', direction: 'GAIN', stars: '8', group: 'bad' })).toMatchObject({ q: 'a', page: 1, form: 'BUFF', direction: 'GAIN', stars: '', group: '' });
+    expect(normalizeGlossaryFilters({ q: [' a ', 'ignored'], page: '-5', access: 'other', form: 'BUFF', direction: 'GAIN', stars: '8', group: 'bad' })).toMatchObject({ q: 'a', access: '', form: 'BUFF', direction: 'GAIN', stars: '', group: '' });
   });
   it('accepts only glossary browse return destinations and keeps browse filters separate from champion filters', () => {
     const filters = normalizeGlossaryFilters({ q: 'Gentle', returnTo: '/glossary?category=7&q=bleed&page=2&group=IMMUNITY&returnTo=%2Felsewhere#other' });
-    expect(filters).toMatchObject({ q: 'Gentle', returnTo: '/glossary?q=bleed&category=7&page=2#effects-results' });
+    expect(filters).toMatchObject({ q: 'Gentle', returnTo: '/glossary?q=bleed&category=7#effects-results' });
     for (const returnTo of ['https://example.com/glossary', '//example.com/glossary', '/champions', '/glossary/5', '/glossary/../admin', 'javascript:alert(1)']) {
       expect(normalizeGlossaryFilters({ returnTo }).returnTo).toBe('');
     }
     expect(normalizeGlossaryFilters({}).returnTo).toBe('');
+    expect(glossaryHref(5, '/glossary?page=3#effect-5')).toBe('/glossary/5?returnTo=%2Fglossary%23effect-5');
+    expect(glossaryHref(5, '/glossary#effect-5%22')).toBe('/glossary/5?returnTo=%2Fglossary%23effects-results');
   });
 });
 
@@ -42,6 +44,13 @@ describe('public source-bound effect projection', () => {
     expect(rows).toHaveLength(1);
     expect(rows[0].applications.map(source => source.id)).toEqual([10, 11]);
     expect(rows[0].applications[1].synergyChampions).toEqual([partner]);
+  });
+  it('classifies after the source filters, keeping optional synergies on the native card', () => {
+    const team = link(11, { source: 'Synergy: Test', effectForm: 'BUFF' });
+    expect(project([link(), team], { access: 'kit' }).ABILITY[0].applications).toHaveLength(2);
+    expect(project([link(), team], { access: 'team' }).ABILITY).toHaveLength(0);
+    expect(project([link(), team], { access: 'team', form: 'BUFF' }).ABILITY[0].applications.map(a => a.id)).toEqual([11]);
+    expect(project([team], { access: 'kit' }).ABILITY).toEqual([]);
   });
   it('never promotes conditional immunity or 100% resistance into unconditional immunity', () => {
     const source = link(12);

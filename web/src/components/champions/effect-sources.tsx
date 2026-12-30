@@ -90,30 +90,47 @@ export function EffectSources({ effect, groups, onViewAbility, onViewSynergies, 
         })}
       </div>
       {group.synergies.length > 0 && <div className={`space-y-4 ${group.nativeSources.length ? "mt-3 border-t border-white/[.05] pt-3" : ""}`}>
-        {groupSynergySourceDisplay(group.synergies).map(source => {
-          const presentation = synergySourcePresentation(source, group, effect)
-          const references = synergyReferences(source, effect.name, onViewSynergies, synergiesHref)
-          const bonus = source.bonus
-          return <SynergySource key={source.key} activation={presentation} heading={references.heading}
-            type={effect.type} form={group.effectForm} direction={group.effectDirection}
-            nonStacking={presentation.nonStacking} variants={references.variants} resistance={source.resistance}
-            conditions={bonus ? [bonus.text] : presentation.conditions} effectName={effect.name}>
-            {bonus && <>
-              <p className="text-xs leading-5 text-slate-400">Applies to {bonus.sources.map((application, index) => {
-                const reference = abilityReference(effect.name, application.label, application.target, onViewAbility, abilityHref)
-                return <Fragment key={application.target.recordId}>{index > 0 && (index === bonus.sources.length - 1 ? " and " : ", ")}{reference ? <SourceReference {...reference} /> : application.label}</Fragment>
-              })}.</p>
-              <details className="group/source-details">
-                <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1.5 rounded text-xs text-slate-400 hover:text-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300 sm:min-h-8"><ChevronDown aria-hidden="true" className="h-3 w-3 transition-transform group-open/source-details:rotate-180" />Source details <span className="text-slate-500">({source.conditions.length})</span></summary>
-                <div className="space-y-3 pb-1 pt-1">{source.conditions.map(condition => <SourceCondition key={condition}>{condition}</SourceCondition>)}</div>
-              </details>
-            </>}
-            <RecordedValues values={source.values} />
-          </SynergySource>
-        })}
+        {groupSynergySourceDisplay(group.synergies).map(source =>
+          <SynergyDetails key={source.key} source={source} presentation={synergySourcePresentation(source, group, effect)}
+            effectName={effect.name} type={effect.type} form={group.effectForm} direction={group.effectDirection}
+            onViewAbility={onViewAbility} onViewSynergies={onViewSynergies} abilityHref={abilityHref} synergiesHref={synergiesHref} />
+        )}
       </div>}
     </section>)}
   </div>
+}
+
+/** Both the kit reader and lazy glossary disclosure use the same level links and partner rules. */
+export function SynergyDetails({ source, presentation, effectName, type, form, direction, onViewAbility, onViewSynergies, abilityHref, synergiesHref }: {
+  source: SynergySourceDisplay
+  presentation: ReturnType<typeof synergySourcePresentation>
+  effectName: string
+  type: ChampionKitEffect["type"]
+  form: EffectForm
+  direction: EffectDirection
+  onViewAbility?: (recordId: string) => void
+  onViewSynergies?: (synergyId?: string) => void
+  abilityHref?: (target: ChampionKitAbilityTarget) => string
+  synergiesHref?: string
+}) {
+  const references = synergyReferences(source, effectName, onViewSynergies, synergiesHref)
+  const bonus = source.bonus
+  return <SynergySource activation={presentation} heading={references.heading}
+    type={type} form={form} direction={direction}
+    nonStacking={presentation.nonStacking} variants={references.variants} resistance={source.resistance}
+    conditions={bonus ? [bonus.text] : presentation.conditions} effectName={effectName}>
+    {bonus && <>
+      <p className="text-xs leading-5 text-slate-400">Applies to {bonus.sources.map((application, index) => {
+        const reference = abilityReference(effectName, application.label, application.target, onViewAbility, abilityHref)
+        return <Fragment key={application.target.recordId}>{index > 0 && (index === bonus.sources.length - 1 ? " and " : ", ")}{reference ? <SourceReference {...reference} /> : application.label}</Fragment>
+      })}.</p>
+      <details className="group/source-details">
+        <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1.5 rounded text-xs text-slate-400 hover:text-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300 sm:min-h-8"><ChevronDown aria-hidden="true" className="h-3 w-3 transition-transform group-open/source-details:rotate-180" />Source details <span className="text-slate-500">({source.conditions.length})</span></summary>
+        <div className="space-y-3 pb-1 pt-1">{source.conditions.map(condition => <SourceCondition key={condition}>{condition}</SourceCondition>)}</div>
+      </details>
+    </>}
+    <RecordedValues values={source.values} />
+  </SynergySource>
 }
 
 function synergyReferences(source: SynergySourceDisplay, effect: string, onView?: (synergyId?: string) => void, href?: string) {

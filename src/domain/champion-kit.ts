@@ -111,17 +111,20 @@ export function isChampionKitSourceAvailableAtRarity(source: string | null, rari
 type KitSynergyHeader = { name: string; rarities: number[]; partners: string; unique: boolean; condition: string }
 
 /** Only the canonical imported header establishes star requirements; legacy prose stays visible. */
-function readKitSynergyHeader(source: string): KitSynergyHeader | null {
-  // Accept a sentence separator only after a complete partner rarity group.
-  // Match it before the legacy colon form, since the condition can itself contain
-  // a colon. Dots in names (Mr.) and synergy levels (Lv.) are not separators.
-  const match = source.match(/^\s*Synergy:\s*(.+?)\s+\(([1-7]★(?:\/[1-7]★)*)\)\s+with\s+([^:\r\n]+?\([1-7]★(?:\/[1-7]★)*\))(; does not stack)?\.\s+/i)
-    ?? source.match(/^\s*Synergy:\s*(.+?)\s+\(([1-7]★(?:\/[1-7]★)*)\)\s+with\s+(.+?)(; does not stack)?:\s*/i)
+export function readKitSynergyHeader(source: string): KitSynergyHeader | null {
+  // Bind the owner before parsing the partners. A second synergy in the condition
+  // must never become part of this one's name, even if it uses a different separator.
+  const owner = source.match(/^\s*Synergy:\s*(.+?)\s+\(([1-7]★(?:\/[1-7]★)*)\)\s+with\s+/i)
+  if (!owner) return null
+  const rest = source.slice(owner[0].length)
+  // Dots in names (Mr.) and synergy levels (Lv.) are not separators.
+  const match = rest.match(/^([^:\r\n]+?\([1-7]★(?:\/[1-7]★)*\))(; does not stack)?\.\s+/i)
+    ?? rest.match(/^(.+?)(; does not stack)?:\s*/i)
   if (!match) return null
   // This known enrichment annotation describes a catalog flag discrepancy,
   // not an activation requirement. Preserve the raw source and original flag.
-  const partners = match[3].replace(/; text prohibits duplicate stacking despite non-unique metadata$/i, "")
-  return { name: match[1], rarities: [...match[2].matchAll(/[1-7]/g)].map(item => Number(item[0])), partners, unique: !!match[4], condition: source.slice(match[0].length).trim() }
+  const partners = match[1].replace(/; text prohibits duplicate stacking despite non-unique metadata$/i, "")
+  return { name: owner[1], rarities: [...owner[2].matchAll(/[1-7]/g)].map(item => Number(item[0])), partners, unique: !!match[2], condition: rest.slice(match[0].length).trim() }
 }
 
 export type ChampionKitNativeSource = { key: string; label: string; condition: string; target: ChampionKitAbilityTarget | null; resistance?: ResistanceDetail; values?: RecordedResistanceValue[] }
