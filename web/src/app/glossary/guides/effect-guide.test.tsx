@@ -67,6 +67,45 @@ it("keeps the active guide and poster together when resizing between the picker,
   }
 });
 
+it("keeps the poster, details and focus together when stepping through champions on a phone", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  viewport(390);
+  const el = document.createElement("div");
+  document.body.append(el);
+  const root = createRoot(el);
+  try {
+    const guide = guideForEffect("Bleed")!;
+    await act(async () => root.render(<EffectGuide {...guideProps(guide)}/>));
+    const portrait = el.querySelector<HTMLButtonElement>('figure button[aria-label^="Galan ·"]')!;
+    await act(async () => portrait.click());
+    const sheet = document.querySelector<HTMLElement>('[role="dialog"]')!;
+    const rail = sheet.querySelector<HTMLElement>('nav[aria-label="Guide champions"]')!;
+    const current = () => rail.querySelector<HTMLButtonElement>('button[aria-pressed="true"]')!;
+    const key = async (key: string) => act(async () => {
+      current().dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+    });
+    expect(current().getAttribute("aria-label")).toBe("Show Galan");
+    expect(rail.querySelectorAll("img")).toHaveLength(0);
+    expect(rail.querySelectorAll('button[aria-pressed][tabindex="0"]')).toHaveLength(1);
+    await key("End");
+    expect(document.activeElement).toBe(current());
+    expect(sheet.querySelector("h2")?.textContent).toBe(guide.entries.at(-1)?.name);
+    await key("ArrowRight");
+    expect(document.activeElement).toBe(current());
+    expect(sheet.querySelector("h2")?.textContent).toBe(guide.entries[0].name);
+    expect(sheet.querySelector("a")?.getAttribute("href")).toContain("q=" + encodeURIComponent(guide.entries[0].name));
+    await act(async () => rail.querySelector<HTMLButtonElement>('[aria-label="Previous champion"]')!.click());
+    expect(sheet.querySelector("h2")?.textContent).toBe(guide.entries.at(-1)?.name);
+    await act(async () => rail.querySelector<HTMLButtonElement>('[aria-label="Next champion"]')!.click());
+    expect(sheet.querySelector("h2")?.textContent).toBe(guide.entries[0].name);
+    await act(async () => sheet.querySelector<HTMLButtonElement>('[aria-label="Close champion details"]')!.click());
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+  } finally {
+    await act(async () => root.unmount());
+    el.remove();
+  }
+});
+
 it("follows a form highlight in the desktop panel and keeps the selected champion when the form matches", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   viewport(1920);
@@ -80,8 +119,12 @@ it("follows a form highlight in the desktop panel and keeps the selected champio
     expect(el.querySelector('figure [aria-current]')?.getAttribute("aria-label")).toContain("Instant");
     await act(async () => el.querySelector<HTMLButtonElement>('figure button[aria-label^="Spider-Woman"]')!.click());
     expect(el.querySelectorAll("aside li")).toHaveLength(4);
+    const choices = () => el.querySelectorAll('aside nav button[aria-pressed]');
+    expect(choices()).toHaveLength(guide.entries.filter(e => e.conditions.some(c => c.form === "Instant")).length);
+    expect(el.querySelector('aside nav button[aria-pressed="true"]')?.getAttribute('aria-label')).toContain("Spider-Woman");
     await act(async () => instant.click());
     expect(el.querySelector("aside h2")?.textContent).toBe("Spider-Woman (Jessica Drew)");
+    expect(choices()).toHaveLength(guide.entries.length);
     expect(el.querySelectorAll('figure button[data-dim="true"]')).toHaveLength(0);
   } finally {
     await act(async () => root.unmount());

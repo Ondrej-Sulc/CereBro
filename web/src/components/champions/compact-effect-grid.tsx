@@ -4,6 +4,7 @@ import { EffectGlyph } from "@/components/effect-glyph"
 import { createContext, useContext, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react"
 import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "framer-motion"
 import { Check, ChevronDown, UsersRound, X } from "lucide-react"
+import { EFFECT_FORM_LABELS } from "@cerebro/core/domain/ability-source"
 import { kitEffectKinds, type ChampionKitEffect } from "@/lib/champion-kit"
 import { Tooltip, TooltipContent, TooltipTrigger, TooltipProvider } from "@/components/ui/tooltip"
 import styles from "./compact-effect-grid.module.css"
@@ -56,24 +57,39 @@ export function CompactEffectTile({ effect, children, matched = false }: {
   const triggerRef = useRef<HTMLButtonElement>(null)
   // Filter matches stay independently expandable; ordinary browsing opens one tile per section.
   const [localExpanded, setLocalExpanded] = useState(matched)
+  const [showDescription, setShowDescription] = useState(false)
   const open = !!children && (matched || !expansion ? localExpanded : expansion.expandedId === id)
   const changeExpanded = (next: boolean, returnFocus = false) => {
+    setShowDescription(false)
     if (matched || !expansion) setLocalExpanded(next)
     else expansion.setExpandedId(next ? id : null)
     if (returnFocus) triggerRef.current?.focus({ preventScroll: true })
   }
   const synergyOnly = effect.sources.length > 0 && effect.sources.every(source => source.champions.length > 0 || /^synergy\b/i.test(source.rawLabel))
+  const forms = [...new Set(effect.sources.map(source => source.effectForm).filter(form => form && form !== "UNKNOWN"))]
+  const subtitle = effect.type === "IMMUNITY" ? "Immunity" : effect.type === "RESISTANCE" ? "Resistance"
+    : forms.map(form => EFFECT_FORM_LABELS[form]).join(" · ")
   const tileStyle = { "--kit-effect-color": effect.color, order: position?.tileOrder } as CSSProperties
   const label = <>
     {matched && <span role="img" aria-label="Matches current filters" className={styles.kitCompactMatch}><Check aria-hidden="true" /></span>}
     <ChampionEffectIcon effect={effect} compact />
-    <span className={styles.kitCompactLabel}><span className={styles.kitCompactName}>{effect.name}</span>{effect.type !== "ABILITY" && <span className="text-[10px] font-medium text-cyan-200/80">{effect.type === "IMMUNITY" ? "Immunity" : "Resistance"}</span>}{synergyOnly && <span aria-label="Synergy only" className={styles.kitCompactSynergy}><UsersRound aria-hidden="true" />Synergy</span>}</span>
+    <span className={styles.kitCompactLabel}>
+      <span className={styles.kitCompactName}>{effect.name}</span>
+      {(subtitle || synergyOnly) && <span className={styles.kitCompactMeta}>
+        {subtitle && <span>{subtitle}</span>}
+        {synergyOnly && <span aria-label="Synergy only" className={styles.kitCompactSynergy}><UsersRound aria-hidden="true" />Synergy</span>}
+      </span>}
+    </span>
     {children && <ChevronDown aria-hidden="true" className={styles.kitCompactChevron} />}
   </>
   const trigger = children
-    ? <button ref={triggerRef} id={triggerId} type="button" data-effect-tile={id} className={styles.kitCompactTile} style={tileStyle} data-matched={matched || undefined} aria-label={`${effect.name}${effect.type === "RESISTANCE" ? " resistance" : ""} details`} aria-expanded={open} aria-controls={panelId} onClick={() => changeExpanded(!open)}>{label}</button>
+    ? <button ref={triggerRef} id={triggerId} type="button" data-effect-tile={id} className={styles.kitCompactTile} style={tileStyle} data-matched={matched || undefined} aria-label={`${effect.name}${effect.type === "RESISTANCE" ? " resistance" : ""} details`} aria-expanded={open} aria-controls={open ? panelId : undefined}
+        onKeyDown={event => {
+          if (open && event.key === "Escape") { event.preventDefault(); event.stopPropagation(); changeExpanded(false, true) }
+        }} onClick={() => changeExpanded(!open)}>{label}</button>
     : <div data-effect-tile={id} className={styles.kitCompactStatic} style={tileStyle} data-matched={matched || undefined} tabIndex={effect.description ? 0 : undefined} aria-label={effect.description ? `About ${effect.name}${effect.type === "RESISTANCE" ? " resistance" : ""}` : undefined}>{label}</div>
-  const header = effect.description ? <Tooltip delayDuration={250}><TooltipTrigger asChild>{trigger}</TooltipTrigger><TooltipContent side="top" className="max-w-[min(340px,calc(100vw-2rem))] border-white/15 bg-[#151b26] p-3 text-sm leading-6 text-slate-300"><p className="mb-1 font-semibold text-slate-100">{effect.name}</p><p>{effect.description}</p></TooltipContent></Tooltip> : trigger
+  const header = effect.description ? <Tooltip delayDuration={250} open={!open && showDescription}
+    onOpenChange={show => setShowDescription(!open && show)}><TooltipTrigger asChild>{trigger}</TooltipTrigger><TooltipContent side="top" className="max-w-[min(340px,calc(100vw-2rem))] border-white/15 bg-[#151b26] p-3 text-sm leading-6 text-slate-300"><p className="mb-1 font-semibold text-slate-100">{effect.name}</p><p>{effect.description}</p></TooltipContent></Tooltip> : trigger
   return <>
     {header}
     <AnimatePresence initial={false}>{open && <EffectDetailsPanel key={panelId} id={panelId} triggerId={triggerId} effect={effect} position={position} onClose={() => changeExpanded(false, true)}>{children}</EffectDetailsPanel>}</AnimatePresence>
@@ -109,11 +125,7 @@ function EffectDetailsPanel({ id, triggerId, effect, position, onClose, children
     onKeyDown={event => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); onClose() } }}
   >
     <div ref={bodyRef} className={styles.kitCompactPanelBody}>
-      <div className={styles.kitCompactPanelHeader}>
-        <ChampionEffectIcon effect={effect} compact />
-        <div className="min-w-0 flex-1"><p className={styles.kitCompactPanelTitle}>{effect.name}{effect.type === "RESISTANCE" ? " resistance" : ""}</p><p className="mt-0.5 text-[11px] text-slate-500">Conditions &amp; sources</p></div>
-        <button type="button" aria-label={`Close ${effect.name}${effect.type === "RESISTANCE" ? " resistance" : ""} details`} onClick={onClose} className={styles.kitCompactPanelClose}><X aria-hidden="true" /></button>
-      </div>
+      <button type="button" aria-label={`Close ${effect.name}${effect.type === "RESISTANCE" ? " resistance" : ""} details`} onClick={onClose} className={styles.kitCompactPanelClose}><X aria-hidden="true" /></button>
       {children}
     </div>
   </motion.section>

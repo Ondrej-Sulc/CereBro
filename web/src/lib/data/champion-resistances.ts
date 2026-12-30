@@ -13,7 +13,7 @@ export const getResistanceIndex = cache(async (championId?: number) => {
   const rows = await prisma.championAbilityResistance.findMany({
     where: championId ? { championAbilityLink: { championId } } : {},
     include: {
-      effect: { select: { name: true, description: true, iconUrl: true, gameGlossaryTermId: true,
+      effect: { select: { id: true, name: true, description: true, iconUrl: true, gameGlossaryTermId: true,
         gameGlossaryTerm: { select: { raw: true } }, categories: { select: { name: true } } } },
       championAbilityLink: { include: { ability: { select: { name: true } },
         synergyChampions: { include: { champion: { select: { name: true } } } } } },

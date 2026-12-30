@@ -1,6 +1,8 @@
 "use client";
 
 import { memo, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
+import { EffectFacts, ReviewedSummary } from "@/components/champions/effect-facts";
+import { GuideChampionRail } from "./guide-champion-rail";
 import { EffectGlyph } from "@/components/effect-glyph";
 import Link from "next/link";
 import { ArrowLeft, ArrowUpRight, ChevronDown, ChevronLeft, ChevronRight, Download, Search, ShieldCheck, Sparkles, Swords, UsersRound, X, ZoomIn, ZoomOut } from "lucide-react";
@@ -204,7 +206,11 @@ function conditionGroups(entry: Entry) {
     const key = JSON.stringify([group, form, amount, kind, needs]);
     const section = groups.get(key) ?? { source, details: new Set<string>() };
     const repeatsAmount = amount && amount !== "See kit" && detail.toLowerCase() === kind;
-    if (detail && !repeatsAmount && !(needs.length && detail.startsWith("Requires "))) section.details.add(detail);
+    // Never hide an extra trigger or a restriction just because it starts with "Requires".
+    const repeatsTeam = needs.length && detail === "Requires " + needs.map(group => group.length === 1 ? group[0]
+      : "one of " + group.slice(0, -1).join(", ") + " or " + group.at(-1)).join(" and ") + ".";
+    const repeatsImmunity = group === 0 && kind === "immunity" && detail === "Innate immunity.";
+    if (detail && !repeatsAmount && !repeatsTeam && !repeatsImmunity) section.details.add(detail);
     groups.set(key, section);
   }
   return [...groups.values()];
@@ -212,53 +218,57 @@ function conditionGroups(entry: Entry) {
 
 function Detail({ text }: { text: string }) {
   return <>{text.split(/\b(SP[123])\b/).map((part, i) =>
-    i % 2 ? <strong key={i} className={styles.special}>{part}</strong> : part
+    i % 2 ? <strong key={i} className={styles.special}>{part}</strong> : <ReviewedSummary key={i} text={part} />
   )}</>;
 }
 
-function ChampionDetails({ entry, guide, titles, portraits, inline }: Pick<Props, "guide" | "titles" | "portraits"> & {
-  entry: Entry; inline?: boolean;
+function ChampionDetails({ entry, guide, titles, portraits, inline, entries, onChoose }: Pick<Props, "guide" | "titles" | "portraits"> & {
+  entry: Entry; inline?: boolean; entries: Entry[]; onChoose: (choice: Entry) => void;
 }) {
   const sections = conditionGroups(entry);
   const first = entry.conditions[0];
   const group = guide.direction ? "ABILITY" : first.group < 3 ? "IMMUNITY" : "RESISTANCE";
   const tint = effectAccent(guide.effect);
   const Title = inline ? "h2" : DialogTitle;
-  return <>
-    <header className={styles.hero}>
-      <Face name={entry.name} portraits={portraits}/>
-      <div>
-        <div className={styles.context}>
-          <EffectGlyph name={guide.effect} iconUrl={guide.iconUrl} color={tint} size={20} />
-          {guide.effect}{guide.direction && <span> · {titles[first.group]}</span>}
+  return <div className={styles.reader}>
+    <GuideChampionRail guide={guide} entries={entries} entry={entry} onChoose={onChoose} />
+    <div className={styles.article}>
+      <header className={styles.hero}>
+        <div className={styles.portrait} key={entry.name}><Face name={entry.name} portraits={portraits}/></div>
+        <div>
+          <div className={styles.context}>
+            <EffectGlyph name={guide.effect} iconUrl={guide.iconUrl} color={tint} size={20} />
+            {guide.effect}{guide.direction && <span> · {titles[first.group]}</span>}
+          </div>
+          <Title className={styles.title} aria-live="polite" aria-atomic="true">{entry.name}</Title>
         </div>
-        <Title className={styles.title}>{entry.name}</Title>
+        {!inline && <DialogClose aria-label="Close champion details" className={styles.close}><X size={20}/></DialogClose>}
+      </header>
+      <div className={styles.sources} key={entry.name} tabIndex={0} role="region" aria-label={"Conditions for " + entry.name}>
+        {sections.map(({ source, details }, i) => {
+          const { group, needs, amount, kind, form } = source;
+          const symbol = forms.find(f => f === form);
+          const label = guide.direction ? form || "Form unspecified" : titles[group];
+          return <section key={i}>
+            <h3>
+              {symbol ? <FormLabel guide={guide} form={symbol}/> : label}
+              {amount === "See kit" && <small>{amount}</small>}
+              {guide.direction && details.size > 1 && <small>{details.size} triggers</small>}
+            </h3>
+            {amount && amount !== "See kit" && <EffectFacts facts={[{ value: amount, label: kind || "Resistance" }]} />}
+            {!!details.size && <ul>{[...details].map(text => <li key={text}><Detail text={text}/></li>)}</ul>}
+            {needs.map((team, j) => <div key={j} className={styles.team}>
+              <strong><UsersRound size={15}/>{j > 0 && "+ "}{team.length === 1 ? "Required teammate" : "Choose one"}</strong>
+              <div>{team.map(name => <span key={name}><Face name={name} portraits={portraits}/>{name}</span>)}</div>
+            </div>)}
+          </section>;
+        })}
       </div>
-      {!inline && <DialogClose aria-label="Close champion details" className={styles.close}><X size={20}/></DialogClose>}
-    </header>
-    <div className={styles.sources}>
-      {sections.map(({ source, details }, i) => {
-        const { group, needs, amount, kind, form } = source;
-        const symbol = forms.find(f => f === form);
-        const label = guide.direction ? form || "Form unspecified" : titles[group];
-        return <section key={i}>
-          <h3>
-            {symbol ? <FormLabel guide={guide} form={symbol}/> : label}
-            {amount && <strong>{amount}{amount !== "See kit" && " " + kind}</strong>}
-            {guide.direction && details.size > 1 && <small>{details.size} triggers</small>}
-          </h3>
-          {!!details.size && <ul>{[...details].map(text => <li key={text}><Detail text={text}/></li>)}</ul>}
-          {needs.map((team, j) => <div key={j} className={styles.team}>
-            <strong><UsersRound size={15}/>{j > 0 && "+ "}{team.length === 1 ? "Required teammate" : "Choose one"}</strong>
-            <div>{team.map(name => <span key={name}><Face name={name} portraits={portraits}/>{name}</span>)}</div>
-          </div>)}
-        </section>;
-      })}
+      <Link prefetch={false} href={"/glossary/" + guide.id + "?group=" + group + "&q=" + encodeURIComponent(entry.name)}>
+        Sources and rarities <ArrowUpRight size={17}/>
+      </Link>
     </div>
-    <Link href={"/glossary/" + guide.id + "?group=" + group + "&q=" + encodeURIComponent(entry.name)}>
-      Sources and rarities <ArrowUpRight size={17}/>
-    </Link>
-  </>;
+  </div>;
 }
 
 export function EffectGuide({ guide, index, portraits, titles, date, modes }: Props) {
@@ -279,6 +289,10 @@ export function EffectGuide({ guide, index, portraits, titles, date, modes }: Pr
   const active = selection?.entry
     ?? (highlight && guide.entries.find(e => entryForms(e).includes(highlight)))
     ?? guide.entries[0];
+  const choices = highlight && entryForms(active).includes(highlight)
+    ? guide.entries.filter(entry => entryForms(entry).includes(highlight)) : guide.entries;
+  const reader = <ChampionDetails inline={inline} entry={active} guide={guide} titles={titles} portraits={portraits}
+    entries={choices} onChoose={entry => setSelection({ entry, dialog: !inline })} />;
 
   return <div className={styles.page} style={tint}>
     <div className={styles.navigator}>
@@ -333,15 +347,15 @@ export function EffectGuide({ guide, index, portraits, titles, date, modes }: Pr
         ? "Based on recorded abilities. Champions with the effect in their own kit appear once. Check the glossary for rarities and additional synergies."
         : "Resistance reduces an effect and may still let it apply."}</p>
     </div>
-    {inline ? <aside className={styles.inspector} id="guide-champion" aria-label="Champion details" aria-live="polite">
-      <div className={styles.caption}><UsersRound size={18}/> Champion details</div>
-      <div className={styles.panel} key={active.name}>
-        <ChampionDetails inline entry={active} guide={guide} titles={titles} portraits={portraits}/>
+    {inline ? <aside className={styles.inspector} id="guide-champion" aria-label="Champion details">
+      <div className={styles.caption}><UsersRound size={18}/> Champions
+        <span>{choices.indexOf(active) + 1} of {choices.length}</span>
       </div>
+      <div className={styles.panel}>{reader}</div>
     </aside> : <Dialog open={!!selection?.dialog} onOpenChange={open => { if (!open) setSelection(undefined); }}>
       {selection?.dialog && <DialogContent aria-describedby={undefined} className={styles.dialog} style={tint}
         onCloseAutoFocus={event => { event.preventDefault(); trigger.current?.focus({ preventScroll: true }); }}>
-        <ChampionDetails entry={selection.entry} guide={guide} titles={titles} portraits={portraits}/>
+        {reader}
       </DialogContent>}
     </Dialog>}
   </div>;

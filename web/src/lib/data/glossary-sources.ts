@@ -1,5 +1,7 @@
 import { readAbilitySource } from '@cerebro/core/domain/ability-source';
 import type { ChampionEffect } from '@cerebro/core/domain/champion-effects';
+import { nativeEffectFacts, type EffectFact } from '@cerebro/core/domain/champion-effect-facts';
+import { maxSigForRarity } from '../mcoc-prestige';
 import { prepareChampionAbilityTextView } from '@cerebro/core/domain/champion-ability-text/renderer';
 import { buildChampionKitOverviewEffects, findChampionKitAbilityTarget, groupChampionKitSources,
   readKitSynergyHeader, summarizeChampionKitSource, type ChampionKitSourceGroup } from '@cerebro/core/domain/champion-kit';
@@ -11,7 +13,7 @@ import { prisma } from '../prisma';
 import { readGlossaryChampions } from './effect-glossary';
 import { readableSource } from './glossary-card';
 
-function nativeSource(application: ChampionEffect, href: string | null) {
+function nativeSource(application: ChampionEffect, href: string | null, facts?: EffectFact[]) {
   const { condition, effectForm, effectDirection } = readAbilitySource(application);
   const original = readableSource(condition);
   const summary = readableSource(application.overviewSummary);
@@ -23,7 +25,7 @@ function nativeSource(application: ChampionEffect, href: string | null) {
     else if (/^special attacks\b/i.test(brief)) label = 'Special Attacks';
     else if (label === 'Base kit') label = application.type === 'IMMUNITY' ? 'Immunity' : application.type === 'RESISTANCE' ? 'Resistance' : 'Ability';
   }
-  return { id: application.id, href, label, effectForm, effectDirection, brief, reviewed: !!summary,
+  return { id: application.id, href, label, effectForm, effectDirection, brief, reviewed: !!summary, ...(facts && { facts }),
     resistance: application.resistance, unlinkedCondition: !href && original !== label && !brief.includes(original) ? original : '' };
 }
 
@@ -59,7 +61,8 @@ export async function loadGlossaryChampion(identity: string, championIdentity: s
         members: { select: { role: true, rarity: true, champion: { select: { id: true, name: true, shortName: true, class: true, slug: true, images: true } } } } },
     }) : [],
   ]);
-  const view = prepareChampionAbilityTextView({ records });
+  const maxSig = maxSigForRarity(Number(filters.stars));
+  const view = prepareChampionAbilityTextView({ records, maxSig, sigLevel: maxSig });
   const base = champion.slug ? '/champions/' + champion.slug : null;
   const rarity = filters.stars ? '&rarity=' + filters.stars : '';
   const applications = kit.map(application => {
@@ -69,7 +72,9 @@ export async function loadGlossaryChampion(identity: string, championIdentity: s
     const query = new URLSearchParams({ tab: 'abilities' });
     if (filters.stars) query.set('rarity', filters.stars);
     if (target) { query.set('ability', target.recordId); query.set('chapter', target.chapter); }
-    return nativeSource(application, base && base + '?' + query + (target ? '#ability-record-' + target.recordId : ''));
+    const facts = group === 'ABILITY' ? nativeEffectFacts(application.ability.name, target,
+      { ...readAbilitySource(application), overviewSummary: application.overviewSummary }, view, { maxSig }) : undefined;
+    return nativeSource(application, base && base + '?' + query + (target ? '#ability-record-' + target.recordId : ''), facts);
   });
   const synergyEffect = buildChampionKitOverviewEffects(synergy.map(application => ({
     ...application,

@@ -16,7 +16,7 @@
 .lane { min-width: 0; container: lane / inline-size; --accent: var(--kit); }
 .lane[data-team="true"] { --accent: var(--team); }
 .laneTitle, .laneTitle h2, .laneTitle a, .name, .meta, .meta > span,
-.sourceMetadata, .panelHeading, .message, .message button, .panel a { display: flex; align-items: center; }
+.sourceMetadata, .actions, .message, .message button, .actions a, .sourceMetadata a { display: flex; align-items: center; }
 .laneTitle { gap: 10px; min-height: 48px; }
 .laneTitle::after { content: ''; height: 1px; background: var(--edge); flex: 1; }
 .laneTitle h2 {
@@ -34,28 +34,43 @@
 .laneTitle a { display: none; order: 2; gap: 4px; min-height: 42px; font-size: 13px; font-weight: 550; color: #88d7ff; }
 .lanes[data-stacked="true"] .laneTitle a { display: inline-flex; }
 
-/* The disclosure follows the matching button in tab order. Dense placement finishes that row before the full-width panel. */
+/* Keep cards in reading order. An open card only pushes its own column down. */
 .grid {
   display: grid;
-  grid-auto-flow: row dense;
+  align-items: start;
   grid-template-columns: repeat(var(--across, 1), minmax(0, 1fr));
   gap: 10px;
+  padding-bottom: var(--tail, 0px);
 }
+.entry {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--edge);
+  border-radius: 14px;
+  background: var(--face);
+  transition: border-color .15s;
+}
+.entry[data-expanded="true"] {
+  --reader-accent: var(--accent);
+  margin-bottom: calc(-1 * var(--shift, 0px));
+  border-color: var(--accent);
+  background: linear-gradient(110deg, color-mix(in srgb, var(--accent) 5%, var(--face)), var(--face) 88%);
+}
+.entry[data-shifted] { transform: translateY(var(--shift, 0px)); }
 .card {
   display: grid;
+  width: 100%;
   grid-template-columns: 74px minmax(0, 1fr);
   position: relative;
   isolation: isolate;
   overflow: hidden;
   min-height: 110px;
   text-align: left;
-  border: 1px solid var(--edge);
-  border-radius: 13px;
-  background: var(--face);
+  outline-offset: -3px;
   scroll-margin-top: var(--jump-offset);
   touch-action: manipulation;
   cursor: pointer;
-  transition: border-color .15s, background-color .15s;
+  border-radius: 13px;
 }
 .card::before {
   content: '';
@@ -66,11 +81,14 @@
   z-index: -1;
 }
 @media (hover: hover) {
-  .card:hover { border-color: color-mix(in srgb, var(--accent) 48%, var(--edge)); }
+  .entry[data-expanded="false"]:has(.card:hover) { border-color: color-mix(in srgb, var(--accent) 48%, var(--edge)); }
 }
-.card[aria-expanded="true"] {
-  border-color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 6%, var(--face));
+.entry:has([data-replaces-hint="true"]) .trigger { display: none; }
+.entry:has([data-replaces-hint="true"]) .body { justify-content: center; gap: 9px; }
+.entry:has([data-replaces-hint="true"]) .meta { margin-top: 0; }
+.card[aria-expanded="true"] .portrait img {
+  mask-image: linear-gradient(to right, #000 66%, transparent 99%), linear-gradient(to top, transparent, #000 17%);
+  mask-composite: intersect;
 }
 .portrait { position: relative; pointer-events: none; }
 .portrait img {
@@ -122,29 +140,27 @@
 .formIcon { display: inline-grid; place-items: center; width: 17px; height: 17px; border-radius: 50%; flex: none; }
 .formIcon[data-ring="true"] { border: 1.5px solid white; }
 .panel {
-  grid-column: 1/-1;
-  min-width: 0;
-  background: #0d182a;
-  border: 1px solid color-mix(in srgb, var(--accent) 32%, var(--edge));
-  border-radius: 13px;
+  margin-inline: 14px;
+  padding-block: 12px 4px;
+  border-top: 1px solid color-mix(in srgb, var(--accent) 19%, transparent);
   overflow-wrap: anywhere;
+  container-type: inline-size;
 }
-.panelHeading { padding: 6px 10px 6px 16px; gap: 8px; justify-content: space-between; border-bottom: 1px solid var(--line); }
-.panelHeading h3 { font-weight: 650; color: #eff5ff; font-size: 16px; }
-.panelHeading button { display: grid; place-items: center; width: 40px; height: 40px; flex: none; color: #b6cadd; border-radius: 8px; }
-.panel button:hover { color: white; background: #ffffff0b; }
-.message { padding: 14px 16px; gap: 6px; flex-wrap: wrap; color: #c3d2e7; font-size: 14px; }
+.message { gap: 6px; flex-wrap: wrap; color: #c3d2e7; font-size: 14px; }
 .message button { padding: 8px; gap: 6px; color: #8ed5ff; }
-.panelHeading a, .sourceMetadata a { gap: 4px; }
-.panelHeading a svg { color: #a3bdd3; }
 .panel svg { flex: none; }
-.sourceRows { display: grid; gap: 14px; padding: 14px 16px 16px; }
-.application { min-width: 0; }
-.application + .application { padding-top: 12px; border-top: 1px solid var(--line); }
+.sourceRows, .application { display: grid; min-width: 0; gap: 10px; grid-template-columns: minmax(0, 1fr); }
+.sourceRows > * + * { padding-top: 12px; border-top: 1px solid var(--edge); }
 .sourceMetadata { flex-wrap: wrap; gap: 5px 8px; color: #e2ebf8; font-size: 14px; line-height: 1.45; font-weight: 650; }
-.sourceMetadata a { color: #8ed5ff; }
+.sourceMetadata a, .actions a { gap: 4px; color: #8ed5ff; }
+.actions { flex-wrap: wrap; gap: 0 8px; margin-top: 5px; font-size: 13px; line-height: 1.4; color: #b1c5df; }
+.actions a { font-weight: 550; min-height: 38px; }
+.actions a:first-child, .actions > span { margin-right: auto; }
+.actions .profile { color: #b9c9df; font-weight: 500; }
+.actions button { display: grid; place-items: center; min-width: 38px; min-height: 38px; margin-right: -7px; color: #a4bbd6; border-radius: 8px; }
+.actions button:hover { color: white; background: #ffffff10; }
 .panel a:hover, .laneTitle a:hover { color: #caf0ff; }
-.brief { color: #d4deeb; font-size: 15px; line-height: 1.5; letter-spacing: -.008em; margin-top: 5px; }
+.brief { color: #d4deeb; font-size: 14px; line-height: 1.5; letter-spacing: -.006em; text-wrap: pretty; }
 .brief strong { font-weight: 650; color: #87e8ae; }
 
 @container lane (min-width: 645px) { .grid { --across: 2; } }
@@ -184,7 +200,8 @@
   .laneTitle h2, .laneTitle a { gap: 4px; }
   .laneTitle a { font-size: 12px; }
   .meta { gap: 5px 7px; }
-  .sourceRows { padding-inline: 12px; }
+  .panel { margin-inline: 11px; }
+  .actions { font-size: 12px; }
 }
 @media (max-width: 1023px) {
   .results { --jump-offset: calc(var(--site-header-height, 64px) + 136px); }

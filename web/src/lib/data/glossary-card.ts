@@ -6,6 +6,7 @@ import { resistanceLabel } from '@cerebro/core/domain/champion-resistance';
 import { synergyPartners } from '../champion-kit-source-display';
 import { getChampionImageUrlOrPlaceholder } from '../championHelper';
 import { isSynergyApplication, type GlossaryChampion } from '../effect-glossary';
+import { effectActivation } from '../effect-detail-copy';
 import captions from './glossary-captions.json';
 
 // Editorial captions apply only to an exact, current, reviewed summary. A revised or stale
@@ -25,7 +26,7 @@ function sourcePreview(source: ChampionEffect) {
   const condition = summary || readableSource(raw);
   const label = summarizeChampionKitSource(raw);
   const awakened = label === 'Signature ability' || /^(?:awakened ability|when awakened|with (?:his|her|their) signature)\b/i.test(condition);
-  return { condition, raw, label, awakened, caption: summary && reviewedCaptions.get(summary) };
+  return { condition, raw, label, awakened, caption: summary && (effectActivation(summary)?.trigger ?? reviewedCaptions.get(summary)) };
 }
 
 // A card is an activation hint. Prefer a complete sentence or an explicit trigger over a cut-off paragraph.

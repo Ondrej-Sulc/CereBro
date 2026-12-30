@@ -71,6 +71,34 @@ it('hydrates the server cards without loading a kit, then discloses exactly the 
   expect(pick('#sources-22')).toBeNull();
 });
 
+it('opens one labelled card with the verified numbers, continuation and source, without a second heading', async () => {
+  const name = 'Bastion';
+  const trigger = 'First hit of a Heavy Attack';
+  const detail = 'This hit can’t be Evaded. Pursuit doesn’t stack.';
+  const brief = 'The opening Heavy hit grants non-stacking Pursuit that lasts longer against Mutants.';
+  const card = { ...base, name, trigger, slug: 'bastion', forms: [{ form: 'PASSIVE', direction: 'GAIN' } as const] };
+  fetcher.mockResolvedValueOnce(Response.json({
+    id: card.id, group: 'ABILITY', effectName: 'Pursuit', synergies: [],
+    applications: [{ id: 1, label: 'Heavy attacks', brief, reviewed: true, href: '/champions/bastion?chapter=base',
+      effectForm: 'PASSIVE', effectDirection: 'GAIN', facts: [{ value: '10s', label: 'Normally', detail }, { value: '16s', label: 'vs. Mutants' }] }],
+  }));
+  root = createRoot(host);
+  await act(async () => root.render(<ChampionResults data={{ ...data, effect: { ...effect, name: 'Pursuit' },
+    filters: normalizeGlossaryFilters({ group: 'ABILITY' }), groups: { ...data.groups, ABILITY: [card] } }}/>));
+  await act(async () => select(card.id).click());
+  const article = select(card.id).closest('article')!;
+  const panel = pick('#sources-22');
+  expect(article.contains(panel)).toBe(true);
+  expect(article.querySelector('#' + panel.getAttribute('aria-labelledby'))?.textContent).toBe(name);
+  expect(panel.querySelector('h4')).toBeNull();
+  expect(panel.textContent).not.toContain(name);
+  expect(panel.textContent).not.toContain(brief);
+  expect(panel.textContent).toContain(detail);
+  expect([...panel.querySelectorAll('dt')].map(node => node.textContent)).toEqual(['Normally', 'vs. Mutants']);
+  expect([...panel.querySelectorAll('dd')].map(node => node.textContent)).toEqual(['10s', '16s']);
+  expect(panel.querySelector('a')?.getAttribute('href')).toBe('/champions/bastion?chapter=base');
+});
+
 it('cancels the older request on switch, ignores a late answer, and closes on Escape', async () => {
   let finish!: (value: Response) => void;
   fetcher.mockReturnValueOnce(new Promise<Response>(resolve => { finish = resolve; })).mockResolvedValueOnce(answer(32));

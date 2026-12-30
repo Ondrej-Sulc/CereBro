@@ -49,7 +49,7 @@ export const GlossaryChampionCard = memo(function GlossaryChampionCard({ card, e
       <Image src={card.portrait} alt="" width={128} height={128} loading="lazy" />
     </span>
     <span className={styles.body}>
-      <span className={styles.name}><strong>{card.name}</strong><ChevronDown size={17} aria-hidden /></span>
+      <span className={styles.name}><strong id={'champion-name-' + card.id}>{card.name}</strong><ChevronDown size={17} aria-hidden /></span>
       <span className={styles.trigger}>{card.trigger}</span>
       <CardMeta card={card} effect={effect}/>
     </span>
