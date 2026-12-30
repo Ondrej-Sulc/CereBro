@@ -210,6 +210,18 @@ export function AllianceManagementClient({ members: sourceMembers, currentUser, 
 
     useEffect(() => () => dragPreview.current?.remove(), []);
 
+    const handleSettingsAccessChange = (code: "UNAUTHORIZED" | "INSUFFICIENT_PERMISSIONS", partial = false) => {
+        setIsSettingsOpen(false);
+        toast({
+            title: code === "UNAUTHORIZED" ? "Your session or alliance changed" : "Your permissions changed",
+            description: partial
+                ? "Only part of the theme was saved before you lost access."
+                : "You can no longer edit alliance settings. Your changes were not saved.",
+            variant: "destructive",
+        });
+        router.refresh();
+    };
+
     // General Settings
     const [generalName, setGeneralName] = useState(alliance.name);
     const [generalTag, setGeneralTag] = useState(alliance.tag ?? '');
@@ -228,12 +240,13 @@ export function AllianceManagementClient({ members: sourceMembers, currentUser, 
         }
         setIsSavingGeneral(true);
         try {
-            await updateAllianceGeneral({
+            const result = await updateAllianceGeneral({
                 name: generalName,
                 tag: generalTag || null,
                 description: generalDescription || null,
                 inviteOnly: generalInviteOnly,
             });
+            if (!result.success) return handleSettingsAccessChange(result.code);
             toast({ title: "Saved", description: "Alliance settings updated." });
         } catch (e: unknown) {
             const message = e instanceof Error ? e.message : "Failed to save settings";
@@ -306,10 +319,15 @@ export function AllianceManagementClient({ members: sourceMembers, currentUser, 
         setSyncRolesFromDiscord(nextSyncRolesFromDiscord);
         setIsUpdatingSettings(true);
         try {
-            await updateAllianceSettings({
+            const result = await updateAllianceSettings({
                 removeMissingMembers: nextRemoveMissingMembers,
                 syncRolesFromDiscord: nextSyncRolesFromDiscord,
             });
+            if (!result.success) {
+                setRemoveMissingMembers(previousRemoveMissingMembers);
+                setSyncRolesFromDiscord(previousSyncRolesFromDiscord);
+                return handleSettingsAccessChange(result.code);
+            }
             toast({ title: "Settings Updated", description: "Alliance sync policy has been updated." });
         } catch (e: unknown) {
             const message = e instanceof Error ? e.message : "Failed to update settings";
@@ -329,7 +347,9 @@ export function AllianceManagementClient({ members: sourceMembers, currentUser, 
     const handleGenerateLinkCode = async () => {
         setIsGeneratingCode(true);
         try {
-            const { code, expires } = await generateAllianceLinkCode();
+            const result = await generateAllianceLinkCode();
+            if (!result.success) return handleSettingsAccessChange(result.code);
+            const { code, expires } = result;
             setLinkCode(code);
             setLinkExpires(expires);
             toast({ title: "Link Code Generated", description: "Use this code in Discord to link your server." });
@@ -411,6 +431,10 @@ export function AllianceManagementClient({ members: sourceMembers, currentUser, 
         try {
             const result = await updateAllianceDiscordConfig(config);
             if (!result.success) {
+                const { code } = result.error;
+                if (code === "UNAUTHORIZED" || code === "INSUFFICIENT_PERMISSIONS") {
+                    return handleSettingsAccessChange(code);
+                }
                 toast({ title: "Error", description: result.error.message, variant: "destructive" });
                 return;
             }
@@ -450,6 +474,13 @@ export function AllianceManagementClient({ members: sourceMembers, currentUser, 
                 updateAllianceColors(colors),
                 updateAlliancePalette(selectedPalette),
             ]);
+            const results = [colorsResult, paletteResult];
+            for (const result of results) {
+                if (result.status === "fulfilled" && !result.value.success) {
+                    const partial = results.some(r => r.status === "fulfilled" && r.value.success);
+                    return handleSettingsAccessChange(result.value.code, partial);
+                }
+            }
             const colorsFailed = colorsResult.status === 'rejected';
             const paletteFailed = paletteResult.status === 'rejected';
             if (!colorsFailed && !paletteFailed) {

@@ -4,6 +4,7 @@ const prismaFake = vi.hoisted(() => ({
   $transaction: vi.fn(),
   alliance: {
     findUnique: vi.fn(),
+    update: vi.fn(),
   },
   player: {
     findUnique: vi.fn(),
@@ -58,6 +59,11 @@ vi.mock("next/cache", () => cacheFake);
 
 import {
   getAllianceDiscordOptions,
+  generateAllianceLinkCode,
+  updateAllianceColors,
+  updateAllianceGeneral,
+  updateAlliancePalette,
+  updateAllianceSettings,
   updateAllianceDiscordConfig,
   updatePlayerRole,
   type AllianceDiscordConfig,
@@ -75,6 +81,40 @@ const emptyConfig: AllianceDiscordConfig = {
   battlegroup2ChannelId: null,
   battlegroup3ChannelId: null,
 };
+
+describe("alliance settings access", () => {
+  const general = { name: "Test", tag: null, description: null, inviteOnly: true };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    authHelpersFake.getUserPlayerWithAlliance.mockResolvedValue({ allianceId: "a1", isBotAdmin: false });
+    permissionsFake.canManageAllianceMembers.mockReturnValue(false);
+  });
+
+  it.each([
+    ["general", () => updateAllianceGeneral(general)],
+    ["colors", () => updateAllianceColors({ bg1: "#111111", bg2: "#222222", bg3: "#333333" })],
+    ["palette", () => updateAlliancePalette("DEFAULT")],
+    ["sync policy", () => updateAllianceSettings({ syncRolesFromDiscord: true, removeMissingMembers: false })],
+    ["link code", () => generateAllianceLinkCode()],
+  ] as const)("returns a permission result without writing %s after revocation", async (_, save) => {
+    await expect(save()).resolves.toEqual({ success: false, code: "INSUFFICIENT_PERMISSIONS" });
+    expect(prismaFake.alliance.update).not.toHaveBeenCalled();
+    expect(cacheFake.revalidatePath).not.toHaveBeenCalled();
+  });
+
+  it("distinguishes an expired session from a changed role", async () => {
+    authHelpersFake.getUserPlayerWithAlliance.mockResolvedValue(null);
+    await expect(updateAllianceGeneral(general)).resolves.toEqual({ success: false, code: "UNAUTHORIZED" });
+    expect(prismaFake.alliance.update).not.toHaveBeenCalled();
+  });
+
+  it("still saves for a manager", async () => {
+    permissionsFake.canManageAllianceMembers.mockReturnValue(true);
+    await expect(updateAllianceGeneral(general)).resolves.toEqual({ success: true });
+    expect(prismaFake.alliance.update).toHaveBeenCalledWith({ where: { id: "a1" }, data: general });
+  });
+});
 
 describe("alliance member assignments", () => {
   beforeEach(() => {

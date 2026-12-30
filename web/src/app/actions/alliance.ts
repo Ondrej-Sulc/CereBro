@@ -309,15 +309,24 @@ export const updatePlayerRole = withActionContext('updatePlayerRole', async (tar
     return { success: true };
 });
 
+// Expected denials must cross the server action boundary without exposing thrown errors.
+async function getAllianceSettingsAccess() {
+    const player = await getUserPlayerWithAlliance();
+    if (!player?.allianceId) return { success: false, code: "UNAUTHORIZED" } as const;
+    if (!canManageAllianceMembers(player, player.isBotAdmin)) {
+        return { success: false, code: "INSUFFICIENT_PERMISSIONS" } as const;
+    }
+    return { success: true, allianceId: player.allianceId } as const;
+}
+
 export const updateAllianceGeneral = withActionContext('updateAllianceGeneral', async (data: {
     name: string;
     tag: string | null;
     description: string | null;
     inviteOnly: boolean;
 }) => {
-    const actingUser = await getUserPlayerWithAlliance();
-    if (!actingUser || !actingUser.allianceId) throw new Error("Unauthorized");
-    if (!canManageAllianceMembers(actingUser, actingUser.isBotAdmin)) throw new Error("Insufficient permissions");
+    const access = await getAllianceSettingsAccess();
+    if (!access.success) return access;
 
     const name = data.name.trim();
     if (!name || name.length > 50) throw new Error("Alliance name must be between 1 and 50 characters");
@@ -332,7 +341,7 @@ export const updateAllianceGeneral = withActionContext('updateAllianceGeneral', 
 
     try {
         await prisma.alliance.update({
-            where: { id: actingUser.allianceId },
+            where: { id: access.allianceId },
             data: { name, tag, description, inviteOnly: data.inviteOnly }
         });
     } catch (e: unknown) {
@@ -343,22 +352,16 @@ export const updateAllianceGeneral = withActionContext('updateAllianceGeneral', 
     }
 
     revalidatePath('/alliance');
-    revalidatePath(`/alliance/${actingUser.allianceId}`);
-    return { success: true };
+    revalidatePath(`/alliance/${access.allianceId}`);
+    return { success: true } as const;
 });
 
 export const updateAllianceColors = withActionContext('updateAllianceColors', async (colors: { bg1: string, bg2: string, bg3: string }) => {
-    const actingUser = await getUserPlayerWithAlliance();
-    if (!actingUser || !actingUser.allianceId) {
-        throw new Error("Unauthorized");
-    }
-
-    if (!canManageAllianceMembers(actingUser, actingUser.isBotAdmin)) {
-        throw new Error("Insufficient permissions");
-    }
+    const access = await getAllianceSettingsAccess();
+    if (!access.success) return access;
 
     await prisma.alliance.update({
-        where: { id: actingUser.allianceId },
+        where: { id: access.allianceId },
         data: {
             battlegroup1Color: colors.bg1,
             battlegroup2Color: colors.bg2,
@@ -367,41 +370,29 @@ export const updateAllianceColors = withActionContext('updateAllianceColors', as
     });
 
     revalidatePath('/alliance');
-    return { success: true };
+    return { success: true } as const;
 });
 
 export const updateAlliancePalette = withActionContext('updateAlliancePalette', async (paletteStyle: string) => {
-    const actingUser = await getUserPlayerWithAlliance();
-    if (!actingUser || !actingUser.allianceId) {
-        throw new Error("Unauthorized");
-    }
-
-    if (!canManageAllianceMembers(actingUser, actingUser.isBotAdmin)) {
-        throw new Error("Insufficient permissions");
-    }
+    const access = await getAllianceSettingsAccess();
+    if (!access.success) return access;
 
     await prisma.alliance.update({
-        where: { id: actingUser.allianceId },
+        where: { id: access.allianceId },
         data: { playerColorPalette: paletteStyle }
     });
 
     revalidatePath('/alliance');
     revalidatePath('/planning', 'layout');
-    return { success: true };
+    return { success: true } as const;
 });
 
 export const updateAllianceSettings = withActionContext('updateAllianceSettings', async (settings: { removeMissingMembers: boolean; syncRolesFromDiscord: boolean }) => {
-    const actingUser = await getUserPlayerWithAlliance();
-    if (!actingUser || !actingUser.allianceId) {
-        throw new Error("Unauthorized");
-    }
-
-    if (!canManageAllianceMembers(actingUser, actingUser.isBotAdmin)) {
-        throw new Error("Insufficient permissions");
-    }
+    const access = await getAllianceSettingsAccess();
+    if (!access.success) return access;
 
     await prisma.alliance.update({
-        where: { id: actingUser.allianceId },
+        where: { id: access.allianceId },
         data: {
             removeMissingMembers: settings.removeMissingMembers,
             syncRolesFromDiscord: settings.syncRolesFromDiscord,
@@ -409,7 +400,7 @@ export const updateAllianceSettings = withActionContext('updateAllianceSettings'
     });
 
     revalidatePath('/alliance');
-    return { success: true };
+    return { success: true } as const;
 });
 
 export const getAllianceDiscordOptions = withActionContext('getAllianceDiscordOptions', async (): Promise<AllianceDiscordOptionsResult> => {
@@ -838,16 +829,15 @@ export const respondToMembershipRequest = withActionContext('respondToMembership
 });
 
 export const generateAllianceLinkCode = withActionContext('generateAllianceLinkCode', async () => {
-    const actingUser = await getUserPlayerWithAlliance();
-    if (!actingUser || !actingUser.allianceId) throw new Error("Unauthorized");
-    if (!canManageAllianceMembers(actingUser, actingUser.isBotAdmin)) throw new Error("Insufficient permissions");
+    const access = await getAllianceSettingsAccess();
+    if (!access.success) return access;
 
     // Generate CB-XXXXXX code
     const code = `CB-${Math.floor(100000 + Math.random() * 900000)}`;
     const expires = new Date(Date.now() + 15 * 60 * 1000); // 15 mins
 
     await prisma.alliance.update({
-        where: { id: actingUser.allianceId },
+        where: { id: access.allianceId },
         data: {
             linkCode: code,
             linkCodeExpires: expires
@@ -855,5 +845,5 @@ export const generateAllianceLinkCode = withActionContext('generateAllianceLinkC
     });
 
     revalidatePath('/alliance');
-    return { code, expires };
+    return { success: true, code, expires } as const;
 });
