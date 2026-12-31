@@ -3,6 +3,7 @@
 import { act, type ReactNode } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
+import { getChampionDeepDives } from "@/lib/data/champion-deep-dives"
 import { ChampionDetailsClient } from "./champion-details-client"
 import type { ChampionDetailsProps, ChampionStatRow } from "./champion-details-types"
 import { getChampionAscensionAcquisitionSources } from "@/lib/data/champion-ascension-acquisition"
@@ -110,6 +111,105 @@ async function traverse(direction: "back" | "forward") {
     await popped
   })
 }
+
+it("loads the exact variant's Deep Dive only after pressing Play on its banner", async () => {
+  for (const [gameId, name, videoId, date] of [
+    ["kittypryde", "Kitty Pryde", "W4SN-Ltqv3o", "2021-08-29"],
+    ["starlord_kittypryde", "Star-Lord (Kitty Pryde)", "8B2Xbe4OlRM", "2026-11-01"],
+  ]) {
+    const deepDives = getChampionDeepDives({ gameId, isPlayable: true })
+    const id = gameId === "kittypryde" ? 1 : 2
+    await act(async () => root.render(<ChampionDetailsClient {...props} champion={{ ...props.champion, id, gameId, name, deepDives }} />))
+    const banner = document.querySelector(`section[aria-label="${name} banner"]`)!
+    const play = banner.querySelector('button[aria-expanded="false"]')
+    expect(play?.getAttribute("aria-label")).toBe(`Play Deep Dive for ${name}`)
+    expect(document.querySelector('a[href*="youtube"]')).toBeNull()
+    expect(document.querySelector('iframe, img[src*="ytimg"]')).toBeNull()
+    const before = window.location.href
+    await click(`Play Deep Dive for ${name}`)
+    const frame = document.querySelector("iframe")!
+    const url = new URL(frame.src)
+    expect(url.origin + url.pathname).toBe(`https://www.youtube-nocookie.com/embed/${videoId}`)
+    expect(url.searchParams.get("playsinline")).toBe("1")
+    expect(url.searchParams.get("autoplay")).toBe("1")
+    expect(frame.title).toContain(name)
+    expect(frame.allowFullscreen).toBe(true)
+    expect(document.querySelector("time")?.dateTime).toBe(date)
+    expect(play?.getAttribute("aria-expanded")).toBe("true")
+    expect(window.location.href).toBe(before)
+  }
+})
+
+it("offers both releases in one player, newest first, and stops playback when closed", async () => {
+  const gameId = "captainbritain"
+  const deepDives = getChampionDeepDives({ gameId, isPlayable: true })
+  await act(async () => root.render(<ChampionDetailsClient {...props} champion={{ ...props.champion, gameId, name: "Captain Britain", deepDives }} />))
+  const trigger = document.querySelector('button[aria-label="Play Deep Dive for Captain Britain"]')
+  await click("Play Deep Dive for Captain Britain")
+  expect(document.querySelector("iframe")?.src).toContain("/embed/kHZZcpEA4P4")
+  const years = [...document.querySelectorAll('aside[aria-label="Deep Dive for Captain Britain"] button[aria-pressed]')]
+  expect(years.map(year => year.textContent)).toEqual(["2025", "2022"])
+  expect(years[0].getAttribute("aria-pressed")).toBe("true")
+  await click("2022")
+  expect(years[1].getAttribute("aria-pressed")).toBe("true")
+  expect(document.querySelectorAll("iframe")).toHaveLength(1)
+  expect(document.querySelector("iframe")?.src).toContain("/embed/DWfYBD383LI")
+  expect(document.querySelector("time")?.dateTime).toBe("2022-03-06")
+  await act(async () => document.querySelector<HTMLButtonElement>('button[aria-label="Close Deep Dive"]')!.click())
+  expect(document.querySelector("iframe")).toBeNull()
+  expect(document.activeElement).toBe(trigger)
+  await click("Play Deep Dive for Captain Britain")
+  expect(document.querySelector("iframe")?.src).toContain("/embed/kHZZcpEA4P4")
+})
+
+it("keeps the same playing frame across sections and history without changing the build", async () => {
+  const deepDives = getChampionDeepDives({ gameId: "captainbritain", isPlayable: true })
+  await act(async () => root.render(<ChampionDetailsClient {...props} champion={{ ...props.champion, deepDives }} />))
+  await click("Play Deep Dive for Current")
+  const player = document.querySelector('aside[aria-label="Deep Dive for Current"]')!
+  expect(document.activeElement).toBe(player)
+  expect(vi.mocked(HTMLElement.prototype.scrollIntoView).mock.instances).toContain(player)
+  await click("2022")
+  const frame = player.querySelector("iframe")!
+  await click("Full abilities")
+  expect(document.querySelector("iframe")).toBe(frame)
+  await click("Stats & attacks")
+  await traverse("back")
+  expect(document.querySelector("iframe")).toBe(frame)
+  expect(frame.src).toContain("/embed/DWfYBD383LI")
+  const reading = new URL(window.location.href)
+  expect(reading.searchParams.get("tab")).toBe("abilities")
+  expect(reading.searchParams.get("rank")).toBe("5")
+  expect(reading.searchParams.get("sig")).toBe("75")
+  const search = document.querySelector('input[aria-label="Search ability text"]')!
+  const escape = (target: Element) => target.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))
+  await act(async () => { escape(search) })
+  expect(document.querySelector("iframe")).toBe(frame)
+  await act(async () => { escape(document.querySelector('[role="tab"][aria-selected="true"]')!) })
+  expect(document.querySelector("iframe")).toBeNull()
+  expect(window.location.href).toBe(reading.href)
+})
+
+it("identifies shared Deep Dives by topic without a release picker for a single upload", async () => {
+  const gameId = "thing"
+  const deepDives = getChampionDeepDives({ gameId, isPlayable: true })
+  await act(async () => root.render(<ChampionDetailsClient {...props} champion={{ ...props.champion, gameId, name: "Thing", deepDives }} />))
+  await click("Play Deep Dive for Thing")
+  const player = document.querySelector('aside[aria-label="Deep Dive for Thing"]')!
+  expect(player.textContent).toContain("Shared Deep Dive")
+  expect(player.textContent).toContain("Fantastic Four Heroes")
+  expect(player.querySelector("button[aria-pressed]")).toBeNull()
+  expect(player.querySelector("iframe")?.src).toContain("/embed/8wzf_cKuPwQ")
+})
+
+it("omits unverified and NPC videos even when a champion name matches", async () => {
+  expect(getChampionDeepDives({ gameId: "hercules", isPlayable: false })).toEqual([])
+  expect(getChampionDeepDives({ gameId: null, isPlayable: true })).toEqual([])
+  const deepDives = getChampionDeepDives({ gameId: "hercules_event", isPlayable: true })
+  expect(deepDives).toEqual([])
+  await act(async () => root.render(<ChampionDetailsClient {...props} champion={{ ...props.champion, name: "Hercules", deepDives }} />))
+  expect(document.querySelector('button[aria-label*="Deep Dive"], iframe, a[href*="youtube.com"]')).toBeNull()
+})
 
 it("identifies NPC champions and keeps a dossier with no collectible tiers viewable", async () => {
   const npcProps: ChampionDetailsProps = { ...props, champion: { ...props.champion, name: "Ares", shortName: "Ares", isPlayable: false, stats: [], attacks: [], abilities: [], abilityTexts: [], gameSynergies: [] } }

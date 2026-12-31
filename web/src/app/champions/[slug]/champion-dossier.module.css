@@ -13,6 +13,19 @@
 .heroContent { position: relative; z-index: 10; display: flex; min-height: 250px; flex-direction: column; justify-content: space-between; gap: 20px; padding: 24px 28px; }
 .heroPortrait { position: relative; width: 64px; height: 64px; flex-shrink: 0; overflow: hidden; border: 1px solid rgb(255 255 255 / .2); border-radius: 10px; background: rgb(0 0 0 / .4); }
 .heroTitle { width: 58%; margin-block: auto; padding-block: 8px; }
+.heroIdentity { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.deepDiveTrigger {
+  position: absolute; right: 24px; bottom: 24px;
+  display: inline-flex; flex: none; align-items: center; gap: 11px;
+  padding: 6px 16px 6px 6px; border: 1px solid rgb(255 255 255 / .28); border-radius: 999px;
+  background: rgb(8 14 24 / .79); backdrop-filter: blur(14px); box-shadow: 0 5px 20px rgb(0 0 0 / .33);
+  color: #fff; font-size: 15px; font-weight: 700; line-height: 1.2;
+}
+.deepDiveTrigger > span:first-child { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: white; color: #0a1018; }
+.deepDiveTrigger svg { width: 19px; height: 19px; }
+.deepDiveTrigger[aria-expanded="false"] svg { margin-left: 2px; }
+.deepDiveTrigger:hover { border-color: white; background: #101826f2; }
+.deepDiveTrigger:focus-visible, .deepDiveHeader button:focus-visible { outline: 2px solid white; outline-offset: 3px; }
 .heroWordmarkContainer { position: relative; width: 100%; max-width: 1008px; container-type: inline-size; }
 .heroWordmark { display: block; width: 100%; text-wrap: balance; overflow-wrap: anywhere; font-size: clamp(2rem, var(--champion-name-size), 5rem); font-weight: 900; text-transform: uppercase; line-height: .98; letter-spacing: -.055em; }
 .buildFields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; gap: 16px; }
@@ -32,6 +45,12 @@
   mask-image: linear-gradient(90deg, transparent, black 24%, black 86%, transparent);
 }
 .heroArt img { object-position: center 10%; }
+@media (min-width: 1024px) {
+  .hero:has(.deepDiveTrigger) .heroArt { right: 6%; width: min(54%, 720px); }
+  .hero:has(.deepDiveTrigger) .heroArt img { object-position: center 22%; }
+  .hero:has(.deepDiveTrigger) .heroFade { opacity: .7; }
+  .heroWithFallback:has(.deepDiveTrigger) .heroFallbackArt { top: 35%; max-width: 140px; }
+}
 
 .heroShade {
   pointer-events: none;
@@ -85,7 +104,65 @@
 .contextName { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: #e3eaf6; font-size: 14px; font-weight: 600; line-height: 18px; }
 .contextName[data-visible="false"] { display: none; }
 .contextReadout { gap: 8px; color: #b6c0cb; font-size: 13px; line-height: 18px; letter-spacing: 0; white-space: nowrap; }
-.sections { scroll-margin-top: calc(var(--champion-header-height) + var(--champion-tabs-height)); }
+.sectionLayout { position: relative; width: 100%; padding-inline: var(--champion-frame-gutter); }
+.sections { min-width: 0; scroll-margin-top: calc(var(--champion-header-height) + var(--champion-tabs-height)); }
+.watching {
+  display: grid; align-items: start;
+  grid-template-columns: minmax(0, 1fr) clamp(390px, 36%, 590px);
+  gap: clamp(20px, 2.1vw, 40px);
+}
+.deepDivePlayer {
+  --toolbar-bottom: calc(var(--champion-header-height) + var(--champion-tabs-height));
+  position: sticky; top: calc(var(--toolbar-bottom) + 22px); scroll-margin-top: calc(var(--toolbar-bottom) + 36px);
+  grid-column: 2; grid-row: 1; margin-top: 40px; container: deep-dive / inline-size;
+  overflow: hidden; border: 1px solid rgb(255 255 255 / .14); border-radius: 14px;
+  background: #0f151e; color: #f1f5f9; box-shadow: 0 10px 32px rgb(0 0 0 / .28);
+}
+.deepDivePlayer:focus-visible { outline: 2px solid var(--champion-accent); outline-offset: 3px; }
+.deepDivePlayer iframe { display: block; width: 100%; aspect-ratio: 16 / 9; min-height: 200px; border: 0; background: black; }
+.deepDiveHeader { display: flex; align-items: center; gap: 10px; min-height: 62px; padding: 10px 14px; }
+.deepDiveTitle { display: flex; flex-direction: column; min-width: 0; flex: 1; gap: 2px; }
+.deepDiveTitle h2, .deepDiveTitle p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.deepDiveTitle h2 { font-size: 16px; font-weight: 750; line-height: 1.25; letter-spacing: -.025em; }
+.deepDiveTitle p { color: #a4b1c3; font-size: 12px; line-height: 1.4; }
+.deepDiveReleases { display: flex; padding: 3px; border: 1px solid rgb(255 255 255 / .13); border-radius: 10px; background: #080c12; }
+.deepDiveReleases button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 66px; min-height: 32px;
+  border-radius: 7px; color: #a4b1c3; font-size: 13px; font-weight: 650; font-variant-numeric: tabular-nums;
+}
+.deepDiveReleases button[aria-pressed="true"] { background: #293445; color: white; }
+.deepDiveReleases svg { color: #ffd35a; }
+.deepDiveClose { display: grid; flex: none; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: rgb(255 255 255 / .05); }
+.deepDiveHeader button:hover { color: white; background: #303c4c; }
+@container deep-dive (max-width: 439px) {
+  .deepDiveHeader { gap: 8px; padding-inline: 12px; }
+  .deepDiveTitle { flex-direction: column-reverse; }
+  .deepDiveTitle h2 { color: #a4b1c3; font-size: 11px; font-weight: 500; letter-spacing: 0; }
+  .deepDiveTitle p { color: white; font-size: 14px; font-weight: 700; }
+  .deepDiveTitle p span, .deepDiveReleases svg { display: none; }
+  .deepDiveReleases button { min-width: 44px; font-size: 12px; }
+}
+@media (max-width: 1023px) {
+  .watching { display: flex; flex-direction: column; align-items: stretch; gap: 0; }
+  .deepDivePlayer { position: relative; top: auto; width: min(515px, 100%); margin: 12px auto 0; scroll-margin-top: var(--toolbar-bottom); }
+  .watching .sections > [role="tabpanel"] { padding-top: 24px; }
+}
+@media (max-width: 639px) {
+  .deepDivePlayer { width: min(515px, 100% + 16px); align-self: center; margin-inline: 0; }
+}
+@media (max-width: 1023px) and (max-height: 490px) {
+  .deepDivePlayer { width: min(100%, 515px, max(358px, (100dvh - var(--toolbar-bottom) - 48px) * 16 / 9)); }
+  .deepDiveHeader { min-height: 44px; padding-block: 2px; }
+}
+@media (max-height: 374px) {
+  .dossierSections:has(.watching) .tabsBar { position: relative; top: auto; }
+  .watching { --champion-tabs-height: 0px; }
+}
+@media (max-width: 540px) and (min-height: 600px), (min-width: 541px) and (max-width: 1023px) and (min-height: 776px) {
+  .deepDivePlayer { position: sticky; top: var(--toolbar-bottom); z-index: 35; }
+  /* The same offset keeps kit jumps, linked passages and chapter changes below the pinned video. */
+  .watching .sections { --champion-header-height: calc(var(--site-header-height, 64px) + var(--deep-dive-height, 0px)); }
+}
 .tabsList { display: flex; align-items: center; flex: 1; gap: 2px; min-width: 0; height: 48px; padding: 1px; border: 1px solid rgb(255 255 255 / .12); border-radius: 10px; background: #0e141e; }
 .tab { display: flex; align-items: center; flex: 1; min-width: 0; min-height: 44px; justify-content: center; gap: 8px; padding: 0 10px; border: 1px solid transparent; border-radius: 8px; color: #9caabd; white-space: nowrap; box-shadow: none; }
 .tab:hover { color: #f1f5f9; background: rgb(255 255 255 / .035); }
@@ -283,13 +360,24 @@ button.kitEffectHeader:focus-visible { outline: 2px solid #94a3b8; outline-offse
   .heroTitle { width: 100%; }
   .heroArt { inset: 0; width: 100%; mask-image: none; }
   .heroArt img { object-position: 60% 20%; opacity: .8; }
+  .hero:has(.deepDiveTrigger) .heroArt img { object-position: 58% 29%; }
+  .deepDiveTrigger { position: static; }
   .heroShade { background: linear-gradient(180deg, rgb(8 11 16 / .65), rgb(8 11 16 / .2) 30%, rgb(8 11 16 / .45) 65%, #080b10), linear-gradient(90deg, rgb(8 11 16 / .3), transparent); }
   .heroFallbackArt { top: 20px; right: 24px; width: min(22%, 104px, var(--champion-art-limit)); transform: none; }
-  .heroWithFallback .heroContent > div:first-child { padding-right: min(24vw, 112px); }
-  .heroWithFallback[data-banner-art="none"] .heroContent > div:first-child { padding-right: 0; }
+  .heroWithFallback .heroIdentity { padding-right: min(24vw, 112px); }
+  .heroWithFallback[data-banner-art="none"] .heroIdentity { padding-right: 0; }
 }
 
 @media (max-width: 639px) {
+  .heroContent:has(.deepDiveTrigger) { padding-inline: 16px; }
+  .heroIdentity:has(.deepDiveTrigger) > div { gap: 10px; }
+  .heroIdentity:has(.deepDiveTrigger) .heroClass { font-size: 10px; letter-spacing: .11em; }
+  .deepDiveTrigger { padding: 5px 11px 5px 5px; gap: 7px; font-size: 12px; }
+  .deepDiveTrigger > span:first-child { width: 32px; height: 32px; }
+  .deepDiveTrigger svg { width: 14px; height: 14px; }
+  .heroWithFallback:has(.deepDiveTrigger) .heroIdentity { padding-right: 0; }
+  .heroWithFallback:has(.deepDiveTrigger) .heroFallbackArt { top: auto; bottom: 20px; right: 12px; }
+  .heroFallbackArt ~ .heroContent:has(.deepDiveTrigger) .heroTitle { width: 73%; }
   .kitOverviewHeader { gap: 12px; margin-bottom: 20px; }
   .kitOverviewHeader h2 { font-size: 26px; }
   .kitOverviewHeader > p { grid-column: 1 / -1; font-size: 14px; line-height: 23px; }
@@ -302,6 +390,10 @@ button.kitEffectHeader:focus-visible { outline: 2px solid #94a3b8; outline-offse
 }
 
 @media (max-width: 379px) {
+  .heroContent:has(.deepDiveTrigger) { padding-inline: 12px; }
+  .heroIdentity:has(.deepDiveTrigger) .heroClass { letter-spacing: .04em; gap: 0; }
+  .heroIdentity:has(.deepDiveTrigger) .heroClass span { display: none; }
+  .deepDiveTrigger { padding-right: 9px; font-size: 11px; }
   .kitOverviewHeader { grid-template-columns: minmax(0, 1fr); }
   .kitOverviewHeader > [role="group"] { grid-column: 1; grid-row: 3; justify-self: start; }
 }
@@ -339,6 +431,26 @@ button.kitEffectHeader:focus-visible { outline: 2px solid #94a3b8; outline-offse
 @media (min-width: 1024px) {
   .readerHeader { grid-template-columns: minmax(0, 1fr) min(55%, 40rem); }
   .readerTools { padding: 0; border: 0; background: none; }
+  .watching .kitOverview { display: flex; align-items: stretch; gap: 22px; }
+  .watching .kitSidebar { display: contents; }
+  .watching .kitEffects { order: 0; width: 100%; gap: 20px; }
+  .watching .readerHeader, .watching .readerLayout { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .watching .readerLayout > aside { display: none; }
+  .watching .readerTools { grid-template-columns: minmax(0, 1fr) minmax(160px, 35%); }
+  .watching .readerSectionSelect { display: block; width: 100%; }
+  .watching .readerResultCount, .watching .readerScopedFeedback { grid-column: 1 / -1; }
+  .watching .sections { container: reading-column / inline-size; scroll-margin-top: calc(var(--champion-header-height) + var(--champion-tabs-height) - 4px); }
+}
+@media (min-width: 1024px) and (max-height: 550px) {
+  .deepDivePlayer { position: relative; top: auto; }
+}
+@container reading-column (min-width: 720px) {
+  .kitEffectsSplit { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container reading-column (max-width: 899px) {
+  .watching .synergyTools, .watching .statsRatingGrid { grid-template-columns: minmax(0, 1fr); }
+  .kitOverviewHeader > p { grid-column: 1 / -1; }
+  .kitOverviewHeader > [role="group"] { grid-row: 1; }
 }
 @media (max-width: 1023px) {
   .readerTools { grid-template-columns: minmax(0, 1fr) minmax(160px, 240px); }

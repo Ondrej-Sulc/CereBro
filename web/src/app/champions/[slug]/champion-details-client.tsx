@@ -5,7 +5,7 @@ import { ChampionQuestEncounterLink } from "@/components/game-quests/champion-qu
 import Image from "next/image"
 import { useSearchParams } from "next/navigation"
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react"
-import { BookOpen, Check, ChevronDown, Compass, Copy, Crosshair, Layers3, Link2, SlidersHorizontal, Swords, UserRound, Users } from "lucide-react"
+import { BookOpen, Check, ChevronDown, Compass, Copy, Crosshair, Layers3, Link2, Play, SlidersHorizontal, Swords, UserRound, Users, X } from "lucide-react"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import * as Dialog from "@radix-ui/react-dialog"
 import { TooltipProvider } from "@/components/ui/tooltip"
@@ -28,6 +28,7 @@ import { BuildReadout, ChampionAbilityReader } from "./champion-ability-reader"
 import { ChampionKitOverview } from "./champion-kit-overview"
 import { ChampionStatsPanel } from "./champion-stats-panel"
 import { ChampionAcquisitionPanel } from "./champion-acquisition-panel"
+import { ChampionDeepDivePlayer } from "./champion-deep-dive-player"
 import { getChampionSectionAvailability } from "./champion-section-availability"
 import styles from "./champion-dossier.module.css"
 
@@ -157,6 +158,13 @@ function ChampionDossier({ view, pageState, updatePageState, availability }: {
   const tabsRef = useRef<HTMLDivElement>(null)
   const heroRef = useRef<HTMLElement>(null)
   const sectionRef = useRef<HTMLDivElement>(null)
+  const playRef = useRef<HTMLButtonElement>(null)
+  const [watching, setWatching] = useState(false)
+  const deepDives = view.champion.deepDives
+  const closePlayer = () => {
+    setWatching(false)
+    playRef.current?.focus({ preventScroll: true })
+  }
   const [heroAbsent, setHeroAbsent] = useState(false)
   useLayoutEffect(() => {
     const bar = tabsRef.current
@@ -210,7 +218,15 @@ function ChampionDossier({ view, pageState, updatePageState, availability }: {
   return (
     <div ref={dossierRef} className={cn(styles.dossier, "relative min-h-screen overflow-x-clip bg-[#080b10] pb-16 text-slate-200")} style={{ "--champion-accent": view.accent, ...(!showToolbar ? { "--champion-tabs-height": "0px" } : {}) } as CSSProperties}>
       <div className="pointer-events-none absolute inset-x-0 top-0 h-[900px] bg-[radial-gradient(circle_at_76%_22%,rgba(255,255,255,.05),transparent_42%)]" />
-      <Tabs value={pageState.tab} onValueChange={selectSection} className={styles.dossierSections}>
+      <Tabs value={pageState.tab} onValueChange={selectSection} className={styles.dossierSections}
+        onKeyDown={event => {
+          if (!watching || event.key !== "Escape" || event.defaultPrevented || document.fullscreenElement) return
+          const target = event.target
+          // Leave Escape to search fields and portalled section/build controls.
+          if (!(target instanceof HTMLElement) || !event.currentTarget.contains(target) || target.closest("input, textarea, select, [contenteditable]")) return
+          if (target.closest("#champion-deep-dive")) closePlayer()
+          else setWatching(false)
+        }}>
         <div className={styles.heroFrame}>
           <section ref={heroRef} className={cn(styles.hero, bannerArtwork.kind !== "hero" && styles.heroWithFallback)} data-banner-art={bannerArtwork.kind} aria-label={`${view.champion.name} banner`}>
             {bannerArtwork.kind === "hero" && <div className={styles.heroArt} data-champion-banner-art="hero">
@@ -220,24 +236,33 @@ function ChampionDossier({ view, pageState, updatePageState, availability }: {
               <Image src={bannerArtwork.url} alt="" width={bannerArtwork.maxSize} height={bannerArtwork.maxSize} unoptimized className={styles.heroFallbackImage} />
             </div>}
             <div className={styles.heroShade} />
-            <div className="pointer-events-none absolute inset-x-0 bottom-0 h-64 bg-gradient-to-t from-[#080b10] via-[#080b10]/70 to-transparent" />
+            <div className={cn(styles.heroFade, "pointer-events-none absolute inset-x-0 bottom-0 h-64 bg-gradient-to-t from-[#080b10] via-[#080b10]/70 to-transparent")} />
             <div className="pointer-events-none absolute inset-0 opacity-[.045] [background-image:linear-gradient(rgba(255,255,255,.5)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,.5)_1px,transparent_1px)] [background-size:88px_88px]" />
 
             <div className={styles.heroContent}>
-              <div className="flex items-start justify-between gap-5">
-                <div className="flex items-center gap-4">
+              <div className={styles.heroIdentity}>
+                <div className="flex min-w-0 items-center gap-4">
                   <div className={styles.heroPortrait}>
                     <Image src={view.portraitUrl} alt={`${view.champion.name} portrait`} fill sizes="64px" className="object-cover" />
                     {!isChampionImages(view.champion.images) && <div aria-hidden="true" className="absolute inset-0 flex items-center justify-center text-slate-600"><UserRound className="h-10 w-10" strokeWidth={1} /></div>}
                     <span className="pointer-events-none absolute inset-1 border border-white/10" />
                     <span className="pointer-events-none absolute bottom-0 left-0 h-1 w-8" style={{ background: view.accent }} />
                   </div>
-                  <div>
-                    <div className="flex items-center gap-2 text-xs font-black uppercase tracking-[.2em]" style={{ color: view.accent }}><span className="h-1.5 w-1.5 rounded-full" style={{ background: view.accent, boxShadow: `0 0 14px ${view.accent}` }} />{view.champion.class} class</div>
-                    {view.champion.shortName && view.champion.shortName !== view.champion.name && <div className="mt-2 text-xs font-bold text-white/40">{view.champion.shortName}</div>}
+                  <div className="min-w-0">
+                    <div className={cn(styles.heroClass, "flex items-center gap-2 text-xs font-black uppercase tracking-[.2em]")} style={{ color: view.accent }}><span className="h-1.5 w-1.5 rounded-full" style={{ background: view.accent, boxShadow: `0 0 14px ${view.accent}` }} />{view.champion.class} class</div>
+                    {view.champion.shortName && view.champion.shortName !== view.champion.name && <div className="mt-2 break-words text-xs font-bold text-white/40">{view.champion.shortName}</div>}
                     {view.champion.isPlayable === false && <div className="mt-2 inline-flex rounded border border-slate-500/40 bg-slate-950/60 px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-300">NPC &amp; legacy</div>}
                   </div>
                 </div>
+                {!!deepDives?.length && <button
+                  type="button" ref={playRef} className={styles.deepDiveTrigger}
+                  aria-expanded={watching} aria-controls={watching ? "champion-deep-dive" : undefined}
+                  aria-label={`${watching ? "Close" : "Play"} Deep Dive for ${view.champion.name}`}
+                  onClick={() => setWatching(!watching)}
+                >
+                  <span>{watching ? <X aria-hidden /> : <Play aria-hidden fill="currentColor" />}</span>
+                  <span><span className="hidden sm:inline">{watching ? "Close" : "Play"} </span>Deep Dive</span>
+                </button>}
               </div>
 
               <div className={styles.heroTitle}>
@@ -258,7 +283,10 @@ function ChampionDossier({ view, pageState, updatePageState, availability }: {
             <DossierBuildControls view={view} />
           </div>
         </div>}
-        <div className="relative w-full px-5 sm:px-8 lg:px-10 2xl:px-12">
+        <div className={cn(styles.sectionLayout, watching && styles.watching)}>
+          {watching && !!deepDives?.length && <ChampionDeepDivePlayer
+            championName={view.champion.name} deepDives={deepDives} onClose={closePlayer}
+          />}
           <div ref={sectionRef} className={styles.sections} data-champion-section-content>
           {hasSection("overview") && <TabsContent value="overview" {...singleSectionLabel} className="mt-0 pb-8 pt-10">
             {availability.hasKit && <ChampionKitOverview view={view} onViewAbility={hasSection("abilities") ? openAbility : undefined} onViewSynergies={hasSection("synergies") ? openSynergy : undefined} sideContent={view.champion.duels.length > 0 ? <DossierDuelTargets view={view} /> : undefined} />}
