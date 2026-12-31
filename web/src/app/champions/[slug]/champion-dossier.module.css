@@ -364,8 +364,8 @@ button.kitEffectHeader:focus-visible { outline: 2px solid #94a3b8; outline-offse
   .deepDiveTrigger { position: static; }
   .heroShade { background: linear-gradient(180deg, rgb(8 11 16 / .65), rgb(8 11 16 / .2) 30%, rgb(8 11 16 / .45) 65%, #080b10), linear-gradient(90deg, rgb(8 11 16 / .3), transparent); }
   .heroFallbackArt { top: 20px; right: 24px; width: min(22%, 104px, var(--champion-art-limit)); transform: none; }
-  .heroWithFallback .heroContent > div:first-child { padding-right: min(24vw, 112px); }
-  .heroWithFallback[data-banner-art="none"] .heroContent > div:first-child { padding-right: 0; }
+  .heroWithFallback .heroIdentity { padding-right: min(24vw, 112px); }
+  .heroWithFallback[data-banner-art="none"] .heroIdentity { padding-right: 0; }
 }
 
 @media (max-width: 639px) {
@@ -377,7 +377,7 @@ button.kitEffectHeader:focus-visible { outline: 2px solid #94a3b8; outline-offse
   .deepDiveTrigger svg { width: 14px; height: 14px; }
   .heroWithFallback:has(.deepDiveTrigger) .heroIdentity { padding-right: 0; }
   .heroWithFallback:has(.deepDiveTrigger) .heroFallbackArt { top: auto; bottom: 20px; right: 12px; }
-  .heroWithFallback:has(.deepDiveTrigger) .heroTitle { width: 73%; }
+  .heroFallbackArt ~ .heroContent:has(.deepDiveTrigger) .heroTitle { width: 73%; }
   .kitOverviewHeader { gap: 12px; margin-bottom: 20px; }
   .kitOverviewHeader h2 { font-size: 26px; }
   .kitOverviewHeader > p { grid-column: 1 / -1; font-size: 14px; line-height: 23px; }
