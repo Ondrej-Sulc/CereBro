@@ -29,10 +29,37 @@ function sourceCardDetail(): GlossaryDetail {
   };
 }
 describe('glossary rendered behavior', () => {
+  it('keeps the portrait strip and total in a single effect link and labels protection-only matches', () => {
+    const champions = [
+      { id: 1, name: 'Gentle', championClass: 'MUTANT', portrait: '/gentle.png' },
+      { id: 2, name: 'Heimdall', championClass: 'COSMIC', portrait: '/heimdall.png' },
+      { id: 3, name: 'Iron Man', championClass: 'TECH', portrait: '/iron-man.png' },
+    ];
+    const rows = [effect, { ...effect, id: 6, name: 'Shock' }, { ...effect, id: 7, name: 'Rupture' },
+      { ...effect, id: 8, name: 'Unrecorded', description: null }];
+    const doc = documentFor(renderToStaticMarkup(<GlossaryCatalogView data={{ filters: normalizeGlossaryFilters({}),
+      categories: [], allExamples: [], catalogTotal: 4, searchOptions: rows, results: { total: 4, rows, previews: {
+        5: { group: 'ABILITY', total: 28, champions },
+        6: { group: 'IMMUNITY', total: 1, champions: champions.slice(0, 1) },
+        7: { group: 'RESISTANCE', total: 2, champions: champions.slice(1) },
+      } } }} />));
+    const card = doc.querySelector('#effect-5')!;
+    expect(card.querySelectorAll('a,button')).toHaveLength(1);
+    const link = card.querySelector('a')!;
+    expect(link.getAttribute('style')).toContain('--effect-color:#ffffff');
+    expect(link.textContent).toContain('28 champions, including Gentle, Heimdall, Iron Man');
+    const portraits = Array.from(link.querySelectorAll('[title] img'));
+    expect(portraits.map(img => img.parentElement!.title)).toEqual(champions.map(champion => champion.name));
+    expect(portraits.every(img => img.getAttribute('loading') === 'lazy')).toBe(true);
+    expect(link.querySelector('p')!.compareDocumentPosition(portraits[0]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(doc.querySelector('#effect-6 a')!.textContent).toContain('1 immune champion, Gentle');
+    expect(doc.querySelector('#effect-7 a')!.textContent).toContain('2 resistant champions');
+    expect(doc.querySelector('#effect-8 a')!.textContent).toBe('UnrecordedDefinition not recorded');
+  });
   it('uses recorded badges in the catalog and detail unless an admin supplies an override', () => {
     const recorded = { ...effect, iconUrl: 'https://storage.googleapis.com/champion-images/mcoc/glossary-icons/bleed.svg' };
     const catalog = <GlossaryCatalogView data={{ filters: normalizeGlossaryFilters({}), categories: [], allExamples: [],
-      catalogTotal: 1, searchOptions: [], results: { rows: [recorded], total: 1 } }}/>;
+      catalogTotal: 1, searchOptions: [], results: { previews: {}, rows: [recorded], total: 1 } }}/>;
     const detail = <GlossaryDetailView data={{ ...sourceCardDetail(), effect: recorded }}/>;
     for (const page of [catalog, detail]) {
       const doc = documentFor(renderToStaticMarkup(page));
@@ -56,7 +83,7 @@ describe('glossary rendered behavior', () => {
     const filters = normalizeGlossaryFilters({ q: 'bleed', category: '7', page: '2' });
     const options = [{ ...effect, categories: [{ id: 7, name: 'Damage Over Time' }] }];
     const page = GlossaryCatalogView({ data: { filters, categories: [], allExamples: [], catalogTotal: 883, searchOptions: options,
-      results: { rows: [effect], total: 50 } } });
+      results: { previews: {}, rows: [effect], total: 50 } } });
     function findSearch(node: ReactNode): ReactElement<ComponentProps<typeof GlossarySearchForm>> | undefined {
       if (!isValidElement<{ children?: ReactNode }>(node)) return undefined;
       if (node.type === GlossarySearchForm) return node as ReactElement<ComponentProps<typeof GlossarySearchForm>>;
@@ -72,7 +99,7 @@ describe('glossary rendered behavior', () => {
   it('returns from an effect to the same category, search and exact effect, including after detail filters', () => {
     const filters = normalizeGlossaryFilters({ q: 'bleed', category: '7', page: '2' });
     const catalog = documentFor(renderToStaticMarkup(<GlossaryCatalogView data={{ filters, categories: [], allExamples: [], catalogTotal: 883, searchOptions: [],
-      results: { rows: [effect], total: 50 } }}/>));
+      results: { previews: {}, rows: [effect], total: 50 } }}/>));
     const href = catalog.querySelector('a:has(h3)')!.getAttribute('href')!;
     const detailUrl = new URL(href, 'https://cerebro.test');
     const returnTo = '/glossary?q=bleed&category=7#effect-5';
@@ -204,7 +231,7 @@ describe('glossary rendered behavior', () => {
     expect(portraits.map(portrait => portrait.style.getPropertyValue('--champion-color'))).toEqual(['#eab308', '#06b6d4']);
   });
   it('exposes labeled GET filters, deterministic links and recovery from unmatched search', () => {
-    const data = { filters: normalizeGlossaryFilters({ q: 'unmatched' }), categories: [], allExamples: [], catalogTotal: 883, searchOptions: [], results: { rows: [], total: 0 } };
+    const data = { filters: normalizeGlossaryFilters({ q: 'unmatched' }), categories: [], allExamples: [], catalogTotal: 883, searchOptions: [], results: { previews: {}, rows: [], total: 0 } };
     const doc = documentFor(renderToStaticMarkup(<GlossaryCatalogView data={data} />));
     expect(doc.querySelector('form')?.getAttribute('action')).toBe('/glossary#effects-results');
     expect(doc.querySelector('input[name=q]')?.getAttribute('value')).toBe('unmatched');
@@ -216,7 +243,7 @@ describe('glossary rendered behavior', () => {
       { id: 7, name: 'Death Counters', description: 'Prevent being knocked out.', examples: [], _count: { abilities: 6 } },
       { id: 8, name: 'Damage Over Time', description: '', examples: [], _count: { abilities: 15 } },
     ];
-    const data = { filters: normalizeGlossaryFilters({}), categories, allExamples: [], catalogTotal: 20, searchOptions: [], results: { rows: [effect], total: 20 } };
+    const data = { filters: normalizeGlossaryFilters({}), categories, allExamples: [], catalogTotal: 20, searchOptions: [], results: { previews: {}, rows: [effect], total: 20 } };
     const doc = documentFor(renderToStaticMarkup(<GlossaryCatalogView data={data} />));
     const nav = doc.querySelector('nav[aria-label="Effect categories"]');
     expect(nav).not.toBeNull();
@@ -240,7 +267,7 @@ describe('glossary rendered behavior', () => {
   it('retains the category during search, exposes selection and drops obsolete page parameters on category changes', () => {
     const categories = [{ id: 7, name: 'Death Counters', description: 'Prevent being knocked out.', examples: [], _count: { abilities: 6 } }];
     const filters = normalizeGlossaryFilters({ category: '7', q: 'death', page: '2' });
-    const data = { filters, categories, allExamples: [], catalogTotal: 883, searchOptions: [], results: { rows: [effect], total: 50 } };
+    const data = { filters, categories, allExamples: [], catalogTotal: 883, searchOptions: [], results: { previews: {}, rows: [effect], total: 50 } };
     const doc = documentFor(renderToStaticMarkup(<GlossaryCatalogView data={data} />));
     const form = doc.querySelector('form[role=search]')!;
     const fields = new FormData(form as HTMLFormElement);
@@ -258,7 +285,7 @@ describe('glossary rendered behavior', () => {
   });
   it('keeps category context and recovery links for unknown or empty results', () => {
     const filters = normalizeGlossaryFilters({ category: '999', q: 'missing' });
-    const data = { filters, categories: [], allExamples: [], catalogTotal: 883, searchOptions: [], results: { rows: [], total: 0 } };
+    const data = { filters, categories: [], allExamples: [], catalogTotal: 883, searchOptions: [], results: { previews: {}, rows: [], total: 0 } };
     const doc = documentFor(renderToStaticMarkup(<GlossaryCatalogView data={data} />));
     expect(doc.querySelector('input[type=hidden][name=category]')?.getAttribute('value')).toBe('999');
     expect(doc.querySelector('#effects-results h2')?.textContent).toBe('Unknown category');
@@ -274,7 +301,7 @@ describe('glossary rendered behavior', () => {
       { id: 99, name: 'New category', description: '', examples: [], _count: { abilities: 1 } },
     ];
     const original = structuredClone(categories);
-    const data = { filters: normalizeGlossaryFilters({}), categories, allExamples: [], catalogTotal: 883, searchOptions: [], results: { rows: [effect], total: 883 } };
+    const data = { filters: normalizeGlossaryFilters({}), categories, allExamples: [], catalogTotal: 883, searchOptions: [], results: { previews: {}, rows: [effect], total: 883 } };
     const doc = documentFor(renderToStaticMarkup(<GlossaryCatalogView data={data}/>));
     const choices = Array.from(doc.querySelectorAll('nav[aria-label="Effect categories"] a'));
     expect(choices.map(choice => choice.getAttribute('href'))).toEqual([
@@ -345,7 +372,7 @@ describe('glossary rendered behavior', () => {
   });
   it('uses the bound effect palette for identity without changing category meaning or controls', () => {
     const colored = { ...effect, color: '#f71817', secondaryColor: '#fbc6c6', categories: [{ id: 50, name: 'Damage Over Time', description: 'Recorded category' }] };
-    const data = { filters: normalizeGlossaryFilters({}), categories: [], allExamples: [], catalogTotal: 1, searchOptions: [], results: { rows: [colored], total: 1 } };
+    const data = { filters: normalizeGlossaryFilters({}), categories: [], allExamples: [], catalogTotal: 1, searchOptions: [], results: { previews: {}, rows: [colored], total: 1 } };
     const doc = documentFor(renderToStaticMarkup(<GlossaryCatalogView data={data} />));
     const row = doc.querySelector('a:has(h3)');
     expect(row?.querySelector('[data-variant=badge]')?.getAttribute('style')).toContain('color:#f71817');

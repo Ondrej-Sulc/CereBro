@@ -1,11 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 const db = vi.hoisted(() => ({
+  champion: { findMany: vi.fn() },
   ability: { findUnique: vi.fn(), findMany: vi.fn(), count: vi.fn() },
   abilityCategory: { findMany: vi.fn() }, championAbilityLink: { findMany: vi.fn() }, championAbilityText: { findMany: vi.fn() },
   gameSynergy: { findMany: vi.fn() },
 }));
 vi.mock('@/lib/prisma', () => ({ prisma: db }));
+vi.mock('next/cache', () => ({ unstable_cache: (fn: unknown) => fn }));
 import { overviewSourceHash } from '@cerebro/core/domain/champion-overview-summary';
+import { resistanceEvidenceHash } from '@cerebro/core/domain/champion-resistance-classification';
 import { searchGlossaryCards } from '../glossary-card-search';
 import { loadGlossaryChampion } from './glossary-sources';
 import { getGlossaryEffect, loadEffectGlossary, loadGlossaryDetail } from './effect-glossary';
@@ -15,12 +18,67 @@ beforeEach(() => {
   db.ability.findUnique.mockResolvedValue(effect);
   db.ability.count.mockResolvedValue(50);
   db.ability.findMany.mockResolvedValue([effect]);
+  db.champion.findMany.mockResolvedValue([]);
   db.abilityCategory.findMany.mockResolvedValue([]);
   db.championAbilityLink.findMany.mockResolvedValue([]);
   db.championAbilityText.findMany.mockResolvedValue([]);
   db.gameSynergy.findMany.mockResolvedValue([]);
 });
 describe('glossary read boundaries', () => {
+  it('previews distinct eligible champions for matched effects without putting any kits or portraits in search', async () => {
+    const application = (id: number, abilityId = 5, source = 'While blocking') => ({
+      id, championId: id, abilityId, source, type: 'ABILITY', effectForm: 'DEBUFF', effectDirection: 'INFLICT',
+      ability: { id: abilityId, name: abilityId === 5 ? 'Bleed' : 'Shock' }, synergyChampions: [], resistances: [],
+    });
+    const owner = (id: number, name: string, abilities = [application(id)]) => ({
+      id, name, class: 'TECH', slug: name, obtainable: ['7-star'], isPlayable: true, abilities,
+      images: { p_64: '/' + id + '.png', hero: '/private-large-image.png' },
+    });
+    db.ability.findMany.mockResolvedValue([effect, { ...effect, id: 8, name: 'Shock', description: null }]);
+    db.champion.findMany.mockResolvedValue([
+      owner(9, 'Delta'), owner(7, 'Beta'), owner(2, 'Alpha', [application(2), application(2, 5, 'Heavy hit')]),
+      owner(4, 'Charlie', [application(4, 5, 'Synergy: TEAM (7★) with Partner (6★); does not stack: Bleed.')]),
+      owner(1, 'Aardvark', [application(1, 5, 'Synergy: TEAM (6★) with Partner (6★); does not stack: Bleed.')]),
+      owner(8, 'Abyss', [{ ...application(8), type: 'IMMUNITY' }]),
+      { ...owner(10, 'Absent'), obtainable: [] }, { ...owner(11, 'NPC'), isPlayable: false },
+      owner(12, 'Other effect', [application(12, 8)]),
+    ]);
+    const data = await loadEffectGlossary({ q: 'bleed' });
+    expect(db.champion.findMany).toHaveBeenCalledTimes(1);
+    expect(db.champion.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { isPlayable: true } }));
+    expect(db.championAbilityLink.findMany).not.toHaveBeenCalled();
+    expect(db.championAbilityText.findMany).not.toHaveBeenCalled();
+    expect(data.results.previews).toEqual({ 5: { group: 'ABILITY', total: 4, champions: [
+      { id: 2, name: 'Alpha', championClass: 'TECH', portrait: '/2.png' },
+      { id: 7, name: 'Beta', championClass: 'TECH', portrait: '/7.png' },
+      { id: 4, name: 'Charlie', championClass: 'TECH', portrait: '/4.png' },
+    ] } });
+    expect(JSON.stringify(data.searchOptions)).not.toMatch(/Alpha|portrait|Synergy/);
+    expect(data.results.rows[0]).toBe(data.searchOptions[0]);
+  });
+  it('uses the default detail group and reclassifies stale evidence before choosing portraits', async () => {
+    const source = { id: 10, championId: 1, abilityId: 8, name: 'Mitigation', type: 'ABILITY' as const,
+      source: 'Blocking', effectForm: 'UNKNOWN' as const, effectDirection: 'UNKNOWN' as const, synergyChampionIds: [] };
+    const template = { text: 'Reduce damage by 50%' };
+    const link = { ...source, ability: { id: 8, name: source.name }, synergyChampions: [], resistances: [{
+      effectId: 5, effect, sourceHash: overviewSourceHash(source), mechanism: 'DAMAGE', percent: 50,
+      evidence: { version: 1, records: [{ recordId: 90, templateHash: resistanceEvidenceHash(template) }] },
+    }] };
+    const owner = { id: 1, name: 'Owner', class: 'SKILL', images: {}, isPlayable: true, obtainable: ['6*'], abilities: [link] };
+    db.ability.findMany.mockResolvedValue([effect, { ...effect, id: 8, name: 'Mitigation' }]);
+    db.champion.findMany.mockResolvedValue([owner]);
+    db.championAbilityText.findMany.mockResolvedValue([{ id: 90, championId: 1, template }]);
+    const current = (await loadEffectGlossary({})).results.previews;
+    expect(db.championAbilityText.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { id: { in: [90] } } }));
+    expect(current[5]).toMatchObject({ group: 'RESISTANCE', total: 1, champions: [{ name: 'Owner' }] });
+    expect(current[8]).toBeUndefined();
+    db.champion.findMany.mockResolvedValue([owner, { ...owner, id: 2, name: 'Immune', abilities: [
+      { ...link, championId: 2, abilityId: 5, ability: effect, type: 'IMMUNITY', resistances: [] },
+    ] }]);
+    expect((await loadEffectGlossary({})).results.previews[5]).toMatchObject({ group: 'IMMUNITY', total: 1, champions: [{ name: 'Immune' }] });
+    db.championAbilityText.findMany.mockResolvedValue([{ id: 90, championId: 1, template: { text: 'Changed' } }]);
+    expect((await loadEffectGlossary({})).results.previews[8]).toMatchObject({ group: 'ABILITY', total: 1 });
+  });
   it('rejects invalid IDs without database reads and returns missing effects', async () => {
     expect(await getGlossaryEffect('bleed')).toBeNull();
     expect(db.ability.findUnique).not.toHaveBeenCalled();

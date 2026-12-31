@@ -1,4 +1,5 @@
 import { cache } from 'react';
+import { unstable_cache } from 'next/cache';
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { formatGameText } from '@cerebro/core/domain/champion-ability-text/renderer';
@@ -6,7 +7,10 @@ import { getGameEffectColors } from '@cerebro/core/domain/champion-kit';
 import { resistanceEvidenceRecords } from '@cerebro/core/domain/champion-resistance-classification';
 import { glossaryCard } from './glossary-card';
 import { searchGlossaryCards } from '../glossary-card-search';
-import { glossaryEffectId, normalizeGlossaryFilters, projectGlossaryChampions, type GlossaryFilters, type GlossaryParams, type GlossaryChampionInput } from '../effect-glossary';
+import {
+  glossaryEffectId, normalizeGlossaryFilters, projectGlossaryChampions, projectGlossaryPreviews,
+  type GlossaryFilters, type GlossaryParams, type GlossaryChampionInput, type GlossaryPreview,
+} from '../effect-glossary';
 import { rankGlossarySearchOptions, type GlossarySearchOption } from '../glossary-search';
 
 const effectSelect = {
@@ -63,9 +67,10 @@ export const getGlossaryEffect = cache(async (identity: string) => {
 
 export async function loadEffectGlossary(params: GlossaryParams) {
   const filters = normalizeGlossaryFilters({ q: params.q, category: params.category });
-  const [catalog, categoryRows] = await Promise.all([
+  const [catalog, categoryRows, { index, portraits }] = await Promise.all([
     loadCatalogEffects(),
     prisma.abilityCategory.findMany({ orderBy: { name: 'asc' }, select: { id: true, name: true, description: true } }),
+    loadPreviewIndex(),
   ]);
   const members = new Map(categoryRows.map(category => [category.id, [] as typeof catalog]));
   for (const row of catalog) {
@@ -81,8 +86,13 @@ export async function loadEffectGlossary(params: GlossaryParams) {
   const scoped = filters.category ? members.get(filters.category) ?? [] : catalog;
   const searchOptions = scoped.map(row => row.option);
   const matches = filters.q ? rankGlossarySearchOptions(searchOptions, filters.q, searchOptions.length) : searchOptions;
+  const previews: Record<number, GlossaryPreview> = {};
+  for (const { id } of matches) {
+    const preview = index[id];
+    if (preview) previews[id] = { group: preview.group, total: preview.total, champions: preview.ids.map(key => portraits[key]) };
+  }
   // Reuse the public search projection for browsing. Do not send 800+ duplicate effect objects.
-  return { filters, categories, allExamples, catalogTotal: catalog.length, searchOptions, results: { total: matches.length, rows: matches } };
+  return { filters, categories, allExamples, catalogTotal: catalog.length, searchOptions, results: { total: matches.length, rows: matches, previews } };
 }
 
 // Request-scoped reuse keeps server results and client suggestions on one public catalog projection.
@@ -103,20 +113,47 @@ const loadCatalogEffects = cache(async () => {
 });
 
 const championSelect = { id: true, name: true, slug: true, class: true, images: true, obtainable: true, isPlayable: true } as const;
+const sourceSelect = {
+  id: true, championId: true, abilityId: true, source: true, type: true, effectForm: true, effectDirection: true,
+  ability: { select: { id: true, name: true } },
+  resistances: { select: { effectId: true, sourceHash: true, evidence: true, mechanism: true, percent: true, effect: { select: { id: true, name: true } } } },
+} as const satisfies Prisma.ChampionAbilityLinkSelect;
+
+async function readEvidence(links: { resistances: { evidence: unknown }[] }[]) {
+  const ids = [...new Set(links.flatMap(link => link.resistances.flatMap(row =>
+    resistanceEvidenceRecords(row.evidence)?.map(record => record.recordId) ?? [])))];
+  return ids.length ? prisma.championAbilityText.findMany({
+    where: { id: { in: ids } }, select: { id: true, championId: true, template: true },
+  }) : [];
+}
+
+// One public index across searches and categories. Only the counts and example portraits are cached.
+const loadPreviewIndex = unstable_cache(async () => {
+  const champions = await prisma.champion.findMany({
+    where: { isPlayable: true },
+    select: {
+      ...championSelect,
+      abilities: { select: {
+        ...sourceSelect,
+        synergyChampions: { select: { championId: true, champion: { select: { name: true } } } },
+      } },
+    },
+  });
+  const evidence = await readEvidence(champions.flatMap(champion => champion.abilities));
+  return projectGlossaryPreviews(champions, evidence);
+}, ['glossary-champion-previews-v1'], { revalidate: 300, tags: ['champions', 'champion-details', 'champion-details-shared'] });
+
 export async function readGlossaryChampions(effectId: number, filters: GlossaryFilters, championId?: number) {
   // Only this effect's applications and incoming protections. No roster, player or full champion payloads.
   const links = await prisma.championAbilityLink.findMany({
     where: { ...(championId ? { championId } : {}), champion: { isPlayable: true }, OR: [{ abilityId: effectId }, { resistances: { some: { effectId: effectId } } }] },
     select: {
-      id: true, championId: true, abilityId: true, source: true, type: true, effectForm: true, effectDirection: true,
-      champion: { select: championSelect }, ability: { select: { id: true, name: true } },
+      ...sourceSelect, champion: { select: championSelect },
       overviewSummary: { select: { text: true, sourceHash: true } },
       synergyChampions: { select: { championId: true, champion: { select: { id: true, name: true, slug: true, images: true, class: true } } } },
-      resistances: { select: { effectId: true, sourceHash: true, evidence: true, mechanism: true, percent: true, effect: { select: { id: true, name: true } } } },
     }, orderBy: { id: 'asc' },
   });
-  const evidenceIds = [...new Set(links.flatMap(link => link.resistances.flatMap(row => resistanceEvidenceRecords(row.evidence)?.map(record => record.recordId) ?? [])))];
-  const evidence = evidenceIds.length ? await prisma.championAbilityText.findMany({ where: { id: { in: evidenceIds } }, select: { id: true, championId: true, template: true } }) : [];
+  const evidence = await readEvidence(links);
   const championRows = new Map<number, GlossaryChampionInput>();
   for (const link of links) {
     const row = championRows.get(link.championId) ?? { ...link.champion, abilities: [] };

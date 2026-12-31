@@ -25,7 +25,7 @@ const data: GlossaryDetail = {
 };
 const catalog = Array.from({ length: 128 }, (_, i) => ({ ...effect, id: i + 1, name: 'Effect ' + (i + 1) }));
 const results = <ChampionResults data={data}/>;
-const list = <GlossaryEffectList effects={catalog} returnTo="/glossary"/>;
+const list = <GlossaryEffectList effects={catalog} previews={{ 65: { group: 'ABILITY', total: 1, champions: [base] } }} returnTo="/glossary"/>;
 const fetcher = vi.fn();
 const answer = (id: number) => Response.json({
   id, group: 'ABILITY', effectName: 'True Strike', synergies: [],
@@ -179,6 +179,8 @@ it('makes the entire list reachable without IntersectionObserver and restores a 
   root = createRoot(host);
   await act(async () => root.render(list));
   expect(document.activeElement).toBe(pick('#effect-65 a'));
+  expect(pick('#effect-65 [title="Héimdall"] img')).not.toBeNull();
+  expect(pick('#effect-65 a').textContent).toContain('1 champion');
   await act(async () => frame(0));
   expect(pick('#effect-128')).not.toBeNull();
   expect(HTMLElement.prototype.scrollIntoView).toHaveBeenCalledWith({ block: 'center' });

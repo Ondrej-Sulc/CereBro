@@ -56,7 +56,8 @@ export function GlossaryCatalogView({ data }: { data: GlossaryCatalog }) {
           </p>
         </div>
         {selectedCategory?.description && <p className={styles.categoryDescription}>{selectedCategory.description}</p>}
-        {results.rows.length ? <GlossaryEffectList key={currentPage} effects={results.rows} returnTo={currentPage} /> : <EmptyState title="No effects found" description="Try a shorter search or explore all categories." href="/glossary" label="Browse all effects" />}
+        {results.rows.length ? <GlossaryEffectList key={currentPage} effects={results.rows} previews={results.previews} returnTo={currentPage} />
+          : <EmptyState title="No effects found" description="Try a shorter search or explore all categories." href="/glossary" label="Browse all effects" />}
         <Provenance />
       </section>
     </div>

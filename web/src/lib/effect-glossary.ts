@@ -1,6 +1,7 @@
 import { createChampionEffectProjector, type ChampionEffect, type ChampionEffectSource, type EffectEvidenceRecord } from '@cerebro/core/domain/champion-effects';
 import { isChampionKitSourceAvailableAtRarity } from '@cerebro/core/domain/champion-kit';
 import { getObtainableStarLevels } from './champion-obtainable';
+import { getChampionImageUrlOrPlaceholder } from './championHelper';
 import { glossaryEffectId, normalizeGlossaryReturnTo } from './glossary-navigation';
 export { glossaryEffectId, glossaryHref, glossaryQuery } from './glossary-navigation';
 
@@ -37,17 +38,60 @@ export type GlossaryChampionInput = {
 };
 export type GlossaryChampion = Omit<GlossaryChampionInput, 'abilities' | 'isPlayable'> & { stars: number[]; applications: ChampionEffect[] };
 
-/** Shared canonical projection validates summaries and resistance receipts. Never classify by display name. */
-export function projectGlossaryChampions(champions: GlossaryChampionInput[], evidence: EffectEvidenceRecord[], effectId: number, filters: GlossaryFilters) {
-  const groups: Record<GlossaryGroup, GlossaryChampion[]> = { ABILITY: [], IMMUNITY: [], RESISTANCE: [] };
-  const available = new Set<GlossaryGroup>();
+/** Browse and detail share the same source, evidence and owner-rarity checks. */
+function* publicGlossaryEffects(champions: GlossaryChampionInput[], evidence: EffectEvidenceRecord[]) {
   const project = createChampionEffectProjector(evidence);
   for (const champion of champions) {
     const stars = getObtainableStarLevels(champion);
     if (!champion.isPlayable || !stars.length) continue;
+    const effects = project(champion.abilities).filter(effect =>
+      stars.some(star => isChampionKitSourceAvailableAtRarity(effect.source, star)));
+    yield { champion, stars, effects };
+  }
+}
+
+function byChampionName(a: { name: string; id: number }, b: { name: string; id: number }) {
+  return a.name.localeCompare(b.name, 'en') || a.id - b.id;
+}
+
+type Portrait = { id: number; name: string; championClass: string; portrait: string };
+export type GlossaryPreview = { group: GlossaryGroup; total: number; champions: Portrait[] };
+
+/** Match the first nonempty detail group. Multiple applications only count once per champion. */
+export function projectGlossaryPreviews(champions: GlossaryChampionInput[], evidence: EffectEvidenceRecord[]) {
+  const members = new Map<number, Record<GlossaryGroup, Set<GlossaryChampionInput>>>();
+  for (const { champion, effects } of publicGlossaryEffects(champions, evidence)) {
+    for (const effect of effects) {
+      const id = effect.ability.id;
+      const groups = members.get(id) ?? { ABILITY: new Set(), IMMUNITY: new Set(), RESISTANCE: new Set() };
+      groups[effect.type].add(champion);
+      members.set(id, groups);
+    }
+  }
+  // Store artwork once, even when the same champion illustrates many different effects.
+  const portraits: Record<number, Portrait> = {};
+  const index: Record<number, { group: GlossaryGroup; total: number; ids: number[] }> = {};
+  for (const [effectId, groups] of members) {
+    for (const { id: group } of GLOSSARY_GROUPS) {
+      const total = groups[group].size;
+      if (!total) continue;
+      const ids = [...groups[group]].sort(byChampionName).slice(0, 3).map(({ id, name, class: championClass, images }) => {
+        portraits[id] ??= { id, name, championClass, portrait: getChampionImageUrlOrPlaceholder(images, '64') };
+        return id;
+      });
+      index[effectId] = { group, total, ids };
+      break;
+    }
+  }
+  return { index, portraits };
+}
+
+export function projectGlossaryChampions(champions: GlossaryChampionInput[], evidence: EffectEvidenceRecord[], effectId: number, filters: GlossaryFilters) {
+  const groups: Record<GlossaryGroup, GlossaryChampion[]> = { ABILITY: [], IMMUNITY: [], RESISTANCE: [] };
+  const available = new Set<GlossaryGroup>();
+  for (const { champion, stars, effects: allEffects } of publicGlossaryEffects(champions, evidence)) {
     // Only valid public sources establish availability, before any user filters.
-    const effects = project(champion.abilities).filter(effect => effect.ability.id === effectId
-      && stars.some(star => isChampionKitSourceAvailableAtRarity(effect.source, star)));
+    const effects = allEffects.filter(effect => effect.ability.id === effectId);
     for (const effect of effects) available.add(effect.type);
     if ((filters.stars && !stars.some(star => star === Number(filters.stars)))
       || (filters.championClass && champion.class !== filters.championClass)) continue;
@@ -62,7 +106,7 @@ export function projectGlossaryChampions(champions: GlossaryChampionInput[], evi
         images: champion.images, obtainable: champion.obtainable, stars: [...stars], applications });
     }
   }
-  for (const group of GLOSSARY_GROUPS) groups[group.id].sort((a, b) => a.name.localeCompare(b.name, 'en') || a.id - b.id);
+  for (const group of GLOSSARY_GROUPS) groups[group.id].sort(byChampionName);
   const availableGroups = GLOSSARY_GROUPS.filter(group => available.has(group.id));
   return { groups, availableGroups };
 }
