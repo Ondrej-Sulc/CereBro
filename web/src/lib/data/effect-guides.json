@@ -2313,8 +2313,8 @@
           "conditions": [
             {
               "group": 3,
-              "detail": "Reduces Armor Break potency. Check Nimrod’s ability for the current value.",
-              "amount": "See kit",
+              "detail": "Armor Breaks lose 100% potency and cannot remove Nimrod’s Armor Up effects.",
+              "amount": "100%",
               "kind": "potency",
               "needs": []
             }
@@ -4034,8 +4034,8 @@
             },
             {
               "group": 5,
-              "detail": "Synergy: TEAM DEADPOOL AWESOME-FORCE (4★/5★/6★/7★) with Deadpool (2★/3★/4★/5★/6★/7★) OR Deadpool (X-Force) (2★/3★/4★/5★/6★/7★) OR Gwenpool (2★/3★/4★/5★/6★/7★) OR Venompool (2★/3★/4★/5★/6★/7★): As a listed Deadpool Champion, take 20% less Bleed Damage",
-              "amount": "See kit",
+              "detail": "Team Deadpool Awesome-Force reduces Bleed damage to Deadpool champions by 20%. It requires 4★ or higher Goldpool and one of the listed teammates.",
+              "amount": "20%",
               "kind": "damage",
               "needs": [
                 [
@@ -5433,8 +5433,8 @@
             },
             {
               "group": 4,
-              "detail": "Each Debuff reduces the potency of future Debuffs. Immunity starts at 100% reduction.",
-              "amount": "See kit",
+              "detail": "Each Debuff placed on Taskmaster reduces the potency of future Debuffs by 10%. At 100% reduction he becomes immune to Debuffs.",
+              "amount": "10% per Debuff",
               "kind": "potency",
               "needs": []
             }
@@ -5667,8 +5667,8 @@
           "conditions": [
             {
               "group": 4,
-              "detail": "Scales with unique Debuffs on the opponent.",
-              "amount": "See kit",
+              "detail": "For each unique Debuff on the opponent, their Degeneration effects lose 40% potency.",
+              "amount": "40% per type",
               "kind": "potency",
               "needs": []
             }
@@ -5685,8 +5685,8 @@
           "conditions": [
             {
               "group": 4,
-              "detail": "Scales with Spider-Nonsense.",
-              "amount": "See kit",
+              "detail": "Each Spider-Nonsense stack reduces Degeneration potency by 15%. Stacks build while the opponent has at least 1 bar of Power.",
+              "amount": "15% per stack",
               "kind": "potency",
               "needs": []
             }
@@ -5703,7 +5703,7 @@
           "conditions": [
             {
               "group": 4,
-              "detail": "Signature ability in Stick Apprentice mode, against passive damage.",
+              "detail": "With his Signature in Stick’s Apprentice mode, each attack reduces damage from the opponent’s Passive Degeneration and Direct Damage effects for 0.2 seconds. The reduction scales with Signature level.",
               "amount": "See kit",
               "kind": "damage",
               "needs": []
@@ -5721,7 +5721,7 @@
           "conditions": [
             {
               "group": 4,
-              "detail": "Champion or quest effects. Psionic Transcendence further reduces champion effects.",
+              "detail": "Incoming Degeneration from champions or quest buffs loses 30% potency. During Psionic Transcendence, the reduction reaches 80% for champion effects only.",
               "amount": "See kit",
               "kind": "potency",
               "needs": []
@@ -8187,7 +8187,7 @@
           "conditions": [
             {
               "group": 4,
-              "detail": "Quest node Debuffs only. Doubled in Alliance War.",
+              "detail": "Incinerate Debuffs from quest nodes lose 40% potency, or 80% in Alliance War.",
               "amount": "See kit",
               "kind": "potency",
               "needs": []
@@ -8205,7 +8205,7 @@
           "conditions": [
             {
               "group": 4,
-              "detail": "Signature ability. Based on Heat Charges.",
+              "detail": "With his Signature, each Heat Charge increases Red Hulk’s Incinerate Damage Resistance. The amount scales with Signature level. His base ability separately removes Incinerate Debuffs and converts them into Heat Charges.",
               "amount": "See kit",
               "kind": "damage",
               "needs": []
@@ -10769,7 +10769,7 @@
           "conditions": [
             {
               "group": 4,
-              "detail": "Quest node Debuffs only. Doubled in Alliance War.",
+              "detail": "Poison Debuffs from quest nodes lose 40% potency, or 80% in Alliance War.",
               "amount": "See kit",
               "kind": "potency",
               "needs": []
@@ -10787,7 +10787,7 @@
           "conditions": [
             {
               "group": 4,
-              "detail": "Champion or quest effects. Psionic Transcendence further reduces champion effects.",
+              "detail": "Incoming Poison from champions or quest buffs loses 30% potency. During Psionic Transcendence, the reduction reaches 80% for champion effects only.",
               "amount": "See kit",
               "kind": "potency",
               "needs": []
@@ -12158,7 +12158,7 @@
           "conditions": [
             {
               "group": 4,
-              "detail": "Champion or quest effects. Psionic Transcendence further reduces champion effects.",
+              "detail": "Incoming Power Sting from champions or quest buffs loses 30% potency. During Psionic Transcendence, the reduction reaches 80% for champion effects only.",
               "amount": "See kit",
               "kind": "potency",
               "needs": []

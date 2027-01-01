@@ -30,6 +30,47 @@ function viewport(initialWidth: number) {
   };
 }
 
+it("links both sets of sources when a champion has immunity and resistance to the same effect", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  viewport(1440);
+  const el = document.createElement("div");
+  document.body.append(el);
+  const root = createRoot(el);
+  try {
+    const guide = guideForEffect("Incinerate")!;
+    await act(async () => root.render(<EffectGuide {...guideProps(guide)}/>));
+    const select = (name: string) => act(async () => {
+      el.querySelector<HTMLButtonElement>(`figure button[aria-label^="${name} ·"]`)!.click();
+    });
+    const links = () => [...el.querySelectorAll("#guide-champion a")];
+    await select("Colossus");
+    expect(links().map(a => a.textContent?.trim())).toEqual(["Immunity sources", "Resistance sources"]);
+    expect(links().map(a => a.getAttribute("href"))).toEqual(["IMMUNITY", "RESISTANCE"].map(group =>
+      `/glossary/${guide.id}?group=${group}&q=Colossus&exact=1`));
+    await select("Red Hulk");
+    expect(links()).toHaveLength(1);
+    expect(links()[0].textContent?.trim()).toBe("Sources and rarities");
+    expect(links()[0].getAttribute("href")).toBe(`/glossary/${guide.id}?group=RESISTANCE&q=Red%20Hulk&exact=1`);
+  } finally {
+    await act(async () => root.unmount());
+    el.remove();
+  }
+});
+
+it("preserves attack windows and scaling when a fixed resistance would be misleading", () => {
+  const entries = guideForEffect("Degeneration")!.entries;
+  const daredevil = entries.find(e => e.name.startsWith("Daredevil (Hell"))!;
+  expect(daredevil.conditions).toContainEqual(expect.objectContaining({
+    amount: "See kit",
+    detail: expect.stringMatching(/each attack.*0\.2 seconds.*Signature level/i),
+  }));
+  const moondragon = entries.find(e => e.name === "Moondragon")!;
+  expect(moondragon.conditions).toContainEqual(expect.objectContaining({
+    amount: "See kit",
+    detail: expect.stringMatching(/30%.*80%.*champion effects only/i),
+  }));
+});
+
 it("keeps the active guide and poster together when resizing between the picker, sidebar and inline details", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const resize = viewport(390);

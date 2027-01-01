@@ -9,16 +9,16 @@
 .navigator, .content, .inspector { min-width: 0; }
 .content { scroll-margin-top: var(--sticky-top); }
 .page :is(a,button,summary,input):focus-visible { outline: 2px solid #78e2ff; outline-offset: -2px; }
-.top, .top a, .modes a, .steps, .steps a, .picker summary, .current, .menu a, .search, .team span, .article > a, .breakdown, .breakdown > div, .breakdown > a {
+.top, .top a, .modes a, .steps, .steps a, .picker summary, .current, .menu a, .search, .team span, .sourceLinks a, .breakdown, .breakdown > div, .breakdown > a {
   display: flex;
   align-items: center;
   gap: 8px;
 }
 .top { margin-bottom: 12px; }
-.top a,.breakdown > a,.article > a { color: #96daff; font-weight: 600; min-height: 44px; }
+.top a,.breakdown > a,.sourceLinks a { color: #96daff; font-weight: 600; min-height: 44px; }
 .top a:first-child { color: #acbdd5; justify-content: center; width: 44px; margin-left: -10px; }
 .top a:last-child { margin-left: auto; }
-.top a:hover,.breakdown a:hover,.article > a:hover { text-decoration: underline; }
+.top a:hover,.breakdown a:hover,.sourceLinks a:hover { text-decoration: underline; }
 .page h1 { font-weight: 700; font-size: 24px; letter-spacing: -.03em; line-height: 1.15; }
 .picker {
   border-radius: 17px;
@@ -224,7 +224,10 @@
 .team > div { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,8.5rem),1fr)); gap: 8px; margin-top: 9px; }
 .team span { font-weight: 550; font-size: 13px; line-height: 1.35; overflow-wrap: anywhere; }
 .team .face { width: 34px; height: 34px; border: 0; border-radius: 6px; }
-.article > a { justify-content: space-between; font-size: 13px; color: #9bddff; padding: 12px 17px; background: #0d1b30; border-top: 1px solid #273952; }
+.sourceLinks { display: flex; background: #0d1b30; }
+.sourceLinks a { flex: 1; justify-content: space-between; font-size: 13px; color: #9bddff; padding: 12px 17px; border-top: 1px solid #273952; }
+.sourceLinks a:not(:only-child) { justify-content: center; gap: 4px; padding-inline: 8px; text-align: center; }
+.sourceLinks a + a { border-left: 1px solid #273952; }
 .reader :is(button,a,[tabindex]):focus-visible { outline: 2px solid #bde8ff; outline-offset: -3px; }
 
 /* The inspector can sit in a narrow desktop column or fill a tablet dialog. */
@@ -252,7 +255,7 @@
   .hero { grid-template-columns: 76px minmax(0, 1fr); }
   .hero .title { margin-top: 2px; font-size: 17px; }
   .hero .portrait + div { padding-block: 8px; }
-  .article > a { min-height: 40px; padding-block: 8px; }
+  .sourceLinks a { min-height: 40px; padding-block: 8px; }
 }
 
 /* Let the controls and champion details stay in reach while the poster scrolls. */
@@ -307,7 +310,7 @@
 }
 @media (max-width: 560px) {
   .dialog[role=dialog][data-state] { top: auto; left: 0; bottom: 0; width: 100%; max-width: none; transform: none; translate: none; border-radius: 22px 22px 0 0; animation: none; }
-  .dialog .article > a { padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
+  .dialog .sourceLinks a { padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
   /* Keep the same portrait under the thumb when the next champion has a longer kit. */
   .dialog .reader:has(.rail) { grid-template-rows: minmax(0, 1fr) auto; }
   .dialog .rail {
@@ -316,7 +319,7 @@
     border-bottom: 0;
     padding-bottom: calc(6px + env(safe-area-inset-bottom));
   }
-  .dialog .reader:has(.rail) .article > a { padding-bottom: 12px; }
+  .dialog .reader:has(.rail) .sourceLinks a { padding-bottom: 12px; }
 }
 @media (max-width: 560px) and (prefers-reduced-motion: no-preference) {
   .dialog[role=dialog][data-state=open] { animation: revealSheet .2s ease-out; }

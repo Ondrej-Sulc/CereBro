@@ -229,7 +229,9 @@ function ChampionDetails({ entry, guide, titles, portraits, inline, entries, onC
 }) {
   const sections = conditionGroups(entry);
   const first = entry.conditions[0];
-  const group = guide.direction ? "ABILITY" : first.group < 3 ? "IMMUNITY" : "RESISTANCE";
+  // Immunities and resistances have separate source lists, even for the same champion.
+  const sourceGroups = guide.direction ? ["ABILITY"] :
+    Array.from(new Set(entry.conditions.map(c => c.group < 3 ? "IMMUNITY" : "RESISTANCE")));
   const direction = guide.direction ? "&direction=" + guide.direction : "";
   const tint = effectAccent(guide.effect);
   const Title = inline ? "h2" : DialogTitle;
@@ -268,9 +270,14 @@ function ChampionDetails({ entry, guide, titles, portraits, inline, entries, onC
           </section>;
         })}
       </div>
-      <Link prefetch={false} href={"/glossary/" + guide.id + "?group=" + group + "&q=" + encodeURIComponent(entry.name) + "&exact=1" + direction}>
-        Sources and rarities <ArrowUpRight size={17}/>
-      </Link>
+      <div className={styles.sourceLinks}>
+        {sourceGroups.map(group => <Link key={group} prefetch={false}
+          href={"/glossary/" + guide.id + "?group=" + group + "&q=" + encodeURIComponent(entry.name) + "&exact=1" + direction}>
+          {sourceGroups.length === 1 ? "Sources and rarities" :
+            group === "IMMUNITY" ? "Immunity sources" : "Resistance sources"}
+          <ArrowUpRight size={17} aria-hidden />
+        </Link>)}
+      </div>
     </div>
   </div>;
 }
