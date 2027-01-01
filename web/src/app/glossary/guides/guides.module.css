@@ -64,7 +64,7 @@
 }
 .identity { min-width: 0; overflow-wrap: anywhere; }
 .identity small { display: block; font-size: 10px; text-transform: uppercase; letter-spacing: .12em; font-weight: 700; color: color-mix(in srgb,var(--tint) 70%,white); }
-.identity strong { display: flex; align-items: center; gap: 7px; margin-top: 3px; font-size: 22px; line-height: 1.15; letter-spacing: -.025em; }
+.identity strong { display: flex; align-items: center; gap: 7px; margin-top: 3px; font-size: 22px; line-height: 1.15; letter-spacing: -.025em; text-wrap: balance; }
 .caret { color: var(--tint); flex: none; }
 .picker [open] .caret { transform: rotate(180deg); }
 .steps { gap: 5px; }
@@ -81,6 +81,7 @@
 .breakdown b { color: #f0f5ff; font-size: 14px; }
 .breakdown > div > * { display: inline-flex; align-items: center; gap: 4px; min-height: 40px; }
 .breakdown > a { gap: 3px; }
+.overlap { color: #b7c8df; font-size: 12px; padding: 0 12px 10px; }
 .search svg { flex: none; color: #9cbbd8; }
 .menu {
   position: absolute;
@@ -343,4 +344,10 @@
   .breakdown { padding-inline: 8px; }
   .breakdown > div { column-gap: 7px; }
   .modes a { gap: 3px; font-size: 12px; }
+}
+@media (max-width: 360px) {
+  .identity { position: relative; flex: 1; }
+  .identity small { padding-right: 20px; }
+  .identity strong { display: block; }
+  .identity .caret { position: absolute; top: -3px; right: 0; }
 }

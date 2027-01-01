@@ -1,5 +1,8 @@
 export const guideTypes = ["all", "counters", "inflicts", "gains"] as const;
 export type GuideParams = Partial<Record<"q" | "type" | "sort", string | string[]>>;
+
+// Some catalog names were title-cased after the apostrophe. Keep the original lookup key.
+export const guideChampionLabel = (name: string) => name.replace(/(['’])S\b/g, "$1s");
 type Filters = { query: string; mode: typeof guideTypes[number]; sort?: "name" | "count" };
 
 // Keep punctuation and spacing optional in both the library and the reader.

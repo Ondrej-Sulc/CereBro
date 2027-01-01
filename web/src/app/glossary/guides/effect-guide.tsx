@@ -8,7 +8,7 @@ import Link from "next/link";
 import { ArrowLeft, ArrowUpRight, ChevronDown, ChevronLeft, ChevronRight, Download, Search, ShieldCheck, Sparkles, Swords, UsersRound, X, ZoomIn, ZoomOut } from "lucide-react";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import type { Guide, guideProps } from "@/lib/data/effect-guides";
-import { effectAccent, guideSearchKey } from "@/lib/effect-guide-ui";
+import { effectAccent, guideChampionLabel, guideSearchKey } from "@/lib/effect-guide-ui";
 import { forms, formSymbol, instantBolt, instantBurst, type Form } from "@/lib/effect-form-symbols";
 import styles from "./guides.module.css";
 
@@ -130,8 +130,13 @@ function GuidePicker({ guide, index, modes, highlight, expanded, search, childre
   const position = index.findIndex(g => g.slug === guide.slug);
   const previous = index[(position + index.length - 1) % index.length];
   const next = index[(position + 1) % index.length];
-  const primary = guide.entries.filter(e => guide.direction ? !e.conditions[0].needs.length : e.conditions[0].group < 3).length;
-  const secondary = guide.entries.length - primary;
+  // The poster places each portrait once. The links count distinct champions in each source list.
+  const primary = guide.entries.filter(e => guide.direction
+    ? !e.conditions[0].needs.length
+    : e.conditions.some(c => c.group < 3)).length;
+  const secondary = guide.direction ? guide.entries.length - primary :
+    guide.entries.filter(e => e.conditions.some(c => c.group >= 3)).length;
+  const overlap = primary + secondary - guide.entries.length;
   const count = highlight ? guide.entries.filter(e => entryForms(e).includes(highlight)).length : 0;
   const accent = effectAccent(guide.effect);
   const glossary = "/glossary/" + guide.id + "?group=";
@@ -179,6 +184,9 @@ function GuidePicker({ guide, index, modes, highlight, expanded, search, childre
       </div>
       <Link prefetch={false} href={destination}>Glossary <ArrowUpRight size={15}/></Link>
     </div>
+    {overlap > 0 && <p className={styles.overlap}>
+      {overlap === 1 ? "One champion has both." : `${overlap} champions have both.`}
+    </p>}
     {children}
     {expanded && <GuideIndex index={index} slug={guide.slug} search={search}/>}
   </div>;
@@ -245,11 +253,11 @@ function ChampionDetails({ entry, guide, titles, portraits, inline, entries, onC
             <EffectGlyph name={guide.effect} iconUrl={guide.iconUrl} color={tint} size={20} />
             {guide.effect}{guide.direction && <span> · {titles[first.group]}</span>}
           </div>
-          <Title className={styles.title} aria-live="polite" aria-atomic="true">{entry.name}</Title>
+          <Title className={styles.title} aria-live="polite" aria-atomic="true">{guideChampionLabel(entry.name)}</Title>
         </div>
         {!inline && <DialogClose aria-label="Close champion details" className={styles.close}><X size={20}/></DialogClose>}
       </header>
-      <div className={styles.sources} key={entry.name} tabIndex={0} role="region" aria-label={"Conditions for " + entry.name}>
+      <div className={styles.sources} key={entry.name} tabIndex={0} role="region" aria-label={"Conditions for " + guideChampionLabel(entry.name)}>
         {sections.map(({ source, details }, i) => {
           const { group, needs, amount, kind, form } = source;
           const symbol = forms.find(f => f === form);
@@ -265,7 +273,7 @@ function ChampionDetails({ entry, guide, titles, portraits, inline, entries, onC
             {!!details.size && <ul>{[...details].map(text => <li key={text}><Detail text={text}/></li>)}</ul>}
             {needs.map((team, j) => <div key={j} className={styles.team}>
               <strong><UsersRound size={15}/>{j > 0 && "+ "}{team.length === 1 ? "Required teammate" : "Choose one"}</strong>
-              <div>{team.map(name => <span key={name}><Face name={name} portraits={portraits}/>{name}</span>)}</div>
+              <div>{team.map(name => <span key={name}><Face name={name} portraits={portraits}/>{guideChampionLabel(name)}</span>)}</div>
             </div>)}
           </section>;
         })}
@@ -344,11 +352,11 @@ export function EffectGuide({ guide, index, portraits, titles, date, modes, libr
           <img src={image} width="1080" height="1920" alt={ability ? `Champions who ${action} ${guide.effect}` : guide.effect + " counters"} />
           {guide.entries.map(entry => {
             const [x,y,w,h] = entry.rect;
-            return <button key={entry.name} aria-label={[entry.name, titles[entry.conditions[0].group], ...(ability ? entryForms(entry) : [])].join(" · ")}
+            return <button key={entry.name} aria-label={[guideChampionLabel(entry.name), titles[entry.conditions[0].group], ...(ability ? entryForms(entry) : [])].join(" · ")}
               data-dim={highlight && !entryForms(entry).includes(highlight)}
               aria-current={inline && entry === active ? "true" : undefined}
               aria-controls={inline ? "guide-champion" : undefined} aria-haspopup={inline ? undefined : "dialog"}
-              title={[entry.name, ...(ability ? entryForms(entry) : [])].join(" · ")}
+              title={[guideChampionLabel(entry.name), ...(ability ? entryForms(entry) : [])].join(" · ")}
               onClick={event => {
                 trigger.current = event.currentTarget;
                 setSelection({ entry, dialog: !inline });

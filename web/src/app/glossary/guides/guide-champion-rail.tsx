@@ -1,6 +1,7 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useLayoutEffect, useMemo, useRef } from 'react';
 import type { Guide } from '@/lib/data/effect-guides';
+import { guideChampionLabel } from '@/lib/effect-guide-ui';
 import styles from './guides.module.css';
 
 type Entry = Guide['entries'][number];
@@ -76,9 +77,9 @@ export function GuideChampionRail({ guide, entries, entry, onChoose }: {
       select(keys[event.key], true);
     }}>
       {entries.map(choice => <button key={choice.name} type="button" tabIndex={choice === entry ? 0 : -1}
-        title={choice.name} aria-label={'Show ' + choice.name} aria-pressed={choice === entry} onClick={() => onChoose(choice)}>
+        title={guideChampionLabel(choice.name)} aria-label={'Show ' + guideChampionLabel(choice.name)} aria-pressed={choice === entry} onClick={() => onChoose(choice)}>
         <span aria-hidden className={styles.thumbnail} style={pictures.get(choice.name)} />
-        <span className={styles.choiceName}>{choice.name}</span>
+        <span className={styles.choiceName}>{guideChampionLabel(choice.name)}</span>
       </button>)}
     </div>
     <button className={styles.forward} type="button" aria-label="Next champion" onClick={() => select(index + 1)}>

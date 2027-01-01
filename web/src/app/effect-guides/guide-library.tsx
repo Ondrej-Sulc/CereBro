@@ -6,7 +6,7 @@ import Link from "next/link";
 import { ArrowRight, ArrowUpDown, BookOpenText, ChevronDown, LayoutGrid, Search, ShieldCheck, Sparkles, Swords, X } from "lucide-react";
 import { EffectGlyph } from "@/components/effect-glyph";
 import type { guideLibrary } from "@/lib/data/effect-guides";
-import { effectAccent, guideSearch, guideSearchKey as normalize, guideTypes, readGuideFilters, type GuideParams } from "@/lib/effect-guide-ui";
+import { effectAccent, guideChampionLabel, guideSearch, guideSearchKey as normalize, guideTypes, readGuideFilters, type GuideParams } from "@/lib/effect-guide-ui";
 import styles from "./library.module.css";
 
 type Library = ReturnType<typeof guideLibrary>;
@@ -45,7 +45,7 @@ const GuideCard = memo(function GuideCard({ card, portraits, match, context }: {
       <Link id={`guide-${slug}`} href={`/glossary/guides/${slug}${context}`} prefetch={false} className={styles.card} data-type={type}>
         <span className={styles.art} aria-hidden="true">
           {faces.slice(0, 2).map(name => (
-            <Image key={name} src={portraits[name]} title={name} alt="" width={128} height={128} />
+            <Image key={name} src={portraits[name]} title={guideChampionLabel(name)} alt="" width={128} height={128} />
           ))}
         </span>
         <span className={styles.kind}>
@@ -57,7 +57,7 @@ const GuideCard = memo(function GuideCard({ card, portraits, match, context }: {
           {champions.length} {champions.length === 1 ? "champion" : "champions"}
           <ArrowRight size={16} aria-hidden />
         </span>
-        {match && <span className={styles.match}>{match}</span>}
+        {match && <span className={styles.match}>{guideChampionLabel(match)}</span>}
       </Link>
     </li>
   );

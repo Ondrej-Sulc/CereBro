@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
 import { abilityGuides, guides, guideForEffect, guideProps } from "@/lib/data/effect-guides";
 import { resolveEffectIcon } from "@/lib/effect-icons";
+import { guideChampionLabel } from "@/lib/effect-guide-ui";
 import { EffectGuide } from "./effect-guide";
 
 vi.mock("next/link", () => ({
@@ -39,6 +40,10 @@ it("links both sets of sources when a champion has immunity and resistance to th
   try {
     const guide = guideForEffect("Incinerate")!;
     await act(async () => root.render(<EffectGuide {...guideProps(guide)}/>));
+    const breakdown = el.querySelector('[aria-live="polite"]')!;
+    expect(breakdown.querySelector('a[href$="group=IMMUNITY"] b')?.textContent).toBe("46");
+    expect(breakdown.querySelector('a[href$="group=RESISTANCE"] b')?.textContent).toBe("11");
+    expect(el.textContent).toContain("One champion has both.");
     const select = (name: string) => act(async () => {
       el.querySelector<HTMLButtonElement>(`figure button[aria-label^="${name} ·"]`)!.click();
     });
@@ -60,6 +65,7 @@ it("links both sets of sources when a champion has immunity and resistance to th
 it("preserves attack windows and scaling when a fixed resistance would be misleading", () => {
   const entries = guideForEffect("Degeneration")!.entries;
   const daredevil = entries.find(e => e.name.startsWith("Daredevil (Hell"))!;
+  expect(guideChampionLabel(daredevil.name)).toBe("Daredevil (Hell's Kitchen)");
   expect(daredevil.conditions).toContainEqual(expect.objectContaining({
     amount: "See kit",
     detail: expect.stringMatching(/each attack.*0\.2 seconds.*Signature level/i),
