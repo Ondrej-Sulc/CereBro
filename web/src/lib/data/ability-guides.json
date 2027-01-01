@@ -48865,6 +48865,2735 @@
           ]
         }
       ]
+    },
+    {
+      "effect": "Pursuit",
+      "id": 856,
+      "slug": "abilities-pursuit",
+      "direction": "GAIN",
+      "iconUrl": "https://storage.googleapis.com/champion-images/mcoc/glossary-icons/pursuit.svg",
+      "entries": [
+        {
+          "name": "Bastion",
+          "rect": [
+            111,
+            518,
+            230,
+            230
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "The opening Heavy hit grants non-stacking Pursuit that lasts longer against Mutants.",
+              "form": "Passive",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Prowler",
+          "rect": [
+            425,
+            518,
+            230,
+            230
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "Activating SP1 grants Pursuit for 30 seconds.",
+              "form": "Passive",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Dazzler",
+          "rect": [
+            739,
+            518,
+            230,
+            230
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "With her Signature, build 10 Tempo to ready a Dazzling Dash. Dash forward from outside striking distance or during the opponent’s Special to gain Pursuit for 10 seconds. Its timer pauses until the dash ends.",
+              "form": "Passive",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Gentle",
+          "rect": [
+            111,
+            764,
+            230,
+            230
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "Triggers when an Immunity activates or the opponent Purifies or Cleanses a Debuff.",
+              "form": "Passive",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Shatterstar",
+          "rect": [
+            425,
+            764,
+            230,
+            230
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "Gain Pursuit against non-Tech champions while they have at least 4 Daunted effects.",
+              "form": "Passive",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Wolverine (X-23)",
+          "rect": [
+            739,
+            764,
+            230,
+            230
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "Intercepting or punishing opponent Specials grants Pursuit, lasting longer against Skill opponents and paused during Laura Specials; the granting hits cannot be Evaded.",
+              "form": "Passive",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Doctor Octopus",
+          "rect": [
+            89,
+            1134,
+            230,
+            286
+          ],
+          "conditions": [
+            {
+              "group": 1,
+              "detail": "With Lizard, this nonstacking synergy grants a temporary Pursuit Passive on Special Attack activation against Spider-Verse Heroes.",
+              "form": "Passive",
+              "needs": [
+                [
+                  "Lizard"
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Mysterio",
+          "rect": [
+            425,
+            1134,
+            230,
+            286
+          ],
+          "conditions": [
+            {
+              "group": 1,
+              "detail": "Against Spider-Verse Heroes, activating a Special Attack grants temporary Pursuit; this synergy does not stack.",
+              "form": "Passive",
+              "needs": [
+                [
+                  "Lizard"
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Electro",
+          "rect": [
+            762,
+            1134,
+            230,
+            286
+          ],
+          "conditions": [
+            {
+              "group": 1,
+              "detail": "With Lizard, activating a Special against Spider-Verse Heroes grants temporary Pursuit; this synergy does not stack.",
+              "form": "Passive",
+              "needs": [
+                [
+                  "Lizard"
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Lizard",
+          "rect": [
+            74,
+            1436,
+            259,
+            286
+          ],
+          "conditions": [
+            {
+              "group": 1,
+              "detail": "Against #Spider-Verse Heroes, activating a Special grants a temporary Pursuit Passive; this synergy does not stack.",
+              "form": "Passive",
+              "needs": [
+                [
+                  "Doctor Octopus",
+                  "Electro",
+                  "Kraven",
+                  "Mysterio",
+                  "Sandman"
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Sandman",
+          "rect": [
+            425,
+            1436,
+            230,
+            286
+          ],
+          "conditions": [
+            {
+              "group": 1,
+              "detail": "With Lizard, activating a Special Attack against #Spider-Verse Heroes grants temporary Passive Pursuit; this synergy does not stack.",
+              "form": "Passive",
+              "needs": [
+                [
+                  "Lizard"
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Kraven",
+          "rect": [
+            762,
+            1436,
+            230,
+            286
+          ],
+          "conditions": [
+            {
+              "group": 1,
+              "detail": "With Lizard, Kraven gains Passive Pursuit on Special activation against Spider-Verse Heroes; this synergy does not stack.",
+              "form": "Passive",
+              "needs": [
+                [
+                  "Lizard"
+                ]
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "effect": "Heavy Proficiency",
+      "id": 789,
+      "slug": "abilities-heavy-proficiency",
+      "direction": "GAIN",
+      "iconUrl": "https://storage.googleapis.com/champion-images/mcoc/glossary-icons/heavy_proficiency.svg",
+      "entries": [
+        {
+          "name": "Sandman",
+          "rect": [
+            111,
+            607,
+            230,
+            230
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "Heavy knockdowns grant capped indefinite Heavy Proficiency Passives, each increasing Heavy Attack Rating; Sandman's signature adds Attack Rating to these Passives.",
+              "form": "Passive",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Wave",
+          "rect": [
+            425,
+            607,
+            230,
+            230
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "Punishing a Special grants non-stacking Heavy Proficiency through Wave's final Heavy hit; her Heavies cannot Critically Hit while it is active.",
+              "form": "Passive",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Doctor Bong",
+          "rect": [
+            739,
+            607,
+            230,
+            230
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "Special activation grants Heavy Proficiency unless active; capped Bong count extends base duration. It expires slower during enemy Specials, faster per personal Reverb; Reverb gains and Critical Hits restore duration. Expiry removes all personal Reverbs; signature raises potency.",
+              "form": "Buff",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Doombot (Tech)",
+          "rect": [
+            46,
+            1067,
+            230,
+            275
+          ],
+          "conditions": [
+            {
+              "group": 1,
+              "detail": "All Doombots start the fight with indefinite Heavy Proficiency, gaining 15% Attack Rating during Heavy Attacks.",
+              "form": "Passive",
+              "needs": [
+                [
+                  "Doctor Doom"
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Doombot (Mutant)",
+          "rect": [
+            299,
+            1067,
+            230,
+            275
+          ],
+          "conditions": [
+            {
+              "group": 1,
+              "detail": "All Doombots start the fight with indefinite Heavy Proficiency, gaining 15% Attack Rating during Heavy Attacks.",
+              "form": "Passive",
+              "needs": [
+                [
+                  "Doctor Doom"
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Doombot (Science)",
+          "rect": [
+            551,
+            1067,
+            230,
+            275
+          ],
+          "conditions": [
+            {
+              "group": 1,
+              "detail": "All Doombots start the fight with indefinite Heavy Proficiency, gaining 15% Attack Rating during Heavy Attacks.",
+              "form": "Passive",
+              "needs": [
+                [
+                  "Doctor Doom"
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Doombot (Cosmic)",
+          "rect": [
+            804,
+            1067,
+            230,
+            275
+          ],
+          "conditions": [
+            {
+              "group": 1,
+              "detail": "All Doombots start the fight with indefinite Heavy Proficiency, gaining 15% Attack Rating during Heavy Attacks.",
+              "form": "Passive",
+              "needs": [
+                [
+                  "Doctor Doom"
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Doombot (Mystic)",
+          "rect": [
+            46,
+            1358,
+            230,
+            275
+          ],
+          "conditions": [
+            {
+              "group": 1,
+              "detail": "All Doombots start the fight with indefinite Heavy Proficiency, gaining 15% Attack Rating during Heavy Attacks.",
+              "form": "Passive",
+              "needs": [
+                [
+                  "Doctor Doom"
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Iron Fist",
+          "rect": [
+            299,
+            1358,
+            230,
+            275
+          ],
+          "conditions": [
+            {
+              "group": 1,
+              "detail": "With non-stacking Moondragon synergy, Critical Hits grant capped, indefinite Heavy Proficiency that increases Attack during Heavy Attacks and is removed after landing a Heavy.",
+              "form": "Passive",
+              "needs": [
+                [
+                  "Moondragon"
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Iron Fist (Immortal)",
+          "rect": [
+            551,
+            1358,
+            230,
+            275
+          ],
+          "conditions": [
+            {
+              "group": 1,
+              "detail": "With non-stacking Moondragon synergy, Critical Hits grant capped, indefinite Heavy Proficiency that increases Attack during Heavy Attacks and is removed after landing a Heavy.",
+              "form": "Passive",
+              "needs": [
+                [
+                  "Moondragon"
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Doombot (Skill)",
+          "rect": [
+            804,
+            1358,
+            230,
+            275
+          ],
+          "conditions": [
+            {
+              "group": 1,
+              "detail": "All Doombots start the fight with indefinite Heavy Proficiency, gaining 15% Attack Rating during Heavy Attacks.",
+              "form": "Passive",
+              "needs": [
+                [
+                  "Doctor Doom"
+                ]
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "effect": "Pierce",
+      "id": 834,
+      "slug": "abilities-pierce",
+      "direction": "GAIN",
+      "iconUrl": "https://storage.googleapis.com/champion-images/mcoc/glossary-icons/pierce.svg",
+      "entries": [
+        {
+          "name": "Doombot (Cosmic)",
+          "rect": [
+            48,
+            622,
+            230,
+            230
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "When either champion lands a Basic Attack, there is a 20% chance to roll one non-stacking Buff from a pool that includes Pierce. Personal Buffs pause during Doombot's Special Attacks.",
+              "form": "Buff",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Hulkling",
+          "rect": [
+            299,
+            622,
+            230,
+            230
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "Hitting into Block converts Shapeshift Charges into temporary Pierce Buffs.",
+              "form": "Buff",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Imperiosa",
+          "rect": [
+            551,
+            622,
+            230,
+            230
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "Losing Power down to 1 bar or below grants a non-stacking Pierce Buff for 16 seconds. The timer pauses while Power stays below 1 bar.",
+              "form": "Buff",
+              "needs": []
+            },
+            {
+              "group": 0,
+              "detail": "On defense, a failed or removed Synthect Pierce Buff becomes a non-stacking Passive. Its timer pauses below 1 bar of Power. The Signature also allows this on attack unless Nullify, Stagger or Fate Seal removed the Buff, and triggers each Synthect Passive when Auto-Blocked.",
+              "form": "Passive",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Maestro",
+          "rect": [
+            802,
+            622,
+            230,
+            230
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "At 20 Neutronium, gain an ISO-8 Pierce Buff for 36 seconds. Ability Accuracy can’t affect ISO-8 Buffs. Gaining one retriggers the others from earlier thresholds.",
+              "form": "Buff",
+              "needs": []
+            },
+            {
+              "group": 0,
+              "detail": "At 40 Neutronium, Superior Rage converts personal Buffs into Passives with the same potency and effects. Running out of Neutronium ends Rage and removes all personal Buffs and Passives.",
+              "form": "Passive",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "The Serpent",
+          "rect": [
+            111,
+            868,
+            230,
+            230
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "Gain Pierce at 8 or more Culforce Charges.",
+              "form": "Passive",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Spider-Man (Supreme)",
+          "rect": [
+            425,
+            868,
+            230,
+            230
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "During temporary Blessing of the Web, gained by Heavy or periodically as Defender unless struck by Heavy, opponent Pierce gain grants a temporary Pierce copy; signature increases its potency.",
+              "form": "Buff",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Valkyrie",
+          "rect": [
+            739,
+            868,
+            230,
+            230
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "Gain an indefinite Pierce Buff whenever the Combo Meter rises past a multiple of 10, up to three Buffs. Pierce pauses during the Fury from SP2.",
+              "form": "Buff",
+              "needs": []
+            },
+            {
+              "group": 0,
+              "detail": "Replacing, consuming or losing a Pierce Buff grants a Pierce Passive with twice its potency for 5 seconds. Pierce pauses during the Fury from SP2.",
+              "form": "Passive",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Dani Moonstar",
+          "rect": [
+            46,
+            1343,
+            230,
+            275
+          ],
+          "conditions": [
+            {
+              "group": 1,
+              "detail": "Gain an indefinite Pierce Buff while the opponent has 20% Health or less. This synergy doesn’t stack.",
+              "form": "Buff",
+              "needs": [
+                [
+                  "Angela",
+                  "Hela",
+                  "Valkyrie"
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Angela",
+          "rect": [
+            299,
+            1343,
+            230,
+            275
+          ],
+          "conditions": [
+            {
+              "group": 1,
+              "detail": "Gain an indefinite Pierce Buff while the opponent has 20% Health or less. This synergy doesn’t stack.",
+              "form": "Buff",
+              "needs": [
+                [
+                  "Dani Moonstar"
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Hela",
+          "rect": [
+            551,
+            1343,
+            230,
+            275
+          ],
+          "conditions": [
+            {
+              "group": 1,
+              "detail": "Gain an indefinite Pierce Buff while the opponent has 20% Health or less. This synergy doesn’t stack.",
+              "form": "Buff",
+              "needs": [
+                [
+                  "Dani Moonstar"
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Agatha Harkness",
+          "rect": [
+            804,
+            1343,
+            230,
+            275
+          ],
+          "conditions": [
+            {
+              "group": 1,
+              "detail": "With this synergy, Agatha copies Pierce gained by an Atrophied opponent, up to 5 copies, lasting for the duration Atrophy removed or a fixed duration if indefinite.",
+              "form": "Buff",
+              "needs": [
+                [
+                  "Black Cat"
+                ]
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "effect": "Steadfast",
+      "id": 893,
+      "slug": "abilities-steadfast",
+      "direction": "GAIN",
+      "iconUrl": "https://storage.googleapis.com/champion-images/mcoc/glossary-icons/steadfast.svg",
+      "entries": [
+        {
+          "name": "Arcade",
+          "rect": [
+            111,
+            537,
+            230,
+            230
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "With his signature, Arcade gains non-stacking Steadfast just before Auto-Blocking, paused during the Opponent's Specials; it does not trigger against Heavy Attacks or an Opponent with Undermine.",
+              "form": "Buff",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Hobgoblin (Phil Urich)",
+          "rect": [
+            425,
+            537,
+            230,
+            230
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "A Special’s first hit grants non-stacking Steadfast if the last Basic landed, whiffed or charged was Medium, or at high Maniacal Charges regardless of Basic type; with his signature, Lunatic Laugh slows personal Steadfast expiry.",
+              "form": "Passive",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Solvarch",
+          "rect": [
+            739,
+            537,
+            230,
+            230
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "With the signature ability, when Unblockable or Crush would break Block, consumes Armor Up Passives with cost rounded up to gain temporary Passive Steadfast and Crush immunity; Special hits reduce the Armor cost with rounding down.",
+              "form": "Passive",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Dust",
+          "rect": [
+            111,
+            783,
+            230,
+            230
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "Signature: gain Steadfast against Skill champions while Sandstorm is active.",
+              "form": "Passive",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "M.O.D.O.K.",
+          "rect": [
+            425,
+            783,
+            230,
+            230
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "As Defender, gain personal Steadfast while Force Field is active.",
+              "form": "Passive",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Scorpion",
+          "rect": [
+            739,
+            783,
+            230,
+            230
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "With signature, gain Steadfast during a Taunted non-Skill opponent's Specials; its end removes Scorpion-Sense.",
+              "form": "Passive",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "The Leader",
+          "rect": [
+            111,
+            1029,
+            230,
+            230
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "The Leader’s Signature grants Steadfast while the opponent has at least 12 of his personal Debuffs.",
+              "form": "Passive",
+              "needs": []
+            },
+            {
+              "group": 0,
+              "detail": "Against Mystic champions, the Signature requires only 4 personal Debuffs.",
+              "form": "Passive",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Agatha Harkness",
+          "rect": [
+            425,
+            1029,
+            230,
+            230
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "Against Cosmic opponents, Agatha gains indefinite Steadfast while either champion has at least 2 Buffs.",
+              "form": "Passive",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Patriot",
+          "rect": [
+            739,
+            1029,
+            230,
+            230
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "Gain indefinite Steadfast while suffering from at least 5 non-damaging Debuffs.",
+              "form": "Passive",
+              "needs": []
+            },
+            {
+              "group": 0,
+              "detail": "Against Science champions, only 3 non-damaging Debuffs are required.",
+              "form": "Passive",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "The Overseer",
+          "rect": [
+            425,
+            1417,
+            230,
+            286
+          ],
+          "conditions": [
+            {
+              "group": 1,
+              "detail": "Against Mystic champions, gain Steadfast while at or above 3 Gamma Power. This synergy doesn’t stack.",
+              "form": "Passive",
+              "needs": [
+                [
+                  "Lizard"
+                ]
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "effect": "Untouchable",
+      "id": 919,
+      "slug": "abilities-untouchable",
+      "direction": "GAIN",
+      "iconUrl": "https://storage.googleapis.com/champion-images/mcoc/glossary-icons/untouchable.svg",
+      "entries": [
+        {
+          "name": "Shuri",
+          "rect": [
+            111,
+            622,
+            230,
+            230
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "Charging Heavy consumes Matrix Charges to gain temporary Untouchable Passive.",
+              "form": "Passive",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Photon",
+          "rect": [
+            425,
+            622,
+            230,
+            230
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "Being Stunned grants temporary passive Untouchable; if the opponent Misses during it, this gain enters a cooldown.",
+              "form": "Passive",
+              "needs": []
+            },
+            {
+              "group": 0,
+              "detail": "In Pure Light Form, SP2 pauses Electromagnetic Charges during the Special and grants temporary passive Untouchable after its final hit.",
+              "form": "Passive",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Spot",
+          "rect": [
+            739,
+            622,
+            230,
+            230
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "At 5 or more Spots, getting struck by a Basic Attack grants Untouchable for 5 seconds. It pauses during his Specials and briefly when he lands a hit. While active, Spot is Stun Immune and can’t gain Spots. All Spots are consumed when it ends.",
+              "form": "Passive",
+              "needs": []
+            },
+            {
+              "group": 0,
+              "detail": "Activating a Special grants 1 Spot per bar of Power spent. At 10 Spots, gain Untouchable with the same pauses and Stun immunity. All Spots are consumed when it ends.",
+              "form": "Passive",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Wave",
+          "rect": [
+            111,
+            868,
+            230,
+            230
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "Heavy readies Untouchable Wave; dashing toward the opponent during their Special makes Wave Untouchable, and a resulting Miss unreadies it; sources differ on whether it ends at attack start or shortly afterward.",
+              "form": "Passive",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Doctor Doom (Stellar-Forged)",
+          "rect": [
+            425,
+            868,
+            230,
+            230
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "Gains Untouchable when a Tech opponent gains Unblockable on Special Attack activation. As an Attacker, causing a Miss with it starts a cooldown.",
+              "form": "Buff",
+              "needs": []
+            },
+            {
+              "group": 0,
+              "detail": "With the Aura of Infinity active, gains Untouchable when the final hit of a Heavy or Special would strike him. As a Defender, it also triggers against combo-ending attacks.",
+              "form": "Buff",
+              "needs": []
+            },
+            {
+              "group": 0,
+              "detail": "With the Aura of Infinity active, Doom gains a Passive version of Untouchable if his personal Untouchable Buff fails to activate or is removed.",
+              "form": "Passive",
+              "needs": []
+            },
+            {
+              "group": 0,
+              "detail": "Awakened Defender ability. Activating a Special gives a chance per Buff to gain Untouchable and pauses it for that Special. Non-personal Buffs count twice.",
+              "form": "Buff",
+              "needs": []
+            },
+            {
+              "group": 0,
+              "detail": "Awakened ability. Gains Untouchable if reduced Ability Accuracy or Stun immunity prevents Doom from inflicting a Stun.",
+              "form": "Buff",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Enchantress",
+          "rect": [
+            739,
+            868,
+            230,
+            230
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "SP1 Etherealness (Left, Left, Left) grants temporary, non-stacking Untouchable, removed without active Transmutation Spells; those Spells all end when her Heavy is interrupted or punished.",
+              "form": "Passive",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Kitty Pryde",
+          "rect": [
+            46,
+            1343,
+            230,
+            275
+          ],
+          "conditions": [
+            {
+              "group": 1,
+              "detail": "With Wave, charging Heavy outside Specials grants Kitty Passive Untouchable, paused while charging until an attack Misses; causing Miss starts a cooldown, and the initial Miss counts as Phase-caused; this synergy does not stack.",
+              "form": "Passive",
+              "needs": [
+                [
+                  "Wave"
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Morbius",
+          "rect": [
+            299,
+            1343,
+            230,
+            275
+          ],
+          "conditions": [
+            {
+              "group": 1,
+              "detail": "Charging Heavy outside Specials grants temporary Untouchable, paused while charging or until an attack Misses; causing a Miss starts a cooldown and gives Heavy Psionic Glide Medium benefits; duplicate synergy effects do not stack.",
+              "form": "Passive",
+              "needs": [
+                [
+                  "Wave"
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Phoenix",
+          "rect": [
+            551,
+            1343,
+            230,
+            275
+          ],
+          "conditions": [
+            {
+              "group": 1,
+              "detail": "With this non-stacking synergy, Immunity preventing Cosmic Flame Aura’s Stun grants indefinite passive Untouchable, removed when Heavy charging stops or a Special Attack activates.",
+              "form": "Passive",
+              "needs": [
+                [
+                  "Madelyne Pryor"
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Tigra",
+          "rect": [
+            804,
+            1343,
+            230,
+            275
+          ],
+          "conditions": [
+            {
+              "group": 1,
+              "detail": "Charging Heavy outside Specials grants temporary Untouchable, paused while charging or until an attack Misses; causing a Miss starts its cooldown, and this synergy does not stack.",
+              "form": "Passive",
+              "needs": [
+                [
+                  "Wave"
+                ]
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "effect": "Amplify",
+      "id": 697,
+      "slug": "abilities-amplify",
+      "direction": "GAIN",
+      "iconUrl": "https://storage.googleapis.com/champion-images/mcoc/glossary-icons/amplify.svg",
+      "entries": [
+        {
+          "name": "Carina Tivan",
+          "rect": [
+            43,
+            572,
+            236,
+            236
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "SP1 activation grants a temporary Amplify Buff; SP1 then has a cooldown.",
+              "form": "Buff",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Superior Iron Man",
+          "rect": [
+            296,
+            572,
+            236,
+            236
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "Medium intercept/second Medium randomly grants missing Core types; Light intercept/fourth Light grants owned types; SP2 copies active Core types. Amplify is capped, has increased Ability Accuracy, shortens with unique Core types, pauses during Specials and refreshes on a new unique Superior Buff; pre-fight can choose it first.",
+              "form": "Buff",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Agatha Harkness",
+          "rect": [
+            548,
+            572,
+            236,
+            236
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "When either champion Intercepts or punishes a Special Attack, Agatha gains Amplify for 15 seconds, refreshed by further gains; maximum 5 stacks.",
+              "form": "Passive",
+              "needs": []
+            },
+            {
+              "group": 0,
+              "detail": "While inside Rune Prison, Agatha gains additional Amplify for each active personal Amplify.",
+              "form": "Passive",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Ghost Rider (Robbie Reyes)",
+          "rect": [
+            801,
+            572,
+            236,
+            236
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "Charging a Heavy Attack grants a non-stacking Amplify Buff for 20 seconds.",
+              "form": "Buff",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Doctor Strange",
+          "rect": [
+            69,
+            1002,
+            269,
+            325
+          ],
+          "conditions": [
+            {
+              "group": 1,
+              "detail": "With Kushala, this nonstacking synergy makes SP3 grant a temporary, nonstacking Amplify Passive.",
+              "form": "Passive",
+              "needs": [
+                [
+                  "Kushala"
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Doctor Voodoo",
+          "rect": [
+            406,
+            1002,
+            269,
+            325
+          ],
+          "conditions": [
+            {
+              "group": 1,
+              "detail": "SP3 grants a temporary, non-stacking Amplify Passive; this synergy does not stack.",
+              "form": "Passive",
+              "needs": [
+                [
+                  "Kushala"
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Kushala",
+          "rect": [
+            742,
+            1002,
+            269,
+            325
+          ],
+          "conditions": [
+            {
+              "group": 1,
+              "detail": "With this non-stacking synergy, SP3 grants Kushala a non-stacking Amplify Passive.",
+              "form": "Passive",
+              "needs": [
+                [
+                  "Doctor Strange",
+                  "Doctor Voodoo",
+                  "Sorcerer Supreme",
+                  "Wong"
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Sorcerer Supreme",
+          "rect": [
+            181,
+            1343,
+            269,
+            325
+          ],
+          "conditions": [
+            {
+              "group": 1,
+              "detail": "SP3 grants temporary, non-stacking Passive Amplify; the synergy does not stack.",
+              "form": "Passive",
+              "needs": [
+                [
+                  "Kushala"
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Wong",
+          "rect": [
+            630,
+            1343,
+            269,
+            325
+          ],
+          "conditions": [
+            {
+              "group": 1,
+              "detail": "Non-stacking synergy grants temporary, non-stacking Amplify on SP3.",
+              "form": "Passive",
+              "needs": [
+                [
+                  "Kushala"
+                ]
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "effect": "Fervor",
+      "id": 774,
+      "slug": "abilities-fervor",
+      "direction": "GAIN",
+      "iconUrl": "https://storage.googleapis.com/champion-images/mcoc/glossary-icons/fervor.svg",
+      "entries": [
+        {
+          "name": "Lizard",
+          "rect": [
+            78,
+            478,
+            274,
+            274
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "SP1 activation grants a temporary non-stacking Fervor Passive, paused during opponent Specials.",
+              "form": "Passive",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Morbius",
+          "rect": [
+            403,
+            478,
+            274,
+            274
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "After Psionic Glide, gain a temporary Fervor Buff that prevents further Glides while active; SP1 pauses personal Fervor Buffs and makes them expire immediately at its end.",
+              "form": "Buff",
+              "needs": []
+            },
+            {
+              "group": 0,
+              "detail": "Nullifying the personal Fervor Buff or preventing it with Ability Accuracy Reduction replaces it with an identical temporary, non-stacking Passive that permits Glide; Ability Accuracy failure delays the replacement.",
+              "form": "Passive",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Medusa",
+          "rect": [
+            728,
+            478,
+            274,
+            274
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "SP3 against an already Armor Shattered Opponent refreshes Armor Break and Armor Shattered instead and grants a Fervor Buff increasing Medusa’s Damaging Debuff Ability Accuracy.",
+              "form": "Buff",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Scream",
+          "rect": [
+            78,
+            768,
+            274,
+            274
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "Each SP1 hit consumes Madness for temporary Fervor; a hit without Madness gains it, then remaining SP1 hits gain Madness instead of Fervor. After SP3, Special consumption changes while retaining effects until her next Special ends; personal Buffs except Regeneration pause during her Specials.",
+              "form": "Buff",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Spiral",
+          "rect": [
+            403,
+            768,
+            274,
+            274
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "Changing between Light, Medium, Heavy, backward dodge and Block grants temporary, capped Fervor. It pauses during her Specials, opponent Power Gain Buffs and briefly at cap; cap-pause expiry removes Fervor unless another pause delays it. Extended consecutive gains without contact or Blocking an attack accelerate expiry per extra Fervor.",
+              "form": "Passive",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Thor (Jane Foster)",
+          "rect": [
+            728,
+            768,
+            274,
+            274
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "Activating SP1 grants a Fervor Passive for 20 seconds. Stacks up to twice.",
+              "form": "Passive",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Silver Sable",
+          "rect": [
+            403,
+            1058,
+            274,
+            274
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "As an attacker, passing over a Sable Mine temporarily grants Fervor, up to 3 stacks.",
+              "form": "Passive",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Werewolf By Night",
+          "rect": [
+            151,
+            1432,
+            274,
+            330
+          ],
+          "conditions": [
+            {
+              "group": 1,
+              "detail": "Through this non-stacking synergy, Legion of Monsters Champions gain indefinite Fervor at fight start.",
+              "form": "Passive",
+              "needs": [
+                [
+                  "Franken-Castle"
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Franken-Castle",
+          "rect": [
+            656,
+            1432,
+            274,
+            330
+          ],
+          "conditions": [
+            {
+              "group": 1,
+              "detail": "As a #Legion of Monsters Champion, start each fight with an indefinite Fervor Passive; this synergy does not stack.",
+              "form": "Passive",
+              "needs": [
+                [
+                  "Morbius",
+                  "Werewolf By Night"
+                ]
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "effect": "Grit",
+      "id": 785,
+      "slug": "abilities-grit",
+      "direction": "GAIN",
+      "iconUrl": "https://storage.googleapis.com/champion-images/mcoc/glossary-icons/grit.svg",
+      "entries": [
+        {
+          "name": "Dust",
+          "rect": [
+            78,
+            478,
+            274,
+            274
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "Gain Grit while Sandstorm is active.",
+              "form": "Passive",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Beta Ray Bill",
+          "rect": [
+            403,
+            478,
+            274,
+            274
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "Releasing a Heavy Attack grants Grit for 15 seconds.",
+              "form": "Buff",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Gwenom",
+          "rect": [
+            728,
+            478,
+            274,
+            274
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "Against non-Mystics, Heavy’s first hit after the latest Basic was the first Light grants temporary, non-stacking Grit, refreshed by another Symbiote Buff and paused during Specials; SP3 consumes all Symbiote Buffs and resets their first-gain Power Gain and Spider-Sense rewards.",
+              "form": "Buff",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Ghost Rider (Robbie Reyes)",
+          "rect": [
+            78,
+            768,
+            274,
+            274
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "The fourth hit of a combo grants Grit for 15 seconds and Nullifies one Energize Buff on the opponent.",
+              "form": "Passive",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Chee'Ilth",
+          "rect": [
+            403,
+            768,
+            274,
+            274
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "Activating SP1 grants temporary Grizzly's Grit, giving all attacks a chance to inflict Bleed while active.",
+              "form": "Passive",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Punisher",
+          "rect": [
+            728,
+            768,
+            274,
+            274
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "Gain temporary passive Grit when cornered, punishing a Special or Intercepting, except against Mutants; pause it while cornered and when the opponent or their Block is hit.",
+              "form": "Passive",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Valkyrie",
+          "rect": [
+            403,
+            1058,
+            274,
+            274
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "Valkyrie’s Signature grants an indefinite Grit Passive while enough Pierce effects are active. The threshold rounds up. Ability Accuracy doesn’t affect this Passive.",
+              "form": "Passive",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "She-Hulk (Deathless)",
+          "rect": [
+            129,
+            1432,
+            316,
+            330
+          ],
+          "conditions": [
+            {
+              "group": 1,
+              "detail": "With all five Deathless champions on the team, punish a Special or Heavy Attack to gain Grit for 10 seconds. Thanos must be 7★ and the others 6★ or 7★. This synergy doesn’t stack. Only the separate Vengeance Charge bonus is limited to the Necropolis.",
+              "form": "Buff",
+              "needs": [
+                [
+                  "Thanos (Deathless)"
+                ],
+                [
+                  "Guillotine (Deathless)"
+                ],
+                [
+                  "King Groot (Deathless)"
+                ],
+                [
+                  "Vision (Deathless)"
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Thing",
+          "rect": [
+            656,
+            1432,
+            274,
+            330
+          ],
+          "conditions": [
+            {
+              "group": 1,
+              "detail": "Gain temporary passive Grit when Rock Stacks are depleted; duplicate synergies do not stack.",
+              "form": "Passive",
+              "needs": [
+                [
+                  "The Maker"
+                ]
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "effect": "Undermine",
+      "id": 915,
+      "slug": "abilities-undermine",
+      "direction": "GAIN",
+      "iconUrl": "https://storage.googleapis.com/champion-images/mcoc/glossary-icons/undermine.svg",
+      "entries": [
+        {
+          "name": "Doctor Doom (Stellar-Forged)",
+          "rect": [
+            78,
+            478,
+            274,
+            274
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "His fourth Light Attack consumes an Empty Buff to gain Undermine. It pauses during the opponent's Special Attacks.",
+              "form": "Buff",
+              "needs": []
+            },
+            {
+              "group": 0,
+              "detail": "With the Aura of Infinity active, Doom gains a Passive version of Undermine if his personal Undermine Buff fails to activate or is removed.",
+              "form": "Passive",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Gorr",
+          "rect": [
+            403,
+            478,
+            274,
+            274
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "With Signature, gaining a Shadow Magic Buff grants temporary Undermine.",
+              "form": "Buff",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Gwenom",
+          "rect": [
+            728,
+            478,
+            274,
+            274
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "Against non-Mystics, Heavy’s first hit after the latest Basic was the first Medium grants temporary, non-stacking Undermine, refreshed by another Symbiote Buff and paused during Specials; SP3 consumes all Symbiote Buffs and resets their first-gain Power Gain and Spider-Sense rewards.",
+              "form": "Buff",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Phyla-Vell",
+          "rect": [
+            78,
+            768,
+            274,
+            274
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "Gain Undermine while at least 3 personal Precisions are active.",
+              "form": "Buff",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Scream",
+          "rect": [
+            403,
+            768,
+            274,
+            274
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "Attempting to gain a Hybrid while any Hybrid is capped grants temporary non-stacking Undermine; it pauses during her Specials and, as Attacker, during opponent Specials.",
+              "form": "Buff",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Super-Skrull",
+          "rect": [
+            728,
+            768,
+            274,
+            274
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "Enter Cosmic Energy Overload with enough Fury Buffs to gain a non-stacking Undermine Buff for 15 seconds. SP1 refreshes it.",
+              "form": "Buff",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Vox",
+          "rect": [
+            403,
+            1058,
+            274,
+            274
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "Activating SP1 grants Undermine for 3 seconds.",
+              "form": "Buff",
+              "needs": []
+            },
+            {
+              "group": 0,
+              "detail": "Non-Corrupted Undermine expiring from Vox or an #Inhuman opponent except through Nullify grants matching Corrupted Undermine; capped stacks last indefinitely with increased Ability Accuracy, and Nullification deals instant Direct Damage to Vox.",
+              "form": "Buff",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "King Groot (Deathless)",
+          "rect": [
+            403,
+            1432,
+            274,
+            330
+          ],
+          "conditions": [
+            {
+              "group": 1,
+              "detail": "With Thanos (Deathless), King Groot (Deathless) gains an Undermine Buff during Special Attacks; this synergy does not stack.",
+              "form": "Buff",
+              "needs": [
+                [
+                  "Thanos (Deathless)"
+                ]
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "effect": "Confidence",
+      "id": 726,
+      "slug": "abilities-confidence",
+      "direction": "GAIN",
+      "iconUrl": "https://storage.googleapis.com/champion-images/mcoc/glossary-icons/confidence.svg",
+      "entries": [
+        {
+          "name": "Gladiator",
+          "rect": [
+            375,
+            506,
+            331,
+            331
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "Heavy hits grant indefinite Confidence; Light or Medium hits on the opponent or Block also grant it while the opponent is personally Intimidated, and new Buffs cannot be gained at the Confidence Limit.",
+              "form": "Buff",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Spider-Slayer (J. Jonah Jameson)",
+          "rect": [
+            44,
+            966,
+            320,
+            376
+          ],
+          "conditions": [
+            {
+              "group": 1,
+              "detail": "Intercepting the opponent grants timed, non-stacking Confidence; duplicate synergies do not stack.",
+              "form": "Passive",
+              "needs": [
+                [
+                  "Doctor Strange",
+                  "The Leader",
+                  "The Serpent",
+                  "Wong"
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "name": "The Leader",
+          "rect": [
+            380,
+            966,
+            320,
+            376
+          ],
+          "conditions": [
+            {
+              "group": 1,
+              "detail": "Intercepting the opponent grants temporary, non-stacking Confidence; this synergy does not stack.",
+              "form": "Passive",
+              "needs": [
+                [
+                  "Spider-Slayer (J. Jonah Jameson)"
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "name": "The Serpent",
+          "rect": [
+            717,
+            966,
+            320,
+            376
+          ],
+          "conditions": [
+            {
+              "group": 1,
+              "detail": "Intercepting the opponent grants temporary non-stacking passive Confidence; duplicate synergies do not stack.",
+              "form": "Passive",
+              "needs": [
+                [
+                  "Spider-Slayer (J. Jonah Jameson)"
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Doctor Strange",
+          "rect": [
+            156,
+            1358,
+            320,
+            376
+          ],
+          "conditions": [
+            {
+              "group": 1,
+              "detail": "With Spider-Slayer (J. Jonah Jameson), this nonstacking synergy grants a temporary, nonstacking Confidence Passive when Doctor Strange intercepts the opponent.",
+              "form": "Passive",
+              "needs": [
+                [
+                  "Spider-Slayer (J. Jonah Jameson)"
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Wong",
+          "rect": [
+            604,
+            1358,
+            320,
+            376
+          ],
+          "conditions": [
+            {
+              "group": 1,
+              "detail": "Non-stacking synergy grants temporary, non-stacking Confidence on intercepting the opponent.",
+              "form": "Passive",
+              "needs": [
+                [
+                  "Spider-Slayer (J. Jonah Jameson)"
+                ]
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "effect": "Rejuvenate",
+      "id": 1993,
+      "slug": "abilities-rejuvenate",
+      "direction": "GAIN",
+      "iconUrl": "https://storage.googleapis.com/champion-images/mcoc/glossary-icons/rejuvenate.svg",
+      "entries": [
+        {
+          "name": "Lizard",
+          "rect": [
+            148,
+            499,
+            331,
+            331
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "SP1 activation grants a temporary non-stacking Rejuvenate Passive and increased Attack Rating while it is active.",
+              "form": "Passive",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Carina Tivan",
+          "rect": [
+            601,
+            499,
+            331,
+            331
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "SP3 grants stackable Rejuvenate Buffs for 12 seconds.",
+              "form": "Buff",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Morbius",
+          "rect": [
+            122,
+            951,
+            331,
+            387
+          ],
+          "conditions": [
+            {
+              "group": 1,
+              "detail": "As a #Midnight Sons member, Morbius gains temporary Rejuvenate Passive on Special activation with a per-fight activation limit; duplicate synergy effects do not stack.",
+              "form": "Passive",
+              "needs": [
+                [
+                  "Ghost Rider"
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Doctor Strange",
+          "rect": [
+            627,
+            951,
+            331,
+            387
+          ],
+          "conditions": [
+            {
+              "group": 1,
+              "detail": "With Ghost Rider, this nonstacking synergy grants Doctor Strange a temporary Rejuvenate Passive on his initial Special Attack activation each fight as a Midnight Sons champion.",
+              "form": "Passive",
+              "needs": [
+                [
+                  "Ghost Rider"
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Ghost Rider",
+          "rect": [
+            122,
+            1354,
+            331,
+            387
+          ],
+          "conditions": [
+            {
+              "group": 1,
+              "detail": "As a #Midnight Sons champion, activating a Special grants temporary Rejuvenate with a fight-limited activation; this synergy does not stack.",
+              "form": "Passive",
+              "needs": [
+                [
+                  "Blade",
+                  "Doctor Strange",
+                  "Morbius"
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Blade",
+          "rect": [
+            627,
+            1354,
+            331,
+            387
+          ],
+          "conditions": [
+            {
+              "group": 1,
+              "detail": "With this synergy, Midnight Sons gain temporary Rejuvenate at their initial Special Attack activation in a fight; duplicate synergies do not stack.",
+              "form": "Passive",
+              "needs": [
+                [
+                  "Ghost Rider"
+                ]
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "effect": "Uncanny",
+      "id": 914,
+      "slug": "abilities-uncanny",
+      "direction": "GAIN",
+      "iconUrl": "https://storage.googleapis.com/champion-images/mcoc/glossary-icons/uncanny.svg",
+      "entries": [
+        {
+          "name": "Beast",
+          "rect": [
+            148,
+            518,
+            331,
+            331
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "Every 2 Ruptures from Counting Claws or Beast’s Signature grant an indefinite Uncanny Passive. It stacks up to 5 times, or 7 on defense. An Empowered Special removes all personal Uncanny effects after it ends.",
+              "form": "Passive",
+              "needs": []
+            },
+            {
+              "group": 0,
+              "detail": "As a Defender, overstacking the Daunted from Special 1 grants personal Uncanny unless Beast is Heal Blocked.",
+              "form": "Passive",
+              "needs": []
+            },
+            {
+              "group": 0,
+              "detail": "If Special 2 does not strike the opponent, gain personal Uncanny.",
+              "form": "Passive",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Jean Grey",
+          "rect": [
+            601,
+            518,
+            331,
+            331
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "When a Debuff is Purified or Cleansed off the opponent outside Jean's Special, she gains Uncanny until her next Special ends, up to its stack limit.",
+              "form": "Passive",
+              "needs": []
+            },
+            {
+              "group": 0,
+              "detail": "With her signature ability, Jean retains Uncanny after SP1.",
+              "form": "Passive",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Shatterstar",
+          "rect": [
+            148,
+            865,
+            331,
+            331
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "On attack, gain Uncanny with 2 bars of Power while the opponent has 6 or more Daunted effects. This requires that Shatterstar hasn’t used SP3.",
+              "form": "Passive",
+              "needs": []
+            },
+            {
+              "group": 0,
+              "detail": "Activating SP2 grants a non-stacking Uncanny Passive for 20 seconds.",
+              "form": "Passive",
+              "needs": []
+            },
+            {
+              "group": 0,
+              "detail": "SP3 grants 2 indefinite Uncanny Passives. It can only be used once per fight.",
+              "form": "Passive",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Madelyne Pryor",
+          "rect": [
+            601,
+            865,
+            331,
+            331
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "With the signature, each Goblin Horde grants a fight-start Uncanny Passive lasting until Special activation.",
+              "form": "Passive",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Cyclops (Blue Team)",
+          "rect": [
+            122,
+            1335,
+            331,
+            387
+          ],
+          "conditions": [
+            {
+              "group": 1,
+              "detail": "Start the fight with Uncanny. Finishing a Special Attack or reaching 1 bar of Power removes it. This synergy doesn’t stack.",
+              "form": "Buff",
+              "needs": [
+                [
+                  "Jean Grey"
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Magik",
+          "rect": [
+            627,
+            1335,
+            331,
+            387
+          ],
+          "conditions": [
+            {
+              "group": 1,
+              "detail": "With Madelyne Pryor (non-stacking synergy), Magik starts the fight with personal Uncanny until she activates a Special.",
+              "form": "Passive",
+              "needs": [
+                [
+                  "Madelyne Pryor"
+                ]
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "effect": "Impact",
+      "id": 793,
+      "slug": "abilities-impact",
+      "direction": "GAIN",
+      "iconUrl": "https://storage.googleapis.com/champion-images/mcoc/glossary-icons/impact.svg",
+      "entries": [
+        {
+          "name": "Dani Moonstar",
+          "rect": [
+            44,
+            792,
+            320,
+            320
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "Each hit of SP2 grants Impact for 5 seconds, even through Block.",
+              "form": "Passive",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Scream",
+          "rect": [
+            380,
+            792,
+            320,
+            320
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "With at least 1 Madness and Impact selected, either champion’s second Medium or a successful Auto-Block grants Impact. At 2 stacks, another gain refreshes Madness and cycles the selection instead. SP3 grants up to 2 of each Hybrid Buff, including Impact.",
+              "form": "Buff",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Bullseye",
+          "rect": [
+            717,
+            792,
+            320,
+            320
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "Activating SP2 grants Bullseye temporary non-stacking Impact, paused until the Special Attack ends.",
+              "form": "Passive",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Punisher",
+          "rect": [
+            156,
+            1128,
+            320,
+            320
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "Start fights against Villains with temporary passive Impact, subject to a stack cap; Heavy Attacks refresh all personal Impact.",
+              "form": "Passive",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Yelena Belova",
+          "rect": [
+            604,
+            1128,
+            320,
+            320
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "SP1 grants temporary Impact increasing Block Penetration; while active, Observation grants Combo Meter per hit on target Block, and Elimination permits Reversal against Medium Attacks.",
+              "form": "Passive",
+              "needs": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "effect": "Intensify",
+      "id": 803,
+      "slug": "abilities-intensify",
+      "direction": "GAIN",
+      "iconUrl": "https://storage.googleapis.com/champion-images/mcoc/glossary-icons/intensify.svg",
+      "entries": [
+        {
+          "name": "Beta Ray Bill",
+          "rect": [
+            148,
+            518,
+            331,
+            331
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "Charging Heavy grants Intensify every 0.4 seconds, up to 5 stacks, increasing the potency of newly gained Buffs.",
+              "form": "Buff",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Galan",
+          "rect": [
+            601,
+            518,
+            331,
+            331
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "Activating SP2 grants temporary Intensify Buffs that increase the potency of newly gained Buffs.",
+              "form": "Buff",
+              "needs": []
+            },
+            {
+              "group": 0,
+              "detail": "At fight start, each Solar Intensity grants an indefinite Intensify Passive that increases future Buff potency.",
+              "form": "Passive",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Karolina Dean",
+          "rect": [
+            148,
+            865,
+            331,
+            331
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "SP3 grants a temporary, non-stacking Intensify Buff that accelerates Iridescence generation in the sun while active.",
+              "form": "Buff",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Vox",
+          "rect": [
+            601,
+            865,
+            331,
+            331
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "SP1 consumes all of Vox’s personal Degenerations on the final hit and grants one Corrupted Intensify per stack consumed. These Buffs last indefinitely, stack up to 30 and deal instant Direct Damage to Vox if Nullified.",
+              "form": "Buff",
+              "needs": []
+            },
+            {
+              "group": 0,
+              "detail": "SP2 consumes all of Vox’s personal Degenerations on the final hit and grants one Corrupted Intensify per stack consumed. These Buffs last indefinitely, stack up to 30 and deal instant Direct Damage to Vox if Nullified.",
+              "form": "Buff",
+              "needs": []
+            },
+            {
+              "group": 0,
+              "detail": "SP3 deals True Damage with Attack Rating increased per existing Corrupted Intensify, then converts all Corrupted Buffs into capped, indefinite Corrupted Intensifies with increased Ability Accuracy; Nullifying a Corrupted Buff deals instant Direct Damage to Vox.",
+              "form": "Buff",
+              "needs": []
+            },
+            {
+              "group": 0,
+              "detail": "Non-Corrupted Intensify expiring from Vox or an #Inhuman opponent except through Nullify grants matching Corrupted Intensify; stacks have their own cap, last indefinitely with increased Ability Accuracy, and Nullification deals instant Direct Damage to Vox.",
+              "form": "Buff",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Doctor Doom (Stellar-Forged)",
+          "rect": [
+            375,
+            1335,
+            331,
+            387
+          ],
+          "conditions": [
+            {
+              "group": 1,
+              "detail": "Stellar-Forged Doom and Maestro start fights with a 20% Intensify Buff for 20 seconds. Does not stack with duplicate synergies.",
+              "form": "Buff",
+              "needs": [
+                [
+                  "Kang",
+                  "Maestro",
+                  "Red Skull",
+                  "The Overseer"
+                ]
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "effect": "Reverb",
+      "id": 864,
+      "slug": "abilities-reverb",
+      "direction": "GAIN",
+      "iconUrl": "https://storage.googleapis.com/champion-images/mcoc/glossary-icons/reverb.svg",
+      "entries": [
+        {
+          "name": "Solvarch",
+          "rect": [
+            148,
+            518,
+            331,
+            331
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "In Release Mode, gains Passive Reverb whose capped potency scales with current Core Charge, while losing Charge periodically.",
+              "form": "Passive",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Gentle",
+          "rect": [
+            601,
+            518,
+            331,
+            331
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "Activating SP2 grants temporary non-stacking Reverb and refreshes personal Fear Passives.",
+              "form": "Passive",
+              "needs": []
+            },
+            {
+              "group": 0,
+              "detail": "Activating SP3 grants temporary non-stacking Reverb.",
+              "form": "Passive",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Northstar",
+          "rect": [
+            148,
+            865,
+            331,
+            331
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "SP2 hits consume Reverb Charges for temporary Reverb up to a cap, with Critical hits granting Reverb instead and Speed Burst independently able to grant extra Reverb; SP3 grants a permanent trigger-chance boost limited per fight.",
+              "form": "Passive",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Doctor Bong",
+          "rect": [
+            601,
+            865,
+            331,
+            331
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "Each Special bong grants indefinite Reverb Buffs in amounts scaling with Special level; hits gain Physical burst based on hit damage. Personal Reverb gains and Critical Hits restore Heavy Proficiency duration; its expiry removes all personal Reverbs.",
+              "form": "Buff",
+              "needs": []
+            },
+            {
+              "group": 0,
+              "detail": "At the Bong stack cap, SP3 Bong gains instead grant indefinite personal Reverb Buffs; their gain and Critical Hits restore Heavy Proficiency duration, and all personal Reverbs are removed when it ends.",
+              "form": "Buff",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Shocker",
+          "rect": [
+            375,
+            1335,
+            331,
+            387
+          ],
+          "conditions": [
+            {
+              "group": 1,
+              "detail": "At 50 or more Vibro-Shock Charges, if a Special would hit Shocker, he spends 25 Charges to Auto-Bong the rest of it. These Blocks grant Reverb for 30 seconds, up to 3 stacks. This synergy doesn’t stack.",
+              "form": "Buff",
+              "needs": [
+                [
+                  "Doctor Bong"
+                ]
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "effect": "True Sense",
+      "id": 911,
+      "slug": "abilities-true-sense",
+      "direction": "GAIN",
+      "iconUrl": "https://storage.googleapis.com/champion-images/mcoc/glossary-icons/true_sense.svg",
+      "entries": [
+        {
+          "name": "Galan",
+          "rect": [
+            43,
+            506,
+            246,
+            246
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "At 3 Solar Intensity, all of Galan’s Special Attacks gain True Sense, bypassing Miss and Auto-Block.",
+              "form": "Buff",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Hercules",
+          "rect": [
+            43,
+            782,
+            246,
+            246
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "Activate SP1 to gain True Sense for 16 seconds, bypassing Miss and Auto-Block.",
+              "form": "Buff",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Red Goblin",
+          "rect": [
+            43,
+            1058,
+            246,
+            246
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "Frenzy grants True Sense until it ends. Frenzy activates below 15% opponent Health, rising by 10 percentage points per Bloodlust to a maximum threshold of 65%. SP3 also activates Frenzy for 30 seconds.",
+              "form": "Buff",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Silver Surfer",
+          "rect": [
+            43,
+            1432,
+            246,
+            302
+          ],
+          "conditions": [
+            {
+              "group": 1,
+              "detail": "As Galan’s Herald, use SP1 while the Buffs matching the current dormant icon are active. This refreshes all active Buffs and grants True Sense for 15 seconds. It won’t trigger if all three rotating Buffs are active. This synergy doesn’t stack.",
+              "form": "Buff",
+              "needs": [
+                [
+                  "Galan"
+                ]
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "effect": "True Focus",
+      "id": 910,
+      "slug": "abilities-true-focus",
+      "direction": "GAIN",
+      "iconUrl": "https://storage.googleapis.com/champion-images/mcoc/glossary-icons/true_focus.svg",
+      "entries": [
+        {
+          "name": "Cyclops (Blue Team)",
+          "rect": [
+            43,
+            616,
+            304,
+            304
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "Start each fight against a non-Tech champion with True Focus for 10 seconds. Signature Tactician Charges extend its duration.",
+              "form": "Buff",
+              "needs": []
+            },
+            {
+              "group": 0,
+              "detail": "Gaining personal Precision refreshes an active True Focus Buff.",
+              "form": "Buff",
+              "needs": []
+            },
+            {
+              "group": 0,
+              "detail": "Activate any Special Attack to retrigger True Focus if it’s inactive. Personal effects refresh and pause during Cyclops’s Specials.",
+              "form": "Buff",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "The Serpent",
+          "rect": [
+            43,
+            968,
+            304,
+            304
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "Activating a Special grants indefinite True Focus. While it’s active, Dexterity can’t avoid his Specials. Getting struck removes the Buff. On defense, only hits from Special Attacks remove it.",
+              "form": "Buff",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Doombot (Skill)",
+          "rect": [
+            43,
+            1320,
+            304,
+            304
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "Basic Attacks have passive True Focus.",
+              "form": "Passive",
+              "needs": []
+            }
+          ]
+        }
+      ]
     }
   ]
 }

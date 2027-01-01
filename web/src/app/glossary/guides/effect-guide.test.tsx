@@ -256,6 +256,34 @@ it("highlights forms and groups repeated triggers without losing special attacks
   }
 });
 
+it("distinguishes teammate-only Gains from built-in triggers and alternate partners", () => {
+  const sense = guideForEffect("True Sense", "abilities")!;
+  expect(sense?.direction).toBe("GAIN");
+  expect(sense.entries.filter(e => e.conditions[0].needs.length).map(e => e.name)).toEqual(["Silver Surfer"]);
+  expect(sense.entries.find(e => e.name === "Silver Surfer")?.conditions).toEqual([
+    expect.objectContaining({ form: "Buff", needs: [["Galan"]], detail: expect.stringMatching(/Herald.*SP1/) }),
+  ]);
+  const pursuit = guideForEffect("Pursuit", "abilities")!;
+  expect(pursuit.entries.find(e => e.name === "Lizard")?.conditions[0].needs)
+    .toEqual([["Doctor Octopus", "Electro", "Kraven", "Mysterio", "Sandman"]]);
+  const grit = guideForEffect("Grit", "abilities")!;
+  expect(grit.entries.find(e => e.name === "She-Hulk (Deathless)")?.conditions[0].needs).toEqual([
+    ["Thanos (Deathless)"], ["Guillotine (Deathless)"], ["King Groot (Deathless)"], ["Vision (Deathless)"],
+  ]);
+});
+
+it("keeps all three True Focus triggers for Cyclops and the Skill Doombot passive", () => {
+  const focus = guideForEffect("True Focus", "abilities")!;
+  expect(focus?.direction).toBe("GAIN");
+  expect(focus.entries.every(e => e.conditions.every(c => !c.needs.length))).toBe(true);
+  const cyclops = focus.entries.find(e => e.name === "Cyclops (Blue Team)")!;
+  expect(cyclops.conditions.map(c => c.form)).toEqual(["Buff", "Buff", "Buff"]);
+  expect(cyclops.conditions.map(c => c.detail)).toEqual(expect.arrayContaining([
+    expect.stringMatching(/non-Tech/), expect.stringMatching(/Precision/), expect.stringMatching(/Special Attack/),
+  ]));
+  expect(focus.entries.find(e => e.name === "Doombot (Skill)")?.conditions[0].form).toBe("Passive");
+});
+
 it("links to Gains and filters Fury buffs separately from passives", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const el = document.createElement("div");

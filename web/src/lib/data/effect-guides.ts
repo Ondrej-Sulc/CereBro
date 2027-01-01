@@ -56,6 +56,23 @@ const covers: Record<string, string[]> = {
   "abilities-incinerate": ["Human Torch", "Sunspot"],
   "abilities-power-gain": ["Hyperion", "Doctor Strange"],
   "abilities-shock": ["Storm", "Shuri", "Doctor Doom"],
+  "abilities-pursuit": ["Bastion", "Dazzler"],
+  "abilities-heavy-proficiency": ["Sandman", "Wave"],
+  "abilities-pierce": ["Valkyrie", "Hulkling"],
+  "abilities-steadfast": ["The Leader", "Patriot"],
+  "abilities-untouchable": ["Spot", "Photon"],
+  "abilities-amplify": ["Agatha Harkness", "Superior Iron Man"],
+  "abilities-fervor": ["Medusa", "Morbius"],
+  "abilities-grit": ["Beta Ray Bill", "Chee'Ilth"],
+  "abilities-undermine": ["Gorr", "Super-Skrull"],
+  "abilities-confidence": ["Gladiator"],
+  "abilities-rejuvenate": ["Lizard", "Carina Tivan"],
+  "abilities-uncanny": ["Jean Grey", "Beast"],
+  "abilities-impact": ["Bullseye", "Yelena Belova"],
+  "abilities-intensify": ["Galan", "Vox"],
+  "abilities-reverb": ["Doctor Bong", "Gentle"],
+  "abilities-true-sense": ["Hercules", "Red Goblin"],
+  "abilities-true-focus": ["Cyclops (Blue Team)", "The Serpent"],
 };
 
 export function coverChampions(guide: Guide) {

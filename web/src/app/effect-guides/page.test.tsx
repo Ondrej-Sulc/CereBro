@@ -2,6 +2,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { abilityGuides, guides } from "@/lib/data/effect-guides";
 import GuidesPage from "./page";
 import GuidePage from "../glossary/guides/[slug]/page";
 
@@ -29,7 +30,7 @@ it("opens a visual library with distinct counter and ability posters, including 
   await visit();
   expect(document.querySelector("h1")?.textContent).toBe("Effect guides");
   expect(document.querySelector('a[href="/glossary"]')?.textContent).toBe("Effect glossary");
-  expect(new Set(links().map(a => a.pathname)).size).toBe(150);
+  expect(new Set(links().map(a => a.pathname)).size).toBe(guides.length + abilityGuides.length);
   const shock = guide("abilities-shock")!;
   expect(shock.textContent).toMatch(/Inflicts.*Shock.*50 champions/);
   expect(shock.querySelector('[data-variant="badge"]')).not.toBeNull();
@@ -48,6 +49,8 @@ it("gives the opening row distinct champions and keeps the preview art consisten
   expect(faces(guide("bleed")!)).toContain("Colossus");
   expect(faces(guide("abilities-regeneration")!)).toContain("Wolverine");
   expect(faces(guide("abilities-shock")!)).toContain("Storm");
+  expect(faces(guide("abilities-true-focus")!)).toEqual(["Cyclops (Blue Team)", "The Serpent"]);
+  expect(faces(guide("abilities-true-sense")!)).toContain("Hercules");
 });
 
 const searchbox = () => document.querySelector<HTMLInputElement>('input[type="search"]')!;
@@ -70,7 +73,7 @@ it("lists matching effects before champions and brings each matching champion to
   expect(links().slice(4).every(link => link.textContent?.includes("Shocker"))).toBe(true);
   expect(guide("concussion")?.textContent).toContain("Shocker");
   await search("Shuri");
-  expect(links()).toHaveLength(7);
+  expect(links()).toHaveLength(8);
   expect(links().every(link => link.querySelector("img[title]")?.getAttribute("title") === "Shuri")).toBe(true);
   expect(guide("abilities-shock")?.textContent).toContain("Shuri");
   await search("mbaku");
@@ -95,7 +98,7 @@ it("filters by guide type without losing the search and recovers from empty resu
   expect(links()).toEqual([guide("abilities-shock")]);
   expect(document.querySelector('[role="status"]')?.textContent).toBe("1 guide");
   await choose("Gains");
-  expect(links()).toEqual([guide("abilities-armor-up"), guide("abilities-indestructible")]);
+  expect(links()).toEqual([guide("abilities-armor-up"), guide("abilities-indestructible"), guide("abilities-untouchable")]);
   expect(document.querySelector('[aria-pressed="true"]')?.textContent).toContain("Gains");
   await search("nothing matches here");
   expect(links()).toHaveLength(0);
@@ -103,7 +106,19 @@ it("filters by guide type without losing the search and recovers from empty resu
   await choose("Clear filters");
   expect(document.activeElement).toBe(searchbox());
   expect(searchbox().value).toBe("");
-  expect(links()).toHaveLength(150);
+  expect(links()).toHaveLength(guides.length + abilityGuides.length);
+});
+
+it("includes the new Gains guides even when only a few champions gain the effect", async () => {
+  await visit({ type: "gains" });
+  const slugs = links().map(link => link.pathname.split("/").at(-1));
+  expect(slugs).toEqual(expect.arrayContaining([
+    "pursuit", "heavy-proficiency", "pierce", "steadfast", "untouchable", "amplify", "fervor",
+    "grit", "undermine", "confidence", "rejuvenate", "uncanny", "impact", "intensify", "reverb",
+    "true-sense", "true-focus",
+  ].map(effect => "abilities-" + effect)));
+  expect(guide("abilities-true-sense")?.textContent).toContain("4 champions");
+  expect(guide("abilities-true-focus")?.textContent).toContain("3 champions");
 });
 
 it("can browse by champion count or alphabetically within a guide type", async () => {
