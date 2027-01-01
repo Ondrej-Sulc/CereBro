@@ -12,6 +12,7 @@ import {
   Diamond,
   Gem,
   Heart,
+  Images,
   Info,
   LayoutGrid,
   Map,
@@ -58,6 +59,7 @@ const explore: Destination[] = [
   { label: "Quest Planner", href: "/planning/quests", icon: Map },
   { label: "Quest explorer", href: "/quests", icon: Map },
   { label: "Effect glossary", href: "/glossary", icon: BookOpen },
+  { label: "Effect guides", href: "/effect-guides", icon: Images },
 ];
 const allianceGroups: { id: string; label: string; items: Destination[] }[] = [
   {
@@ -110,6 +112,8 @@ function isCurrent(pathname: string, item: Destination) {
     );
   const matches = (path: string) =>
     pathname === path || pathname.startsWith(`${path}/`);
+  // Shared posters keep their original URLs under the glossary.
+  if (matches("/glossary/guides")) return item.href === "/effect-guides";
   return (
     matches(item.href) ||
     (item.section === "champions" && matches("/profile/roster")) ||

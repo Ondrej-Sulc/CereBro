@@ -363,6 +363,7 @@ it("shows partner names, separate choices and a link to the source from a portra
     const picker = el.querySelector("details")!;
     expect(new URL(picker.querySelector<HTMLImageElement>("summary img")!.src).pathname).toBe("/api/game-icons/glossary-icons/bleed.svg");
     expect(el.querySelector("#counter-list")).toBeNull();
+    expect(el.querySelector('a[aria-label="Back to effect guides"]')?.getAttribute("href")).toBe("/effect-guides");
     expect(el.textContent).not.toContain("Show list");
     expect(el.querySelector('a[href$="group=IMMUNITY"]')?.textContent).toBe("69 Immunity");
     expect(el.querySelector('a[href$="group=RESISTANCE"]')?.textContent).toBe("25 Resistance");

@@ -151,7 +151,9 @@
 .filters { display: grid; grid-template-columns: .7fr 1.2fr 1fr 1fr; gap: 3px; border-radius: 11px; background: #050c1b; padding: 3px; }
 .filters button { font-size: 14px; font-weight: 600; color: #b6c4d7; }
 .filters button[aria-pressed=true] { color: #f0e5ff; background: #3e3061; box-shadow: inset 0 0 0 1px #77629d; }
-.total { font-size: 13px; font-weight: 500; color: #b2c2d8; margin-left: 6px; }
+.total { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 13px; font-weight: 500; color: #b2c2d8; margin-left: 6px; }
+.total a { display: inline-flex; align-items: center; min-height: 44px; margin-block: -6px; color: var(--accent); font-weight: 600; }
+.total a:hover { color: white; }
 .clear { color: var(--accent); align-self: start; justify-self: start; padding: 0 8px; }
 .results { overflow-y: auto; overscroll-behavior: contain; scrollbar-color: #60577f transparent; scrollbar-width: thin; }
 .results a {
@@ -223,6 +225,6 @@
     column-gap: 12px;
   }
   .pickerHeader { grid-row: 1; grid-column: 1 / -1; }
-  .total { grid-row: 1; grid-column: 2; justify-self: end; align-self: center; margin-right: 50px; }
+  .total { grid-row: 1; grid-column: 1 / -1; justify-self: end; align-self: center; margin-right: 50px; }
   .results, .clear { grid-column: 1 / -1; }
 }

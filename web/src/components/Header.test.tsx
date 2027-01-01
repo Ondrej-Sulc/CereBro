@@ -181,6 +181,7 @@ it("keeps Champions first and Alliance second and leaves direct-only pages out o
     "/planning/quests",
     "/quests",
     "/glossary",
+    "/effect-guides",
     "/war-videos",
     "https://discord.gg/eRv7fkMHmU",
     "/support",
@@ -192,7 +193,7 @@ it("keeps Champions first and Alliance second and leaves direct-only pages out o
   expect(discord.getAttribute("rel")).toContain("noopener");
   expect(hrefs(dialog())).not.toContain("/admin");
   expect(hrefs(dialog().querySelector('[aria-label="Explore"]')!)).toEqual([
-    "/crystals", "/relics", "/planning/quests", "/quests", "/glossary",
+    "/crystals", "/relics", "/planning/quests", "/quests", "/glossary", "/effect-guides",
   ]);
 });
 
@@ -237,6 +238,7 @@ it("groups the same alliance destinations in the mobile panel", async () => {
     "/planning/quests",
     "/quests",
     "/glossary",
+    "/effect-guides",
     "/war-videos",
     "https://discord.gg/eRv7fkMHmU",
     "/support",
@@ -323,6 +325,8 @@ it.each([
   ["/crystals/exact-opening", "/crystals"],
   ["/glossary", "/glossary"],
   ["/glossary/706", "/glossary"],
+  ["/effect-guides", "/effect-guides"],
+  ["/glossary/guides/abilities-shock", "/effect-guides"],
   ["/quests", "/quests"],
   ["/quests/towers/class_skill", "/quests"],
   ["/planning/quests/shared/plan-id", "/planning/quests"],
@@ -354,6 +358,9 @@ it.each([
   ["/glossary", "/glossary", "Effect glossary", true],
   ["/glossary/706", "/glossary", "Effect glossary", true],
   ["/glossary-other", "/glossary", "Effect glossary", false],
+  ["/effect-guides", "/effect-guides", "Effect guides", true],
+  ["/glossary/guides/bleed", "/effect-guides", "Effect guides", true],
+  ["/effect-guides-other", "/effect-guides", "Effect guides", false],
   ["/quests", "/quests", "Quest explorer", true],
   ["/quests/towers/class_skill", "/quests", "Quest explorer", true],
   ["/quests-other", "/quests", "Quest explorer", false],
@@ -367,7 +374,7 @@ it.each([
     expect(button("Explore").hasAttribute("data-active")).toBe(current);
     expect(button("More").hasAttribute("data-active")).toBe(false);
     await open("Explore");
-    expect(hrefs(document.querySelector('[role="menu"]')!)).toEqual(["/crystals", "/relics", "/planning/quests", "/quests", "/glossary"]);
+    expect(hrefs(document.querySelector('[role="menu"]')!)).toEqual(["/crystals", "/relics", "/planning/quests", "/quests", "/glossary", "/effect-guides"]);
     const link = document.querySelector<HTMLAnchorElement>(`[role="menu"] a[href="${href}"]`)!;
     expect(link?.textContent).toBe(label);
     expect(link.getAttribute("aria-current")).toBe(current ? "page" : null);
@@ -377,7 +384,7 @@ it.each([
     expect(push).not.toHaveBeenCalled(); // ordinary public links never redirect to a personal view
     await open("Menu");
     const panel = dialog();
-    expect(hrefs(panel.querySelector('[aria-label="Explore"]')!)).toEqual(["/crystals", "/relics", "/planning/quests", "/quests", "/glossary"]);
+    expect(hrefs(panel.querySelector('[aria-label="Explore"]')!)).toEqual(["/crystals", "/relics", "/planning/quests", "/quests", "/glossary", "/effect-guides"]);
     await act(async () => panel.querySelector<HTMLAnchorElement>(`a[href="${href}"]`)!.click());
     expect(dialog()).toBeNull();
     expect(signInAction).not.toHaveBeenCalled();

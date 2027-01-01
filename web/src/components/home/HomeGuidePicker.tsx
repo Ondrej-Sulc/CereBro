@@ -4,11 +4,13 @@ import { useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import * as Dialog from "@radix-ui/react-dialog";
 import { ChevronRight, Search, ShieldCheck, Sparkles, Swords, X } from "lucide-react";
+import { guideSearch } from "@/lib/effect-guide-ui";
 import styles from "./home-effects.module.css";
 
 const icons = { Counter: ShieldCheck, Inflict: Swords, Gain: Sparkles };
 export type GuideLink = { effect: string; slug: string; action: keyof typeof icons; count: number };
 const filters = ["All", "Counter", "Inflict", "Gain"] as const;
+const libraryModes = { All: "all", Counter: "counters", Inflict: "inflicts", Gain: "gains" } as const;
 
 function GuideList({ guides }: { guides: GuideLink[] }) {
   const search = useRef<HTMLInputElement>(null);
@@ -26,7 +28,7 @@ function GuideList({ guides }: { guides: GuideLink[] }) {
       <label className={styles.search}>
         <Search size={19} aria-hidden="true" />
         <input ref={search} type="search" aria-label="Find a guide by effect" placeholder="Find a guide by effect"
-          value={query} onChange={event => setQuery(event.target.value)} />
+          value={query} maxLength={100} onChange={event => setQuery(event.target.value)} />
       </label>
       <div role="group" aria-label="Guide type" className={styles.filters}>
         {filters.map(type => (
@@ -35,9 +37,14 @@ function GuideList({ guides }: { guides: GuideLink[] }) {
           </button>
         ))}
       </div>
-      <Dialog.Description aria-live="polite" className={styles.total}>
-        {matches.length ? `${matches.length} ${matches.length === 1 ? "guide" : "guides"}` : "No matching guides"}
-      </Dialog.Description>
+      <div className={styles.total}>
+        <Dialog.Description aria-live="polite">
+          {matches.length ? `${matches.length} ${matches.length === 1 ? "guide" : "guides"}` : "No matching guides"}
+        </Dialog.Description>
+        <Link prefetch={false} href={"/effect-guides" + guideSearch({ query: query.trim(), mode: libraryModes[filter] })}>
+          Open library <ChevronRight size={16} aria-hidden />
+        </Link>
+      </div>
       {matches.length === 0 ? (
         <button type="button" className={styles.clear} onClick={() => {
           setQuery("");

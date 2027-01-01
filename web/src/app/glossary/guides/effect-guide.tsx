@@ -8,6 +8,7 @@ import Link from "next/link";
 import { ArrowLeft, ArrowUpRight, ChevronDown, ChevronLeft, ChevronRight, Download, Search, ShieldCheck, Sparkles, Swords, UsersRound, X, ZoomIn, ZoomOut } from "lucide-react";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import type { Guide, guideProps } from "@/lib/data/effect-guides";
+import { effectAccent } from "@/lib/effect-guide-ui";
 import { forms, formSymbol, instantBolt, instantBurst, type Form } from "@/lib/effect-form-symbols";
 import styles from "./guides.module.css";
 
@@ -34,14 +35,6 @@ function FormLabel({ form, guide }: { form: Form; guide: Guide }) {
   </span>;
 }
 const href = (slug: string) => "/glossary/guides/" + slug;
-
-function effectAccent(effect: string) {
-  if (/Bleed|Rupture|Armor|Crush/.test(effect)) return "#ff786e";
-  if (/Poison|Regeneration|Wither|Heal Block|Energize|Indestructible/.test(effect)) return "#75df95";
-  if (/Incinerate|Flame|Stun|Fury|Power Burn|Precision|Cruelty|Aptitude/.test(effect)) return "#ffb453";
-  if (/Nullify|Stagger|Buff|Fate Seal|Neutralize|Degen|Power Gain|Prowess/.test(effect)) return "#c297ff";
-  return "#70cfff";
-}
 
 const modeIcons = { Counters: ShieldCheck, Inflicts: Swords, Gains: Sparkles };
 
@@ -271,7 +264,7 @@ function ChampionDetails({ entry, guide, titles, portraits, inline, entries, onC
   </div>;
 }
 
-export function EffectGuide({ guide, index, portraits, titles, date, modes }: Props) {
+export function EffectGuide({ guide, index, portraits, titles, date, modes, librarySearch }: Props & { librarySearch?: string }) {
   const ability = Boolean(guide.direction);
   const action = guide.direction === "GAIN" ? "gain" : "inflict";
   const layout = useSyncExternalStore(subscribeLayout, guideLayout, () => "compact");
@@ -297,7 +290,8 @@ export function EffectGuide({ guide, index, portraits, titles, date, modes }: Pr
   return <div className={styles.page} style={tint}>
     <div className={styles.navigator}>
       <div className={styles.top}>
-        <Link href="/glossary" aria-label="Back to effect glossary" title="Effect glossary"><ArrowLeft size={20}/></Link>
+        <Link href={librarySearch ? `/effect-guides${librarySearch}#guide-${guide.slug}` : "/effect-guides"}
+          prefetch={false} aria-label="Back to effect guides" title="Back to effect guides"><ArrowLeft size={20}/></Link>
         <h1>Effect guides</h1>
         <a href={image} download={"CereBro-" + guide.slug + ".webp"}><Download size={16}/> Save image</a>
       </div>

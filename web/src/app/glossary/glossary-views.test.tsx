@@ -63,7 +63,8 @@ describe('glossary rendered behavior', () => {
     const detail = <GlossaryDetailView data={{ ...sourceCardDetail(), effect: recorded }}/>;
     for (const page of [catalog, detail]) {
       const doc = documentFor(renderToStaticMarkup(page));
-      expect(doc.querySelector('a[href="/glossary/guides/bleed"]')?.textContent).toBe(page === catalog ? 'Effect guides' : 'Counter guide');
+      const destination = page === catalog ? '/effect-guides' : '/glossary/guides/bleed';
+      expect(doc.querySelector(`a[href="${destination}"]`)?.textContent).toBe(page === catalog ? 'Effect guides' : 'Counter guide');
       expect(doc.querySelector('[data-variant=badge] > img')?.getAttribute('src')).toBe('/api/game-icons/glossary-icons/bleed.svg');
       const override = documentFor(renderToStaticMarkup(
         <EffectIconProvider overrides={{ Bleed: { symbol: 'attack', modifier: 'up' } }}>{page}</EffectIconProvider>

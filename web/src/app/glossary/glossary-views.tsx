@@ -38,7 +38,7 @@ export function GlossaryCatalogView({ data }: { data: GlossaryCatalog }) {
         <div className={styles.tools}>
           <div className={styles.guideHeading}>
             <h1>Effect glossary</h1>
-            <Link prefetch={false} href="/glossary/guides/bleed" className={styles.guideLink}><Images size={16} aria-hidden />Effect guides</Link>
+            <Link prefetch={false} href="/effect-guides" className={styles.guideLink}><Images size={16} aria-hidden />Effect guides</Link>
           </div>
           <GlossarySearchForm options={data.searchOptions} initialQuery={filters.q} categoryId={filters.category}
             returnTo={`${currentPage}#effects-results`}

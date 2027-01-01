@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { abilityGuides, guides, guideProps } from "@/lib/data/effect-guides";
+import { guideSearch, readGuideFilters, type GuideParams } from "@/lib/effect-guide-ui";
 import { EffectGuide } from "../effect-guide";
 
-type Props = { params: Promise<{ slug: string }> };
+type Props = { params: Promise<{ slug: string }>; searchParams: Promise<GuideParams> };
 
 async function findGuide({ params }: Props) {
   const { slug } = await params;
@@ -27,5 +28,6 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
 
 export default async function GuidePage(props: Props) {
   const guide = await findGuide(props);
-  return <EffectGuide key={guide.slug} {...guideProps(guide)} />;
+  const search = guideSearch(readGuideFilters(await props.searchParams));
+  return <EffectGuide key={guide.slug} {...guideProps(guide)} librarySearch={search} />;
 }

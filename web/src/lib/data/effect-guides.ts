@@ -42,6 +42,48 @@ export function guideForEffect(name: string, mode: "counters" | "abilities" = "c
   return (mode === "abilities" ? abilityGuides : guides).find(g => g.effect === name);
 }
 
+const covers: Record<string, string[]> = {
+  "abilities-fury": ["Hulk", "Venom"],
+  "abilities-stun": ["Thor", "Hercules"],
+  "abilities-regeneration": ["Wolverine", "Deadpool", "Rogue"],
+  "abilities-unblockable": ["Juggernaut", "Korg"],
+  bleed: ["Colossus", "Ultron", "Thing"],
+  "abilities-unstoppable": ["Rhino", "Thing"],
+  poison: ["Abomination", "Vision"],
+  "abilities-armor-break": ["Medusa", "Iron Man"],
+  "abilities-bleed": ["Nick Fury", "Archangel"],
+  "abilities-precision": ["Shang-Chi", "Rogue"],
+  "abilities-incinerate": ["Human Torch", "Sunspot"],
+  "abilities-power-gain": ["Hyperion", "Doctor Strange"],
+  "abilities-shock": ["Storm", "Shuri", "Doctor Doom"],
+};
+
+export function coverChampions(guide: Guide) {
+  return (covers[guide.slug] ?? []).filter(name => guide.entries.some(entry => entry.name === name));
+}
+
+export type GuideType = "counters" | "inflicts" | "gains";
+function guideType(direction: Guide["direction"]): GuideType {
+  return direction === "GAIN" ? "gains" : direction === "INFLICT" ? "inflicts" : "counters";
+}
+
+// Keep the full conditions and portrait coordinates on the server.
+export function guideLibrary() {
+  const portraits: Record<string, string> = { ...catalog.portraits, ...abilities.portraits };
+  const shown = new Set<string>();
+  const sorted = [...guides, ...abilityGuides].sort((a, b) =>
+    b.entries.length - a.entries.length || a.effect.localeCompare(b.effect, "en"));
+  const cards = sorted.map(guide => {
+    const { effect, slug, iconUrl, direction, entries } = guide;
+    const names = entries.map(entry => entry.name);
+    // Lead with the chosen cover, then favor faces that haven't appeared yet.
+    const champions = [...new Set([...coverChampions(guide), ...names.filter(n => !shown.has(n)), ...names])];
+    champions.slice(0, 2).forEach(name => shown.add(name));
+    return { effect, slug, iconUrl, type: guideType(direction), champions };
+  });
+  return { cards, portraits };
+}
+
 export function guideProps(guide: Guide) {
   const { titles, date, portraits }: { titles: string[]; date: string; portraits: Record<string, string> } =
     guide.direction ? abilities : catalog;
