@@ -130,150 +130,84 @@ export async function syncRolesForGuild(guild: Guild, allianceId?: string, isMan
   let createdCount = 0;
   let removedCount = 0;
 
-  // Fetch all players currently linked to this alliance in the DB
   const dbAllianceMembers = await prisma.player.findMany({
     where: { allianceId: alliance.id },
-    include: { botUser: true }
+    select: {
+      id: true, discordId: true, battlegroup: true, isOfficer: true, isPlanner: true,
+      botUser: { select: { discordId: true, activeProfileId: true, isBotAdmin: true } },
+    },
   });
 
-  // Create a map for quick lookup and tracking processed members
-  // Key: Discord ID, Value: Player record
-  const dbMembersMap = new Map(dbAllianceMembers.map(p => [p.discordId, p]));
+  // One Discord account can have multiple profiles in the same alliance.
+  const byAccount = new Map<string, typeof dbAllianceMembers>();
+  for (const player of dbAllianceMembers) {
+    const profiles = byAccount.get(player.discordId);
+    if (profiles) profiles.push(player);
+    else byAccount.set(player.discordId, [player]);
+  }
 
-  const anyBgRoleConfigured = !!(alliance.battlegroup1Role || alliance.battlegroup2Role || alliance.battlegroup3Role);
-  const isOfficerRoleConfigured = !!alliance.officerRole;
-  const isPlannerRoleConfigured = !!alliance.plannerRole;
+  const syncBg = !!(alliance.battlegroup1Role || alliance.battlegroup2Role || alliance.battlegroup3Role);
+  function mappedRoles(member?: GuildMember) {
+    const has = (role: string | null) => !!role && !!member?.roles.cache.has(role);
+    const battlegroup = has(alliance.battlegroup1Role) ? 1
+      : has(alliance.battlegroup2Role) ? 2
+      : has(alliance.battlegroup3Role) ? 3 : null;
+    const isOfficer = has(alliance.officerRole);
+    const isPlanner = has(alliance.plannerRole);
+    return { battlegroup, isOfficer, isPlanner, matched: !!battlegroup || isOfficer || isPlanner };
+  }
 
-  for (const member of members.values()) {
-    // A failed update must never turn a present member into a leaver.
-    const existingAllianceMember = dbMembersMap.get(member.id);
-    dbMembersMap.delete(member.id);
-    try {
-      // 1. Determine "Target State" based on Discord roles
-      let battlegroup: number | null = null;
-      let isOfficer = false;
-      let isPlanner = false;
-      let hasRelevantRole = false;
-
-      if (alliance.battlegroup1Role && member.roles.cache.has(alliance.battlegroup1Role)) {
-        battlegroup = 1;
-        hasRelevantRole = true;
-      } else if (alliance.battlegroup2Role && member.roles.cache.has(alliance.battlegroup2Role)) {
-        battlegroup = 2;
-        hasRelevantRole = true;
-      } else if (alliance.battlegroup3Role && member.roles.cache.has(alliance.battlegroup3Role)) {
-        battlegroup = 3;
-        hasRelevantRole = true;
-      }
-
-      if (alliance.officerRole && member.roles.cache.has(alliance.officerRole)) {
-        isOfficer = true;
-        hasRelevantRole = true;
-      }
-
-      if (alliance.plannerRole && member.roles.cache.has(alliance.plannerRole)) {
-        isPlanner = true;
-        hasRelevantRole = true;
-      }
-
-      if (hasRelevantRole) {
-        if (existingAllianceMember) {
-          // UPDATE existing alliance member
-          const shouldUpdateBg = anyBgRoleConfigured && existingAllianceMember.battlegroup !== battlegroup;
-          const shouldUpdateOfficer = isOfficerRoleConfigured && existingAllianceMember.isOfficer !== isOfficer;
-          const shouldUpdatePlanner = isPlannerRoleConfigured && existingAllianceMember.isPlanner !== isPlanner;
-          const shouldClearPlanner = !isPlannerRoleConfigured && existingAllianceMember.isPlanner;
-
-          if (shouldUpdateBg || shouldUpdateOfficer || shouldUpdatePlanner || shouldClearPlanner) {
-            const updateData: Prisma.PlayerUncheckedUpdateInput = {};
-            if (shouldUpdateBg) updateData.battlegroup = battlegroup;
-            if (shouldUpdateOfficer) updateData.isOfficer = isOfficer;
-            if (shouldUpdatePlanner) updateData.isPlanner = isPlanner;
-            if (shouldClearPlanner) updateData.isPlanner = false;
-
-            await prisma.player.update({
-              where: { id: existingAllianceMember.id },
-              data: updateData,
-            });
-            updatedCount++;
-          }
-        } else {
-          const result = await syncIncomingMember(member, alliance.id, isManual, {
-            ...(anyBgRoleConfigured && { battlegroup }),
-            ...(isOfficerRoleConfigured && { isOfficer }),
-            isPlanner,
-          });
-          if (result === 'created') createdCount++;
-          if (result === 'updated') updatedCount++;
-        }
-      } else {
-        // No relevant roles
-        if (existingAllianceMember) {
-          // Retaining membership does not preserve permissions from a lost Discord role.
-          if (!alliance.removeMissingMembers || existingAllianceMember.botUser?.isBotAdmin) {
-            const revokeOfficer = isOfficerRoleConfigured && existingAllianceMember.isOfficer;
-            const revokePlanner = isPlannerRoleConfigured && existingAllianceMember.isPlanner;
-            if (revokeOfficer || revokePlanner) {
-              await prisma.player.update({
-                where: { id: existingAllianceMember.id, allianceId: alliance.id },
-                data: {
-                  ...(revokeOfficer && { isOfficer: false }),
-                  ...(revokePlanner && { isPlanner: false }),
-                },
-              });
-              updatedCount++;
-            }
-            continue;
-          }
-          // They are in the DB as part of this alliance, but don't have relevant roles in Discord.
-          // Since this alliance has roles configured, we treat Discord as the source of truth.
-          // Protection for GLOBAL alliance
-          if (alliance.id === 'GLOBAL') {
-            continue;
-          }
+  // Reconcile each stored profile once. A failed update cannot turn a present member into a leaver.
+  for (const [discordId, profiles] of byAccount) {
+    const roles = mappedRoles(members.get(discordId));
+    for (const player of profiles) {
+      try {
+        if (!roles.matched && alliance.removeMissingMembers && !player.botUser?.isBotAdmin && alliance.id !== 'GLOBAL') {
           await prisma.$transaction(async (tx) => {
-            await changePlayerAlliance(tx, existingAllianceMember.id, alliance.id, null);
+            await changePlayerAlliance(tx, player.id, alliance.id, null);
           });
           removedCount++;
+          continue;
         }
-        // If they don't have roles and aren't in the DB for this alliance, we do nothing.
-      }
 
-    } catch (error) {
-      loggerService.error(
-        { error, memberId: member.id, memberTag: member.user.tag },
-        'Failed to sync roles for individual member'
-      );
-      // Continue processing other members
+        // Grant roles only to an unambiguous profile. A lost Discord role, including
+        // leaving the guild, revokes mapped access on every retained profile.
+        const selected = profiles.length === 1 ||
+          (player.botUser?.discordId === discordId && player.botUser.activeProfileId === player.id);
+        const data: Prisma.PlayerUncheckedUpdateInput = {};
+        if (alliance.officerRole && player.isOfficer !== roles.isOfficer && (selected || !roles.isOfficer)) {
+          data.isOfficer = roles.isOfficer;
+        }
+        if (alliance.plannerRole && player.isPlanner !== roles.isPlanner && (selected || !roles.isPlanner)) {
+          data.isPlanner = roles.isPlanner;
+        }
+        if (selected && roles.matched && syncBg && player.battlegroup !== roles.battlegroup) {
+          data.battlegroup = roles.battlegroup;
+        }
+        if (Object.keys(data).length) {
+          await prisma.player.update({ where: { id: player.id, allianceId: alliance.id }, data });
+          updatedCount++;
+        }
+      } catch (error) {
+        loggerService.error({ error, discordId, playerId: player.id }, 'Failed to sync alliance profile roles');
+      }
     }
   }
 
-  // 3. Handle "Leavers"
-  // Any players remaining in dbMembersMap were not found in the guild member list.
-  // They have left the server, so we remove them from the alliance.
-  if (alliance.removeMissingMembers) {
-    for (const [discordId, player] of dbMembersMap) {
-      try {
-        // Do not remove Bot Admins
-        if (player.botUser?.isBotAdmin) {
-          continue;
-        }
-
-        // Protection for GLOBAL alliance
-        if (alliance.id === 'GLOBAL') {
-          continue;
-        }
-
-        await prisma.$transaction(async (tx) => {
-          await changePlayerAlliance(tx, player.id, alliance.id, null);
-        });
-        removedCount++;
-      } catch (error) {
-        loggerService.error(
-          { error, discordId },
-          'Failed to remove leaver from alliance'
-        );
-      }
+  for (const member of members.values()) {
+    if (byAccount.has(member.id)) continue;
+    const roles = mappedRoles(member);
+    if (!roles.matched) continue;
+    try {
+      const result = await syncIncomingMember(member, alliance.id, isManual, {
+        ...(syncBg && { battlegroup: roles.battlegroup }),
+        ...(alliance.officerRole && { isOfficer: roles.isOfficer }),
+        isPlanner: roles.isPlanner,
+      });
+      if (result === 'created') createdCount++;
+      if (result === 'updated') updatedCount++;
+    } catch (error) {
+      loggerService.error({ error, memberId: member.id }, 'Failed to sync incoming alliance member');
     }
   }
 

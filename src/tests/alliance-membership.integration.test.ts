@@ -74,6 +74,38 @@ describe("Discord alliance membership changes", () => {
     expect(db.read().placements.find((row) => row.id === "assigned")).toMatchObject({ playerId: null, defenderId: null, starLevel: null });
   });
 
+  it("assigns and then revokes mapped permissions without removing the retained player or their defenses", async () => {
+    boundaries.alliance.findMany.mockResolvedValue([{ ...alliance, removeMissingMembers: false, plannerRole: "planner" }]);
+    const player = db.read().members[1];
+    player.isPlanner = false;
+    const placements = structuredClone(db.read().placements);
+
+    await syncRolesForGuild(guildWithDepartingMember(["officer-role", "planner", "bg-role"]));
+    expect(player).toMatchObject({ isOfficer: true, isPlanner: true });
+    await syncRolesForGuild(guildWithDepartingMember(["officer-role", "bg-role"]));
+    expect(player).toMatchObject({ isOfficer: true, isPlanner: false });
+    await syncRolesForGuild(guildWithDepartingMember([]));
+    expect(player).toMatchObject({ allianceId: alliance.id, isOfficer: false, isPlanner: false });
+    expect(await syncRolesForGuild(guildWithDepartingMember([]))).toEqual({ updated: 0, removed: 0, created: 0 });
+    expect(db.read().placements).toEqual(placements);
+  });
+
+  it.each(["lost-roles", "left-server", "kept-bg"])("revokes mapped privileges across retained profiles after %s", async (reason) => {
+    boundaries.alliance.findMany.mockResolvedValue([{ ...alliance, removeMissingMembers: false, plannerRole: "planner" }]);
+    const { members, placements } = db.read();
+    const before = structuredClone(placements);
+    members[1].isOfficer = true;
+    members.push({ ...members[1], id: "alt", ingameName: "Alt" });
+    members.push({ ...members[1], id: "other", ingameName: "Other", allianceId: "alliance-2" });
+    const guild = guildWithDepartingMember(reason === "left-server" ? null : reason === "kept-bg" ? ["bg-role"] : []);
+    expect(await syncRolesForGuild(guild)).toEqual({ updated: 2, removed: 0, created: 0 });
+    for (const profile of members.slice(1, 3)) {
+      expect(profile).toMatchObject({ isOfficer: false, isPlanner: false, allianceId: alliance.id });
+    }
+    expect(members[3]).toMatchObject({ isOfficer: true, isPlanner: true, allianceId: "alliance-2" });
+    expect(db.read().placements).toEqual(before);
+  });
+
   it("clears only the former alliance's slots on an explicit manual transfer", async () => {
     db.read().members[1].allianceId = "alliance-2";
     const result = await syncRolesForGuild(guildWithDepartingMember(["bg-role"]), "alliance-1", true);

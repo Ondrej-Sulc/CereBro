@@ -201,7 +201,29 @@ describe('syncRolesForGuild', () => {
     });
   });
 
-  it('keeps current behavior when inbound Discord role sync is enabled', async () => {
+  it.each(['player-1', null, 'outside'])('only grants roles to a selected profile when the account has two in this alliance (%s)', async (activeProfileId) => {
+    const profile = { ...existingOfficer, isOfficer: false, botUser: { discordId: 'discord-1', activeProfileId, isBotAdmin: false } };
+    vi.mocked(prisma.player.findMany).mockResolvedValue([profile, { ...profile, id: 'player-2' }] as never);
+    const result = await syncRolesForGuild(makeGuild([makeMember(['officer-role', 'bg-1-role'])]) as never);
+    expect(result.updated).toBe(activeProfileId === 'player-1' ? 1 : 0);
+    if (activeProfileId === 'player-1') {
+      expect(prisma.player.update).toHaveBeenCalledExactlyOnceWith({
+        where: { id: 'player-1', allianceId: 'alliance-1' }, data: { isOfficer: true },
+      });
+    } else {
+      expect(prisma.player.update).not.toHaveBeenCalled();
+    }
+  });
+
+  it('keeps a website-managed planner when only the officer and battlegroup roles are mapped', async () => {
+    vi.mocked(prisma.player.findMany).mockResolvedValue([{ ...existingOfficer, isPlanner: true }] as never);
+    await syncRolesForGuild(makeGuild([makeMember(['bg-1-role'])]) as never);
+    expect(prisma.player.update).toHaveBeenCalledExactlyOnceWith({
+      where: { id: 'player-1', allianceId: 'alliance-1' }, data: { isOfficer: false },
+    });
+  });
+
+  it('scopes a role update to the original alliance when another role remains', async () => {
     vi.mocked(prisma.alliance.findMany).mockResolvedValue([baseAlliance] as never);
     vi.mocked(prisma.player.findMany).mockResolvedValue([existingOfficer] as never);
     const guild = makeGuild([makeMember(['bg-1-role'])]);
@@ -210,7 +232,7 @@ describe('syncRolesForGuild', () => {
 
     expect(result).toEqual({ updated: 1, created: 0, removed: 0 });
     expect(prisma.player.update).toHaveBeenCalledWith({
-      where: { id: 'player-1' },
+      where: { id: 'player-1', allianceId: 'alliance-1' },
       data: { isOfficer: false },
     });
   });

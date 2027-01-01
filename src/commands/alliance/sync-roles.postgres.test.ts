@@ -48,3 +48,46 @@ it.skipIf(!process.env.SUPPORT_TEST_DATABASE_URL).each(['deleted pointer', 'conc
     }
   },
 );
+
+it.skipIf(!process.env.SUPPORT_TEST_DATABASE_URL)('grants to the selected profile and revokes across the account when it leaves Discord', async () => {
+  const id = randomUUID();
+  const member = { id, roles: { cache: new Set(['officer', 'planner']) } };
+  const unrelated = { id: randomUUID(), roles: { cache: new Set<string>() } };
+  const guild = {
+    id, memberCount: 1,
+    members: { list: vi.fn().mockResolvedValue(new Map([[id, member]])) },
+  };
+  const sync = () => syncRolesForGuild(guild as unknown as Guild, id);
+  try {
+    await prisma.alliance.create({ data: {
+      id, guildId: id, name: 'Test alliance', officerRole: 'officer', plannerRole: 'planner',
+      syncRolesFromDiscord: true, removeMissingMembers: false,
+    } });
+    const owner = await prisma.botUser.create({ data: { discordId: id } });
+    const profile = { discordId: id, botUserId: owner.id, allianceId: id };
+    const first = await prisma.player.create({ data: { ...profile, ingameName: 'First' } });
+    const second = await prisma.player.create({ data: { ...profile, ingameName: 'Second' } });
+    const select = (activeProfileId: string) => prisma.botUser.update({ where: { id: owner.id }, data: { activeProfileId } });
+    const profiles = () => prisma.player.findMany({
+      where: { discordId: id }, orderBy: { ingameName: 'asc' }, select: { isOfficer: true, isPlanner: true, allianceId: true },
+    });
+    const granted = { allianceId: id, isOfficer: true, isPlanner: true };
+    const revoked = { allianceId: id, isOfficer: false, isPlanner: false };
+
+    await select(first.id);
+    expect(await sync()).toEqual({ updated: 1, removed: 0, created: 0 });
+    expect(await profiles()).toEqual([granted, revoked]);
+    await select(second.id);
+    await sync();
+    expect(await profiles()).toEqual([granted, granted]);
+
+    guild.members.list.mockResolvedValue(new Map([[unrelated.id, unrelated]]));
+    expect(await sync()).toEqual({ updated: 2, removed: 0, created: 0 });
+    expect(await profiles()).toEqual([revoked, revoked]);
+    expect(await sync()).toEqual({ updated: 0, removed: 0, created: 0 });
+  } finally {
+    await prisma.player.deleteMany({ where: { discordId: id } });
+    await prisma.botUser.deleteMany({ where: { discordId: id } });
+    await prisma.alliance.deleteMany({ where: { id } });
+  }
+});
