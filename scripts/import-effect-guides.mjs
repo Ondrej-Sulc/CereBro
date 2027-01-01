@@ -32,7 +32,9 @@ function condition({ group, detail, amount, kind, needs }, instant) {
     // Keep an explicit form authoritative. "Instantly grants Power" or an
     // unrelated Instant Power Burn do not classify a Bleed or Shock.
     const form = amount || (instant?.test(detail) ? "Instant" : "");
-    return { group, detail, form, needs };
+    // A named mechanic can explain an unmarked portrait without creating
+    // a Buff or Passive badge or making it match a form filter.
+    return { group, detail, form, ...(!form && kind ? { kind } : {}), needs };
   }
   return { group, detail, amount, kind, needs };
 }

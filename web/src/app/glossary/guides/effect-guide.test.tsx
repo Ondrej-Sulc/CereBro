@@ -284,6 +284,63 @@ it("keeps all three True Focus triggers for Cyclops and the Skill Doombot passiv
   expect(focus.entries.find(e => e.name === "Doombot (Skill)")?.conditions[0].form).toBe("Passive");
 });
 
+it.each([
+  { effect: "Self-Repair", kit: 8, team: 3, unmarked: ["Guillotine 2099"] },
+  { effect: "Cleanse", kit: 9, team: 1, unmarked: ["War Machine"] },
+  { effect: "Vigilance", kit: 8, team: 2, unmarked: ["Hit-Monkey", "Gwenpool"] },
+])("includes every $effect source without guessing a form", ({ effect, kit, team, unmarked }) => {
+  const guide = guideForEffect(effect, "abilities");
+  expect(guide?.direction).toBe("GAIN");
+  const entries = guide!.entries;
+  expect(entries.filter(e => !e.conditions[0].needs.length)).toHaveLength(kit);
+  expect(entries.filter(e => e.conditions[0].needs.length)).toHaveLength(team);
+  expect(entries.filter(e => e.conditions.some(c => !c.form)).map(e => e.name)).toEqual(unmarked);
+  for (const { conditions } of entries) {
+    for (const { detail } of conditions) {
+      expect(detail).not.toMatch(/legacy|imported base text|unresolved|check the in-game/i);
+    }
+  }
+});
+
+it("preserves the alternate partners and distinct triggers on the new Gains guides", () => {
+  const conditions = (effect: string, name: string) => guideForEffect(effect, "abilities")!
+    .entries.find(e => e.name === name)!.conditions;
+  expect(conditions("Self-Repair", "Viv Vision")[0].needs).toEqual([["Vision", "Vision (Age Of Ultron)"]]);
+  expect(conditions("Self-Repair", "Guillotine 2099")[0]).toMatchObject({ kind: "Digi-Souls", form: "" });
+  expect(conditions("Cleanse", "Jabari Panther")[0].detail).toMatch(/Stun.*8 seconds/);
+  expect(conditions("Cleanse", "Baron Zemo")).toHaveLength(2);
+  expect(conditions("Vigilance", "Gladiator")).toHaveLength(2);
+  expect(conditions("Vigilance", "Vox")).toHaveLength(2);
+  expect(conditions("Vigilance", "Hit-Monkey")[0]).toMatchObject({ kind: "Special Attack 1", form: "" });
+  expect(conditions("Vigilance", "Gwenpool")[0]).toMatchObject({
+    kind: "Fourth Wall Crawler", form: "", needs: [["Spider-Ham"]], detail: expect.stringMatching(/Bleeding/),
+  });
+});
+
+it("highlights Cleanse passives without treating War Machine’s charges as a passive", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  viewport(1920);
+  const el = document.createElement("div");
+  const root = createRoot(el);
+  try {
+    const guide = guideForEffect("Cleanse", "abilities")!;
+    await act(async () => root.render(<EffectGuide {...guideProps(guide)}/>));
+    const passive = el.querySelector<HTMLButtonElement>('[aria-label="Highlight champions by effect form"] button')!;
+    expect(passive.textContent).toBe("Passive");
+    const warMachine = el.querySelector<HTMLButtonElement>('figure button[aria-label^="War Machine ·"]')!;
+    await act(async () => warMachine.click());
+    expect(el.querySelector("aside h3")?.textContent).toMatch(/^Support Boost/);
+    expect(el.querySelector("aside h3 small")?.textContent).toBe("Form unspecified");
+    expect(el.querySelector("aside")?.textContent).toMatch(/2 Cleanse Charges/i);
+    await act(async () => passive.click());
+    expect(warMachine.dataset.dim).toBe("true");
+    expect(el.querySelector('[aria-live="polite"]')?.textContent).toContain("9 of 10 highlighted");
+    expect(el.querySelector("aside h3")?.textContent).toContain("Passive");
+  } finally {
+    await act(async () => root.unmount());
+  }
+});
+
 it("links to Gains and filters Fury buffs separately from passives", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const el = document.createElement("div");

@@ -51594,6 +51594,608 @@
           ]
         }
       ]
+    },
+    {
+      "effect": "Self-Repair",
+      "id": 2403,
+      "slug": "abilities-self-repair",
+      "direction": "GAIN",
+      "iconUrl": "https://storage.googleapis.com/champion-images/mcoc/glossary-icons/self_repair.svg",
+      "entries": [
+        {
+          "name": "Arnim Zola",
+          "rect": [
+            48,
+            619,
+            230,
+            230
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "SP3 restores 100% of missing Health over 20 seconds. Each previous SP3 in the quest triples the duration, up to 3 times. Stun stops the repair.",
+              "form": "Passive",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Bastion",
+          "rect": [
+            299,
+            619,
+            230,
+            230
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "Bleed, Poison or Crush triggers a 10-second repair. Each stack heals 8% of missing Health or 3% of Max Health, whichever is greater. Up to 2 stacks.",
+              "form": "Buff",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Guillotine 2099",
+          "rect": [
+            551,
+            619,
+            230,
+            230
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "Once per fight, dropping below 15% Health with at least 1 Digi-Soul starts a 4-second repair. Each Digi-Soul adds healing. Starting below 15% triggers it immediately. Stun ends it early.",
+              "form": "",
+              "kind": "Digi-Souls",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Hulkbuster",
+          "rect": [
+            802,
+            619,
+            230,
+            230
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "With his Signature, dropping below 15% Health can trigger a 12-second repair once per fight. Stun ends it early.",
+              "form": "Buff",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Nebula",
+          "rect": [
+            48,
+            865,
+            230,
+            230
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "When one hit deals more than 110% of the opponent’s Attack Rating, spend 1 charge to recover that damage over 5 seconds. Stun stops the repair. Start with 3 charges and regain 1 after 10 seconds at zero.",
+              "form": "Buff",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Nimrod",
+          "rect": [
+            299,
+            865,
+            230,
+            230
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "SP3 in TITAN or ERADICATE restores 12.5% of missing Health over 15 seconds. The repair cannot stack and ends if Nimrod is Stunned.",
+              "form": "Passive",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Omega Sentinel",
+          "rect": [
+            551,
+            865,
+            230,
+            230
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "Bleed or Poison triggers a repair that restores 20% of missing Health over 10 seconds. It cannot stack and ends if Omega Sentinel is Stunned.",
+              "form": "Buff",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Ultron",
+          "rect": [
+            802,
+            865,
+            230,
+            230
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "Dropping below 50% or 25% Health triggers a 10-second repair, once per threshold each fight. Stun stops the repair.",
+              "form": "Buff",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Sentinel",
+          "rect": [
+            89,
+            1335,
+            230,
+            286
+          ],
+          "conditions": [
+            {
+              "group": 1,
+              "detail": "After a defeat, Sentinel carries a Self-Repair Cross-Fight into his next fight. It restores 25% of missing Health over 10 seconds. Stun ends it early.",
+              "form": "Passive",
+              "needs": [
+                [
+                  "Nimrod"
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Spider-Slayer (J. Jonah Jameson)",
+          "rect": [
+            425,
+            1335,
+            230,
+            286
+          ],
+          "conditions": [
+            {
+              "group": 1,
+              "detail": "Complete a Headline to recover 4% of missing Health over 5 seconds.",
+              "form": "Buff",
+              "needs": [
+                [
+                  "Scorpion",
+                  "Venom"
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Viv Vision",
+          "rect": [
+            762,
+            1335,
+            230,
+            286
+          ],
+          "conditions": [
+            {
+              "group": 1,
+              "detail": "Sit out a fight to start Viv’s next fight with Self-Repair. It restores 10% of Max Health over 20 seconds and ends if Viv is Stunned.",
+              "form": "Buff",
+              "needs": [
+                [
+                  "Vision",
+                  "Vision (Age Of Ultron)"
+                ]
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "effect": "Cleanse",
+      "id": 717,
+      "slug": "abilities-cleanse",
+      "direction": "GAIN",
+      "iconUrl": "https://storage.googleapis.com/champion-images/mcoc/glossary-icons/cleanse.svg",
+      "entries": [
+        {
+          "name": "War Machine",
+          "rect": [
+            111,
+            537,
+            230,
+            230
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "Spend Persistent Charges on the Support Armory Boost before the fight. War Machine or another Tech attacker gains 2 Cleanse Charges. Each charge immediately Purifies one incoming Debuff.",
+              "form": "",
+              "kind": "Support Boost",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Baron Zemo",
+          "rect": [
+            425,
+            537,
+            230,
+            230
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "Start each fight with 5 indefinite Cleanses. They cannot Purify Stun.",
+              "form": "Passive",
+              "needs": []
+            },
+            {
+              "group": 0,
+              "detail": "Regain 5 Cleanses when both the last Cleanse and Zemo’s own Resistance Up have ended. He cannot gain Cleanses while that Resistance Up is active.",
+              "form": "Passive",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Black Cat",
+          "rect": [
+            739,
+            537,
+            230,
+            230
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "Use SP1 without the Calling Card. If it Purifies no Debuffs, gain a Cleanse for 13 seconds that Purifies the next Debuff.",
+              "form": "Passive",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Black Panther (Civil War)",
+          "rect": [
+            111,
+            783,
+            230,
+            230
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "Activating SP1 grants 4 Cleanses for 24 seconds. Each removes one incoming Debuff, except Stun.",
+              "form": "Passive",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Chee'Ilth",
+          "rect": [
+            425,
+            783,
+            230,
+            230
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "Start with 2 indefinite Cleanses and gain 2 more each time the Spirit Charge timer expires, up to 10. The timer starts at 20 seconds on attack and 10 on defense.",
+              "form": "Passive",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Jabari Panther",
+          "rect": [
+            739,
+            783,
+            230,
+            230
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "Each attack grants a non-stacking Cleanse for 2 seconds. On defense, cleansing a Stun puts this ability on cooldown for 8 seconds.",
+              "form": "Passive",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "M’Baku",
+          "rect": [
+            111,
+            1029,
+            230,
+            230
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "SP3 Purifies all Debuffs. Each one removed grants an indefinite Cleanse and adds 5 to the Combo Meter. M’Baku can hold up to 5 Cleanses.",
+              "form": "Passive",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Mantis",
+          "rect": [
+            425,
+            1029,
+            230,
+            230
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "SP1 tries to Purify 2 Debuffs. Each unused attempt grants a Cleanse for 16 seconds that removes the next incoming Debuff.",
+              "form": "Passive",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Shang-Chi",
+          "rect": [
+            739,
+            1029,
+            230,
+            230
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "Use Cleansing Strike (Medium, Light, Medium) to Purify up to 3 Debuffs and gain 1 Cleanse per Readied Wushu Strike. Unused Cleanses expire when Cleansing Strike is Readied again.",
+              "form": "Passive",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Winter Soldier",
+          "rect": [
+            425,
+            1417,
+            230,
+            286
+          ],
+          "conditions": [
+            {
+              "group": 1,
+              "detail": "Start each fight with 5 indefinite Cleanses. Each removes one incoming Debuff.",
+              "form": "Passive",
+              "needs": [
+                [
+                  "Spider-Woman (Jessica Drew)"
+                ]
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "effect": "Vigilance",
+      "id": 921,
+      "slug": "abilities-vigilance",
+      "direction": "GAIN",
+      "iconUrl": "https://storage.googleapis.com/champion-images/mcoc/glossary-icons/vigilance.svg",
+      "entries": [
+        {
+          "name": "Professor X",
+          "rect": [
+            48,
+            619,
+            230,
+            230
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "Maintain at least 25 Channeling Charges to gain Vigilance. This does not work against Tech opponents or those with #Psychic Shielding.",
+              "form": "Passive",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Cosmic Ghost Rider",
+          "rect": [
+            299,
+            619,
+            230,
+            230
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "End a 5-hit combo with a Medium attack while the Judgment of Vigilance is inactive. Gain Vigilance for 10 seconds, extended by active Judgments.",
+              "form": "Buff",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Gladiator",
+          "rect": [
+            551,
+            619,
+            230,
+            230
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "With his Signature, Gladiator starts each fight with Vigilance. Its duration scales with Signature level.",
+              "form": "Buff",
+              "needs": []
+            },
+            {
+              "group": 0,
+              "detail": "Activating SP2 grants Vigilance for 20 seconds. The timer stays paused until the attack ends.",
+              "form": "Buff",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Silver Surfer",
+          "rect": [
+            802,
+            619,
+            230,
+            230
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "Launch SP1 with at least 3 unique Buffs active to gain Vigilance for 12 seconds.",
+              "form": "Buff",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Super-Skrull",
+          "rect": [
+            48,
+            865,
+            230,
+            230
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "Enter Cosmic Energy Overload with at least 3 Armor Up Buffs to gain Vigilance for 15 seconds. SP1 refreshes it.",
+              "form": "Buff",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Vox",
+          "rect": [
+            299,
+            865,
+            230,
+            230
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "Activating SP2 grants Vigilance for 5 seconds.",
+              "form": "Buff",
+              "needs": []
+            },
+            {
+              "group": 0,
+              "detail": "When a non-Corrupted Vigilance Buff ends on Vox or an #Inhuman opponent, Vox gains a matching Corrupted Vigilance Buff unless Nullify removed the original.",
+              "form": "Buff",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Hit-Monkey",
+          "rect": [
+            551,
+            865,
+            230,
+            230
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "SP1 cannot Miss while Assassin’s Cunning is active. If SP1 prevents a Miss or breaks through a Block, it refreshes Assassin’s Cunning and Primal Rage and grants Vigilance and Unblockable until either state expires.",
+              "form": "",
+              "kind": "Special Attack 1",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Patriot",
+          "rect": [
+            802,
+            865,
+            230,
+            230
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "When either champion performs a Well-Timed Block, Patriot gains Vigilance for 3 seconds.",
+              "form": "Passive",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Captain America (Sam Wilson)",
+          "rect": [
+            173,
+            1335,
+            230,
+            286
+          ],
+          "conditions": [
+            {
+              "group": 1,
+              "detail": "Perform a Well-Timed Block to gain Vigilance for 3 seconds.",
+              "form": "Passive",
+              "needs": [
+                [
+                  "Patriot"
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Gwenpool",
+          "rect": [
+            678,
+            1335,
+            230,
+            286
+          ],
+          "conditions": [
+            {
+              "group": 1,
+              "detail": "While the opponent is Bleeding, Gwenpool gains Vigilance and her attacks cannot Miss.",
+              "form": "",
+              "kind": "Fourth Wall Crawler",
+              "needs": [
+                [
+                  "Spider-Ham"
+                ]
+              ]
+            }
+          ]
+        }
+      ]
     }
   ]
 }

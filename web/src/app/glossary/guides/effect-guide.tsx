@@ -241,10 +241,11 @@ function ChampionDetails({ entry, guide, titles, portraits, inline, entries, onC
         {sections.map(({ source, details }, i) => {
           const { group, needs, amount, kind, form } = source;
           const symbol = forms.find(f => f === form);
-          const label = guide.direction ? form || "Form unspecified" : titles[group];
+          const label = guide.direction ? form || kind || "Form unspecified" : titles[group];
           return <section key={i}>
             <h3>
               {symbol ? <FormLabel guide={guide} form={symbol}/> : label}
+              {guide.direction && !form && kind && <small>Form unspecified</small>}
               {amount === "See kit" && <small>{amount}</small>}
               {guide.direction && details.size > 1 && <small>{details.size} triggers</small>}
             </h3>

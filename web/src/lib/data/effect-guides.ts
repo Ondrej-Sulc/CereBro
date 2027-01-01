@@ -73,6 +73,9 @@ const covers: Record<string, string[]> = {
   "abilities-reverb": ["Doctor Bong", "Gentle"],
   "abilities-true-sense": ["Hercules", "Red Goblin"],
   "abilities-true-focus": ["Cyclops (Blue Team)", "The Serpent"],
+  "abilities-self-repair": ["Ultron", "Nimrod"],
+  "abilities-cleanse": ["Black Cat", "Shang-Chi"],
+  "abilities-vigilance": ["Cosmic Ghost Rider", "Silver Surfer"],
 };
 
 export function coverChampions(guide: Guide) {
