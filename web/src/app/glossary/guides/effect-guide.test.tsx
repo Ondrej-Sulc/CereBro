@@ -48,6 +48,10 @@ it("keeps the active guide and poster together when resizing between the picker,
     expect(menu()?.querySelector("[aria-current]")?.getAttribute("href")).toBe("/glossary/guides/bleed");
     expect(galan.getAttribute("aria-haspopup")).toBe("dialog");
     await act(async () => resize(1920));
+    await act(async () => el.querySelector<HTMLButtonElement>('figure button[aria-label^="Omega Red ·"]')!.click());
+    const reduction = el.querySelector("#guide-champion [data-effect-facts]");
+    expect(reduction?.querySelector("dd")?.textContent).toBe("90%");
+    expect(reduction?.querySelector("dt")?.textContent).toBe("damage reduction");
     await act(async () => galan.click());
     expect(document.querySelector('[role="dialog"]')).toBeNull();
     expect(el.querySelectorAll('figure [aria-current]')).toHaveLength(1);
@@ -297,7 +301,7 @@ it.each([
   { effect: "Vitality", kit: 1, team: 3, unmarked: [] },
   { effect: "Cunning", kit: 2, team: 1, unmarked: [] },
   { effect: "Reinforce", kit: 3, team: 0, unmarked: [] },
-  { effect: "Death Immunity", kit: 1, team: 1, unmarked: [] },
+  { effect: "Death Immunity", kit: 2, team: 1, unmarked: [] },
   { effect: "Undying", kit: 2, team: 0, unmarked: [] },
 ])("includes every $effect source without guessing a form", ({ effect, kit, team, unmarked }) => {
   const guide = guideForEffect(effect, "abilities");
@@ -313,13 +317,53 @@ it.each([
   }
 });
 
+it("only lists playable champions and keeps self-protection out of counter results", () => {
+  for (const guide of [...guides, ...abilityGuides]) {
+    expect(guide.entries.length).toBeGreaterThan(0);
+    const participants = guide.entries.flatMap(e => [e.name, ...e.conditions.flatMap(c => c.needs.flat())]);
+    expect(participants).not.toContain("Nameless Grandmaster");
+  }
+  for (const name of ["Death Immunity", "Power Manipulation", "Power Rate Reduction", "Root"]) {
+    expect(guideForEffect(name)).toBeUndefined();
+  }
+  expect(guideForEffect("Root", "abilities")?.direction).toBe("INFLICT");
+});
+
+it("keeps kit access independent of optional partners and avoids converting a cooldown into a trigger", () => {
+  const conditions = (effect: string, name: string) => guideForEffect(effect, "abilities")!
+    .entries.find(e => e.name === name)!.conditions;
+  expect(conditions("Fury", "Medusa")[0]).toMatchObject({
+    needs: [], form: "Buff", detail: expect.stringMatching(/every 3 seconds/),
+  });
+  expect(conditions("Indestructible", "Killmonger")[0]).toMatchObject({
+    needs: [], detail: expect.stringMatching(/SP2.*3 Indestructible Charges/),
+  });
+  expect(conditions("Unstoppable", "Wong").map(c => c.detail).join(" ")).not.toMatch(/cooldown ends/);
+  expect(conditions("Stun", "Iron Patriot").map(c => c.detail).join(" ")).not.toMatch(/SP3/);
+  expect(conditions("Bleed", "Jabari Panther")).toHaveLength(2);
+  expect(conditions("Bleed", "Warlock")[0].form).toBe("");
+});
+
+it("keeps alternative paths separate from teammates needed together", () => {
+  const teams = (effect: string, name: string) => guideForEffect(effect, "abilities")!
+    .entries.find(e => e.name === name)!.conditions.map(c => c.needs);
+  expect(teams("Fury", "Daredevil (Classic)")).toEqual([[["Black Tarantula"]], [["Bullseye"], ["Elektra"]]]);
+  expect(teams("Heal Block", "Thing")).toEqual([[["Invisible Woman"], ["Mister Fantastic"], ["Human Torch", "Super-Skrull"]]]);
+  for (const effect of ["Energy Vulnerability", "Exhaustion", "Fatigue"]) {
+    expect(teams(effect, "Spot")).toEqual([[["Spider-Punk"], ["Jessica Jones"]]]);
+  }
+});
+
 it("keeps the survival effects distinct and includes their activation limits", () => {
   const death = guideForEffect("Death Immunity", "abilities")!;
-  expect(death.entries.map(e => e.name)).toEqual(["The Serpent", "Moondragon"]);
+  expect(death.entries.map(e => e.name)).toEqual(["The Serpent", "Black Widow (Claire Voyant)", "Moondragon"]);
   expect(death.entries[0].conditions[0]).toMatchObject({
     form: "Buff", needs: [], detail: expect.stringMatching(/Once per fight.*Dread.*5–8 seconds/),
   });
   expect(death.entries[1].conditions[0]).toMatchObject({
+    form: "Buff", needs: [], detail: expect.stringMatching(/SP3.*Death Touch/),
+  });
+  expect(death.entries[2].conditions[0]).toMatchObject({
     form: "Passive", needs: [["Phyla-Vell"]], detail: expect.stringMatching(/6 seconds/),
   });
   const undying = guideForEffect("Undying", "abilities")!;

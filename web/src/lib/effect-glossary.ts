@@ -1,5 +1,6 @@
 import { createChampionEffectProjector, type ChampionEffect, type ChampionEffectSource, type EffectEvidenceRecord } from '@cerebro/core/domain/champion-effects';
 import { isChampionKitSourceAvailableAtRarity } from '@cerebro/core/domain/champion-kit';
+import { overviewSourceHash } from '@cerebro/core/domain/champion-overview-summary';
 import { getObtainableStarLevels } from './champion-obtainable';
 import { getChampionImageUrlOrPlaceholder } from './championHelper';
 import { glossaryEffectId, normalizeGlossaryReturnTo } from './glossary-navigation';
@@ -37,7 +38,26 @@ export type GlossaryChampionInput = {
   id: number; name: string; slug: string | null; class: string; images: unknown;
   obtainable: string[]; isPlayable: boolean; abilities: ChampionEffectSource[];
 };
-export type GlossaryChampion = Omit<GlossaryChampionInput, 'abilities' | 'isPlayable'> & { stars: number[]; applications: ChampionEffect[] };
+type GlossaryApplication = ChampionEffect & { signatureRecordId?: number };
+export type GlossaryChampion = Omit<GlossaryChampionInput, 'abilities' | 'isPlayable'> & { stars: number[]; applications: GlossaryApplication[] };
+
+// Two legacy Death Immunity links describe surviving a knockout. Validate the original
+// owner, link, effect, metadata, partners and text before adjusting the public grouping.
+function glossaryApplication(champion: GlossaryChampionInput, effect: ChampionEffect): GlossaryApplication {
+  if (effect.type !== 'IMMUNITY' || effect.ability.id !== 740 || effect.championId !== champion.id) return effect;
+  const link = champion.abilities.find(row => row.id === effect.id);
+  if (!link) return effect;
+  const hash = overviewSourceHash({ ...link, name: link.ability.name, synergyChampionIds: effect.synergyChampions.map(p => p.championId) });
+  if (hash === 'ebc7fe3142798e41b8d0f3e0ce1896aa3b90af96d55536fbb83d16c498084dc6') {
+    // Claire consumes Death Touch to gain a Death Immunity Buff.
+    return { ...effect, type: 'ABILITY', effectDirection: 'GAIN', effectForm: 'BUFF', signatureRecordId: 80103 };
+  }
+  if (hash === '657ad93e842b4bdd06f458c51da861ab5f01360f5a15627af6ef103d9b2be21f') {
+    // Kindred survives during Root without gaining a named Death Immunity effect.
+    return { ...effect, type: 'ABILITY', effectDirection: 'UNKNOWN', effectForm: 'UNKNOWN', signatureRecordId: 83913 };
+  }
+  return effect;
+}
 
 /** Browse and detail share the same source, evidence and owner-rarity checks. */
 function* publicGlossaryEffects(champions: GlossaryChampionInput[], evidence: EffectEvidenceRecord[]) {
@@ -45,8 +65,9 @@ function* publicGlossaryEffects(champions: GlossaryChampionInput[], evidence: Ef
   for (const champion of champions) {
     const stars = getObtainableStarLevels(champion);
     if (!champion.isPlayable || !stars.length) continue;
-    const effects = project(champion.abilities).filter(effect =>
-      stars.some(star => isChampionKitSourceAvailableAtRarity(effect.source, star)));
+    const effects = project(champion.abilities)
+      .filter(effect => stars.some(star => isChampionKitSourceAvailableAtRarity(effect.source, star)))
+      .map(effect => glossaryApplication(champion, effect));
     yield { champion, stars, effects };
   }
 }

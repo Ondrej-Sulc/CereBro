@@ -67,8 +67,13 @@ export async function loadGlossaryChampion(identity: string, championIdentity: s
   const rarity = filters.stars ? '&rarity=' + filters.stars : '';
   const applications = kit.map(application => {
     const original = links.find(link => link.id === application.id)!;
-    const target = findChampionKitAbilityTarget(application.ability.name, application.source ?? '', view)
-      ?? findChampionKitAbilityTarget(original.ability.name, application.source ?? '', view);
+    // A reviewed signature can describe protection without naming the glossary effect.
+    const signature = application.signatureRecordId && view.signaturePanel.records.find(record =>
+      record.id === application.signatureRecordId && record.prepared.status === 'ready');
+    const target = signature
+      ? { recordId: String(signature.id), chapter: 'signature', title: view.signaturePanel.title }
+      : findChampionKitAbilityTarget(application.ability.name, application.source ?? '', view)
+        ?? findChampionKitAbilityTarget(original.ability.name, application.source ?? '', view);
     const query = new URLSearchParams({ tab: 'abilities' });
     if (filters.stars) query.set('rarity', filters.stars);
     if (target) { query.set('ability', target.recordId); query.set('chapter', target.chapter); }

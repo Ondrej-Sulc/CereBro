@@ -93,7 +93,6 @@
     "Night Thrasher": "https://storage.googleapis.com/champion-images/256/night_thrasher_primary.png",
     "Ronin": "https://storage.googleapis.com/champion-images/256/ronin_primary.png",
     "Yelena Belova": "https://storage.googleapis.com/champion-images/256/yelena_belova_primary.png",
-    "Nameless Grandmaster": "https://storage.googleapis.com/champion-images/256/nameless_grandmaster_primary.png",
     "Anti-Venom": "https://storage.googleapis.com/champion-images/256/anti-venom_primary.png",
     "Green Goblin": "https://storage.googleapis.com/champion-images/256/green_goblin_primary.png",
     "She-Hulk (Deathless)": "https://storage.googleapis.com/champion-images/256/she-hulk_deathless_primary.png",
@@ -1241,10 +1240,10 @@
         {
           "name": "Shuri",
           "rect": [
-            474,
-            355,
-            133,
-            133
+            467,
+            392,
+            146,
+            146
           ],
           "conditions": [
             {
@@ -1259,10 +1258,10 @@
         {
           "name": "Darkhawk",
           "rect": [
-            60,
-            590,
-            133,
-            133
+            43,
+            677,
+            128,
+            128
           ],
           "conditions": [
             {
@@ -1291,10 +1290,10 @@
         {
           "name": "Iron Man (Infinity War)",
           "rect": [
-            225,
-            590,
-            133,
-            133
+            188,
+            677,
+            128,
+            128
           ],
           "conditions": [
             {
@@ -1309,10 +1308,10 @@
         {
           "name": "Mysterio",
           "rect": [
-            391,
-            590,
-            133,
-            133
+            332,
+            677,
+            128,
+            128
           ],
           "conditions": [
             {
@@ -1327,10 +1326,10 @@
         {
           "name": "Nebula",
           "rect": [
-            556,
-            590,
-            133,
-            133
+            476,
+            677,
+            128,
+            128
           ],
           "conditions": [
             {
@@ -1345,10 +1344,10 @@
         {
           "name": "Peni Parker",
           "rect": [
-            722,
-            590,
-            133,
-            133
+            620,
+            677,
+            128,
+            128
           ],
           "conditions": [
             {
@@ -1363,10 +1362,10 @@
         {
           "name": "Ruby Thursday",
           "rect": [
-            887,
-            590,
-            133,
-            133
+            765,
+            677,
+            128,
+            128
           ],
           "conditions": [
             {
@@ -1381,10 +1380,10 @@
         {
           "name": "Star-Lord (Kitty Pryde)",
           "rect": [
-            60,
-            739,
-            133,
-            133
+            909,
+            677,
+            128,
+            128
           ],
           "conditions": [
             {
@@ -1399,10 +1398,10 @@
         {
           "name": "Apocalypse",
           "rect": [
-            225,
-            739,
-            133,
-            133
+            43,
+            821,
+            128,
+            128
           ],
           "conditions": [
             {
@@ -1417,10 +1416,10 @@
         {
           "name": "Archangel",
           "rect": [
-            391,
-            739,
-            133,
-            133
+            188,
+            821,
+            128,
+            128
           ],
           "conditions": [
             {
@@ -1435,10 +1434,10 @@
         {
           "name": "Beast",
           "rect": [
-            556,
-            739,
-            133,
-            133
+            332,
+            821,
+            128,
+            128
           ],
           "conditions": [
             {
@@ -1453,10 +1452,10 @@
         {
           "name": "Captain Britain",
           "rect": [
-            722,
-            739,
-            133,
-            133
+            476,
+            821,
+            128,
+            128
           ],
           "conditions": [
             {
@@ -1471,10 +1470,10 @@
         {
           "name": "Colossus (Age of Apocalypse)",
           "rect": [
-            887,
-            739,
-            133,
-            133
+            620,
+            821,
+            128,
+            128
           ],
           "conditions": [
             {
@@ -1489,10 +1488,10 @@
         {
           "name": "Dani Moonstar",
           "rect": [
-            60,
-            888,
-            133,
-            133
+            765,
+            821,
+            128,
+            128
           ],
           "conditions": [
             {
@@ -1514,10 +1513,10 @@
         {
           "name": "Jean Grey",
           "rect": [
-            225,
-            888,
-            133,
-            133
+            909,
+            821,
+            128,
+            128
           ],
           "conditions": [
             {
@@ -1532,10 +1531,10 @@
         {
           "name": "Omega Red",
           "rect": [
-            391,
-            888,
-            133,
-            133
+            43,
+            965,
+            128,
+            128
           ],
           "conditions": [
             {
@@ -1550,10 +1549,10 @@
         {
           "name": "Stryfe",
           "rect": [
-            556,
-            888,
-            133,
-            133
+            188,
+            965,
+            128,
+            128
           ],
           "conditions": [
             {
@@ -1568,10 +1567,10 @@
         {
           "name": "Wolverine (Weapon X)",
           "rect": [
-            722,
-            888,
-            133,
-            133
+            332,
+            965,
+            128,
+            128
           ],
           "conditions": [
             {
@@ -1586,10 +1585,10 @@
         {
           "name": "High Evolutionary",
           "rect": [
-            887,
-            888,
-            133,
-            133
+            476,
+            965,
+            128,
+            128
           ],
           "conditions": [
             {
@@ -1604,10 +1603,10 @@
         {
           "name": "M.O.D.O.K.",
           "rect": [
-            60,
-            1037,
-            133,
-            133
+            620,
+            965,
+            128,
+            128
           ],
           "conditions": [
             {
@@ -1622,10 +1621,10 @@
         {
           "name": "Quicksilver",
           "rect": [
-            225,
-            1037,
-            133,
-            133
+            765,
+            965,
+            128,
+            128
           ],
           "conditions": [
             {
@@ -1640,10 +1639,10 @@
         {
           "name": "Adam Warlock",
           "rect": [
-            391,
-            1037,
-            133,
-            133
+            909,
+            965,
+            128,
+            128
           ],
           "conditions": [
             {
@@ -1658,10 +1657,10 @@
         {
           "name": "Annihilus",
           "rect": [
-            556,
-            1037,
-            133,
-            133
+            43,
+            1109,
+            128,
+            128
           ],
           "conditions": [
             {
@@ -1676,10 +1675,10 @@
         {
           "name": "Black Widow (Claire Voyant)",
           "rect": [
-            722,
-            1037,
-            133,
-            133
+            188,
+            1109,
+            128,
+            128
           ],
           "conditions": [
             {
@@ -1694,10 +1693,10 @@
         {
           "name": "Longshot",
           "rect": [
-            887,
-            1037,
-            133,
-            133
+            332,
+            1109,
+            128,
+            128
           ],
           "conditions": [
             {
@@ -1712,10 +1711,10 @@
         {
           "name": "Mephisto",
           "rect": [
-            60,
-            1186,
-            133,
-            133
+            476,
+            1109,
+            128,
+            128
           ],
           "conditions": [
             {
@@ -1730,10 +1729,10 @@
         {
           "name": "Mordo",
           "rect": [
-            225,
-            1186,
-            133,
-            133
+            620,
+            1109,
+            128,
+            128
           ],
           "conditions": [
             {
@@ -1748,10 +1747,10 @@
         {
           "name": "Sasquatch",
           "rect": [
-            391,
-            1186,
-            133,
-            133
+            765,
+            1109,
+            128,
+            128
           ],
           "conditions": [
             {
@@ -1766,10 +1765,10 @@
         {
           "name": "Black Cat",
           "rect": [
-            556,
-            1186,
-            133,
-            133
+            909,
+            1109,
+            128,
+            128
           ],
           "conditions": [
             {
@@ -1784,10 +1783,10 @@
         {
           "name": "Bullseye",
           "rect": [
-            722,
-            1186,
-            133,
-            133
+            43,
+            1253,
+            128,
+            128
           ],
           "conditions": [
             {
@@ -1814,10 +1813,10 @@
         {
           "name": "Kraven",
           "rect": [
-            887,
-            1186,
-            133,
-            133
+            188,
+            1253,
+            128,
+            128
           ],
           "conditions": [
             {
@@ -1832,10 +1831,10 @@
         {
           "name": "Nick Fury",
           "rect": [
-            60,
-            1335,
-            133,
-            133
+            332,
+            1253,
+            128,
+            128
           ],
           "conditions": [
             {
@@ -1850,10 +1849,10 @@
         {
           "name": "Night Thrasher",
           "rect": [
-            225,
-            1335,
-            133,
-            133
+            476,
+            1253,
+            128,
+            128
           ],
           "conditions": [
             {
@@ -1868,10 +1867,10 @@
         {
           "name": "Punisher",
           "rect": [
-            391,
-            1335,
-            133,
-            133
+            620,
+            1253,
+            128,
+            128
           ],
           "conditions": [
             {
@@ -1886,10 +1885,10 @@
         {
           "name": "Ronin",
           "rect": [
-            556,
-            1335,
-            133,
-            133
+            765,
+            1253,
+            128,
+            128
           ],
           "conditions": [
             {
@@ -1904,10 +1903,10 @@
         {
           "name": "Yelena Belova",
           "rect": [
-            722,
-            1335,
-            133,
-            133
+            909,
+            1253,
+            128,
+            128
           ],
           "conditions": [
             {
@@ -1927,30 +1926,12 @@
           ]
         },
         {
-          "name": "Nameless Grandmaster",
-          "rect": [
-            887,
-            1335,
-            133,
-            133
-          ],
-          "conditions": [
-            {
-              "group": 1,
-              "detail": "With his Signature, Grandmaster's Ability Accuracy cannot be reduced.",
-              "amount": "",
-              "kind": "immunity",
-              "needs": []
-            }
-          ]
-        },
-        {
           "name": "Anti-Venom",
           "rect": [
-            221,
-            1571,
-            133,
-            189
+            215,
+            1521,
+            146,
+            202
           ],
           "conditions": [
             {
@@ -1969,10 +1950,10 @@
         {
           "name": "She-Hulk (Deathless)",
           "rect": [
-            726,
-            1571,
-            133,
-            189
+            720,
+            1521,
+            146,
+            202
           ],
           "conditions": [
             {
@@ -4951,7 +4932,7 @@
           "conditions": [
             {
               "group": 1,
-              "detail": "Check the ability for its activation requirements.",
+              "detail": "Ice Tempest grants Coldsnap immunity. Storm starts with Ice Tempest unless she changes her pre-fight selection. Power Lock, Power Burn or Power Drain removes her Tempests for 8 seconds.",
               "amount": "",
               "kind": "immunity",
               "needs": []
@@ -5103,7 +5084,7 @@
           "conditions": [
             {
               "group": 3,
-              "detail": "Check the ability for exact values and conditions.",
+              "detail": "M’Baku has 100% Coldsnap Resistance and is immune to Frostbite.",
               "amount": "100%",
               "kind": "resistance",
               "needs": []
@@ -5368,50 +5349,6 @@
             {
               "group": 1,
               "detail": "Against non-Tech champions, Shatterstar's personal Daunted Debuffs cannot have their duration lowered.",
-              "amount": "",
-              "kind": "immunity",
-              "needs": []
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "effect": "Death Immunity",
-      "id": 740,
-      "slug": "death-immunity",
-      "iconUrl": "https://storage.googleapis.com/champion-images/mcoc/glossary-icons/death_immunity.svg",
-      "entries": [
-        {
-          "name": "Black Widow (Claire Voyant)",
-          "rect": [
-            43,
-            870,
-            350,
-            350
-          ],
-          "conditions": [
-            {
-              "group": 1,
-              "detail": "With signature unlocked, lethal incoming damage while SP3 Death Touch is active consumes Death Touch and grants Death Immunity.",
-              "amount": "",
-              "kind": "immunity",
-              "needs": []
-            }
-          ]
-        },
-        {
-          "name": "Kindred",
-          "rect": [
-            43,
-            1251,
-            350,
-            350
-          ],
-          "conditions": [
-            {
-              "group": 1,
-              "detail": "With his signature, limited-use Root at the low-Health threshold prevents Kindred being knocked out while Root is active or attempting activation, with activation delayed until an opponent's ongoing Special ends.",
               "amount": "",
               "kind": "immunity",
               "needs": []
@@ -5694,7 +5631,7 @@
           "conditions": [
             {
               "group": 4,
-              "detail": "Check the ability for exact values and conditions.",
+              "detail": "Ionic Charges increase Degeneration Resistance, reaching 90% at 100 charges. Each Well-Timed Block grants 10 charges.",
               "amount": "0–90%",
               "kind": "resistance",
               "needs": []
@@ -5712,7 +5649,7 @@
           "conditions": [
             {
               "group": 4,
-              "detail": "Check the ability for exact values and conditions.",
+              "detail": "Degeneration Resistance increases as Hulk loses Health, reaching 90% at 20% Health.",
               "amount": "0–90%",
               "kind": "resistance",
               "needs": []
@@ -7028,7 +6965,7 @@
           "conditions": [
             {
               "group": 1,
-              "detail": "Check the ability for its activation requirements.",
+              "detail": "Ice Tempest grants Frostbite immunity. Storm starts with Ice Tempest unless she changes her pre-fight selection. Power Lock, Power Burn or Power Drain removes her Tempests for 8 seconds.",
               "amount": "",
               "kind": "immunity",
               "needs": []
@@ -8286,7 +8223,7 @@
           "conditions": [
             {
               "group": 4,
-              "detail": "Check the ability for exact values and conditions.",
+              "detail": "Incoming Incinerate effects lose 50% potency, plus 15% for each unique Superior Buff active. Each rank of Willpower adds 5% Incinerate Resistance.",
               "amount": "50%+",
               "kind": "potency",
               "needs": []
@@ -10634,7 +10571,7 @@
           "conditions": [
             {
               "group": 3,
-              "detail": "Check the ability for exact values and conditions.",
+              "detail": "Abomination takes 100% less Poison damage. Poison can still apply, but its effect on Health recovery is 50% weaker.",
               "amount": "100%",
               "kind": "damage",
               "needs": []
@@ -10652,7 +10589,7 @@
           "conditions": [
             {
               "group": 3,
-              "detail": "Check the ability for exact values and conditions.",
+              "detail": "Incoming Poison effects lose 100% potency. Diablo can still be Poisoned.",
               "amount": "100%",
               "kind": "potency",
               "needs": []
@@ -10778,7 +10715,7 @@
           "conditions": [
             {
               "group": 3,
-              "detail": "Check the ability for exact values and conditions.",
+              "detail": "Ikaris takes 20% less damage from Poison. Poison can still apply.",
               "amount": "20%",
               "kind": "damage",
               "needs": []
@@ -10796,7 +10733,7 @@
           "conditions": [
             {
               "group": 3,
-              "detail": "Check the ability for exact values and conditions.",
+              "detail": "Incoming Poison effects lose 15% potency. Poison’s reduction to Health recovery is also 20% less effective.",
               "amount": "15%",
               "kind": "potency",
               "needs": []
@@ -11245,7 +11182,7 @@
           "conditions": [
             {
               "group": 3,
-              "detail": "Check the ability for exact values and conditions.",
+              "detail": "Aarkus reduces the potency of incoming Power Burn effects by 80%.",
               "amount": "80%",
               "kind": "potency",
               "needs": []
@@ -11281,7 +11218,7 @@
           "conditions": [
             {
               "group": 4,
-              "detail": "Check the ability for exact values and conditions.",
+              "detail": "Against Tech opponents with a Dark Tide Passive, Air-Walker reduces incoming Power Burn potency and duration by 70%. At 10 Dark Tide Debuffs, they combine into the Passive.",
               "amount": "70%",
               "kind": "potency and duration",
               "needs": []
@@ -11715,7 +11652,7 @@
           "conditions": [
             {
               "group": 3,
-              "detail": "Check the ability for exact values and conditions.",
+              "detail": "Aarkus reduces the potency of incoming Power Drain effects by 80%.",
               "amount": "80%",
               "kind": "potency",
               "needs": []
@@ -11751,7 +11688,7 @@
           "conditions": [
             {
               "group": 4,
-              "detail": "Check the ability for exact values and conditions.",
+              "detail": "Against Tech opponents with a Dark Tide Passive, Air-Walker reduces incoming Power Drain potency and duration by 70%. At 10 Dark Tide Debuffs, they combine into the Passive.",
               "amount": "70%",
               "kind": "potency and duration",
               "needs": []
@@ -11946,61 +11883,9 @@
           "conditions": [
             {
               "group": 4,
-              "detail": "Check the ability for exact values and conditions.",
+              "detail": "Against Tech opponents with a Dark Tide Passive, Air-Walker reduces incoming Power Lock potency and duration by 70%. At 10 Dark Tide Debuffs, they combine into the Passive.",
               "amount": "70%",
               "kind": "potency and duration",
-              "needs": []
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "effect": "Power Manipulation",
-      "id": 845,
-      "slug": "power-manipulation",
-      "iconUrl": "https://storage.googleapis.com/champion-images/mcoc/glossary-icons/power_manipulation.svg",
-      "entries": [
-        {
-          "name": "Nameless Grandmaster",
-          "rect": [
-            281,
-            984,
-            519,
-            519
-          ],
-          "conditions": [
-            {
-              "group": 1,
-              "detail": "With his Signature, Grandmaster is immune to Power manipulation.",
-              "amount": "",
-              "kind": "immunity",
-              "needs": []
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "effect": "Power Rate Reduction",
-      "id": 984,
-      "slug": "power-rate-reduction",
-      "iconUrl": null,
-      "entries": [
-        {
-          "name": "Nameless Grandmaster",
-          "rect": [
-            281,
-            984,
-            519,
-            519
-          ],
-          "conditions": [
-            {
-              "group": 1,
-              "detail": "With his Signature, Grandmaster's Power Rate cannot be reduced.",
-              "amount": "",
-              "kind": "immunity",
               "needs": []
             }
           ]
@@ -12186,7 +12071,7 @@
           "conditions": [
             {
               "group": 3,
-              "detail": "Check the ability for exact values and conditions.",
+              "detail": "Aarkus reduces the potency of incoming Power Steal effects by 80%.",
               "amount": "80%",
               "kind": "potency",
               "needs": []
@@ -13243,32 +13128,6 @@
       ]
     },
     {
-      "effect": "Root",
-      "id": 870,
-      "slug": "root",
-      "iconUrl": "https://storage.googleapis.com/champion-images/mcoc/glossary-icons/root.svg",
-      "entries": [
-        {
-          "name": "Nameless Grandmaster",
-          "rect": [
-            281,
-            960,
-            519,
-            519
-          ],
-          "conditions": [
-            {
-              "group": 1,
-              "detail": "From the phase following Red Light Green Light onward, Grandmaster is immune to the Summoner's Root effects.",
-              "amount": "",
-              "kind": "immunity",
-              "needs": []
-            }
-          ]
-        }
-      ]
-    },
-    {
       "effect": "Rupture",
       "id": 872,
       "slug": "rupture",
@@ -14131,7 +13990,7 @@
           "conditions": [
             {
               "group": 4,
-              "detail": "Check the ability for exact values and conditions.",
+              "detail": "Lightning Tempest reduces incoming Shock potency by 100%. Select it before the fight. Power Lock, Power Burn or Power Drain removes Storm’s Tempests for 8 seconds.",
               "amount": "100%",
               "kind": "potency",
               "needs": []
@@ -14149,7 +14008,7 @@
           "conditions": [
             {
               "group": 4,
-              "detail": "Check the ability for exact values and conditions.",
+              "detail": "Incoming Shock effects lose 50% potency, plus 15% for each unique Superior Buff active. Each rank of Willpower adds 5% Shock Resistance.",
               "amount": "50%+",
               "kind": "potency",
               "needs": []
@@ -14167,8 +14026,8 @@
           "conditions": [
             {
               "group": 4,
-              "detail": "Check the ability for exact values and conditions.",
-              "amount": "20–100%",
+              "detail": "Jane Foster’s kit lists 100% Shock Resistance. The value against Science opponents is unconfirmed.",
+              "amount": "See kit",
               "kind": "resistance",
               "needs": []
             }
@@ -14413,7 +14272,7 @@
         {
           "name": "Imperiosa",
           "rect": [
-            228,
+            434,
             1062,
             212,
             212
@@ -14437,24 +14296,6 @@
                   "Spiral"
                 ]
               ]
-            }
-          ]
-        },
-        {
-          "name": "Nameless Grandmaster",
-          "rect": [
-            640,
-            1062,
-            212,
-            212
-          ],
-          "conditions": [
-            {
-              "group": 1,
-              "detail": "From the phase following Red Light Green Light onward, Grandmaster is immune to the Summoner's Special Lock effects.",
-              "amount": "",
-              "kind": "immunity",
-              "needs": []
             }
           ]
         },
@@ -15477,7 +15318,7 @@
         {
           "name": "Spider-Man Noir",
           "rect": [
-            188,
+            284,
             1159,
             128,
             128
@@ -15502,7 +15343,7 @@
         {
           "name": "Valkyrie",
           "rect": [
-            476,
+            668,
             1159,
             128,
             128
@@ -15511,24 +15352,6 @@
             {
               "group": 1,
               "detail": "With her Signature, become immune to Stun Debuffs while the required number of Bulwark effects is active; the rounded-up threshold is unspecified.",
-              "amount": "",
-              "kind": "immunity",
-              "needs": []
-            }
-          ]
-        },
-        {
-          "name": "Nameless Grandmaster",
-          "rect": [
-            765,
-            1159,
-            128,
-            128
-          ],
-          "conditions": [
-            {
-              "group": 1,
-              "detail": "From the phase following Red Light Green Light onward, Grandmaster is immune to the Summoner's Stun effects.",
               "amount": "",
               "kind": "immunity",
               "needs": []

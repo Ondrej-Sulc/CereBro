@@ -8,6 +8,7 @@
     "Arcade": "https://storage.googleapis.com/champion-images/256/arcade_primary.png",
     "Rocket Raccoon": "https://storage.googleapis.com/champion-images/256/rocket_raccoon_primary.png",
     "Ultron": "https://storage.googleapis.com/champion-images/256/ultron_primary.png",
+    "Warlock": "https://storage.googleapis.com/champion-images/256/warlock_primary.png",
     "Apocalypse": "https://storage.googleapis.com/champion-images/256/apocalypse_primary.png",
     "Archangel": "https://storage.googleapis.com/champion-images/256/archangel_primary.png",
     "Deadpool": "https://storage.googleapis.com/champion-images/256/deadpool_primary.png",
@@ -64,6 +65,7 @@
     "Hawkeye": "https://storage.googleapis.com/champion-images/256/hawkeye_primary.png",
     "Hit-Monkey": "https://storage.googleapis.com/champion-images/256/hit-monkey_primary.png",
     "Chee'Ilth": "https://storage.googleapis.com/champion-images/256/cheeilth_primary.png",
+    "Jabari Panther": "https://storage.googleapis.com/champion-images/256/jabari_panther_primary.png",
     "Killmonger": "https://storage.googleapis.com/champion-images/256/killmonger_primary.png",
     "Korg": "https://storage.googleapis.com/champion-images/256/korg_primary.png",
     "Kraven": "https://storage.googleapis.com/champion-images/256/kraven_primary.png",
@@ -124,7 +126,6 @@
     "Spider-Man (Stark Enhanced)": "https://storage.googleapis.com/champion-images/256/spider-man_stark_enhanced_primary.png",
     "Spider-Slayer (J. Jonah Jameson)": "https://storage.googleapis.com/champion-images/256/spider-slayer_j_jonah_jameson_primary.png",
     "Star-Lord": "https://storage.googleapis.com/champion-images/256/star-lord_primary.png",
-    "Warlock": "https://storage.googleapis.com/champion-images/256/warlock_primary.png",
     "Storm (Pyramid X)": "https://storage.googleapis.com/champion-images/256/storm_pyramid_x_primary.png",
     "Stryfe": "https://storage.googleapis.com/champion-images/256/stryfe_primary.png",
     "Mister Fantastic": "https://storage.googleapis.com/champion-images/256/mister_fantastic_primary.png",
@@ -210,6 +211,7 @@
     "Patriot": "https://storage.googleapis.com/champion-images/256/patriot_primary.png",
     "Ant-Man (Future)": "https://storage.googleapis.com/champion-images/256/ant-man_future_primary.png",
     "Howard The Duck": "https://storage.googleapis.com/champion-images/256/howard_the_duck_primary.png",
+    "Iron Patriot": "https://storage.googleapis.com/champion-images/256/iron_patriot_primary.png",
     "Kang": "https://storage.googleapis.com/champion-images/256/kang_primary.png",
     "Punisher 2099": "https://storage.googleapis.com/champion-images/256/punisher_2099_primary.png",
     "Solvarch": "https://storage.googleapis.com/champion-images/256/solvarch_primary.png",
@@ -256,18 +258,17 @@
     "Juggernaut": "https://storage.googleapis.com/champion-images/256/juggernaut_primary.png",
     "Loki": "https://storage.googleapis.com/champion-images/256/loki_primary.png",
     "Mangog": "https://storage.googleapis.com/champion-images/256/mangog_primary.png",
+    "Mordo": "https://storage.googleapis.com/champion-images/256/mordo_primary.png",
     "Shathra": "https://storage.googleapis.com/champion-images/256/shathra_primary.png",
     "Black Tarantula": "https://storage.googleapis.com/champion-images/256/black_tarantula_primary.png",
     "Black Widow": "https://storage.googleapis.com/champion-images/256/black_widow_primary.png",
     "Daredevil (Classic)": "https://storage.googleapis.com/champion-images/256/daredevil_classic_primary.png",
     "Doctor Bong": "https://storage.googleapis.com/champion-images/256/doctor_bong_primary.png",
-    "Jabari Panther": "https://storage.googleapis.com/champion-images/256/jabari_panther_primary.png",
     "Kate Bishop": "https://storage.googleapis.com/champion-images/256/kate_bishop_primary.png",
     "Kingpin": "https://storage.googleapis.com/champion-images/256/kingpin_primary.png",
     "Lumatrix": "https://storage.googleapis.com/champion-images/256/lumatrix_primary.png",
     "Misty Knight": "https://storage.googleapis.com/champion-images/256/misty_knight_primary.png",
     "Shang-Chi": "https://storage.googleapis.com/champion-images/256/shang-chi_primary.png",
-    "Nameless Grandmaster": "https://storage.googleapis.com/champion-images/256/nameless_grandmaster_primary.png",
     "Havok": "https://storage.googleapis.com/champion-images/256/havok_primary.png",
     "Doctor Octopus": "https://storage.googleapis.com/champion-images/256/doctor_octopus_primary.png",
     "Iron Fist": "https://storage.googleapis.com/champion-images/256/iron_fist_primary.png",
@@ -304,7 +305,6 @@
     "Kindred": "https://storage.googleapis.com/champion-images/256/kindred_primary.png",
     "Madelyne Pryor": "https://storage.googleapis.com/champion-images/256/madelyne_pryor_primary.png",
     "Magik": "https://storage.googleapis.com/champion-images/256/magik_primary.png",
-    "Mordo": "https://storage.googleapis.com/champion-images/256/mordo_primary.png",
     "Captain Britain": "https://storage.googleapis.com/champion-images/256/captain_britain_primary.png",
     "Rogue": "https://storage.googleapis.com/champion-images/256/rogue_primary.png",
     "Vision": "https://storage.googleapis.com/champion-images/256/vision_primary.png",
@@ -324,7 +324,6 @@
     "Ghost Rider (Robbie Reyes)": "https://storage.googleapis.com/champion-images/mcoc/2026-10-07/ghostrider_reyes/primary-256.png",
     "Spider-Man (Pavitr Prabhakar)": "https://storage.googleapis.com/champion-images/256/spider-man_pavitr_prabhakar_primary.png",
     "Sandman": "https://storage.googleapis.com/champion-images/256/sandman_primary.png",
-    "Iron Patriot": "https://storage.googleapis.com/champion-images/256/iron_patriot_primary.png",
     "Emma Frost": "https://storage.googleapis.com/champion-images/256/emma_frost_primary.png",
     "Spider-Ham": "https://storage.googleapis.com/champion-images/256/spider-ham_primary.png",
     "Karnak": "https://storage.googleapis.com/champion-images/256/karnak_primary.png",
@@ -425,9 +424,26 @@
           ]
         },
         {
-          "name": "Apocalypse",
+          "name": "Warlock",
           "rect": [
             420,
+            295,
+            114,
+            114
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "Heavy Attacks inflict Bleed damage over 5 seconds.",
+              "form": "",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Apocalypse",
+          "rect": [
+            546,
             295,
             114,
             114
@@ -444,7 +460,7 @@
         {
           "name": "Archangel",
           "rect": [
-            546,
+            671,
             295,
             114,
             114
@@ -485,7 +501,7 @@
         {
           "name": "Deadpool",
           "rect": [
-            671,
+            797,
             295,
             114,
             114
@@ -508,7 +524,7 @@
         {
           "name": "Deadpool (X-Force)",
           "rect": [
-            797,
+            922,
             295,
             114,
             114
@@ -537,8 +553,8 @@
         {
           "name": "Domino",
           "rect": [
-            922,
-            295,
+            44,
+            420,
             114,
             114
           ],
@@ -566,7 +582,7 @@
         {
           "name": "Goldpool",
           "rect": [
-            44,
+            169,
             420,
             114,
             114
@@ -589,7 +605,7 @@
         {
           "name": "Magneto",
           "rect": [
-            169,
+            295,
             420,
             114,
             114
@@ -612,7 +628,7 @@
         {
           "name": "Magneto (House Of X)",
           "rect": [
-            295,
+            420,
             420,
             114,
             114
@@ -629,7 +645,7 @@
         {
           "name": "Namor",
           "rect": [
-            420,
+            546,
             420,
             114,
             114
@@ -652,7 +668,7 @@
         {
           "name": "Nightcrawler",
           "rect": [
-            546,
+            671,
             420,
             114,
             114
@@ -669,7 +685,7 @@
         {
           "name": "Old Man Logan",
           "rect": [
-            671,
+            797,
             420,
             114,
             114
@@ -692,7 +708,7 @@
         {
           "name": "Platinumpool",
           "rect": [
-            797,
+            922,
             420,
             114,
             114
@@ -721,8 +737,8 @@
         {
           "name": "Sabretooth",
           "rect": [
-            922,
-            420,
+            44,
+            545,
             114,
             114
           ],
@@ -738,7 +754,7 @@
         {
           "name": "Sauron",
           "rect": [
-            44,
+            169,
             545,
             114,
             114
@@ -761,7 +777,7 @@
         {
           "name": "Wolverine",
           "rect": [
-            169,
+            295,
             545,
             114,
             114
@@ -784,7 +800,7 @@
         {
           "name": "Wolverine (Weapon X)",
           "rect": [
-            295,
+            420,
             545,
             114,
             114
@@ -807,7 +823,7 @@
         {
           "name": "Wolverine (X-23)",
           "rect": [
-            420,
+            546,
             545,
             114,
             114
@@ -830,7 +846,7 @@
         {
           "name": "Captain America (Infinity War)",
           "rect": [
-            546,
+            671,
             545,
             114,
             114
@@ -847,7 +863,7 @@
         {
           "name": "Captain America (Wwii)",
           "rect": [
-            671,
+            797,
             545,
             114,
             114
@@ -864,7 +880,7 @@
         {
           "name": "Joe Fixit",
           "rect": [
-            797,
+            922,
             545,
             114,
             114
@@ -881,8 +897,8 @@
         {
           "name": "M.O.D.O.K.",
           "rect": [
-            922,
-            545,
+            44,
+            670,
             114,
             114
           ],
@@ -904,7 +920,7 @@
         {
           "name": "Morbius",
           "rect": [
-            44,
+            169,
             670,
             114,
             114
@@ -933,7 +949,7 @@
         {
           "name": "Carnage",
           "rect": [
-            169,
+            295,
             670,
             114,
             114
@@ -962,7 +978,7 @@
         {
           "name": "Drax",
           "rect": [
-            295,
+            420,
             670,
             114,
             114
@@ -991,7 +1007,7 @@
         {
           "name": "Gamora",
           "rect": [
-            420,
+            546,
             670,
             114,
             114
@@ -1008,7 +1024,7 @@
         {
           "name": "Gorr",
           "rect": [
-            546,
+            671,
             670,
             114,
             114
@@ -1025,7 +1041,7 @@
         {
           "name": "Groot",
           "rect": [
-            671,
+            797,
             670,
             114,
             114
@@ -1042,7 +1058,7 @@
         {
           "name": "Medusa",
           "rect": [
-            797,
+            922,
             670,
             114,
             114
@@ -1065,8 +1081,8 @@
         {
           "name": "Scream",
           "rect": [
-            922,
-            670,
+            44,
+            795,
             114,
             114
           ],
@@ -1088,7 +1104,7 @@
         {
           "name": "Venom",
           "rect": [
-            44,
+            169,
             795,
             114,
             114
@@ -1105,7 +1121,7 @@
         {
           "name": "Venompool",
           "rect": [
-            169,
+            295,
             795,
             114,
             114
@@ -1122,7 +1138,7 @@
         {
           "name": "Black Widow (Claire Voyant)",
           "rect": [
-            295,
+            420,
             795,
             114,
             114
@@ -1139,7 +1155,7 @@
         {
           "name": "Dracula",
           "rect": [
-            420,
+            546,
             795,
             114,
             114
@@ -1168,7 +1184,7 @@
         {
           "name": "Guillotine",
           "rect": [
-            546,
+            671,
             795,
             114,
             114
@@ -1191,7 +1207,7 @@
         {
           "name": "Longshot",
           "rect": [
-            671,
+            797,
             795,
             114,
             114
@@ -1208,7 +1224,7 @@
         {
           "name": "Morningstar",
           "rect": [
-            797,
+            922,
             795,
             114,
             114
@@ -1225,8 +1241,8 @@
         {
           "name": "Symbiote Supreme",
           "rect": [
-            922,
-            795,
+            44,
+            920,
             114,
             114
           ],
@@ -1242,7 +1258,7 @@
         {
           "name": "The Hood",
           "rect": [
-            44,
+            169,
             920,
             114,
             114
@@ -1259,7 +1275,7 @@
         {
           "name": "White Tiger",
           "rect": [
-            169,
+            295,
             920,
             114,
             114
@@ -1276,7 +1292,7 @@
         {
           "name": "Aegon",
           "rect": [
-            295,
+            420,
             920,
             114,
             114
@@ -1293,7 +1309,7 @@
         {
           "name": "Agent Venom",
           "rect": [
-            420,
+            546,
             920,
             114,
             114
@@ -1310,7 +1326,7 @@
         {
           "name": "Attuma",
           "rect": [
-            546,
+            671,
             920,
             114,
             114
@@ -1327,7 +1343,7 @@
         {
           "name": "Baron Zemo",
           "rect": [
-            671,
+            797,
             920,
             114,
             114
@@ -1356,7 +1372,7 @@
         {
           "name": "Black Cat",
           "rect": [
-            797,
+            922,
             920,
             114,
             114
@@ -1373,8 +1389,8 @@
         {
           "name": "Black Panther",
           "rect": [
-            922,
-            920,
+            44,
+            1045,
             114,
             114
           ],
@@ -1402,7 +1418,7 @@
         {
           "name": "Black Panther (Civil War)",
           "rect": [
-            44,
+            169,
             1045,
             114,
             114
@@ -1425,7 +1441,7 @@
         {
           "name": "Blade",
           "rect": [
-            169,
+            295,
             1045,
             114,
             114
@@ -1460,7 +1476,7 @@
         {
           "name": "Bullseye",
           "rect": [
-            295,
+            420,
             1045,
             114,
             114
@@ -1489,7 +1505,7 @@
         {
           "name": "Daredevil (Hell'S Kitchen)",
           "rect": [
-            420,
+            546,
             1045,
             114,
             114
@@ -1506,7 +1522,7 @@
         {
           "name": "Doombot (Skill)",
           "rect": [
-            546,
+            671,
             1045,
             114,
             114
@@ -1529,7 +1545,7 @@
         {
           "name": "Elektra",
           "rect": [
-            671,
+            797,
             1045,
             114,
             114
@@ -1546,7 +1562,7 @@
         {
           "name": "Falcon",
           "rect": [
-            797,
+            922,
             1045,
             114,
             114
@@ -1563,8 +1579,8 @@
         {
           "name": "Gwenpool",
           "rect": [
-            922,
-            1045,
+            44,
+            1170,
             114,
             114
           ],
@@ -1592,7 +1608,7 @@
         {
           "name": "Hawkeye",
           "rect": [
-            44,
+            169,
             1170,
             114,
             114
@@ -1609,7 +1625,7 @@
         {
           "name": "Hit-Monkey",
           "rect": [
-            169,
+            295,
             1170,
             114,
             114
@@ -1626,7 +1642,7 @@
         {
           "name": "Chee'Ilth",
           "rect": [
-            295,
+            420,
             1170,
             114,
             114
@@ -1647,9 +1663,32 @@
           ]
         },
         {
+          "name": "Jabari Panther",
+          "rect": [
+            546,
+            1170,
+            114,
+            114
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "Critical Hits inflict a Bleed Debuff that deals Direct Damage over 7 seconds.",
+              "form": "Debuff",
+              "needs": []
+            },
+            {
+              "group": 0,
+              "detail": "During the Hunt, a Heavy Attack gives each Bleed Debuff on the opponent a 50% chance to inflict another Bleed for 7 seconds. This ends the Hunt.",
+              "form": "Debuff",
+              "needs": []
+            }
+          ]
+        },
+        {
           "name": "Killmonger",
           "rect": [
-            420,
+            671,
             1170,
             114,
             114
@@ -1672,7 +1711,7 @@
         {
           "name": "Korg",
           "rect": [
-            546,
+            797,
             1170,
             114,
             114
@@ -1695,7 +1734,7 @@
         {
           "name": "Kraven",
           "rect": [
-            671,
+            922,
             1170,
             114,
             114
@@ -1712,8 +1751,8 @@
         {
           "name": "M’Baku",
           "rect": [
-            797,
-            1170,
+            44,
+            1295,
             114,
             114
           ],
@@ -1729,8 +1768,8 @@
         {
           "name": "Masacre",
           "rect": [
-            922,
-            1170,
+            169,
+            1295,
             114,
             114
           ],
@@ -1746,7 +1785,7 @@
         {
           "name": "Mole Man",
           "rect": [
-            44,
+            295,
             1295,
             114,
             114
@@ -1763,7 +1802,7 @@
         {
           "name": "Moon Knight",
           "rect": [
-            169,
+            420,
             1295,
             114,
             114
@@ -1780,7 +1819,7 @@
         {
           "name": "Nick Fury",
           "rect": [
-            295,
+            546,
             1295,
             114,
             114
@@ -1821,7 +1860,7 @@
         {
           "name": "Okoye",
           "rect": [
-            420,
+            671,
             1295,
             114,
             114
@@ -1844,7 +1883,7 @@
         {
           "name": "Punisher",
           "rect": [
-            546,
+            797,
             1295,
             114,
             114
@@ -1873,7 +1912,7 @@
         {
           "name": "Ronin",
           "rect": [
-            671,
+            922,
             1295,
             114,
             114
@@ -1896,8 +1935,8 @@
         {
           "name": "Squirrel Girl",
           "rect": [
-            797,
-            1295,
+            106,
+            1420,
             114,
             114
           ],
@@ -1937,8 +1976,8 @@
         {
           "name": "Taskmaster",
           "rect": [
-            922,
-            1295,
+            295,
+            1420,
             114,
             114
           ],
@@ -1960,7 +1999,7 @@
         {
           "name": "Valkyrie",
           "rect": [
-            201,
+            483,
             1420,
             114,
             114
@@ -1977,7 +2016,7 @@
         {
           "name": "Winter Soldier",
           "rect": [
-            483,
+            671,
             1420,
             114,
             114
@@ -1994,7 +2033,7 @@
         {
           "name": "Yelena Belova",
           "rect": [
-            766,
+            860,
             1420,
             114,
             114
@@ -6369,7 +6408,7 @@
           "name": "Ant-Man (Future)",
           "rect": [
             43,
-            300,
+            270,
             80,
             80
           ],
@@ -6386,7 +6425,7 @@
           "name": "Arcade",
           "rect": [
             135,
-            300,
+            270,
             80,
             80
           ],
@@ -6403,7 +6442,7 @@
           "name": "Darkhawk",
           "rect": [
             226,
-            300,
+            270,
             80,
             80
           ],
@@ -6420,7 +6459,7 @@
           "name": "Hobgoblin (Phil Urich)",
           "rect": [
             317,
-            300,
+            270,
             80,
             80
           ],
@@ -6437,7 +6476,7 @@
           "name": "Howard The Duck",
           "rect": [
             409,
-            300,
+            270,
             80,
             80
           ],
@@ -6460,7 +6499,7 @@
           "name": "Hulkbuster",
           "rect": [
             500,
-            300,
+            270,
             80,
             80
           ],
@@ -6483,7 +6522,7 @@
           "name": "Iron Man (Infamous)",
           "rect": [
             591,
-            300,
+            270,
             80,
             80
           ],
@@ -6500,7 +6539,7 @@
           "name": "Iron Man (Infinity War)",
           "rect": [
             683,
-            300,
+            270,
             80,
             80
           ],
@@ -6514,10 +6553,27 @@
           ]
         },
         {
-          "name": "Kang",
+          "name": "Iron Patriot",
           "rect": [
             774,
-            300,
+            270,
+            80,
+            80
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "SP2 can Stun the opponent for 4 seconds. Iron Patriot cannot inflict Stun after his suit burns out.",
+              "form": "",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Kang",
+          "rect": [
+            865,
+            270,
             80,
             80
           ],
@@ -6539,8 +6595,8 @@
         {
           "name": "Psycho-Man",
           "rect": [
-            865,
-            300,
+            957,
+            270,
             80,
             80
           ],
@@ -6556,8 +6612,8 @@
         {
           "name": "Punisher 2099",
           "rect": [
-            957,
-            300,
+            43,
+            361,
             80,
             80
           ],
@@ -6573,8 +6629,8 @@
         {
           "name": "Shocker",
           "rect": [
-            43,
-            391,
+            135,
+            361,
             80,
             80
           ],
@@ -6602,8 +6658,8 @@
         {
           "name": "Solvarch",
           "rect": [
-            135,
-            391,
+            226,
+            361,
             80,
             80
           ],
@@ -6619,8 +6675,8 @@
         {
           "name": "Spider-Man (Stark Enhanced)",
           "rect": [
-            226,
-            391,
+            317,
+            361,
             80,
             80
           ],
@@ -6636,8 +6692,8 @@
         {
           "name": "The Maker",
           "rect": [
-            317,
-            391,
+            409,
+            361,
             80,
             80
           ],
@@ -6653,8 +6709,8 @@
         {
           "name": "Ultron",
           "rect": [
-            409,
-            391,
+            500,
+            361,
             80,
             80
           ],
@@ -6670,8 +6726,8 @@
         {
           "name": "Ultron (Classic)",
           "rect": [
-            500,
-            391,
+            591,
+            361,
             80,
             80
           ],
@@ -6687,8 +6743,8 @@
         {
           "name": "War Machine",
           "rect": [
-            591,
-            391,
+            683,
+            361,
             80,
             80
           ],
@@ -6704,8 +6760,8 @@
         {
           "name": "Apocalypse",
           "rect": [
-            683,
-            391,
+            774,
+            361,
             80,
             80
           ],
@@ -6721,8 +6777,8 @@
         {
           "name": "Archangel",
           "rect": [
-            774,
-            391,
+            865,
+            361,
             80,
             80
           ],
@@ -6744,8 +6800,8 @@
         {
           "name": "Bishop",
           "rect": [
-            865,
-            391,
+            957,
+            361,
             80,
             80
           ],
@@ -6761,8 +6817,8 @@
         {
           "name": "Cassandra Nova",
           "rect": [
-            957,
-            391,
+            43,
+            452,
             80,
             80
           ],
@@ -6778,8 +6834,8 @@
         {
           "name": "Colossus",
           "rect": [
-            43,
-            482,
+            135,
+            452,
             80,
             80
           ],
@@ -6801,8 +6857,8 @@
         {
           "name": "Dazzler",
           "rect": [
-            135,
-            482,
+            226,
+            452,
             80,
             80
           ],
@@ -6818,8 +6874,8 @@
         {
           "name": "Deadpool (X-Force)",
           "rect": [
-            226,
-            482,
+            317,
+            452,
             80,
             80
           ],
@@ -6835,8 +6891,8 @@
         {
           "name": "Domino",
           "rect": [
-            317,
-            482,
+            409,
+            452,
             80,
             80
           ],
@@ -6852,8 +6908,8 @@
         {
           "name": "Dust",
           "rect": [
-            409,
-            482,
+            500,
+            452,
             80,
             80
           ],
@@ -6869,8 +6925,8 @@
         {
           "name": "Gambit",
           "rect": [
-            500,
-            482,
+            591,
+            452,
             80,
             80
           ],
@@ -6892,8 +6948,8 @@
         {
           "name": "Goldpool",
           "rect": [
-            591,
-            482,
+            683,
+            452,
             80,
             80
           ],
@@ -6915,8 +6971,8 @@
         {
           "name": "Jean Grey",
           "rect": [
-            683,
-            482,
+            774,
+            452,
             80,
             80
           ],
@@ -6932,8 +6988,8 @@
         {
           "name": "Magneto (House Of X)",
           "rect": [
-            774,
-            482,
+            865,
+            452,
             80,
             80
           ],
@@ -6949,8 +7005,8 @@
         {
           "name": "Mister Sinister",
           "rect": [
-            865,
-            482,
+            957,
+            452,
             80,
             80
           ],
@@ -6966,8 +7022,8 @@
         {
           "name": "Namor",
           "rect": [
-            957,
-            482,
+            43,
+            543,
             80,
             80
           ],
@@ -6983,8 +7039,8 @@
         {
           "name": "Negasonic Teenage Warhead",
           "rect": [
-            43,
-            573,
+            135,
+            543,
             80,
             80
           ],
@@ -7012,8 +7068,8 @@
         {
           "name": "Onslaught",
           "rect": [
-            135,
-            573,
+            226,
+            543,
             80,
             80
           ],
@@ -7035,8 +7091,8 @@
         {
           "name": "Pixie",
           "rect": [
-            226,
-            573,
+            317,
+            543,
             80,
             80
           ],
@@ -7052,8 +7108,8 @@
         {
           "name": "Platinumpool",
           "rect": [
-            317,
-            573,
+            409,
+            543,
             80,
             80
           ],
@@ -7075,8 +7131,8 @@
         {
           "name": "Psylocke",
           "rect": [
-            409,
-            573,
+            500,
+            543,
             80,
             80
           ],
@@ -7092,8 +7148,8 @@
         {
           "name": "Storm",
           "rect": [
-            500,
-            573,
+            591,
+            543,
             80,
             80
           ],
@@ -7115,8 +7171,8 @@
         {
           "name": "Storm (Pyramid X)",
           "rect": [
-            591,
-            573,
+            683,
+            543,
             80,
             80
           ],
@@ -7150,8 +7206,8 @@
         {
           "name": "Stryfe",
           "rect": [
-            683,
-            573,
+            774,
+            543,
             80,
             80
           ],
@@ -7167,8 +7223,8 @@
         {
           "name": "Toad",
           "rect": [
-            774,
-            573,
+            865,
+            543,
             80,
             80
           ],
@@ -7190,8 +7246,8 @@
         {
           "name": "Wolverine (X-23)",
           "rect": [
-            865,
-            573,
+            957,
+            543,
             80,
             80
           ],
@@ -7213,8 +7269,8 @@
         {
           "name": "Captain America",
           "rect": [
-            957,
-            573,
+            43,
+            634,
             80,
             80
           ],
@@ -7230,8 +7286,8 @@
         {
           "name": "Captain America (Infinity War)",
           "rect": [
-            43,
-            664,
+            135,
+            634,
             80,
             80
           ],
@@ -7247,8 +7303,8 @@
         {
           "name": "Captain America (Wwii)",
           "rect": [
-            135,
-            664,
+            226,
+            634,
             80,
             80
           ],
@@ -7270,8 +7326,8 @@
         {
           "name": "Doctor Doom (Doomsday)",
           "rect": [
-            226,
-            664,
+            317,
+            634,
             80,
             80
           ],
@@ -7293,8 +7349,8 @@
         {
           "name": "Doombot (Science)",
           "rect": [
-            317,
-            664,
+            409,
+            634,
             80,
             80
           ],
@@ -7310,8 +7366,8 @@
         {
           "name": "Electro",
           "rect": [
-            409,
-            664,
+            500,
+            634,
             80,
             80
           ],
@@ -7339,8 +7395,8 @@
         {
           "name": "Hulk",
           "rect": [
-            500,
-            664,
+            591,
+            634,
             80,
             80
           ],
@@ -7362,8 +7418,8 @@
         {
           "name": "Hulk (Immortal)",
           "rect": [
-            591,
-            664,
+            683,
+            634,
             80,
             80
           ],
@@ -7385,8 +7441,8 @@
         {
           "name": "Hulk (Ragnarok)",
           "rect": [
-            683,
-            664,
+            774,
+            634,
             80,
             80
           ],
@@ -7408,8 +7464,8 @@
         {
           "name": "Human Torch",
           "rect": [
-            774,
-            664,
+            865,
+            634,
             80,
             80
           ],
@@ -7425,8 +7481,8 @@
         {
           "name": "Jessica Jones",
           "rect": [
-            865,
-            664,
+            957,
+            634,
             80,
             80
           ],
@@ -7448,8 +7504,8 @@
         {
           "name": "Joe Fixit",
           "rect": [
-            957,
-            664,
+            43,
+            725,
             80,
             80
           ],
@@ -7465,8 +7521,8 @@
         {
           "name": "Luke Cage",
           "rect": [
-            43,
-            755,
+            135,
+            725,
             80,
             80
           ],
@@ -7482,8 +7538,8 @@
         {
           "name": "Mister Fantastic (Victorious)",
           "rect": [
-            135,
-            755,
+            226,
+            725,
             80,
             80
           ],
@@ -7499,8 +7555,8 @@
         {
           "name": "Quake",
           "rect": [
-            226,
-            755,
+            317,
+            725,
             80,
             80
           ],
@@ -7522,8 +7578,8 @@
         {
           "name": "Quicksilver",
           "rect": [
-            317,
-            755,
+            409,
+            725,
             80,
             80
           ],
@@ -7545,8 +7601,8 @@
         {
           "name": "Red Guardian",
           "rect": [
-            409,
-            755,
+            500,
+            725,
             80,
             80
           ],
@@ -7568,8 +7624,8 @@
         {
           "name": "Rhino",
           "rect": [
-            500,
-            755,
+            591,
+            725,
             80,
             80
           ],
@@ -7585,8 +7641,8 @@
         {
           "name": "Scorpion",
           "rect": [
-            591,
-            755,
+            683,
+            725,
             80,
             80
           ],
@@ -7602,8 +7658,8 @@
         {
           "name": "Sentry",
           "rect": [
-            683,
-            755,
+            774,
+            725,
             80,
             80
           ],
@@ -7619,8 +7675,8 @@
         {
           "name": "She-Hulk",
           "rect": [
-            774,
-            755,
+            865,
+            725,
             80,
             80
           ],
@@ -7636,8 +7692,8 @@
         {
           "name": "Silk",
           "rect": [
-            865,
-            755,
+            957,
+            725,
             80,
             80
           ],
@@ -7659,8 +7715,8 @@
         {
           "name": "Spider-Gwen",
           "rect": [
-            957,
-            755,
+            43,
+            816,
             80,
             80
           ],
@@ -7676,8 +7732,8 @@
         {
           "name": "Spider-Man (Classic)",
           "rect": [
-            43,
-            846,
+            135,
+            816,
             80,
             80
           ],
@@ -7693,8 +7749,8 @@
         {
           "name": "Spider-Man 2099",
           "rect": [
-            135,
-            846,
+            226,
+            816,
             80,
             80
           ],
@@ -7710,8 +7766,8 @@
         {
           "name": "Spider-Punk",
           "rect": [
-            226,
-            846,
+            317,
+            816,
             80,
             80
           ],
@@ -7727,8 +7783,8 @@
         {
           "name": "Spider-Woman (Jessica Drew)",
           "rect": [
-            317,
-            846,
+            409,
+            816,
             80,
             80
           ],
@@ -7744,8 +7800,8 @@
         {
           "name": "The Overseer",
           "rect": [
-            409,
-            846,
+            500,
+            816,
             80,
             80
           ],
@@ -7761,8 +7817,8 @@
         {
           "name": "Thing",
           "rect": [
-            500,
-            846,
+            591,
+            816,
             80,
             80
           ],
@@ -7778,8 +7834,8 @@
         {
           "name": "Wasp",
           "rect": [
-            591,
-            846,
+            683,
+            816,
             80,
             80
           ],
@@ -7801,8 +7857,8 @@
         {
           "name": "Wave",
           "rect": [
-            683,
-            846,
+            774,
+            816,
             80,
             80
           ],
@@ -7818,8 +7874,8 @@
         {
           "name": "Yellowjacket",
           "rect": [
-            774,
-            846,
+            865,
+            816,
             80,
             80
           ],
@@ -7835,8 +7891,8 @@
         {
           "name": "Adam Warlock",
           "rect": [
-            865,
-            846,
+            957,
+            816,
             80,
             80
           ],
@@ -7858,8 +7914,8 @@
         {
           "name": "Air-Walker",
           "rect": [
-            957,
-            846,
+            43,
+            907,
             80,
             80
           ],
@@ -7875,8 +7931,8 @@
         {
           "name": "Black Bolt",
           "rect": [
-            43,
-            937,
+            135,
+            907,
             80,
             80
           ],
@@ -7904,8 +7960,8 @@
         {
           "name": "Captain Marvel",
           "rect": [
-            135,
-            937,
+            226,
+            907,
             80,
             80
           ],
@@ -7927,8 +7983,8 @@
         {
           "name": "Cull Obsidian",
           "rect": [
-            226,
-            937,
+            317,
+            907,
             80,
             80
           ],
@@ -7944,8 +8000,8 @@
         {
           "name": "Doctor Doom (Stellar-Forged)",
           "rect": [
-            317,
-            937,
+            409,
+            907,
             80,
             80
           ],
@@ -7961,8 +8017,8 @@
         {
           "name": "Gladiator",
           "rect": [
-            409,
-            937,
+            500,
+            907,
             80,
             80
           ],
@@ -7978,8 +8034,8 @@
         {
           "name": "Gwenom",
           "rect": [
-            500,
-            937,
+            591,
+            907,
             80,
             80
           ],
@@ -7995,8 +8051,8 @@
         {
           "name": "Hercules",
           "rect": [
-            591,
-            937,
+            683,
+            907,
             80,
             80
           ],
@@ -8012,8 +8068,8 @@
         {
           "name": "Karolina Dean",
           "rect": [
-            683,
-            937,
+            774,
+            907,
             80,
             80
           ],
@@ -8029,8 +8085,8 @@
         {
           "name": "Maestro",
           "rect": [
-            774,
-            937,
+            865,
+            907,
             80,
             80
           ],
@@ -8046,8 +8102,8 @@
         {
           "name": "Medusa",
           "rect": [
-            865,
-            937,
+            957,
+            907,
             80,
             80
           ],
@@ -8063,8 +8119,8 @@
         {
           "name": "Phoenix",
           "rect": [
-            957,
-            937,
+            43,
+            998,
             80,
             80
           ],
@@ -8080,8 +8136,8 @@
         {
           "name": "Proxima Midnight",
           "rect": [
-            43,
-            1028,
+            135,
+            998,
             80,
             80
           ],
@@ -8097,8 +8153,8 @@
         {
           "name": "Ronan",
           "rect": [
-            135,
-            1028,
+            226,
+            998,
             80,
             80
           ],
@@ -8114,8 +8170,8 @@
         {
           "name": "Sersi",
           "rect": [
-            226,
-            1028,
+            317,
+            998,
             80,
             80
           ],
@@ -8131,8 +8187,8 @@
         {
           "name": "Super-Skrull",
           "rect": [
-            317,
-            1028,
+            409,
+            998,
             80,
             80
           ],
@@ -8148,8 +8204,8 @@
         {
           "name": "Terrax",
           "rect": [
-            409,
-            1028,
+            500,
+            998,
             80,
             80
           ],
@@ -8165,8 +8221,8 @@
         {
           "name": "Thanos (Deathless)",
           "rect": [
-            500,
-            1028,
+            591,
+            998,
             80,
             80
           ],
@@ -8182,8 +8238,8 @@
         {
           "name": "Thor",
           "rect": [
-            591,
-            1028,
+            683,
+            998,
             80,
             80
           ],
@@ -8211,8 +8267,8 @@
         {
           "name": "Venompool",
           "rect": [
-            683,
-            1028,
+            774,
+            998,
             80,
             80
           ],
@@ -8228,8 +8284,8 @@
         {
           "name": "America Chavez",
           "rect": [
-            774,
-            1028,
+            865,
+            998,
             80,
             80
           ],
@@ -8245,8 +8301,8 @@
         {
           "name": "Blade (Stellar-Forged)",
           "rect": [
-            865,
-            1028,
+            957,
+            998,
             80,
             80
           ],
@@ -8262,8 +8318,8 @@
         {
           "name": "Doctor Doom",
           "rect": [
-            957,
-            1028,
+            43,
+            1089,
             80,
             80
           ],
@@ -8285,8 +8341,8 @@
         {
           "name": "Doctor Strange",
           "rect": [
-            43,
-            1119,
+            135,
+            1089,
             80,
             80
           ],
@@ -8302,8 +8358,8 @@
         {
           "name": "Enchantress",
           "rect": [
-            135,
-            1119,
+            226,
+            1089,
             80,
             80
           ],
@@ -8319,8 +8375,8 @@
         {
           "name": "Juggernaut",
           "rect": [
-            226,
-            1119,
+            317,
+            1089,
             80,
             80
           ],
@@ -8336,8 +8392,8 @@
         {
           "name": "Loki",
           "rect": [
-            317,
-            1119,
+            409,
+            1089,
             80,
             80
           ],
@@ -8353,8 +8409,8 @@
         {
           "name": "Longshot",
           "rect": [
-            409,
-            1119,
+            500,
+            1089,
             80,
             80
           ],
@@ -8370,8 +8426,8 @@
         {
           "name": "Mangog",
           "rect": [
-            500,
-            1119,
+            591,
+            1089,
             80,
             80
           ],
@@ -8391,10 +8447,27 @@
           ]
         },
         {
+          "name": "Mordo",
+          "rect": [
+            683,
+            1089,
+            80,
+            80
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "SP1 has a 30% chance to inflict a Stun Debuff for 3 seconds.",
+              "form": "Debuff",
+              "needs": []
+            }
+          ]
+        },
+        {
           "name": "Sasquatch",
           "rect": [
-            591,
-            1119,
+            774,
+            1089,
             80,
             80
           ],
@@ -8410,8 +8483,8 @@
         {
           "name": "Shathra",
           "rect": [
-            683,
-            1119,
+            865,
+            1089,
             80,
             80
           ],
@@ -8427,8 +8500,8 @@
         {
           "name": "Spiral",
           "rect": [
-            774,
-            1119,
+            957,
+            1089,
             80,
             80
           ],
@@ -8444,8 +8517,8 @@
         {
           "name": "The Hood",
           "rect": [
-            865,
-            1119,
+            43,
+            1180,
             80,
             80
           ],
@@ -8461,8 +8534,8 @@
         {
           "name": "Thor (Jane Foster)",
           "rect": [
-            957,
-            1119,
+            135,
+            1180,
             80,
             80
           ],
@@ -8478,8 +8551,8 @@
         {
           "name": "Werewolf By Night",
           "rect": [
-            43,
-            1210,
+            226,
+            1180,
             80,
             80
           ],
@@ -8495,8 +8568,8 @@
         {
           "name": "Aegon",
           "rect": [
-            135,
-            1210,
+            317,
+            1180,
             80,
             80
           ],
@@ -8512,8 +8585,8 @@
         {
           "name": "Black Panther (Civil War)",
           "rect": [
-            226,
-            1210,
+            409,
+            1180,
             80,
             80
           ],
@@ -8529,8 +8602,8 @@
         {
           "name": "Black Tarantula",
           "rect": [
-            317,
-            1210,
+            500,
+            1180,
             80,
             80
           ],
@@ -8546,8 +8619,8 @@
         {
           "name": "Black Widow",
           "rect": [
-            409,
-            1210,
+            591,
+            1180,
             80,
             80
           ],
@@ -8563,8 +8636,8 @@
         {
           "name": "Black Widow (Deadly Origin)",
           "rect": [
-            500,
-            1210,
+            683,
+            1180,
             80,
             80
           ],
@@ -8580,8 +8653,8 @@
         {
           "name": "Blade",
           "rect": [
-            591,
-            1210,
+            774,
+            1180,
             80,
             80
           ],
@@ -8597,8 +8670,8 @@
         {
           "name": "Bullseye",
           "rect": [
-            683,
-            1210,
+            865,
+            1180,
             80,
             80
           ],
@@ -8614,8 +8687,8 @@
         {
           "name": "Daredevil (Classic)",
           "rect": [
-            774,
-            1210,
+            957,
+            1180,
             80,
             80
           ],
@@ -8637,8 +8710,8 @@
         {
           "name": "Doctor Bong",
           "rect": [
-            865,
-            1210,
+            43,
+            1271,
             80,
             80
           ],
@@ -8666,8 +8739,8 @@
         {
           "name": "Franken-Castle",
           "rect": [
-            957,
-            1210,
+            135,
+            1271,
             80,
             80
           ],
@@ -8683,8 +8756,8 @@
         {
           "name": "Gwenpool",
           "rect": [
-            43,
-            1301,
+            226,
+            1271,
             80,
             80
           ],
@@ -8700,8 +8773,8 @@
         {
           "name": "Jabari Panther",
           "rect": [
-            135,
-            1301,
+            317,
+            1271,
             80,
             80
           ],
@@ -8717,8 +8790,8 @@
         {
           "name": "Kate Bishop",
           "rect": [
-            226,
-            1301,
+            409,
+            1271,
             80,
             80
           ],
@@ -8740,8 +8813,8 @@
         {
           "name": "Kingpin",
           "rect": [
-            317,
-            1301,
+            500,
+            1271,
             80,
             80
           ],
@@ -8757,8 +8830,8 @@
         {
           "name": "Lumatrix",
           "rect": [
-            409,
-            1301,
+            591,
+            1271,
             80,
             80
           ],
@@ -8774,8 +8847,8 @@
         {
           "name": "Misty Knight",
           "rect": [
-            500,
-            1301,
+            683,
+            1271,
             80,
             80
           ],
@@ -8791,8 +8864,8 @@
         {
           "name": "Moon Knight",
           "rect": [
-            591,
-            1301,
+            774,
+            1271,
             80,
             80
           ],
@@ -8808,8 +8881,8 @@
         {
           "name": "Nick Fury",
           "rect": [
-            683,
-            1301,
+            865,
+            1271,
             80,
             80
           ],
@@ -8825,8 +8898,8 @@
         {
           "name": "Shang-Chi",
           "rect": [
-            774,
-            1301,
+            957,
+            1271,
             80,
             80
           ],
@@ -8842,8 +8915,8 @@
         {
           "name": "Thor (Ragnarok)",
           "rect": [
-            865,
-            1301,
+            500,
+            1362,
             80,
             80
           ],
@@ -8857,27 +8930,10 @@
           ]
         },
         {
-          "name": "Nameless Grandmaster",
-          "rect": [
-            957,
-            1301,
-            80,
-            80
-          ],
-          "conditions": [
-            {
-              "group": 0,
-              "detail": "SP1's opening blast Stuns the struck Summoner; later projectiles do not Stun, and Stun duration and applied form are unspecified.",
-              "form": "",
-              "needs": []
-            }
-          ]
-        },
-        {
           "name": "Nimrod",
           "rect": [
             93,
-            1490,
+            1520,
             91,
             122
           ],
@@ -8899,7 +8955,7 @@
           "name": "Deadpool",
           "rect": [
             294,
-            1490,
+            1520,
             91,
             122
           ],
@@ -8920,7 +8976,7 @@
           "name": "Havok",
           "rect": [
             495,
-            1490,
+            1520,
             91,
             122
           ],
@@ -8941,7 +8997,7 @@
           "name": "Spider-Man (Miles Morales)",
           "rect": [
             696,
-            1490,
+            1520,
             91,
             122
           ],
@@ -8962,7 +9018,7 @@
           "name": "Beta Ray Bill",
           "rect": [
             897,
-            1490,
+            1520,
             91,
             122
           ],
@@ -8984,7 +9040,7 @@
           "name": "Galan",
           "rect": [
             93,
-            1623,
+            1653,
             91,
             122
           ],
@@ -9005,7 +9061,7 @@
           "name": "Black Widow (Claire Voyant)",
           "rect": [
             294,
-            1623,
+            1653,
             91,
             122
           ],
@@ -9026,7 +9082,7 @@
           "name": "Diablo",
           "rect": [
             491,
-            1623,
+            1653,
             98,
             122
           ],
@@ -9049,7 +9105,7 @@
           "name": "Iron Fist",
           "rect": [
             696,
-            1623,
+            1653,
             91,
             122
           ],
@@ -9070,7 +9126,7 @@
           "name": "Daredevil (Hell'S Kitchen)",
           "rect": [
             893,
-            1623,
+            1653,
             98,
             122
           ],
@@ -9190,9 +9246,32 @@
           ]
         },
         {
-          "name": "Punisher 2099",
+          "name": "Iron Patriot",
           "rect": [
             602,
+            324,
+            100,
+            100
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "SP1 can remove one Armor Up Buff and inflict Armor Break for 8 seconds. Iron Patriot cannot inflict Armor Break after his suit burns out.",
+              "form": "Debuff",
+              "needs": []
+            },
+            {
+              "group": 0,
+              "detail": "SP2 can remove one Armor Up Buff and inflict Armor Break for 9 seconds. Iron Patriot cannot inflict Armor Break after his suit burns out.",
+              "form": "Debuff",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Punisher 2099",
+          "rect": [
+            713,
             324,
             100,
             100
@@ -9209,7 +9288,7 @@
         {
           "name": "Rocket Raccoon",
           "rect": [
-            713,
+            825,
             324,
             100,
             100
@@ -9232,7 +9311,7 @@
         {
           "name": "Sentinel",
           "rect": [
-            825,
+            936,
             324,
             100,
             100
@@ -9249,8 +9328,8 @@
         {
           "name": "Star-Lord",
           "rect": [
-            936,
-            324,
+            44,
+            435,
             100,
             100
           ],
@@ -9266,7 +9345,7 @@
         {
           "name": "Vulture",
           "rect": [
-            44,
+            155,
             435,
             100,
             100
@@ -9283,7 +9362,7 @@
         {
           "name": "War Machine",
           "rect": [
-            155,
+            267,
             435,
             100,
             100
@@ -9300,7 +9379,7 @@
         {
           "name": "Warlock",
           "rect": [
-            267,
+            378,
             435,
             100,
             100
@@ -9317,7 +9396,7 @@
         {
           "name": "Yondu",
           "rect": [
-            378,
+            490,
             435,
             100,
             100
@@ -9334,7 +9413,7 @@
         {
           "name": "Cyclops (New Xavier School)",
           "rect": [
-            490,
+            602,
             435,
             100,
             100
@@ -9351,7 +9430,7 @@
         {
           "name": "Domino",
           "rect": [
-            602,
+            713,
             435,
             100,
             100
@@ -9368,7 +9447,7 @@
         {
           "name": "Magneto",
           "rect": [
-            713,
+            825,
             435,
             100,
             100
@@ -9397,7 +9476,7 @@
         {
           "name": "Magneto (House Of X)",
           "rect": [
-            825,
+            936,
             435,
             100,
             100
@@ -9414,8 +9493,8 @@
         {
           "name": "Northstar",
           "rect": [
-            936,
-            435,
+            44,
+            546,
             100,
             100
           ],
@@ -9431,7 +9510,7 @@
         {
           "name": "Old Man Logan",
           "rect": [
-            44,
+            155,
             546,
             100,
             100
@@ -9448,7 +9527,7 @@
         {
           "name": "Sabretooth",
           "rect": [
-            155,
+            267,
             546,
             100,
             100
@@ -9465,7 +9544,7 @@
         {
           "name": "Captain America (Infinity War)",
           "rect": [
-            267,
+            378,
             546,
             100,
             100
@@ -9482,7 +9561,7 @@
         {
           "name": "M.O.D.O.K.",
           "rect": [
-            378,
+            490,
             546,
             100,
             100
@@ -9499,7 +9578,7 @@
         {
           "name": "Air-Walker",
           "rect": [
-            490,
+            602,
             546,
             100,
             100
@@ -9516,7 +9595,7 @@
         {
           "name": "Angela",
           "rect": [
-            602,
+            713,
             546,
             100,
             100
@@ -9533,7 +9612,7 @@
         {
           "name": "Annihilus",
           "rect": [
-            713,
+            825,
             546,
             100,
             100
@@ -9550,7 +9629,7 @@
         {
           "name": "Black Bolt",
           "rect": [
-            825,
+            936,
             546,
             100,
             100
@@ -9567,8 +9646,8 @@
         {
           "name": "Captain Marvel",
           "rect": [
-            936,
-            546,
+            44,
+            657,
             100,
             100
           ],
@@ -9590,7 +9669,7 @@
         {
           "name": "Carina Tivan",
           "rect": [
-            44,
+            155,
             657,
             100,
             100
@@ -9607,7 +9686,7 @@
         {
           "name": "Carnage",
           "rect": [
-            155,
+            267,
             657,
             100,
             100
@@ -9624,7 +9703,7 @@
         {
           "name": "Cosmic Ghost Rider",
           "rect": [
-            267,
+            378,
             657,
             100,
             100
@@ -9653,7 +9732,7 @@
         {
           "name": "Cull Obsidian",
           "rect": [
-            378,
+            490,
             657,
             100,
             100
@@ -9670,7 +9749,7 @@
         {
           "name": "Doctor Doom (Stellar-Forged)",
           "rect": [
-            490,
+            602,
             657,
             100,
             100
@@ -9705,7 +9784,7 @@
         {
           "name": "Gamora",
           "rect": [
-            602,
+            713,
             657,
             100,
             100
@@ -9722,7 +9801,7 @@
         {
           "name": "Gwenom",
           "rect": [
-            713,
+            825,
             657,
             100,
             100
@@ -9751,7 +9830,7 @@
         {
           "name": "Hela",
           "rect": [
-            825,
+            936,
             657,
             100,
             100
@@ -9768,8 +9847,8 @@
         {
           "name": "King Groot",
           "rect": [
-            936,
-            657,
+            44,
+            768,
             100,
             100
           ],
@@ -9785,7 +9864,7 @@
         {
           "name": "King Groot (Deathless)",
           "rect": [
-            44,
+            155,
             768,
             100,
             100
@@ -9802,7 +9881,7 @@
         {
           "name": "Knull",
           "rect": [
-            155,
+            267,
             768,
             100,
             100
@@ -9825,7 +9904,7 @@
         {
           "name": "Medusa",
           "rect": [
-            267,
+            378,
             768,
             100,
             100
@@ -9860,7 +9939,7 @@
         {
           "name": "Nova",
           "rect": [
-            378,
+            490,
             768,
             100,
             100
@@ -9877,7 +9956,7 @@
         {
           "name": "Phoenix",
           "rect": [
-            490,
+            602,
             768,
             100,
             100
@@ -9894,7 +9973,7 @@
         {
           "name": "Proxima Midnight",
           "rect": [
-            602,
+            713,
             768,
             100,
             100
@@ -9911,7 +9990,7 @@
         {
           "name": "Red Goblin",
           "rect": [
-            713,
+            825,
             768,
             100,
             100
@@ -9934,7 +10013,7 @@
         {
           "name": "Ronan",
           "rect": [
-            825,
+            936,
             768,
             100,
             100
@@ -9951,8 +10030,8 @@
         {
           "name": "Scream",
           "rect": [
-            936,
-            768,
+            44,
+            879,
             100,
             100
           ],
@@ -9974,7 +10053,7 @@
         {
           "name": "Silver Surfer",
           "rect": [
-            44,
+            155,
             879,
             100,
             100
@@ -9997,7 +10076,7 @@
         {
           "name": "Spider-Man (Symbiote)",
           "rect": [
-            155,
+            267,
             879,
             100,
             100
@@ -10020,7 +10099,7 @@
         {
           "name": "Superior Iron Man",
           "rect": [
-            267,
+            378,
             879,
             100,
             100
@@ -10043,7 +10122,7 @@
         {
           "name": "Terrax",
           "rect": [
-            378,
+            490,
             879,
             100,
             100
@@ -10066,7 +10145,7 @@
         {
           "name": "Thanos (Deathless)",
           "rect": [
-            490,
+            602,
             879,
             100,
             100
@@ -10083,7 +10162,7 @@
         {
           "name": "The Champion",
           "rect": [
-            602,
+            713,
             879,
             100,
             100
@@ -10100,7 +10179,7 @@
         {
           "name": "Thor",
           "rect": [
-            713,
+            825,
             879,
             100,
             100
@@ -10117,7 +10196,7 @@
         {
           "name": "Venom",
           "rect": [
-            825,
+            936,
             879,
             100,
             100
@@ -10134,8 +10213,8 @@
         {
           "name": "Vision (Aarkus)",
           "rect": [
-            936,
-            879,
+            44,
+            990,
             100,
             100
           ],
@@ -10157,7 +10236,7 @@
         {
           "name": "Iron Fist",
           "rect": [
-            44,
+            155,
             990,
             100,
             100
@@ -10180,7 +10259,7 @@
         {
           "name": "Iron Fist (Immortal)",
           "rect": [
-            155,
+            267,
             990,
             100,
             100
@@ -10197,7 +10276,7 @@
         {
           "name": "Man-Thing",
           "rect": [
-            267,
+            378,
             990,
             100,
             100
@@ -10220,7 +10299,7 @@
         {
           "name": "Mangog",
           "rect": [
-            378,
+            490,
             990,
             100,
             100
@@ -10237,7 +10316,7 @@
         {
           "name": "Purgatory",
           "rect": [
-            490,
+            602,
             990,
             100,
             100
@@ -10254,7 +10333,7 @@
         {
           "name": "Scarlet Witch",
           "rect": [
-            602,
+            713,
             990,
             100,
             100
@@ -10271,7 +10350,7 @@
         {
           "name": "Sorcerer Supreme",
           "rect": [
-            713,
+            825,
             990,
             100,
             100
@@ -10288,7 +10367,7 @@
         {
           "name": "Symbiote Supreme",
           "rect": [
-            825,
+            936,
             990,
             100,
             100
@@ -10305,8 +10384,8 @@
         {
           "name": "Elektra",
           "rect": [
-            936,
-            990,
+            91,
+            1101,
             100,
             100
           ],
@@ -10322,7 +10401,7 @@
         {
           "name": "Gwenpool",
           "rect": [
-            118,
+            251,
             1101,
             100,
             100
@@ -10339,7 +10418,7 @@
         {
           "name": "Korg",
           "rect": [
-            304,
+            410,
             1101,
             100,
             100
@@ -10356,7 +10435,7 @@
         {
           "name": "Misty Knight",
           "rect": [
-            490,
+            570,
             1101,
             100,
             100
@@ -10379,7 +10458,7 @@
         {
           "name": "Taskmaster",
           "rect": [
-            676,
+            729,
             1101,
             100,
             100
@@ -10402,7 +10481,7 @@
         {
           "name": "Thor (Ragnarok)",
           "rect": [
-            862,
+            889,
             1101,
             100,
             100
@@ -11819,7 +11898,7 @@
           "name": "Darkhawk",
           "rect": [
             43,
-            470,
+            429,
             128,
             128
           ],
@@ -11836,7 +11915,7 @@
           "name": "Doctor Octopus",
           "rect": [
             188,
-            470,
+            429,
             128,
             128
           ],
@@ -11853,7 +11932,7 @@
           "name": "Doombot (Tech)",
           "rect": [
             332,
-            470,
+            429,
             128,
             128
           ],
@@ -11870,7 +11949,7 @@
           "name": "Hobgoblin (Phil Urich)",
           "rect": [
             476,
-            470,
+            429,
             128,
             128
           ],
@@ -11887,7 +11966,7 @@
           "name": "Howard The Duck",
           "rect": [
             620,
-            470,
+            429,
             128,
             128
           ],
@@ -11904,7 +11983,7 @@
           "name": "Iron Man (Infinity War)",
           "rect": [
             765,
-            470,
+            429,
             128,
             128
           ],
@@ -11921,7 +12000,7 @@
           "name": "Lady Deathstrike",
           "rect": [
             909,
-            470,
+            429,
             128,
             128
           ],
@@ -11935,10 +12014,27 @@
           ]
         },
         {
-          "name": "Omega Sentinel",
+          "name": "Mysterio",
           "rect": [
             43,
-            614,
+            573,
+            128,
+            128
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "The fourth Light Attack is a non-contact projectile that inflicts a Heal Block Passive for 1 second, plus 2 seconds per Chemical Gas, up to 3 Gas.",
+              "form": "Passive",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Omega Sentinel",
+          "rect": [
+            188,
+            573,
             128,
             128
           ],
@@ -11954,8 +12050,8 @@
         {
           "name": "Peni Parker",
           "rect": [
-            188,
-            614,
+            332,
+            573,
             128,
             128
           ],
@@ -11977,8 +12073,8 @@
         {
           "name": "Psycho-Man",
           "rect": [
-            332,
-            614,
+            476,
+            573,
             128,
             128
           ],
@@ -12000,8 +12096,8 @@
         {
           "name": "Punisher 2099",
           "rect": [
-            476,
-            614,
+            620,
+            573,
             128,
             128
           ],
@@ -12017,8 +12113,8 @@
         {
           "name": "Red Skull",
           "rect": [
-            620,
-            614,
+            765,
+            573,
             128,
             128
           ],
@@ -12034,8 +12130,8 @@
         {
           "name": "Rocket Raccoon",
           "rect": [
-            765,
-            614,
+            909,
+            573,
             128,
             128
           ],
@@ -12051,8 +12147,8 @@
         {
           "name": "Sentinel",
           "rect": [
-            909,
-            614,
+            43,
+            717,
             128,
             128
           ],
@@ -12068,8 +12164,8 @@
         {
           "name": "Silver Centurion",
           "rect": [
-            43,
-            758,
+            188,
+            717,
             128,
             128
           ],
@@ -12091,8 +12187,8 @@
         {
           "name": "Solvarch",
           "rect": [
-            188,
-            758,
+            332,
+            717,
             128,
             128
           ],
@@ -12108,8 +12204,8 @@
         {
           "name": "Star-Lord",
           "rect": [
-            332,
-            758,
+            476,
+            717,
             128,
             128
           ],
@@ -12125,8 +12221,8 @@
         {
           "name": "Star-Lord (Kitty Pryde)",
           "rect": [
-            476,
-            758,
+            620,
+            717,
             128,
             128
           ],
@@ -12140,10 +12236,27 @@
           ]
         },
         {
+          "name": "The Maker",
+          "rect": [
+            765,
+            717,
+            128,
+            128
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "The final hit of a Heavy Attack inflicts a Heal Block Debuff for 8 seconds and pauses The Maker’s Planned Obsolescence Passives for 5 seconds.",
+              "form": "Debuff",
+              "needs": []
+            }
+          ]
+        },
+        {
           "name": "Ultron (Classic)",
           "rect": [
-            620,
-            758,
+            909,
+            717,
             128,
             128
           ],
@@ -12159,8 +12272,8 @@
         {
           "name": "Vision",
           "rect": [
-            765,
-            758,
+            43,
+            861,
             128,
             128
           ],
@@ -12176,8 +12289,8 @@
         {
           "name": "Vision (Age Of Ultron)",
           "rect": [
-            909,
-            758,
+            188,
+            861,
             128,
             128
           ],
@@ -12193,8 +12306,8 @@
         {
           "name": "Vision (Deathless)",
           "rect": [
-            43,
-            902,
+            332,
+            861,
             128,
             128
           ],
@@ -12210,8 +12323,8 @@
         {
           "name": "Viv Vision",
           "rect": [
-            188,
-            902,
+            476,
+            861,
             128,
             128
           ],
@@ -12227,8 +12340,8 @@
         {
           "name": "Warlock",
           "rect": [
-            332,
-            902,
+            620,
+            861,
             128,
             128
           ],
@@ -12244,8 +12357,8 @@
         {
           "name": "Yondu",
           "rect": [
-            476,
-            902,
+            765,
+            861,
             128,
             128
           ],
@@ -12261,8 +12374,8 @@
         {
           "name": "Archangel",
           "rect": [
-            620,
-            902,
+            909,
+            861,
             128,
             128
           ],
@@ -12278,8 +12391,8 @@
         {
           "name": "Dani Moonstar",
           "rect": [
-            765,
-            902,
+            43,
+            1005,
             128,
             128
           ],
@@ -12295,8 +12408,8 @@
         {
           "name": "Hulk (Ragnarok)",
           "rect": [
-            909,
-            902,
+            188,
+            1005,
             128,
             128
           ],
@@ -12312,8 +12425,8 @@
         {
           "name": "M.O.D.O.K.",
           "rect": [
-            43,
-            1046,
+            332,
+            1005,
             128,
             128
           ],
@@ -12329,8 +12442,8 @@
         {
           "name": "Cosmic Ghost Rider",
           "rect": [
-            188,
-            1046,
+            476,
+            1005,
             128,
             128
           ],
@@ -12346,8 +12459,8 @@
         {
           "name": "Proxima Midnight",
           "rect": [
-            332,
-            1046,
+            620,
+            1005,
             128,
             128
           ],
@@ -12363,8 +12476,8 @@
         {
           "name": "Thanos",
           "rect": [
-            476,
-            1046,
+            765,
+            1005,
             128,
             128
           ],
@@ -12380,8 +12493,8 @@
         {
           "name": "Scarlet Witch",
           "rect": [
-            620,
-            1046,
+            909,
+            1005,
             128,
             128
           ],
@@ -12397,8 +12510,8 @@
         {
           "name": "White Tiger",
           "rect": [
-            765,
-            1046,
+            284,
+            1149,
             128,
             128
           ],
@@ -12414,8 +12527,8 @@
         {
           "name": "Elsa Bloodstone",
           "rect": [
-            909,
-            1046,
+            668,
+            1149,
             128,
             128
           ],
@@ -12431,10 +12544,10 @@
         {
           "name": "Captain America (Sam Wilson)",
           "rect": [
-            63,
-            1330,
-            146,
-            180
+            69,
+            1393,
+            135,
+            169
           ],
           "conditions": [
             {
@@ -12452,10 +12565,10 @@
         {
           "name": "Ultron",
           "rect": [
-            265,
-            1330,
-            146,
-            180
+            269,
+            1393,
+            137,
+            169
           ],
           "conditions": [
             {
@@ -12476,10 +12589,10 @@
         {
           "name": "Magneto",
           "rect": [
-            467,
-            1330,
-            146,
-            180
+            471,
+            1393,
+            137,
+            169
           ],
           "conditions": [
             {
@@ -12513,10 +12626,10 @@
         {
           "name": "Mister Sinister",
           "rect": [
-            669,
-            1330,
-            146,
-            180
+            675,
+            1393,
+            135,
+            169
           ],
           "conditions": [
             {
@@ -12534,10 +12647,10 @@
         {
           "name": "Sauron",
           "rect": [
-            871,
-            1330,
-            146,
-            180
+            877,
+            1393,
+            135,
+            169
           ],
           "conditions": [
             {
@@ -12556,10 +12669,10 @@
         {
           "name": "Invisible Woman",
           "rect": [
-            103,
-            1526,
-            146,
-            180
+            78,
+            1578,
+            197,
+            169
           ],
           "conditions": [
             {
@@ -12567,6 +12680,12 @@
               "detail": "With non-stacking Human Torch or Super-Skrull synergy and Invisible Woman, Mister Fantastic, Thing and the activating partner all present, the final SP1 hit also inflicts temporary Heal Block.",
               "form": "Debuff",
               "needs": [
+                [
+                  "Mister Fantastic"
+                ],
+                [
+                  "Thing"
+                ],
                 [
                   "Human Torch",
                   "Super-Skrull"
@@ -12578,10 +12697,10 @@
         {
           "name": "Mister Fantastic",
           "rect": [
-            346,
-            1526,
-            146,
-            180
+            320,
+            1578,
+            197,
+            169
           ],
           "conditions": [
             {
@@ -12589,6 +12708,12 @@
               "detail": "With Human Torch or Super-Skrull and the complete Rain of Fire roster, including Invisible Woman and Thing, SP1’s final hit also inflicts Heal Block; this synergy does not stack.",
               "form": "Debuff",
               "needs": [
+                [
+                  "Invisible Woman"
+                ],
+                [
+                  "Thing"
+                ],
                 [
                   "Human Torch",
                   "Super-Skrull"
@@ -12600,10 +12725,10 @@
         {
           "name": "Thing",
           "rect": [
-            588,
-            1526,
-            146,
-            180
+            562,
+            1578,
+            197,
+            169
           ],
           "conditions": [
             {
@@ -12611,6 +12736,12 @@
               "detail": "SP1’s final hit also inflicts temporary Heal Block only with Invisible Woman, Mister Fantastic, Thing and the activating Human Torch or Super-Skrull present; duplicate synergies do not stack.",
               "form": "Debuff",
               "needs": [
+                [
+                  "Invisible Woman"
+                ],
+                [
+                  "Mister Fantastic"
+                ],
                 [
                   "Human Torch",
                   "Super-Skrull"
@@ -12622,10 +12753,10 @@
         {
           "name": "Doctor Strange",
           "rect": [
-            831,
-            1526,
-            146,
-            180
+            836,
+            1578,
+            135,
+            169
           ],
           "conditions": [
             {
@@ -13234,7 +13365,7 @@
         {
           "name": "Mephisto",
           "rect": [
-            71,
+            111,
             1270,
             152,
             152
@@ -13251,7 +13382,7 @@
         {
           "name": "Sasquatch",
           "rect": [
-            268,
+            346,
             1270,
             152,
             152
@@ -13268,7 +13399,7 @@
         {
           "name": "Hawkeye",
           "rect": [
-            464,
+            582,
             1270,
             152,
             152
@@ -13285,7 +13416,7 @@
         {
           "name": "Winter Soldier",
           "rect": [
-            660,
+            817,
             1270,
             152,
             152
@@ -13294,23 +13425,6 @@
             {
               "group": 0,
               "detail": "With Signature EMP Upgrade, Critical Hits can drain opponent Max Power, with drain amount increasing with Critical Hit Damage; exact chance is unspecified.",
-              "form": "",
-              "needs": []
-            }
-          ]
-        },
-        {
-          "name": "Nameless Grandmaster",
-          "rect": [
-            857,
-            1270,
-            152,
-            152
-          ],
-          "conditions": [
-            {
-              "group": 0,
-              "detail": "Entering each challenge phase empties the Summoner's Power meter.",
               "form": "",
               "needs": []
             }
@@ -13443,10 +13557,10 @@
         {
           "name": "Civil Warrior",
           "rect": [
-            43,
-            500,
-            128,
-            128
+            53,
+            440,
+            141,
+            141
           ],
           "conditions": [
             {
@@ -13460,10 +13574,10 @@
         {
           "name": "Green Goblin",
           "rect": [
-            188,
-            500,
-            128,
-            128
+            219,
+            440,
+            141,
+            141
           ],
           "conditions": [
             {
@@ -13483,10 +13597,10 @@
         {
           "name": "Psycho-Man",
           "rect": [
-            332,
-            500,
-            128,
-            128
+            386,
+            440,
+            141,
+            141
           ],
           "conditions": [
             {
@@ -13500,10 +13614,10 @@
         {
           "name": "Yondu",
           "rect": [
-            476,
-            500,
-            128,
-            128
+            553,
+            440,
+            141,
+            141
           ],
           "conditions": [
             {
@@ -13517,10 +13631,10 @@
         {
           "name": "Apocalypse",
           "rect": [
-            620,
-            500,
-            128,
-            128
+            720,
+            440,
+            141,
+            141
           ],
           "conditions": [
             {
@@ -13540,10 +13654,10 @@
         {
           "name": "Abomination (Immortal)",
           "rect": [
-            765,
-            500,
-            128,
-            128
+            886,
+            440,
+            141,
+            141
           ],
           "conditions": [
             {
@@ -13557,10 +13671,10 @@
         {
           "name": "Blue Marvel",
           "rect": [
-            909,
-            500,
-            128,
-            128
+            53,
+            597,
+            141,
+            141
           ],
           "conditions": [
             {
@@ -13574,10 +13688,10 @@
         {
           "name": "Captain America (Infinity War)",
           "rect": [
-            43,
-            644,
-            128,
-            128
+            219,
+            597,
+            141,
+            141
           ],
           "conditions": [
             {
@@ -13591,10 +13705,10 @@
         {
           "name": "Doombot (Science)",
           "rect": [
-            188,
-            644,
-            128,
-            128
+            386,
+            597,
+            141,
+            141
           ],
           "conditions": [
             {
@@ -13608,10 +13722,10 @@
         {
           "name": "Hulk (Immortal)",
           "rect": [
-            332,
-            644,
-            128,
-            128
+            553,
+            597,
+            141,
+            141
           ],
           "conditions": [
             {
@@ -13623,12 +13737,29 @@
           ]
         },
         {
+          "name": "Jessica Jones",
+          "rect": [
+            720,
+            597,
+            141,
+            141
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "When the opponent activates a Special Attack, each Investigation inflicts a 2% Weakness Debuff until the attack ends. This grants no Investigation.",
+              "form": "Debuff",
+              "needs": []
+            }
+          ]
+        },
+        {
           "name": "Joe Fixit",
           "rect": [
-            476,
-            644,
-            128,
-            128
+            886,
+            597,
+            141,
+            141
           ],
           "conditions": [
             {
@@ -13654,10 +13785,10 @@
         {
           "name": "M.O.D.O.K.",
           "rect": [
-            620,
-            644,
-            128,
-            128
+            53,
+            754,
+            141,
+            141
           ],
           "conditions": [
             {
@@ -13671,10 +13802,10 @@
         {
           "name": "She-Hulk",
           "rect": [
-            765,
-            644,
-            128,
-            128
+            219,
+            754,
+            141,
+            141
           ],
           "conditions": [
             {
@@ -13688,10 +13819,10 @@
         {
           "name": "She-Hulk (Deathless)",
           "rect": [
-            909,
-            644,
-            128,
-            128
+            386,
+            754,
+            141,
+            141
           ],
           "conditions": [
             {
@@ -13705,10 +13836,10 @@
         {
           "name": "Spider-Man (Miles Morales)",
           "rect": [
-            43,
-            788,
-            128,
-            128
+            553,
+            754,
+            141,
+            141
           ],
           "conditions": [
             {
@@ -13722,10 +13853,10 @@
         {
           "name": "Thing",
           "rect": [
-            188,
-            788,
-            128,
-            128
+            720,
+            754,
+            141,
+            141
           ],
           "conditions": [
             {
@@ -13739,10 +13870,10 @@
         {
           "name": "Titania",
           "rect": [
-            332,
-            788,
-            128,
-            128
+            886,
+            754,
+            141,
+            141
           ],
           "conditions": [
             {
@@ -13756,10 +13887,10 @@
         {
           "name": "Void",
           "rect": [
-            476,
-            788,
-            128,
-            128
+            119,
+            911,
+            141,
+            141
           ],
           "conditions": [
             {
@@ -13773,10 +13904,10 @@
         {
           "name": "Ronan",
           "rect": [
-            620,
-            788,
-            128,
-            128
+            353,
+            911,
+            141,
+            141
           ],
           "conditions": [
             {
@@ -13790,10 +13921,10 @@
         {
           "name": "Symbiote Supreme",
           "rect": [
-            765,
-            788,
-            128,
-            128
+            586,
+            911,
+            141,
+            141
           ],
           "conditions": [
             {
@@ -13807,10 +13938,10 @@
         {
           "name": "Patriot",
           "rect": [
-            909,
-            788,
-            128,
-            128
+            820,
+            911,
+            141,
+            141
           ],
           "conditions": [
             {
@@ -13824,10 +13955,10 @@
         {
           "name": "Spider-Man (Stark Enhanced)",
           "rect": [
-            63,
-            1103,
-            146,
-            180
+            66,
+            1179,
+            141,
+            175
           ],
           "conditions": [
             {
@@ -13845,10 +13976,10 @@
         {
           "name": "Magneto",
           "rect": [
-            265,
-            1103,
-            146,
-            180
+            268,
+            1179,
+            141,
+            175
           ],
           "conditions": [
             {
@@ -13866,10 +13997,10 @@
         {
           "name": "Captain America",
           "rect": [
-            467,
-            1103,
-            146,
-            180
+            470,
+            1179,
+            141,
+            175
           ],
           "conditions": [
             {
@@ -13887,10 +14018,10 @@
         {
           "name": "Hulk",
           "rect": [
-            669,
-            1103,
-            146,
-            180
+            672,
+            1179,
+            141,
+            175
           ],
           "conditions": [
             {
@@ -13908,10 +14039,10 @@
         {
           "name": "Hulk (Ragnarok)",
           "rect": [
-            871,
-            1103,
-            146,
-            180
+            874,
+            1179,
+            141,
+            175
           ],
           "conditions": [
             {
@@ -13939,10 +14070,10 @@
         {
           "name": "Human Torch",
           "rect": [
-            63,
-            1299,
-            146,
-            180
+            37,
+            1370,
+            197,
+            175
           ],
           "conditions": [
             {
@@ -13950,6 +14081,12 @@
               "detail": "With this non-stacking synergy and Human Torch, Mister Fantastic and Thing all present, Well-Timed Blocks inflict a temporary Weakness Debuff that does not stack.",
               "form": "Debuff",
               "needs": [
+                [
+                  "Mister Fantastic"
+                ],
+                [
+                  "Thing"
+                ],
                 [
                   "Invisible Woman",
                   "Super-Skrull"
@@ -13961,10 +14098,10 @@
         {
           "name": "Mister Fantastic",
           "rect": [
-            265,
-            1299,
-            146,
-            180
+            239,
+            1370,
+            197,
+            175
           ],
           "conditions": [
             {
@@ -13972,6 +14109,12 @@
               "detail": "With Invisible Woman or Super-Skrull and the complete Force Block roster, including Human Torch and Thing, Well-Timed Blocks inflict non-stacking Weakness on the Opponent; this synergy does not stack.",
               "form": "Debuff",
               "needs": [
+                [
+                  "Human Torch"
+                ],
+                [
+                  "Thing"
+                ],
                 [
                   "Invisible Woman",
                   "Super-Skrull"
@@ -13983,10 +14126,10 @@
         {
           "name": "Morbius",
           "rect": [
-            467,
-            1299,
-            146,
-            180
+            470,
+            1370,
+            141,
+            175
           ],
           "conditions": [
             {
@@ -14004,10 +14147,10 @@
         {
           "name": "Spider-Man (Classic)",
           "rect": [
-            669,
-            1299,
-            146,
-            180
+            672,
+            1370,
+            141,
+            175
           ],
           "conditions": [
             {
@@ -14025,10 +14168,10 @@
         {
           "name": "Kindred",
           "rect": [
-            871,
-            1299,
-            146,
-            180
+            874,
+            1370,
+            141,
+            175
           ],
           "conditions": [
             {
@@ -14046,10 +14189,10 @@
         {
           "name": "Werewolf By Night",
           "rect": [
-            164,
-            1495,
-            146,
-            180
+            167,
+            1560,
+            141,
+            175
           ],
           "conditions": [
             {
@@ -14067,10 +14210,10 @@
         {
           "name": "Okoye",
           "rect": [
-            467,
-            1495,
-            146,
-            180
+            470,
+            1560,
+            141,
+            175
           ],
           "conditions": [
             {
@@ -14090,10 +14233,10 @@
         {
           "name": "Spider-Man (Stealth Suit)",
           "rect": [
-            770,
-            1495,
-            146,
-            180
+            773,
+            1560,
+            141,
+            175
           ],
           "conditions": [
             {
@@ -15225,6 +15368,9 @@
               "needs": [
                 [
                   "Spider-Punk"
+                ],
+                [
+                  "Jessica Jones"
                 ]
               ]
             }
@@ -15267,6 +15413,9 @@
               "needs": [
                 [
                   "Spider-Punk"
+                ],
+                [
+                  "Jessica Jones"
                 ]
               ]
             }
@@ -17911,9 +18060,26 @@
           ]
         },
         {
-          "name": "Ruby Thursday",
+          "name": "Ironheart",
           "rect": [
             251,
+            479,
+            177,
+            177
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "The first hit of a Heavy Attack inflicts a non-stacking Suppression Debuff that reduces Combat Power Rate by 30% for 15 seconds.",
+              "form": "Debuff",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Ruby Thursday",
+          "rect": [
+            452,
             479,
             177,
             177
@@ -17930,7 +18096,7 @@
         {
           "name": "Star-Lord (Kitty Pryde)",
           "rect": [
-            452,
+            652,
             479,
             177,
             177
@@ -17947,7 +18113,7 @@
         {
           "name": "The Maker",
           "rect": [
-            652,
+            853,
             479,
             177,
             177
@@ -17964,8 +18130,8 @@
         {
           "name": "Viv Vision",
           "rect": [
-            853,
-            479,
+            51,
+            672,
             177,
             177
           ],
@@ -17981,7 +18147,7 @@
         {
           "name": "War Machine",
           "rect": [
-            51,
+            251,
             672,
             177,
             177
@@ -17998,7 +18164,7 @@
         {
           "name": "Jubilee",
           "rect": [
-            251,
+            452,
             672,
             177,
             177
@@ -18015,7 +18181,7 @@
         {
           "name": "Hulk (Immortal)",
           "rect": [
-            452,
+            652,
             672,
             177,
             177
@@ -18032,7 +18198,7 @@
         {
           "name": "Human Torch (Victorious)",
           "rect": [
-            652,
+            853,
             672,
             177,
             177
@@ -18049,8 +18215,8 @@
         {
           "name": "Invisible Woman (Victorious)",
           "rect": [
-            853,
-            672,
+            51,
+            865,
             177,
             177
           ],
@@ -18066,7 +18232,7 @@
         {
           "name": "Jessica Jones",
           "rect": [
-            51,
+            251,
             865,
             177,
             177
@@ -18083,7 +18249,7 @@
         {
           "name": "Mister Fantastic (Victorious)",
           "rect": [
-            251,
+            452,
             865,
             177,
             177
@@ -18100,7 +18266,7 @@
         {
           "name": "Photon",
           "rect": [
-            452,
+            652,
             865,
             177,
             177
@@ -18117,7 +18283,7 @@
         {
           "name": "Sandman",
           "rect": [
-            652,
+            853,
             865,
             177,
             177
@@ -18134,8 +18300,8 @@
         {
           "name": "Scorpion",
           "rect": [
-            853,
-            865,
+            51,
+            1058,
             177,
             177
           ],
@@ -18151,7 +18317,7 @@
         {
           "name": "Spider-Man (Classic)",
           "rect": [
-            51,
+            251,
             1058,
             177,
             177
@@ -18168,7 +18334,7 @@
         {
           "name": "Thing (Victorious)",
           "rect": [
-            251,
+            452,
             1058,
             177,
             177
@@ -18185,7 +18351,7 @@
         {
           "name": "Titania",
           "rect": [
-            452,
+            652,
             1058,
             177,
             177
@@ -18202,7 +18368,7 @@
         {
           "name": "Carina Tivan",
           "rect": [
-            652,
+            853,
             1058,
             177,
             177
@@ -18219,8 +18385,8 @@
         {
           "name": "Hawkeye",
           "rect": [
-            853,
-            1058,
+            151,
+            1251,
             177,
             177
           ],
@@ -18236,7 +18402,7 @@
         {
           "name": "Kraven",
           "rect": [
-            251,
+            452,
             1251,
             177,
             177
@@ -18253,7 +18419,7 @@
         {
           "name": "Misty Knight",
           "rect": [
-            652,
+            752,
             1251,
             177,
             177
@@ -18530,7 +18696,7 @@
         {
           "name": "Dormammu",
           "rect": [
-            122,
+            226,
             1176,
             215,
             215
@@ -18547,7 +18713,7 @@
         {
           "name": "Kraven",
           "rect": [
-            433,
+            639,
             1176,
             215,
             215
@@ -18556,23 +18722,6 @@
             {
               "group": 0,
               "detail": "During SP3, a Rooted opponent gains no Power throughout the Special.",
-              "form": "",
-              "needs": []
-            }
-          ]
-        },
-        {
-          "name": "Nameless Grandmaster",
-          "rect": [
-            743,
-            1176,
-            215,
-            215
-          ],
-          "conditions": [
-            {
-              "group": 0,
-              "detail": "The Summoner cannot gain Power during the initial challenge phase or the preparation interval after a phase is completed.",
               "form": "",
               "needs": []
             }
@@ -19921,7 +20070,7 @@
         {
           "name": "Mangog",
           "rect": [
-            131,
+            69,
             919,
             204,
             204
@@ -19942,9 +20091,26 @@
           ]
         },
         {
+          "name": "Sasquatch",
+          "rect": [
+            315,
+            919,
+            204,
+            204
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "Heavy Attacks inflict Stagger for 14 seconds. Up to 2 Stagger Debuffs can be active at once.",
+              "form": "Debuff",
+              "needs": []
+            }
+          ]
+        },
+        {
           "name": "Symbiote Supreme",
           "rect": [
-            438,
+            561,
             919,
             204,
             204
@@ -19979,7 +20145,7 @@
         {
           "name": "Thor (Jane Foster)",
           "rect": [
-            746,
+            807,
             919,
             204,
             204
@@ -20752,6 +20918,9 @@
               "needs": [
                 [
                   "Spider-Punk"
+                ],
+                [
+                  "Jessica Jones"
                 ]
               ]
             }
@@ -20794,6 +20963,9 @@
               "needs": [
                 [
                   "Spider-Punk"
+                ],
+                [
+                  "Jessica Jones"
                 ]
               ]
             }
@@ -20953,7 +21125,7 @@
         {
           "name": "Star-Lord (Kitty Pryde)",
           "rect": [
-            216,
+            111,
             1032,
             230,
             230
@@ -20968,9 +21140,26 @@
           ]
         },
         {
+          "name": "The Maker",
+          "rect": [
+            425,
+            1032,
+            230,
+            230
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "Spend 1 Planning Charge to select Cowardice before the fight. It applies for 15 seconds at fight start, even for a teammate. Knockdowns refresh it, the final hit of a Heavy Attack pauses it for 5 seconds, and SP3 reapplies it. Potency scales with The Maker’s rarity and is halved unless the attacker is Tech or one of his outgoing synergy partners. Only the strongest version triggers.",
+              "form": "Passive",
+              "needs": []
+            }
+          ]
+        },
+        {
           "name": "Titania",
           "rect": [
-            634,
+            739,
             1032,
             230,
             230
@@ -21818,6 +22007,9 @@
               "needs": [
                 [
                   "Spider-Punk"
+                ],
+                [
+                  "Jessica Jones"
                 ]
               ]
             }
@@ -21860,6 +22052,9 @@
               "needs": [
                 [
                   "Spider-Punk"
+                ],
+                [
+                  "Jessica Jones"
                 ]
               ]
             }
@@ -22643,7 +22838,7 @@
         {
           "name": "Hawkeye",
           "rect": [
-            111,
+            48,
             868,
             230,
             230
@@ -22658,9 +22853,26 @@
           ]
         },
         {
+          "name": "Karnak",
+          "rect": [
+            299,
+            868,
+            230,
+            230
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "A Heavy Attack spends 1 Focus Charge to inflict a stacking Fragility Debuff for 20 seconds. No charge is spent when intercepting or when the opponent is recovering from a Special Attack, charging a Heavy Attack or performing one.",
+              "form": "Debuff",
+              "needs": []
+            }
+          ]
+        },
+        {
           "name": "Kate Bishop",
           "rect": [
-            425,
+            551,
             868,
             230,
             230
@@ -22677,7 +22889,7 @@
         {
           "name": "Spider-Man (Stealth Suit)",
           "rect": [
-            739,
+            802,
             868,
             230,
             230
@@ -24258,12 +24470,29 @@
       "iconUrl": "https://storage.googleapis.com/champion-images/mcoc/glossary-icons/intimidate.svg",
       "entries": [
         {
+          "name": "Sentinel",
+          "rect": [
+            111,
+            537,
+            230,
+            230
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "With fewer than 100 Analysis Charges, a Heavy Attack inflicts a non-stacking Intimidate Debuff for 5 seconds.",
+              "form": "Debuff",
+              "needs": []
+            }
+          ]
+        },
+        {
           "name": "Rhino",
           "rect": [
-            78,
-            478,
-            274,
-            274
+            425,
+            537,
+            230,
+            230
           ],
           "conditions": [
             {
@@ -24277,10 +24506,10 @@
         {
           "name": "Titania",
           "rect": [
-            403,
-            478,
-            274,
-            274
+            739,
+            537,
+            230,
+            230
           ],
           "conditions": [
             {
@@ -24294,10 +24523,10 @@
         {
           "name": "Adam Warlock",
           "rect": [
-            728,
-            478,
-            274,
-            274
+            111,
+            783,
+            230,
+            230
           ],
           "conditions": [
             {
@@ -24311,10 +24540,10 @@
         {
           "name": "Beta Ray Bill",
           "rect": [
-            78,
-            768,
-            274,
-            274
+            425,
+            783,
+            230,
+            230
           ],
           "conditions": [
             {
@@ -24328,10 +24557,10 @@
         {
           "name": "Gladiator",
           "rect": [
-            403,
-            768,
-            274,
-            274
+            739,
+            783,
+            230,
+            230
           ],
           "conditions": [
             {
@@ -24345,10 +24574,10 @@
         {
           "name": "Hulkling",
           "rect": [
-            728,
-            768,
-            274,
-            274
+            111,
+            1029,
+            230,
+            230
           ],
           "conditions": [
             {
@@ -24362,10 +24591,10 @@
         {
           "name": "Mantis",
           "rect": [
-            186,
-            1058,
-            274,
-            274
+            425,
+            1029,
+            230,
+            230
           ],
           "conditions": [
             {
@@ -24379,10 +24608,10 @@
         {
           "name": "Valkyrie",
           "rect": [
-            620,
-            1058,
-            274,
-            274
+            739,
+            1029,
+            230,
+            230
           ],
           "conditions": [
             {
@@ -24402,10 +24631,10 @@
         {
           "name": "Masacre",
           "rect": [
-            403,
-            1432,
-            274,
-            330
+            425,
+            1417,
+            230,
+            286
           ],
           "conditions": [
             {
@@ -24787,10 +25016,10 @@
         {
           "name": "Ironheart",
           "rect": [
-            44,
-            525,
-            320,
-            320
+            78,
+            478,
+            274,
+            274
           ],
           "conditions": [
             {
@@ -24804,10 +25033,10 @@
         {
           "name": "Omega Sentinel",
           "rect": [
-            380,
-            525,
-            320,
-            320
+            403,
+            478,
+            274,
+            274
           ],
           "conditions": [
             {
@@ -24821,10 +25050,10 @@
         {
           "name": "Lizard",
           "rect": [
-            717,
-            525,
-            320,
-            320
+            728,
+            478,
+            274,
+            274
           ],
           "conditions": [
             {
@@ -24838,10 +25067,10 @@
         {
           "name": "Wave",
           "rect": [
-            44,
-            861,
-            320,
-            320
+            78,
+            768,
+            274,
+            274
           ],
           "conditions": [
             {
@@ -24853,12 +25082,29 @@
           ]
         },
         {
+          "name": "Kate Bishop",
+          "rect": [
+            403,
+            768,
+            274,
+            274
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "Charging a Heavy Attack inflicts a non-stacking Tracking Debuff that bypasses Miss for 10 seconds.",
+              "form": "Debuff",
+              "needs": []
+            }
+          ]
+        },
+        {
           "name": "Lumatrix",
           "rect": [
-            380,
-            861,
-            320,
-            320
+            728,
+            768,
+            274,
+            274
           ],
           "conditions": [
             {
@@ -24872,10 +25118,10 @@
         {
           "name": "Silver Sable",
           "rect": [
-            717,
-            861,
-            320,
-            320
+            403,
+            1058,
+            274,
+            274
           ],
           "conditions": [
             {
@@ -24889,10 +25135,10 @@
         {
           "name": "Mister Fantastic (Victorious)",
           "rect": [
-            122,
-            1328,
-            331,
-            387
+            151,
+            1432,
+            274,
+            330
           ],
           "conditions": [
             {
@@ -24916,10 +25162,10 @@
         {
           "name": "Wiccan",
           "rect": [
-            627,
-            1328,
-            331,
-            387
+            656,
+            1432,
+            274,
+            330
           ],
           "conditions": [
             {
@@ -27006,9 +27252,26 @@
           ]
         },
         {
-          "name": "Apocalypse",
+          "name": "War Machine",
           "rect": [
             295,
+            391,
+            72,
+            72
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "With his Signature, dropping below 15% Health activates Empty the Clip. Gain 12 Regeneration Passives that heal over 15 seconds. Taking hits removes stacks.",
+              "form": "Passive",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Apocalypse",
+          "rect": [
+            378,
             391,
             72,
             72
@@ -27025,7 +27288,7 @@
         {
           "name": "Beast",
           "rect": [
-            378,
+            462,
             391,
             72,
             72
@@ -27066,7 +27329,7 @@
         {
           "name": "Bishop",
           "rect": [
-            462,
+            546,
             391,
             72,
             72
@@ -27083,7 +27346,7 @@
         {
           "name": "Cable",
           "rect": [
-            546,
+            630,
             391,
             72,
             72
@@ -27106,7 +27369,7 @@
         {
           "name": "Cassandra Nova",
           "rect": [
-            630,
+            713,
             391,
             72,
             72
@@ -27129,7 +27392,7 @@
         {
           "name": "Deadpool",
           "rect": [
-            713,
+            797,
             391,
             72,
             72
@@ -27152,7 +27415,7 @@
         {
           "name": "Doombot (Mutant)",
           "rect": [
-            797,
+            881,
             391,
             72,
             72
@@ -27169,7 +27432,7 @@
         {
           "name": "Goldpool",
           "rect": [
-            881,
+            964,
             391,
             72,
             72
@@ -27192,8 +27455,8 @@
         {
           "name": "Mister Sinister",
           "rect": [
-            964,
-            391,
+            44,
+            474,
             72,
             72
           ],
@@ -27209,7 +27472,7 @@
         {
           "name": "Namor",
           "rect": [
-            44,
+            127,
             474,
             72,
             72
@@ -27226,7 +27489,7 @@
         {
           "name": "Old Man Logan",
           "rect": [
-            127,
+            211,
             474,
             72,
             72
@@ -27243,7 +27506,7 @@
         {
           "name": "Platinumpool",
           "rect": [
-            211,
+            295,
             474,
             72,
             72
@@ -27272,7 +27535,7 @@
         {
           "name": "Rogue",
           "rect": [
-            295,
+            378,
             474,
             72,
             72
@@ -27295,7 +27558,7 @@
         {
           "name": "Sabretooth",
           "rect": [
-            378,
+            462,
             474,
             72,
             72
@@ -27318,7 +27581,7 @@
         {
           "name": "Sauron",
           "rect": [
-            462,
+            546,
             474,
             72,
             72
@@ -27335,7 +27598,7 @@
         {
           "name": "Toad",
           "rect": [
-            546,
+            630,
             474,
             72,
             72
@@ -27364,7 +27627,7 @@
         {
           "name": "Wolverine",
           "rect": [
-            630,
+            713,
             474,
             72,
             72
@@ -27387,7 +27650,7 @@
         {
           "name": "Wolverine (Weapon X)",
           "rect": [
-            713,
+            797,
             474,
             72,
             72
@@ -27416,7 +27679,7 @@
         {
           "name": "Wolverine (X-23)",
           "rect": [
-            797,
+            881,
             474,
             72,
             72
@@ -27445,7 +27708,7 @@
         {
           "name": "Anti-Venom",
           "rect": [
-            881,
+            964,
             474,
             72,
             72
@@ -27462,8 +27725,8 @@
         {
           "name": "Blue Marvel",
           "rect": [
-            964,
-            474,
+            44,
+            557,
             72,
             72
           ],
@@ -27479,7 +27742,7 @@
         {
           "name": "Count Nefaria",
           "rect": [
-            44,
+            127,
             557,
             72,
             72
@@ -27496,7 +27759,7 @@
         {
           "name": "Hulk (Immortal)",
           "rect": [
-            127,
+            211,
             557,
             72,
             72
@@ -27513,7 +27776,7 @@
         {
           "name": "Hulk (Ragnarok)",
           "rect": [
-            211,
+            295,
             557,
             72,
             72
@@ -27536,7 +27799,7 @@
         {
           "name": "Jessica Jones",
           "rect": [
-            295,
+            378,
             557,
             72,
             72
@@ -27553,7 +27816,7 @@
         {
           "name": "Lizard",
           "rect": [
-            378,
+            462,
             557,
             72,
             72
@@ -27570,7 +27833,7 @@
         {
           "name": "Photon",
           "rect": [
-            462,
+            546,
             557,
             72,
             72
@@ -27587,7 +27850,7 @@
         {
           "name": "Red Hulk",
           "rect": [
-            546,
+            630,
             557,
             72,
             72
@@ -27604,7 +27867,7 @@
         {
           "name": "Scorpion",
           "rect": [
-            630,
+            713,
             557,
             72,
             72
@@ -27621,7 +27884,7 @@
         {
           "name": "Sentry",
           "rect": [
-            713,
+            797,
             557,
             72,
             72
@@ -27644,7 +27907,7 @@
         {
           "name": "The Overseer",
           "rect": [
-            797,
+            881,
             557,
             72,
             72
@@ -27661,7 +27924,7 @@
         {
           "name": "Wave",
           "rect": [
-            881,
+            964,
             557,
             72,
             72
@@ -27678,8 +27941,8 @@
         {
           "name": "Adam Warlock",
           "rect": [
-            964,
-            557,
+            44,
+            640,
             72,
             72
           ],
@@ -27701,7 +27964,7 @@
         {
           "name": "Air-Walker",
           "rect": [
-            44,
+            127,
             640,
             72,
             72
@@ -27718,7 +27981,7 @@
         {
           "name": "Angela",
           "rect": [
-            127,
+            211,
             640,
             72,
             72
@@ -27735,7 +27998,7 @@
         {
           "name": "Carina Tivan",
           "rect": [
-            211,
+            295,
             640,
             72,
             72
@@ -27752,7 +28015,7 @@
         {
           "name": "Dark Phoenix",
           "rect": [
-            295,
+            378,
             640,
             72,
             72
@@ -27769,7 +28032,7 @@
         {
           "name": "Galan",
           "rect": [
-            378,
+            462,
             640,
             72,
             72
@@ -27786,7 +28049,7 @@
         {
           "name": "Gorr",
           "rect": [
-            462,
+            546,
             640,
             72,
             72
@@ -27821,7 +28084,7 @@
         {
           "name": "Groot",
           "rect": [
-            546,
+            630,
             640,
             72,
             72
@@ -27838,7 +28101,7 @@
         {
           "name": "Hulkling",
           "rect": [
-            630,
+            713,
             640,
             72,
             72
@@ -27855,7 +28118,7 @@
         {
           "name": "Hyperion",
           "rect": [
-            713,
+            797,
             640,
             72,
             72
@@ -27872,7 +28135,7 @@
         {
           "name": "King Groot",
           "rect": [
-            797,
+            881,
             640,
             72,
             72
@@ -27895,7 +28158,7 @@
         {
           "name": "King Groot (Deathless)",
           "rect": [
-            881,
+            964,
             640,
             72,
             72
@@ -27918,8 +28181,8 @@
         {
           "name": "Knull",
           "rect": [
-            964,
-            640,
+            44,
+            723,
             72,
             72
           ],
@@ -27935,7 +28198,7 @@
         {
           "name": "Phoenix",
           "rect": [
-            44,
+            127,
             723,
             72,
             72
@@ -27970,7 +28233,7 @@
         {
           "name": "Scream",
           "rect": [
-            127,
+            211,
             723,
             72,
             72
@@ -27987,7 +28250,7 @@
         {
           "name": "Sersi",
           "rect": [
-            211,
+            295,
             723,
             72,
             72
@@ -28010,7 +28273,7 @@
         {
           "name": "Spider-Man (Symbiote)",
           "rect": [
-            295,
+            378,
             723,
             72,
             72
@@ -28027,7 +28290,7 @@
         {
           "name": "Superior Iron Man",
           "rect": [
-            378,
+            462,
             723,
             72,
             72
@@ -28044,7 +28307,7 @@
         {
           "name": "Thanos (Deathless)",
           "rect": [
-            462,
+            546,
             723,
             72,
             72
@@ -28061,7 +28324,7 @@
         {
           "name": "The Champion",
           "rect": [
-            546,
+            630,
             723,
             72,
             72
@@ -28084,7 +28347,7 @@
         {
           "name": "Venom",
           "rect": [
-            630,
+            713,
             723,
             72,
             72
@@ -28101,7 +28364,7 @@
         {
           "name": "Venom The Duck",
           "rect": [
-            713,
+            797,
             723,
             72,
             72
@@ -28118,7 +28381,7 @@
         {
           "name": "Venompool",
           "rect": [
-            797,
+            881,
             723,
             72,
             72
@@ -28135,7 +28398,7 @@
         {
           "name": "Absorbing Man",
           "rect": [
-            881,
+            964,
             723,
             72,
             72
@@ -28152,8 +28415,8 @@
         {
           "name": "Agatha Harkness",
           "rect": [
-            964,
-            723,
+            44,
+            806,
             72,
             72
           ],
@@ -28169,7 +28432,7 @@
         {
           "name": "Blade (Stellar-Forged)",
           "rect": [
-            44,
+            127,
             806,
             72,
             72
@@ -28192,7 +28455,7 @@
         {
           "name": "Diablo",
           "rect": [
-            127,
+            211,
             806,
             72,
             72
@@ -28221,7 +28484,7 @@
         {
           "name": "Doctor Strange",
           "rect": [
-            211,
+            295,
             806,
             72,
             72
@@ -28238,7 +28501,7 @@
         {
           "name": "Doctor Voodoo",
           "rect": [
-            295,
+            378,
             806,
             72,
             72
@@ -28255,7 +28518,7 @@
         {
           "name": "Dracula",
           "rect": [
-            378,
+            462,
             806,
             72,
             72
@@ -28272,7 +28535,7 @@
         {
           "name": "Isophyne",
           "rect": [
-            462,
+            546,
             806,
             72,
             72
@@ -28289,7 +28552,7 @@
         {
           "name": "Kindred",
           "rect": [
-            546,
+            630,
             806,
             72,
             72
@@ -28306,7 +28569,7 @@
         {
           "name": "Kushala",
           "rect": [
-            630,
+            713,
             806,
             72,
             72
@@ -28323,7 +28586,7 @@
         {
           "name": "Magik",
           "rect": [
-            713,
+            797,
             806,
             72,
             72
@@ -28340,7 +28603,7 @@
         {
           "name": "Man-Thing",
           "rect": [
-            797,
+            881,
             806,
             72,
             72
@@ -28357,7 +28620,7 @@
         {
           "name": "Mangog",
           "rect": [
-            881,
+            964,
             806,
             72,
             72
@@ -28380,8 +28643,8 @@
         {
           "name": "Mephisto",
           "rect": [
-            964,
-            806,
+            44,
+            889,
             72,
             72
           ],
@@ -28397,7 +28660,7 @@
         {
           "name": "Mordo",
           "rect": [
-            44,
+            127,
             889,
             72,
             72
@@ -28414,7 +28677,7 @@
         {
           "name": "Morningstar",
           "rect": [
-            127,
+            211,
             889,
             72,
             72
@@ -28431,7 +28694,7 @@
         {
           "name": "Purgatory",
           "rect": [
-            211,
+            295,
             889,
             72,
             72
@@ -28448,7 +28711,7 @@
         {
           "name": "Rintrah",
           "rect": [
-            295,
+            378,
             889,
             72,
             72
@@ -28471,7 +28734,7 @@
         {
           "name": "Sasquatch",
           "rect": [
-            378,
+            462,
             889,
             72,
             72
@@ -28494,7 +28757,7 @@
         {
           "name": "Shathra",
           "rect": [
-            462,
+            546,
             889,
             72,
             72
@@ -28523,7 +28786,7 @@
         {
           "name": "Sorcerer Supreme",
           "rect": [
-            546,
+            630,
             889,
             72,
             72
@@ -28540,7 +28803,7 @@
         {
           "name": "Spider-Man (Pavitr Prabhakar)",
           "rect": [
-            630,
+            713,
             889,
             72,
             72
@@ -28557,7 +28820,7 @@
         {
           "name": "Spider-Man (Supreme)",
           "rect": [
-            713,
+            797,
             889,
             72,
             72
@@ -28574,7 +28837,7 @@
         {
           "name": "Werewolf By Night",
           "rect": [
-            797,
+            881,
             889,
             72,
             72
@@ -28597,7 +28860,7 @@
         {
           "name": "Wiccan",
           "rect": [
-            881,
+            964,
             889,
             72,
             72
@@ -28614,8 +28877,8 @@
         {
           "name": "Wong",
           "rect": [
-            964,
-            889,
+            141,
+            972,
             72,
             72
           ],
@@ -28631,7 +28894,7 @@
         {
           "name": "Black Tarantula",
           "rect": [
-            178,
+            323,
             972,
             72,
             72
@@ -28648,7 +28911,7 @@
         {
           "name": "Blade",
           "rect": [
-            395,
+            504,
             972,
             72,
             72
@@ -28665,7 +28928,7 @@
         {
           "name": "Chee'Ilth",
           "rect": [
-            613,
+            685,
             972,
             72,
             72
@@ -28688,7 +28951,7 @@
         {
           "name": "Mr. Knight",
           "rect": [
-            830,
+            867,
             972,
             72,
             72
@@ -29423,7 +29686,7 @@
           "conditions": [
             {
               "group": 0,
-              "detail": "Legacy Heavy third/final hit is an Unblockable Blade Arm attack; imported base text leaves attack scope unresolved.",
+              "detail": "The third and final hit of the Heavy Attack uses an Unblockable Blade Arm.",
               "form": "",
               "needs": []
             },
@@ -31180,7 +31443,7 @@
         {
           "name": "Lumatrix",
           "rect": [
-            74,
+            89,
             1142,
             80,
             80
@@ -31197,7 +31460,7 @@
         {
           "name": "Misty Knight",
           "rect": [
-            196,
+            226,
             1142,
             80,
             80
@@ -31220,7 +31483,7 @@
         {
           "name": "Mole Man",
           "rect": [
-            317,
+            363,
             1142,
             80,
             80
@@ -31237,7 +31500,7 @@
         {
           "name": "Moondragon",
           "rect": [
-            439,
+            500,
             1142,
             80,
             80
@@ -31254,7 +31517,7 @@
         {
           "name": "Nick Fury",
           "rect": [
-            561,
+            637,
             1142,
             80,
             80
@@ -31271,7 +31534,7 @@
         {
           "name": "Patriot",
           "rect": [
-            683,
+            774,
             1142,
             80,
             80
@@ -31288,7 +31551,7 @@
         {
           "name": "Shang-Chi",
           "rect": [
-            804,
+            911,
             1142,
             80,
             80
@@ -31298,23 +31561,6 @@
               "group": 0,
               "detail": "Readied MLLM Breaking Strike's last hit into Block is Unblockable; it grants an Unblockable Buff lasting per Readied Wushu Strike, paused during Shang-Chi's Specials. Strikes start Readied, work on hit/Block, then stay Unreadied after use; SP2 readies all; SP1 repeats the last used Strike except Pin-Point, defaulting to Cleansing if none.",
               "form": "Buff",
-              "needs": []
-            }
-          ]
-        },
-        {
-          "name": "Nameless Grandmaster",
-          "rect": [
-            926,
-            1142,
-            80,
-            80
-          ],
-          "conditions": [
-            {
-              "group": 0,
-              "detail": "SP1 opens with an Unblockable blast; if it strikes and Stuns the Summoner, all following SP1 actions fail.",
-              "form": "",
               "needs": []
             }
           ]
@@ -33390,9 +33636,26 @@
           ]
         },
         {
-          "name": "Imperiosa",
+          "name": "Hyperion",
           "rect": [
             577,
+            626,
+            59,
+            59
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "Heavy Attacks have a 40% chance to grant a Fury Buff for 10 seconds. Hyperion’s Signature extends its duration.",
+              "form": "Buff",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Imperiosa",
+          "rect": [
+            644,
             626,
             59,
             59
@@ -33415,7 +33678,7 @@
         {
           "name": "King Groot",
           "rect": [
-            644,
+            711,
             626,
             59,
             59
@@ -33432,7 +33695,7 @@
         {
           "name": "King Groot (Deathless)",
           "rect": [
-            711,
+            777,
             626,
             59,
             59
@@ -33449,7 +33712,7 @@
         {
           "name": "Maestro",
           "rect": [
-            777,
+            844,
             626,
             59,
             59
@@ -33470,9 +33733,26 @@
           ]
         },
         {
+          "name": "Medusa",
+          "rect": [
+            911,
+            626,
+            59,
+            59
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "Gain one Fury Buff every 3 seconds while below the stack limit. The first 3 are indefinite. Each additional Buff lasts 14 seconds, paused until Medusa reaches the limit.",
+              "form": "Buff",
+              "needs": []
+            }
+          ]
+        },
+        {
           "name": "Ms. Marvel",
           "rect": [
-            844,
+            977,
             626,
             59,
             59
@@ -33489,8 +33769,8 @@
         {
           "name": "Ms. Marvel (Kamala Khan)",
           "rect": [
-            911,
-            626,
+            44,
+            692,
             59,
             59
           ],
@@ -33524,8 +33804,8 @@
         {
           "name": "Nova",
           "rect": [
-            977,
-            626,
+            110,
+            692,
             59,
             59
           ],
@@ -33553,7 +33833,7 @@
         {
           "name": "Odin",
           "rect": [
-            44,
+            177,
             692,
             59,
             59
@@ -33576,7 +33856,7 @@
         {
           "name": "Phoenix",
           "rect": [
-            110,
+            244,
             692,
             59,
             59
@@ -33593,7 +33873,7 @@
         {
           "name": "Proxima Midnight",
           "rect": [
-            177,
+            310,
             692,
             59,
             59
@@ -33610,7 +33890,7 @@
         {
           "name": "Red Goblin",
           "rect": [
-            244,
+            377,
             692,
             59,
             59
@@ -33627,7 +33907,7 @@
         {
           "name": "Ronan",
           "rect": [
-            310,
+            444,
             692,
             59,
             59
@@ -33644,7 +33924,7 @@
         {
           "name": "Sersi",
           "rect": [
-            377,
+            511,
             692,
             59,
             59
@@ -33661,7 +33941,7 @@
         {
           "name": "Silver Surfer",
           "rect": [
-            444,
+            577,
             692,
             59,
             59
@@ -33678,7 +33958,7 @@
         {
           "name": "Spider-Man (Symbiote)",
           "rect": [
-            511,
+            644,
             692,
             59,
             59
@@ -33695,7 +33975,7 @@
         {
           "name": "Super-Skrull",
           "rect": [
-            577,
+            711,
             692,
             59,
             59
@@ -33718,7 +33998,7 @@
         {
           "name": "Superior Iron Man",
           "rect": [
-            644,
+            777,
             692,
             59,
             59
@@ -33735,7 +34015,7 @@
         {
           "name": "Thanos",
           "rect": [
-            711,
+            844,
             692,
             59,
             59
@@ -33752,7 +34032,7 @@
         {
           "name": "Thanos (Deathless)",
           "rect": [
-            777,
+            911,
             692,
             59,
             59
@@ -33769,7 +34049,7 @@
         {
           "name": "The Champion",
           "rect": [
-            844,
+            977,
             692,
             59,
             59
@@ -33792,8 +34072,8 @@
         {
           "name": "The Serpent",
           "rect": [
-            911,
-            692,
+            44,
+            758,
             59,
             59
           ],
@@ -33815,8 +34095,8 @@
         {
           "name": "Thor",
           "rect": [
-            977,
-            692,
+            110,
+            758,
             59,
             59
           ],
@@ -33838,7 +34118,7 @@
         {
           "name": "Venom",
           "rect": [
-            44,
+            177,
             758,
             59,
             59
@@ -33861,7 +34141,7 @@
         {
           "name": "Venom The Duck",
           "rect": [
-            110,
+            244,
             758,
             59,
             59
@@ -33878,7 +34158,7 @@
         {
           "name": "Venompool",
           "rect": [
-            177,
+            310,
             758,
             59,
             59
@@ -33895,7 +34175,7 @@
         {
           "name": "Vision (Aarkus)",
           "rect": [
-            244,
+            377,
             758,
             59,
             59
@@ -33912,7 +34192,7 @@
         {
           "name": "Vox",
           "rect": [
-            310,
+            444,
             758,
             59,
             59
@@ -33935,7 +34215,7 @@
         {
           "name": "Agatha Harkness",
           "rect": [
-            377,
+            511,
             758,
             59,
             59
@@ -33952,7 +34232,7 @@
         {
           "name": "Doctor Doom",
           "rect": [
-            444,
+            577,
             758,
             59,
             59
@@ -33969,7 +34249,7 @@
         {
           "name": "Dracula",
           "rect": [
-            511,
+            644,
             758,
             59,
             59
@@ -33986,7 +34266,7 @@
         {
           "name": "Dragon Man",
           "rect": [
-            577,
+            711,
             758,
             59,
             59
@@ -34003,7 +34283,7 @@
         {
           "name": "Ghost Rider",
           "rect": [
-            644,
+            777,
             758,
             59,
             59
@@ -34020,7 +34300,7 @@
         {
           "name": "Isophyne",
           "rect": [
-            711,
+            844,
             758,
             59,
             59
@@ -34037,7 +34317,7 @@
         {
           "name": "Juggernaut",
           "rect": [
-            777,
+            911,
             758,
             59,
             59
@@ -34054,7 +34334,7 @@
         {
           "name": "Man-Thing",
           "rect": [
-            844,
+            977,
             758,
             59,
             59
@@ -34071,8 +34351,8 @@
         {
           "name": "Mangog",
           "rect": [
-            911,
-            758,
+            44,
+            824,
             59,
             59
           ],
@@ -34088,8 +34368,8 @@
         {
           "name": "Mojo",
           "rect": [
-            977,
-            758,
+            110,
+            824,
             59,
             59
           ],
@@ -34105,7 +34385,7 @@
         {
           "name": "Mordo",
           "rect": [
-            44,
+            177,
             824,
             59,
             59
@@ -34128,7 +34408,7 @@
         {
           "name": "Morningstar",
           "rect": [
-            110,
+            244,
             824,
             59,
             59
@@ -34145,7 +34425,7 @@
         {
           "name": "Nico Minoru",
           "rect": [
-            177,
+            310,
             824,
             59,
             59
@@ -34162,7 +34442,7 @@
         {
           "name": "Purgatory",
           "rect": [
-            244,
+            377,
             824,
             59,
             59
@@ -34179,7 +34459,7 @@
         {
           "name": "Rintrah",
           "rect": [
-            310,
+            444,
             824,
             59,
             59
@@ -34196,7 +34476,7 @@
         {
           "name": "Scarlet Witch",
           "rect": [
-            377,
+            511,
             824,
             59,
             59
@@ -34219,7 +34499,7 @@
         {
           "name": "Spider-Man (Pavitr Prabhakar)",
           "rect": [
-            444,
+            577,
             824,
             59,
             59
@@ -34236,7 +34516,7 @@
         {
           "name": "Spider-Man (Supreme)",
           "rect": [
-            511,
+            644,
             824,
             59,
             59
@@ -34253,7 +34533,7 @@
         {
           "name": "Symbiote Supreme",
           "rect": [
-            577,
+            711,
             824,
             59,
             59
@@ -34270,7 +34550,7 @@
         {
           "name": "The Destroyer",
           "rect": [
-            644,
+            777,
             824,
             59,
             59
@@ -34287,7 +34567,7 @@
         {
           "name": "Unstoppable Colossus",
           "rect": [
-            711,
+            844,
             824,
             59,
             59
@@ -34304,7 +34584,7 @@
         {
           "name": "White Tiger",
           "rect": [
-            777,
+            911,
             824,
             59,
             59
@@ -34327,7 +34607,7 @@
         {
           "name": "Aegon",
           "rect": [
-            844,
+            977,
             824,
             59,
             59
@@ -34350,8 +34630,8 @@
         {
           "name": "Baron Zemo",
           "rect": [
-            911,
-            824,
+            44,
+            890,
             59,
             59
           ],
@@ -34367,8 +34647,8 @@
         {
           "name": "Black Tarantula",
           "rect": [
-            977,
-            824,
+            110,
+            890,
             59,
             59
           ],
@@ -34384,7 +34664,7 @@
         {
           "name": "Bullseye",
           "rect": [
-            44,
+            177,
             890,
             59,
             59
@@ -34407,7 +34687,7 @@
         {
           "name": "Crossbones",
           "rect": [
-            110,
+            244,
             890,
             59,
             59
@@ -34442,7 +34722,7 @@
         {
           "name": "Daredevil (Hell'S Kitchen)",
           "rect": [
-            177,
+            310,
             890,
             59,
             59
@@ -34459,7 +34739,7 @@
         {
           "name": "Jabari Panther",
           "rect": [
-            244,
+            377,
             890,
             59,
             59
@@ -34476,7 +34756,7 @@
         {
           "name": "Karnak",
           "rect": [
-            310,
+            444,
             890,
             59,
             59
@@ -34493,7 +34773,7 @@
         {
           "name": "Kingpin",
           "rect": [
-            377,
+            511,
             890,
             59,
             59
@@ -34510,7 +34790,7 @@
         {
           "name": "Lumatrix",
           "rect": [
-            444,
+            577,
             890,
             59,
             59
@@ -34533,7 +34813,7 @@
         {
           "name": "M’Baku",
           "rect": [
-            511,
+            644,
             890,
             59,
             59
@@ -34562,7 +34842,7 @@
         {
           "name": "Mantis",
           "rect": [
-            577,
+            711,
             890,
             59,
             59
@@ -34579,7 +34859,7 @@
         {
           "name": "Misty Knight",
           "rect": [
-            644,
+            777,
             890,
             59,
             59
@@ -34596,7 +34876,7 @@
         {
           "name": "Moon Knight",
           "rect": [
-            711,
+            844,
             890,
             59,
             59
@@ -34613,7 +34893,7 @@
         {
           "name": "Nick Fury",
           "rect": [
-            777,
+            911,
             890,
             59,
             59
@@ -34636,7 +34916,7 @@
         {
           "name": "Night Thrasher",
           "rect": [
-            844,
+            977,
             890,
             59,
             59
@@ -34653,8 +34933,8 @@
         {
           "name": "Patriot",
           "rect": [
-            911,
-            890,
+            110,
+            956,
             59,
             59
           ],
@@ -34670,8 +34950,8 @@
         {
           "name": "Punisher",
           "rect": [
-            977,
-            890,
+            244,
+            956,
             59,
             59
           ],
@@ -34687,7 +34967,7 @@
         {
           "name": "Ronin",
           "rect": [
-            129,
+            377,
             956,
             59,
             59
@@ -34710,7 +34990,7 @@
         {
           "name": "Spider-Man (Stealth Suit)",
           "rect": [
-            282,
+            511,
             956,
             59,
             59
@@ -34727,7 +35007,7 @@
         {
           "name": "Thor (Ragnarok)",
           "rect": [
-            434,
+            644,
             956,
             59,
             59
@@ -34750,7 +35030,7 @@
         {
           "name": "Valkyrie",
           "rect": [
-            587,
+            777,
             956,
             59,
             59
@@ -34767,7 +35047,7 @@
         {
           "name": "Winter Soldier",
           "rect": [
-            739,
+            911,
             956,
             59,
             59
@@ -34777,23 +35057,6 @@
               "group": 0,
               "detail": "Winter Soldier can gain a timed Fury Buff, but the triggering attack or action is unspecified.",
               "form": "Buff",
-              "needs": []
-            }
-          ]
-        },
-        {
-          "name": "Nameless Grandmaster",
-          "rect": [
-            892,
-            956,
-            59,
-            59
-          ],
-          "conditions": [
-            {
-              "group": 0,
-              "detail": "The final-phase Life Model Decoy grants Fury, removes non-personal effects and restores missing Health before Health deteriorates over time to a lower level; its effects persist between fights.",
-              "form": "Passive",
               "needs": []
             }
           ]
@@ -35754,30 +36017,9 @@
           ]
         },
         {
-          "name": "Medusa",
-          "rect": [
-            569,
-            1480,
-            67,
-            83
-          ],
-          "conditions": [
-            {
-              "group": 1,
-              "detail": "With Vox, as an Inhuman Royal Family Champion, start each fight with indefinite Fury Buffs per Inhuman defeated by a Vox over the Quest; this synergy does not stack.",
-              "form": "Buff",
-              "needs": [
-                [
-                  "Vox"
-                ]
-              ]
-            }
-          ]
-        },
-        {
           "name": "Doctor Strange",
           "rect": [
-            679,
+            554,
             1480,
             97,
             83
@@ -35802,7 +36044,7 @@
         {
           "name": "Dormammu",
           "rect": [
-            819,
+            694,
             1480,
             67,
             83
@@ -35823,7 +36065,7 @@
         {
           "name": "Ghost Rider (Robbie Reyes)",
           "rect": [
-            944,
+            819,
             1480,
             67,
             83
@@ -35846,8 +36088,8 @@
         {
           "name": "Magik",
           "rect": [
-            69,
-            1575,
+            944,
+            1480,
             67,
             83
           ],
@@ -35867,7 +36109,7 @@
         {
           "name": "Scarlet Witch (Classic)",
           "rect": [
-            194,
+            69,
             1575,
             67,
             83
@@ -35888,7 +36130,7 @@
         {
           "name": "Shathra",
           "rect": [
-            319,
+            194,
             1575,
             67,
             83
@@ -35909,7 +36151,7 @@
         {
           "name": "Werewolf By Night",
           "rect": [
-            444,
+            319,
             1575,
             67,
             83
@@ -35940,7 +36182,7 @@
         {
           "name": "Wiccan",
           "rect": [
-            569,
+            444,
             1575,
             67,
             83
@@ -35961,7 +36203,7 @@
         {
           "name": "Black Cat",
           "rect": [
-            694,
+            569,
             1575,
             67,
             83
@@ -35984,7 +36226,7 @@
         {
           "name": "Black Panther",
           "rect": [
-            819,
+            694,
             1575,
             67,
             83
@@ -36005,7 +36247,7 @@
         {
           "name": "Black Panther (Civil War)",
           "rect": [
-            944,
+            819,
             1575,
             67,
             83
@@ -36036,8 +36278,8 @@
         {
           "name": "Black Widow",
           "rect": [
-            69,
-            1665,
+            944,
+            1575,
             67,
             83
           ],
@@ -36067,7 +36309,7 @@
         {
           "name": "Daredevil (Classic)",
           "rect": [
-            194,
+            84,
             1665,
             67,
             83
@@ -36075,21 +36317,24 @@
           "conditions": [
             {
               "group": 1,
-              "detail": "Start each fight with indefinite, non-stacking Fury when the Bullseye synergy also has the required knocked-out Elektra teammate; this synergy does not stack.",
-              "form": "Buff",
+              "detail": "Evade during the opponent’s Special Attack to gain 15% Fury for 20 seconds. This stacks up to 3 times.",
+              "form": "Passive",
               "needs": [
                 [
-                  "Bullseye"
+                  "Black Tarantula"
                 ]
               ]
             },
             {
               "group": 1,
-              "detail": "Evading during the opponent's Special Attacks grants temporary Fury up to a stack cap; this synergy does not stack.",
-              "form": "Passive",
+              "detail": "With Bullseye on the team and Elektra knocked out, start the fight with an indefinite 20% Fury Buff. It does not stack.",
+              "form": "Buff",
               "needs": [
                 [
-                  "Black Tarantula"
+                  "Bullseye"
+                ],
+                [
+                  "Elektra"
                 ]
               ]
             }
@@ -36098,7 +36343,7 @@
         {
           "name": "Gwenpool",
           "rect": [
-            319,
+            225,
             1665,
             67,
             83
@@ -36129,7 +36374,7 @@
         {
           "name": "Hawkeye",
           "rect": [
-            444,
+            366,
             1665,
             67,
             83
@@ -36160,7 +36405,7 @@
         {
           "name": "Korg",
           "rect": [
-            569,
+            507,
             1665,
             67,
             83
@@ -36181,7 +36426,7 @@
         {
           "name": "Moondragon",
           "rect": [
-            694,
+            647,
             1665,
             67,
             83
@@ -36203,7 +36448,7 @@
         {
           "name": "Spider-Man Noir",
           "rect": [
-            819,
+            788,
             1665,
             67,
             83
@@ -36224,7 +36469,7 @@
         {
           "name": "Squirrel Girl",
           "rect": [
-            944,
+            929,
             1665,
             67,
             83
@@ -37175,14 +37420,8 @@
             },
             {
               "group": 0,
-              "detail": "Charging Heavy grants temporary Unstoppable, paused while charging, with a cooldown.",
+              "detail": "Charging a Heavy grants Unstoppable for 2 seconds. It pauses while charging and has a 6-second cooldown.",
               "form": "Passive",
-              "needs": []
-            },
-            {
-              "group": 0,
-              "detail": "When the imported Unstoppable cooldown ends, Wong becomes Unstoppable; form, duration and whether Heavy charging is required for reactivation are unspecified.",
-              "form": "",
               "needs": []
             }
           ]
@@ -37750,21 +37989,11 @@
           "conditions": [
             {
               "group": 1,
-              "detail": "Charging a Heavy grants temporary Unstoppable on a cooldown; Judgments extend newly triggered Buff duration, further boosted at the Judgment threshold, and this synergy does not stack.",
+              "detail": "With Man-Thing, charging a Heavy grants Unstoppable for 0.5 seconds, with a 20-second cooldown. Adding Ghost Rider increases Buff duration by 50% while the opponent has no Judgments.",
               "form": "Buff",
               "needs": [
                 [
                   "Man-Thing"
-                ]
-              ]
-            },
-            {
-              "group": 1,
-              "detail": "With the Man-Thing synergy also active, charging a Heavy grants temporary Unstoppable on a cooldown; existing Judgments extend newly triggered Buff duration, and this non-stacking synergy boosts duration when no Judgments are on the opponent.",
-              "form": "Buff",
-              "needs": [
-                [
-                  "Ghost Rider"
                 ]
               ]
             }
@@ -40723,9 +40952,26 @@
           ]
         },
         {
-          "name": "Wiccan",
+          "name": "Werewolf By Night",
           "rect": [
             211,
+            1017,
+            100,
+            100
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "After dodging back or using a Heavy or Special, stand still for 1.7 seconds to trigger Chilling Howl. It restores 8% of Max Power per missing bar over 3 seconds. Being struck while Howling stops the gain. On attack, the cooldown is 7 seconds. On defense, he has a 60% chance to attempt the Howl and stops trying while Cursed.",
+              "form": "Passive",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Wiccan",
+          "rect": [
+            351,
             1017,
             100,
             100
@@ -40742,7 +40988,7 @@
         {
           "name": "Wong",
           "rect": [
-            351,
+            490,
             1017,
             100,
             100
@@ -40759,7 +41005,7 @@
         {
           "name": "Punisher",
           "rect": [
-            490,
+            630,
             1017,
             100,
             100
@@ -40776,7 +41022,7 @@
         {
           "name": "Thor (Ragnarok)",
           "rect": [
-            630,
+            769,
             1017,
             100,
             100
@@ -40793,23 +41039,6 @@
         {
           "name": "Valkyrie",
           "rect": [
-            769,
-            1017,
-            100,
-            100
-          ],
-          "conditions": [
-            {
-              "group": 0,
-              "detail": "Striking the Opponent's Block grants Power based on Max Power and adds Combo; the Power amount is unspecified. The separate Buff-consuming attack grants no Power.",
-              "form": "",
-              "needs": []
-            }
-          ]
-        },
-        {
-          "name": "Nameless Grandmaster",
-          "rect": [
             909,
             1017,
             100,
@@ -40818,13 +41047,7 @@
           "conditions": [
             {
               "group": 0,
-              "detail": "In the challenge phase with a low Summoner Power cap, each Summoner hit grants Grandmaster a fixed fraction of a Power Bar, ignoring Power Rate; the gain increases above his Power threshold.",
-              "form": "",
-              "needs": []
-            },
-            {
-              "group": 0,
-              "detail": "In the later challenge phase with reversed Summoner controls, Grandmaster continuously gains Power at an unspecified base rate; Tug of War speeds it up toward his corner and slows it toward the Summoner's corner.",
+              "detail": "Striking the Opponent's Block grants Power based on Max Power and adds Combo; the Power amount is unspecified. The separate Buff-consuming attack grants no Power.",
               "form": "",
               "needs": []
             }
@@ -42706,7 +42929,13 @@
           "conditions": [
             {
               "group": 0,
-              "detail": "The signature ability grants Armor Up while Arc Overload is active; Arc Overload activates at low Health and burns out the suit afterwards.",
+              "detail": "When attacked, Iron Patriot has a 10% chance to gain an Armor Up Buff for 6 seconds. This stops working after Arc Overload burns out his suit.",
+              "form": "Buff",
+              "needs": []
+            },
+            {
+              "group": 0,
+              "detail": "His Signature triggers Arc Overload below 15% Health and grants Armor Up while it lasts. Once the suit burns out, Armor Up can no longer trigger.",
               "form": "",
               "needs": []
             }
@@ -45104,7 +45333,7 @@
           ]
         },
         {
-          "name": "Punisher",
+          "name": "Killmonger",
           "rect": [
             582,
             785,
@@ -45114,14 +45343,14 @@
           "conditions": [
             {
               "group": 0,
-              "detail": "At Health-loss thresholds gain Ability Accuracy-independent passive Indestructible; early triggers are Quest-limited, Marked prevents/removes it, non-Villain Mutant Specials delay and shorten it, and as Defender it pauses unless either Champion or Block is hit, except while a Mutant has Regeneration.",
-              "form": "Passive",
+              "detail": "With Vibranium Armor active, SP2 grants 3 Indestructible Charges, up to 4. Each charge absorbs all damage from an incoming attack. Armor Break disables Vibranium Armor.",
+              "form": "",
               "needs": []
             }
           ]
         },
         {
-          "name": "Nameless Grandmaster",
+          "name": "Punisher",
           "rect": [
             817,
             785,
@@ -45131,13 +45360,7 @@
           "conditions": [
             {
               "group": 0,
-              "detail": "After completing a phase, Grandmaster is Indestructible and very defensive while preparing the next phase.",
-              "form": "",
-              "needs": []
-            },
-            {
-              "group": 0,
-              "detail": "In the final phase, Grandmaster gains indefinite Indestructible that persists between fights until he is struck by SP2.",
+              "detail": "At Health-loss thresholds gain Ability Accuracy-independent passive Indestructible; early triggers are Quest-limited, Marked prevents/removes it, non-Villain Mutant Specials delay and shorten it, and as Defender it pauses unless either Champion or Block is hit, except while a Mutant has Regeneration.",
               "form": "Passive",
               "needs": []
             }
@@ -45360,7 +45583,7 @@
         {
           "name": "Thanos",
           "rect": [
-            50,
+            90,
             1519,
             173,
             207
@@ -45381,7 +45604,7 @@
         {
           "name": "The Champion",
           "rect": [
-            252,
+            332,
             1519,
             173,
             207
@@ -45403,7 +45626,7 @@
         {
           "name": "Man-Thing",
           "rect": [
-            454,
+            575,
             1519,
             173,
             207
@@ -45425,7 +45648,7 @@
         {
           "name": "Franken-Castle",
           "rect": [
-            656,
+            817,
             1519,
             173,
             207
@@ -45438,27 +45661,6 @@
               "needs": [
                 [
                   "Punisher"
-                ]
-              ]
-            }
-          ]
-        },
-        {
-          "name": "Killmonger",
-          "rect": [
-            858,
-            1519,
-            173,
-            207
-          ],
-          "conditions": [
-            {
-              "group": 1,
-              "detail": "With Black Panther (Civil War), Killmonger starts with personal Indestructible Charges, consuming a Charge to ignore all incoming damage from an attack; this synergy does not stack.",
-              "form": "",
-              "needs": [
-                [
-                  "Black Panther (Civil War)"
                 ]
               ]
             }
@@ -46069,7 +46271,7 @@
           "conditions": [
             {
               "group": 0,
-              "detail": "Attack described by the imported True Damage rule ignores all opponent Armor; specific move is not identified in this base-text entry",
+              "detail": "SP1 deals True Damage, ignoring the opponent’s Armor.",
               "form": "",
               "needs": []
             }
@@ -46103,7 +46305,7 @@
           "conditions": [
             {
               "group": 0,
-              "detail": "This attack deals True Damage, ignoring all opponent Armor. The imported base document does not identify the attack slot; scope remains unresolved.",
+              "detail": "SP1 deals True Damage, ignoring the opponent’s Armor.",
               "form": "",
               "needs": []
             }
@@ -47035,10 +47237,10 @@
         {
           "name": "Guillotine 2099",
           "rect": [
-            60,
-            483,
-            215,
-            215
+            43,
+            523,
+            186,
+            186
           ],
           "conditions": [
             {
@@ -47058,10 +47260,10 @@
         {
           "name": "Rocket Raccoon",
           "rect": [
-            308,
-            483,
-            215,
-            215
+            245,
+            523,
+            186,
+            186
           ],
           "conditions": [
             {
@@ -47075,10 +47277,10 @@
         {
           "name": "Cull Obsidian",
           "rect": [
-            557,
-            483,
-            215,
-            215
+            447,
+            523,
+            186,
+            186
           ],
           "conditions": [
             {
@@ -47092,10 +47294,10 @@
         {
           "name": "Aegon",
           "rect": [
-            805,
-            483,
-            215,
-            215
+            649,
+            523,
+            186,
+            186
           ],
           "conditions": [
             {
@@ -47121,10 +47323,10 @@
         {
           "name": "Black Cat",
           "rect": [
-            60,
-            714,
-            215,
-            215
+            851,
+            523,
+            186,
+            186
           ],
           "conditions": [
             {
@@ -47138,10 +47340,10 @@
         {
           "name": "Black Tarantula",
           "rect": [
-            308,
-            714,
-            215,
-            215
+            43,
+            725,
+            186,
+            186
           ],
           "conditions": [
             {
@@ -47153,12 +47355,29 @@
           ]
         },
         {
+          "name": "Daredevil (Hell'S Kitchen)",
+          "rect": [
+            245,
+            725,
+            186,
+            186
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "Daredevil gains an indefinite Combo Shield that keeps his Combo Meter from resetting when he is struck.",
+              "form": "Passive",
+              "needs": []
+            }
+          ]
+        },
+        {
           "name": "Doombot (Skill)",
           "rect": [
-            557,
-            714,
-            215,
-            215
+            447,
+            725,
+            186,
+            186
           ],
           "conditions": [
             {
@@ -47172,10 +47391,10 @@
         {
           "name": "Franken-Castle",
           "rect": [
-            805,
-            714,
-            215,
-            215
+            649,
+            725,
+            186,
+            186
           ],
           "conditions": [
             {
@@ -47189,10 +47408,10 @@
         {
           "name": "M’Baku",
           "rect": [
-            60,
-            945,
-            215,
-            215
+            851,
+            725,
+            186,
+            186
           ],
           "conditions": [
             {
@@ -47206,10 +47425,10 @@
         {
           "name": "Okoye",
           "rect": [
-            308,
-            945,
-            215,
-            215
+            43,
+            927,
+            186,
+            186
           ],
           "conditions": [
             {
@@ -47223,10 +47442,10 @@
         {
           "name": "Patriot",
           "rect": [
-            557,
-            945,
-            215,
-            215
+            245,
+            927,
+            186,
+            186
           ],
           "conditions": [
             {
@@ -47240,10 +47459,10 @@
         {
           "name": "Squirrel Girl",
           "rect": [
-            805,
-            945,
-            215,
-            215
+            447,
+            927,
+            186,
+            186
           ],
           "conditions": [
             {
@@ -47257,10 +47476,10 @@
         {
           "name": "Star-Lord (Stellar-Forged)",
           "rect": [
-            60,
-            1176,
-            215,
-            215
+            649,
+            927,
+            186,
+            186
           ],
           "conditions": [
             {
@@ -47280,10 +47499,10 @@
         {
           "name": "Thor (Ragnarok)",
           "rect": [
-            308,
-            1176,
-            215,
-            215
+            851,
+            927,
+            186,
+            186
           ],
           "conditions": [
             {
@@ -47297,10 +47516,10 @@
         {
           "name": "Valkyrie",
           "rect": [
-            557,
-            1176,
-            215,
-            215
+            245,
+            1129,
+            186,
+            186
           ],
           "conditions": [
             {
@@ -47320,10 +47539,10 @@
         {
           "name": "Yelena Belova",
           "rect": [
-            805,
-            1176,
-            215,
-            215
+            649,
+            1129,
+            186,
+            186
           ],
           "conditions": [
             {
@@ -47337,10 +47556,10 @@
         {
           "name": "Star-Lord",
           "rect": [
-            54,
-            1497,
-            215,
-            260
+            55,
+            1460,
+            212,
+            257
           ],
           "conditions": [
             {
@@ -47368,10 +47587,10 @@
         {
           "name": "Beast",
           "rect": [
-            306,
-            1497,
-            215,
-            260
+            308,
+            1460,
+            212,
+            257
           ],
           "conditions": [
             {
@@ -47389,10 +47608,10 @@
         {
           "name": "Dani Moonstar",
           "rect": [
-            559,
-            1497,
-            215,
-            260
+            560,
+            1460,
+            212,
+            257
           ],
           "conditions": [
             {
@@ -47420,10 +47639,10 @@
         {
           "name": "Proxima Midnight",
           "rect": [
-            811,
-            1497,
-            215,
-            260
+            813,
+            1460,
+            212,
+            257
           ],
           "conditions": [
             {
@@ -53028,9 +53247,9 @@
           "name": "The Serpent",
           "rect": [
             43,
-            621,
-            350,
-            350
+            534,
+            304,
+            304
           ],
           "conditions": [
             {
@@ -53042,12 +53261,29 @@
           ]
         },
         {
+          "name": "Black Widow (Claire Voyant)",
+          "rect": [
+            43,
+            886,
+            304,
+            304
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "With her Signature unlocked, use SP3 to activate Death Touch. Lethal damage consumes Death Touch and grants Claire a Death Immunity Buff.",
+              "form": "Buff",
+              "needs": []
+            }
+          ]
+        },
+        {
           "name": "Moondragon",
           "rect": [
             43,
-            1213,
-            350,
-            406
+            1346,
+            304,
+            360
           ],
           "conditions": [
             {

@@ -4,7 +4,9 @@ Standalone, read-only `/glossary` and `/glossary/[id]` pages. Effect glossary is
 
 ## Effect guides
 
-The glossary links to `/glossary/guides/bleed` and individual effects link to their matching guide when available. The website serves a reviewed snapshot. It needs no database changes. Each poster shows one primary source per champion. The interactive details also show other sources, with one required pick from each teammate group. Unconfirmed resistance values read “See kit”.
+The glossary links to the searchable library at `/effect-guides`. Individual effects link to their matching guides when available. The reader keeps the original search, sort order and guide type when switching guides. “Sources and rarities” opens the selected champion's glossary entry in the matching direction. Editing the name restores ordinary search, including teammates.
+
+The website serves a reviewed snapshot. It needs no database changes. Each poster shows one primary source per playable champion. The interactive details also show other sources, with one required pick from each teammate group. Unconfirmed resistance values read “See kit”. Omit a counter poster if no playable counter remains. Keep self-protection such as Death Immunity separate from effects that counter an opponent.
 
 On wide screens, selecting a portrait updates a reader beside the poster. On smaller screens it opens a dialog with the same conditions. The champion strip uses the 1080 × 1920 poster and its hit boxes for thumbnails. A guide can have over 200 entries, so avoid fetching a separate image for every choice. Previous, Next, arrow keys, Home and End move through the choices and respect the highlighted form. Posters and downloads stay unchanged.
 

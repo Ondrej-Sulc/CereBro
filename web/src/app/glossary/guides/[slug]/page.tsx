@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { abilityGuides, guides, guideProps } from "@/lib/data/effect-guides";
 import { guideSearch, readGuideFilters, type GuideParams } from "@/lib/effect-guide-ui";
 import { EffectGuide } from "../effect-guide";
@@ -11,7 +11,16 @@ type Props = {
 
 async function findGuide({ params }: Props) {
   const { slug } = await params;
-  return guides.find(guide => guide.slug === slug) ?? abilityGuides.find(guide => guide.slug === slug) ?? notFound();
+  const found = guides.find(guide => guide.slug === slug) ?? abilityGuides.find(guide => guide.slug === slug);
+  if (found) return found;
+  // Keep old counter bookmarks useful even when there are no playable counters.
+  switch (slug) {
+    case "death-immunity": redirect("/glossary/guides/abilities-death-immunity");
+    case "power-manipulation": redirect("/glossary/845");
+    case "power-rate-reduction": redirect("/glossary/984");
+    case "root": redirect("/glossary/870");
+    default: notFound();
+  }
 }
 
 export async function generateMetadata(props: Props): Promise<Metadata> {

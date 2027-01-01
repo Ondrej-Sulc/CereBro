@@ -37,7 +37,7 @@ it("opens a visual library with distinct counter and ability posters, including 
   expect(shock.querySelector('[data-variant="badge"]')).not.toBeNull();
   expect(shock.querySelectorAll("img[title]").length).toBeGreaterThan(1);
   expect(guide("shock")?.textContent).toMatch(/Counters.*Shock.*41 champions/);
-  expect(guide("abilities-regeneration")?.textContent).toMatch(/Gains.*Regeneration.*128 champions/);
+  expect(guide("abilities-regeneration")?.textContent).toMatch(/Gains.*Regeneration.*129 champions/);
   const adam = guide("ability-power-rate-reduction")!;
   expect(adam.textContent).toMatch(/1 champion$/);
   expect(adam.querySelector('img[title="Adam Warlock"]')).not.toBeNull();
@@ -50,6 +50,7 @@ it("gives the opening row distinct champions and keeps the preview art consisten
   expect(faces(guide("bleed")!)).toContain("Colossus");
   expect(faces(guide("abilities-regeneration")!)).toContain("Wolverine");
   expect(faces(guide("abilities-death-immunity")!)).toEqual(["The Serpent", "Moondragon"]);
+  expect(guide("death-immunity")).toBeUndefined();
   expect(faces(guide("abilities-undying")!)).toEqual(["Franken-Castle", "Morbius"]);
   expect(faces(guide("abilities-shock")!)).toContain("Storm");
   expect(faces(guide("abilities-true-focus")!)).toEqual(["Cyclops (Blue Team)", "The Serpent"]);
@@ -103,7 +104,7 @@ it("can switch to Gains before hydration while keeping the search and sort", asy
 
 it("filters by guide type without losing the search", async () => {
   await visit({ type: "counters" });
-  expect(links()).toHaveLength(74);
+  expect(links()).toHaveLength(70);
   expect(guide("shock")).toBeDefined();
   expect(guide("abilities-shock")).toBeUndefined();
   await choose("Inflicts");
@@ -141,7 +142,7 @@ it("includes the new Gains guides even when only a few champions gain the effect
   ].map(effect => "abilities-" + effect)));
   expect(guide("abilities-true-sense")?.textContent).toContain("4 champions");
   expect(guide("abilities-true-focus")?.textContent).toContain("3 champions");
-  expect(guide("abilities-death-immunity")?.textContent).toContain("2 champions");
+  expect(guide("abilities-death-immunity")?.textContent).toContain("3 champions");
   expect(guide("abilities-undying")?.textContent).toContain("2 champions");
 });
 
@@ -156,7 +157,7 @@ it("can browse by champion count or alphabetically within a guide type", async (
     sort.dispatchEvent(new Event("change", { bubbles: true }));
   });
   expect(links()[0]).toBe(guide("ability-accuracy-modification"));
-  expect(links()).toHaveLength(74);
+  expect(links()).toHaveLength(guides.length);
 });
 
 it("opens a shared search and keeps the address in sync without adding a history entry per change", async () => {

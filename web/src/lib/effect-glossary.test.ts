@@ -1,5 +1,7 @@
-import { describe, expect, it } from 'vitest';
-import { glossaryEffectId, glossaryHref, normalizeGlossaryFilters, projectGlossaryChampions } from './effect-glossary';
+import { describe, expect, it, vi } from 'vitest';
+import { glossaryEffectId, glossaryHref, normalizeGlossaryFilters, projectGlossaryChampions, projectGlossaryPreviews } from './effect-glossary';
+import { glossaryCard } from './data/glossary-card';
+import { GET } from '../app/api/glossary/[id]/champions/[championId]/route';
 import { overviewSourceHash } from '../../../src/domain/champion-overview-summary';
 import type { ChampionEffectSource } from '../../../src/domain/champion-effects';
 import { resistanceEvidenceHash } from '../../../src/domain/champion-resistance-classification';
@@ -9,6 +11,72 @@ function link(id = 10, extra: Partial<ChampionEffectSource> = {}): ChampionEffec
   return { id, championId: 1, abilityId: 5, ability: { id: 5, name: 'Bleed' }, type: 'ABILITY', source: 'While blocking', effectForm: 'DEBUFF', effectDirection: 'GAIN', synergyChampions: [], ...extra };
 }
 const project = (links: ChampionEffectSource[], query = {}) => projectGlossaryChampions([{ ...champion, abilities: links }], [], 5, normalizeGlossaryFilters(query)).groups;
+
+const db = vi.hoisted(() => ({ championAbilityLink: { findMany: vi.fn() }, championAbilityText: { findMany: vi.fn() } }));
+vi.mock('@/lib/prisma', () => ({ prisma: db }));
+vi.mock('@/lib/logger', () => ({ default: { error: vi.fn() } }));
+vi.mock('next/cache', () => ({ unstable_cache: (fn: unknown) => fn }));
+
+describe('reviewed Death Immunity signatures', () => {
+  const ability = { id: 740, name: 'Death Immunity' };
+  const claire = { ...champion, id: 504, name: 'Black Widow (Claire Voyant)', slug: 'black-widow-claire-voyant' };
+  const kindred = { ...champion, id: 609, name: 'Kindred', slug: 'kindred' };
+  const signatures = [
+    { champion: claire, id: 16054, record: 80103, form: 'BUFF', direction: 'GAIN',
+      source: 'Signature: lethal incoming damage while SP3 Death Touch is active consumes Death Touch and grants Death Immunity. Buff lifetime is unspecified by imported text; its separate healing property restores {1}% Max Health over {2} seconds (healing values unresolved) Death Touch availability is {1} seconds per Charge removed by SP3 (text:80102, separately unresolved); this is not the Death Immunity or healing lifetime.',
+      summary: 'With signature unlocked, lethal incoming damage while SP3 Death Touch is active consumes Death Touch and grants Death Immunity.' },
+    { champion: kindred, id: 23414, record: 83913, form: 'UNKNOWN', direction: 'UNKNOWN',
+      source: 'Signature ability; once-per-fight Root at 5% Health prevents Kindred being knocked out while Root active or attempting activation; delayed to end of opponent Special if triggered during one. Root lasts {2} seconds.',
+      summary: "With his signature, limited-use Root at the low-Health threshold prevents Kindred being knocked out while Root is active or attempting activation, with activation delayed until an opponent's ongoing Special ends." },
+  ] as const;
+  const owners = signatures.map(({ champion, id, form, source, summary }) => {
+    const original = link(id, { championId: champion.id, abilityId: ability.id, ability, source,
+      type: 'IMMUNITY', effectForm: form, effectDirection: 'UNKNOWN', resistances: [] });
+    const sourceHash = overviewSourceHash({ ...original, name: ability.name, synergyChampionIds: [] });
+    return { ...champion, abilities: [{ ...original, overviewSummary: { sourceHash, text: summary } }] };
+  });
+
+  it('counts both signatures as abilities but only Claire gains a Death Immunity buff', () => {
+    const previews = owners.map(owner => ({ ...owner, abilities: owner.abilities.map(row => ({ ...row, overviewSummary: null })) }));
+    expect(projectGlossaryPreviews(previews, []).index[740]).toEqual({ group: 'ABILITY', total: 2, ids: [504, 609] });
+    const detail = projectGlossaryChampions(owners, [], 740, normalizeGlossaryFilters({}));
+    expect(detail.availableGroups.map(group => group.id)).toEqual(['ABILITY']);
+    expect(detail.groups.ABILITY.map(glossaryCard)).toMatchObject([
+      { id: 504, awakened: true, forms: [{ form: 'BUFF', direction: 'GAIN' }] },
+      { id: 609, awakened: true, forms: [] },
+    ]);
+    const filters = normalizeGlossaryFilters({ group: 'ABILITY', direction: 'GAIN', form: 'BUFF' });
+    expect(projectGlossaryChampions(owners, [], 740, filters).groups.ABILITY.map(row => row.id)).toEqual([504]);
+    expect(owners.map(owner => owner.abilities[0].type)).toEqual(['IMMUNITY', 'IMMUNITY']);
+  });
+
+  it('leaves edited sources, different links and different owners in their original group', () => {
+    for (const owner of owners) {
+      const original = owner.abilities[0];
+      for (const change of [{ source: original.source + ' Edited' }, { id: 99 }, { championId: 99 }, { effectDirection: 'GAIN' as const }]) {
+        const input = [{ ...owner, abilities: [{ ...original, ...change }] }];
+        expect(projectGlossaryPreviews(input, []).index[740].group).toBe('IMMUNITY');
+      }
+    }
+  });
+
+  it.each(signatures)('links the public disclosure to signature $record without relabeling its source', async entry => {
+    const owner = owners.find(row => row.id === entry.champion.id)!;
+    db.championAbilityLink.findMany.mockResolvedValue([{ ...owner.abilities[0], champion: entry.champion }]);
+    db.championAbilityText.findMany.mockResolvedValue([{ id: entry.record, championId: owner.id,
+      title: 'Signature ability', group: 'signature', sortOrder: 1, template: { raw: entry.summary } }]);
+    const request = (query: string) => GET(new Request('https://cerebro.test/api/glossary/740/champions/' + owner.id + '?' + query),
+      { params: Promise.resolve({ id: '740', championId: String(owner.id) }) });
+    const response = await request(entry.direction === 'GAIN' ? 'group=ABILITY&direction=GAIN' : 'group=ABILITY');
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ group: 'ABILITY', applications: [{
+      id: entry.id, brief: entry.summary, reviewed: true, effectForm: entry.form, effectDirection: entry.direction,
+      href: '/champions/' + owner.slug + '?tab=abilities&ability=' + entry.record + '&chapter=signature#ability-record-' + entry.record,
+    }] });
+    expect((await request('group=IMMUNITY')).status).toBe(404);
+    if (owner.id === kindred.id) expect((await request('group=ABILITY&direction=GAIN')).status).toBe(404);
+  });
+});
 
 describe('effect glossary identities and filters', () => {
   it('uses canonical numeric IDs, so normalized and duplicate names never collide', () => {

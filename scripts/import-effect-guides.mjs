@@ -19,6 +19,8 @@ const icons = new Map(rows.filter(r => r.icon).map(r => [r.effectId, r.icon]));
 assert(guides.length && new Set(guides.map(g => g.slug)).size === guides.length);
 const portraits = {};
 function portrait(name) {
+  // An old snapshot included an encounter-only boss with a portrait but no game ID.
+  assert(roster[name]?.id?.trim(), "Missing game ID for champion or teammate " + name);
   const url = roster[name].portrait;
   assert(url.startsWith("https://storage.googleapis.com/champion-images/"));
   portraits[name] = url;

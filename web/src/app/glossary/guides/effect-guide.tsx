@@ -215,6 +215,15 @@ function Detail({ text }: { text: string }) {
   )}</>;
 }
 
+function resistanceLabel(kind?: string) {
+  switch (kind) {
+    case "damage": return "damage reduction";
+    case "potency": return "potency reduction";
+    case "potency and duration": return "potency and duration reduction";
+    default: return kind || "Resistance";
+  }
+}
+
 function ChampionDetails({ entry, guide, titles, portraits, inline, entries, onChoose }: Pick<Props, "guide" | "titles" | "portraits"> & {
   entry: Entry; inline?: boolean; entries: Entry[]; onChoose: (choice: Entry) => void;
 }) {
@@ -250,7 +259,7 @@ function ChampionDetails({ entry, guide, titles, portraits, inline, entries, onC
               {amount === "See kit" && <small>{amount}</small>}
               {guide.direction && details.size > 1 && <small>{details.size} triggers</small>}
             </h3>
-            {amount && amount !== "See kit" && <EffectFacts facts={[{ value: amount, label: kind || "Resistance" }]} />}
+            {amount && amount !== "See kit" && <EffectFacts facts={[{ value: amount, label: resistanceLabel(kind) }]} />}
             {!!details.size && <ul>{[...details].map(text => <li key={text}><Detail text={text}/></li>)}</ul>}
             {needs.map((team, j) => <div key={j} className={styles.team}>
               <strong><UsersRound size={15}/>{j > 0 && "+ "}{team.length === 1 ? "Required teammate" : "Choose one"}</strong>
