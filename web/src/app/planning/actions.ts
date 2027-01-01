@@ -558,7 +558,7 @@ export const updateWarFight = withActionContext('updateWarFight', async (updated
 export const getPlayerRoster = withActionContext('getPlayerRoster', async (playerId: string) => {
   const requester = await getUserPlayerWithAlliance();
   
-  if (!requester) return [];
+  if (!requester || typeof playerId !== "string" || !playerId) return [];
 
   const targetPlayer = await prisma.player.findUnique({
     where: { id: playerId },
@@ -567,7 +567,8 @@ export const getPlayerRoster = withActionContext('getPlayerRoster', async (playe
 
   if (!targetPlayer) return [];
   
-  if (!requester.isBotAdmin && requester.allianceId !== targetPlayer.allianceId) {
+  if (!requester.isBotAdmin && requester.id !== playerId &&
+      (!requester.allianceId || requester.allianceId !== targetPlayer.allianceId)) {
     return [];
   }
 
@@ -622,7 +623,7 @@ export const getOwnersOfChampion = withActionContext('getOwnersOfChampion', asyn
 
   if (!requester) return [];
   
-  if (!requester.isBotAdmin && requester.allianceId !== allianceId) {
+  if (typeof allianceId !== "string" || !allianceId || (!requester.isBotAdmin && requester.allianceId !== allianceId)) {
     return [];
   }
 
@@ -630,7 +631,7 @@ export const getOwnersOfChampion = withActionContext('getOwnersOfChampion', asyn
   const [roster, preferences] = await Promise.all([
     prisma.roster.findMany({
       where: { championId, player: playerFilter },
-      include: { player: true },
+      include: { player: { select: { id: true, ingameName: true, avatar: true } } },
       orderBy: [
         { stars: 'desc' },
         { rank: 'desc' },

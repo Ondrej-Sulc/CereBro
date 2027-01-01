@@ -5,7 +5,7 @@ const prismaFake = vi.hoisted(() => ({
   adminAuditEvent: { create: vi.fn() },
   supportDonation: {
     findUnique: vi.fn(),
-    updateMany: vi.fn(),
+    updateManyAndReturn: vi.fn(),
   },
   player: {
     findUnique: vi.fn(),
@@ -77,7 +77,7 @@ describe("admin support actions", () => {
     adminFake.ensureAdmin.mockResolvedValue({ id: "admin_1" });
     prismaFake.supportDonation.findUnique.mockResolvedValue(unlinkedDonation());
     prismaFake.player.findUnique.mockResolvedValue(player);
-    prismaFake.supportDonation.updateMany.mockResolvedValue({ count: 1 });
+    prismaFake.supportDonation.updateManyAndReturn.mockResolvedValue([{ id: "donation_1" }]);
     prismaFake.botJob.upsert.mockResolvedValue({ id: "job_1" });
     prismaFake.$transaction.mockImplementation(async (fn: (tx: typeof prismaFake) => Promise<unknown>) => fn(prismaFake));
   });
@@ -87,7 +87,8 @@ describe("admin support actions", () => {
       .resolves.toEqual({ success: true, updatedCount: 1 });
 
     expect(adminFake.ensureAdmin).toHaveBeenCalledWith("MANAGE_SYSTEM");
-    expect(prismaFake.supportDonation.updateMany).toHaveBeenCalledWith({
+    expect(prismaFake.supportDonation.updateManyAndReturn).toHaveBeenCalledWith({
+      select: { id: true },
       where: {
         status: "succeeded",
         playerId: null,
@@ -141,12 +142,12 @@ describe("admin support actions", () => {
     prismaFake.supportDonation.findUnique.mockResolvedValueOnce(
       unlinkedDonation({ stripeCustomerId: "cus_1", stripeSubscriptionId: "sub_1" }),
     );
-    prismaFake.supportDonation.updateMany.mockResolvedValueOnce({ count: 3 });
+    prismaFake.supportDonation.updateManyAndReturn.mockResolvedValueOnce([{ id: "donation_1" }, { id: "second" }, { id: "third" }]);
 
     await expect(linkSupportDonationToPlayerAction(formData({ donationId: "donation_1", playerId: "player_1" })))
       .resolves.toEqual({ success: true, updatedCount: 3 });
 
-    expect(prismaFake.supportDonation.updateMany).toHaveBeenCalledWith(
+    expect(prismaFake.supportDonation.updateManyAndReturn).toHaveBeenCalledWith(
       expect.objectContaining({
         where: expect.objectContaining({
           stripeSubscriptionId: "sub_1",
@@ -169,7 +170,7 @@ describe("admin support actions", () => {
 
     await linkSupportDonationToPlayerAction(formData({ donationId: "donation_1", playerId: "player_1" }));
 
-    expect(prismaFake.supportDonation.updateMany).toHaveBeenCalledWith(
+    expect(prismaFake.supportDonation.updateManyAndReturn).toHaveBeenCalledWith(
       expect.objectContaining({
         where: expect.objectContaining({
           stripeCustomerId: "cus_1",
@@ -181,13 +182,22 @@ describe("admin support actions", () => {
     );
   });
 
+  it("rolls back sibling links when the selected payment became ineligible", async () => {
+    prismaFake.supportDonation.findUnique.mockResolvedValueOnce(unlinkedDonation({ stripeSubscriptionId: "sub_1" }));
+    prismaFake.supportDonation.updateManyAndReturn.mockResolvedValueOnce([{ id: "sibling" }]);
+    await expect(linkSupportDonationToPlayerAction(formData({ donationId: "donation_1", playerId: "player_1" })))
+      .rejects.toThrow("selected payment changed");
+    expect(prismaFake.botJob.upsert).not.toHaveBeenCalled();
+    expect(prismaFake.adminAuditEvent.create).not.toHaveBeenCalled();
+  });
+
   it("rejects already-linked donations", async () => {
     prismaFake.supportDonation.findUnique.mockResolvedValueOnce(unlinkedDonation({ playerId: "player_existing" }));
 
     await expect(linkSupportDonationToPlayerAction(formData({ donationId: "donation_1", playerId: "player_1" })))
       .rejects.toThrow("This donation is already linked.");
 
-    expect(prismaFake.supportDonation.updateMany).not.toHaveBeenCalled();
+    expect(prismaFake.supportDonation.updateManyAndReturn).not.toHaveBeenCalled();
     expect(prismaFake.botJob.upsert).not.toHaveBeenCalled();
   });
 
@@ -199,7 +209,7 @@ describe("admin support actions", () => {
     await expect(linkSupportDonationToPlayerAction(formData({ donationId: "donation_1", playerId: "player_1" })))
       .rejects.toThrow("This donation cannot be linked because supporter data is suppressed.");
 
-    expect(prismaFake.supportDonation.updateMany).not.toHaveBeenCalled();
+    expect(prismaFake.supportDonation.updateManyAndReturn).not.toHaveBeenCalled();
     expect(prismaFake.botJob.upsert).not.toHaveBeenCalled();
   });
 
@@ -209,7 +219,7 @@ describe("admin support actions", () => {
     await expect(linkSupportDonationToPlayerAction(formData({ donationId: "donation_1", playerId: "player_1" })))
       .rejects.toThrow("Only succeeded donations can be linked.");
 
-    expect(prismaFake.supportDonation.updateMany).not.toHaveBeenCalled();
+    expect(prismaFake.supportDonation.updateManyAndReturn).not.toHaveBeenCalled();
     expect(prismaFake.botJob.upsert).not.toHaveBeenCalled();
   });
 
@@ -219,7 +229,7 @@ describe("admin support actions", () => {
     await expect(linkSupportDonationToPlayerAction(formData({ donationId: "donation_1", playerId: "player_missing" })))
       .rejects.toThrow("Player not found.");
 
-    expect(prismaFake.supportDonation.updateMany).not.toHaveBeenCalled();
+    expect(prismaFake.supportDonation.updateManyAndReturn).not.toHaveBeenCalled();
     expect(prismaFake.botJob.upsert).not.toHaveBeenCalled();
   });
 
@@ -237,7 +247,7 @@ describe("admin support actions", () => {
   });
 
   it("rejects when no unlinked donation rows were updated", async () => {
-    prismaFake.supportDonation.updateMany.mockResolvedValueOnce({ count: 0 });
+    prismaFake.supportDonation.updateManyAndReturn.mockResolvedValueOnce([]);
 
     await expect(linkSupportDonationToPlayerAction(formData({ donationId: "donation_1", playerId: "player_1" })))
       .rejects.toThrow("No unlinked donation rows were updated.");

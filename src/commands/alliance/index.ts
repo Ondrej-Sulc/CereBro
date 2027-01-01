@@ -1,3 +1,4 @@
+import type { Alliance } from "@prisma/client";
 import { SlashCommandBuilder, ChatInputCommandInteraction, PermissionsBitField, MessageFlags, AutocompleteInteraction, ChannelType } from 'discord.js';
 import { Command, CommandAccess } from '../../types/command';
 import { handleAllianceToggleFeature } from './toggle-feature';
@@ -182,26 +183,20 @@ export const command: Command = {
         }
     }
 
+    let officerAlliance: Alliance | undefined;
     if (subcommand === 'toggle-feature' || subcommand === 'name' || subcommand === 'config-roles' || subcommand === 'config-channels' || subcommand === 'sync-roles' || subcommand === 'link' || subcommandGroup === 'manage') {
       const member = interaction.member;
       const isAdmin = member && typeof member.permissions !== 'string' && member.permissions.has(PermissionsBitField.Flags.Administrator);
       
       if (!isAdmin) {
-        // Also check for bot admin or officer role
-        const { prisma } = await import('../../services/prismaService.js');
-        const botUser = await prisma.botUser.findUnique({ where: { discordId: interaction.user.id } });
-        
-        if (!botUser?.isBotAdmin) {
-            const player = await prisma.player.findFirst({ 
-                where: { 
-                    discordId: interaction.user.id, 
-                    alliance: { guildId: interaction.guildId! } 
-                } 
-            });
-            if (!player || !player.isOfficer) {
-                await interaction.reply({ content: 'You must be an administrator or an officer to use this command.', flags: [MessageFlags.Ephemeral] });
-                return;
-            }
+        const player = await getActivePlayer(interaction.user.id);
+        if (!player?.isBotAdmin) {
+          if (!interaction.guildId || !player?.isOfficer || player.alliance?.guildId !== interaction.guildId) {
+            await interaction.reply({ content: 'Select an officer profile in this server or ask an administrator.', flags: [MessageFlags.Ephemeral] });
+            return;
+          }
+          // Keep the authorized alliance fixed if the user switches profiles during dispatch.
+          officerAlliance = player.alliance;
         }
       }
     }
@@ -211,10 +206,10 @@ export const command: Command = {
     if (subcommandGroup === 'manage') {
       switch (subcommand) {
         case 'remove':
-          await handleAllianceManageRemove(interaction);
+          await handleAllianceManageRemove(interaction, officerAlliance);
           break;
         case 'list':
-          await handleAllianceManageList(interaction);
+          await handleAllianceManageList(interaction, officerAlliance);
           break;
       }
     } else {
@@ -223,19 +218,19 @@ export const command: Command = {
           await handleAllianceToggleFeature(interaction);
           break;
         case 'link':
-          await handleAllianceLink(interaction);
+          await handleAllianceLink(interaction, officerAlliance);
           break;
         case 'name':
           await handleAllianceName(interaction);
           break;
         case 'config-roles':
-          await handleAllianceConfigRoles(interaction);
+          await handleAllianceConfigRoles(interaction, officerAlliance);
           break;
         case 'config-channels':
-          await handleAllianceConfigChannels(interaction);
+          await handleAllianceConfigChannels(interaction, officerAlliance);
           break;
         case 'sync-roles':
-          await handleAllianceSyncRoles(interaction);
+          await handleAllianceSyncRoles(interaction, officerAlliance);
           break;
         case 'view':
           await handleAllianceView(interaction);

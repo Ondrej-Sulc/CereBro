@@ -1,3 +1,4 @@
+import { prisma } from "../../services/prismaService";
 import {
   ChatInputCommandInteraction,
   ButtonInteraction,
@@ -12,12 +13,20 @@ import { registerButtonHandler } from "../../utils/buttonHandlerRegistry";
 import { Prisma } from "@prisma/client";
 
 registerButtonHandler("roster_delete_all_confirm", async (interaction) => {
-  const playerId = interaction.customId.split(":")[1];
-  if (!playerId) {
+  const [, playerId, requesterId] = interaction.customId.split(":");
+  if (!playerId || requesterId !== interaction.user.id) {
     await interaction.reply({
-      content: "Error: Player ID not found.",
+      content: "This confirmation is no longer valid. Start a new roster deletion.",
       flags: MessageFlags.Ephemeral,
     });
+    return;
+  }
+  const [caller, target] = await Promise.all([
+    getActivePlayer(interaction.user.id),
+    prisma.player.findUnique({ where: { id: playerId }, select: { id: true, allianceId: true } }),
+  ]);
+  if (!caller || !target || !isAuthorizedToManage(caller, target)) {
+    await interaction.update({ content: "Roster deletion cancelled. You no longer have permission.", components: [] });
     return;
   }
   const result = await deleteRoster({ playerId });
@@ -60,7 +69,7 @@ export async function handleDelete(
   if (!championId && !stars && !rank && isAscended === null) {
     const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
       new ButtonBuilder()
-        .setCustomId(`roster_delete_all_confirm:${targetPlayer.id}`)
+        .setCustomId(`roster_delete_all_confirm:${targetPlayer.id}:${interaction.user.id}`)
         .setLabel("Yes, delete all")
         .setStyle(ButtonStyle.Danger),
       new ButtonBuilder()

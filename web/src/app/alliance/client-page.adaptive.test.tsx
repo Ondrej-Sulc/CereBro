@@ -3,12 +3,17 @@
 import { act, type ComponentProps } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { updatePlayerRole } from "../actions/alliance";
+import { updateAllianceGeneral, updatePlayerRole } from "../actions/alliance";
 import { AllianceManagementClient } from "./client-page";
 import { AlliancePublicClient } from "./[id]/client-page";
 
-vi.mock("../actions/alliance", () => ({ updatePlayerRole: vi.fn(async () => ({ success: true })) }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh() {} }) }));
+const { refresh, toast } = vi.hoisted(() => ({ refresh: vi.fn(), toast: vi.fn() }));
+vi.mock("../actions/alliance", () => ({
+    updatePlayerRole: vi.fn(async () => ({ success: true })),
+    updateAllianceGeneral: vi.fn(),
+}));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
+vi.mock("@/hooks/use-toast", () => ({ useToast: () => ({ toast }) }));
 vi.mock("@cerebro/core/services/rosterScreenshotQuotaService", () => ({ ALLIANCE_UNLOCK_THRESHOLD_MINOR: 5000 }));
 
 type Props = ComponentProps<typeof AllianceManagementClient>;
@@ -19,6 +24,7 @@ function fixture(groups: Array<number | null>, isOfficer = true) {
         alliance: {
             id: "alliance",
             name: "Test alliance",
+            inviteOnly: false,
             playerColorPalette: "DEFAULT",
             membershipRequests: [],
         },
@@ -67,6 +73,23 @@ async function click(selector: string, container: ParentNode = host) {
     expect(button).not.toBeNull();
     await act(async () => button!.click());
 }
+
+it("explains revoked settings access, closes the stale form and refreshes the page", async () => {
+    vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+    vi.mocked(updateAllianceGeneral).mockResolvedValueOnce({ success: false, code: "INSUFFICIENT_PERMISSIONS" });
+    await render([2]);
+    await click('[aria-label="Alliance settings"]');
+    await click('[role="dialog"] #inviteOnly', document);
+    await click('[role="dialog"] button[type="submit"]', document);
+    expect(updateAllianceGeneral).toHaveBeenCalledWith(expect.objectContaining({ inviteOnly: true }));
+    expect(toast).toHaveBeenCalledExactlyOnceWith({
+        title: "Your permissions changed",
+        description: "You can no longer edit alliance settings. Your changes were not saved.",
+        variant: "destructive",
+    });
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(refresh).toHaveBeenCalledOnce();
+});
 
 const editGroups = '[aria-label="Edit battlegroups"]';
 const solomonAssignment = '[role="combobox"][aria-label="Battlegroup for Solomon"]';

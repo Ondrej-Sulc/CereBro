@@ -1,10 +1,10 @@
+import type { Alliance } from "@prisma/client";
 import { ChatInputCommandInteraction, EmbedBuilder } from 'discord.js';
 import { prisma } from '../../services/prismaService';
 import loggerService from '../../services/loggerService';
 import { syncRolesForGuild } from './sync-roles';
-import { getAlliance } from '../../utils/allianceHelper';
 
-export async function handleAllianceLink(interaction: ChatInputCommandInteraction) {
+export async function handleAllianceLink(interaction: ChatInputCommandInteraction, officerAlliance?: Alliance) {
   if (!interaction.guildId || !interaction.guild) {
     await interaction.editReply('This command can only be used in a server.');
     return;
@@ -13,7 +13,6 @@ export async function handleAllianceLink(interaction: ChatInputCommandInteractio
   const code = interaction.options.getString('code', true).toUpperCase();
 
   try {
-    // 1. Find the web alliance with this code
     const targetAlliance = await prisma.alliance.findFirst({
       where: {
         linkCode: code,
@@ -23,29 +22,14 @@ export async function handleAllianceLink(interaction: ChatInputCommandInteractio
       },
     });
 
-    if (!targetAlliance) {
+    if (!targetAlliance || (officerAlliance && officerAlliance.id !== targetAlliance.id)) {
       await interaction.editReply('❌ Invalid or expired link code. Please generate a new one on the CereBro website.');
       return;
     }
 
-    // Check if there are empty auto-created alliances in this server that we should clean up
-    const guildAlliances = await prisma.alliance.findMany({
-      where: { guildId: interaction.guildId }
-    });
-    
-    for (const alliance of guildAlliances) {
-      // Don't delete the target alliance or the GLOBAL/Mercenaries alliance
-      if (alliance.id === targetAlliance.id || alliance.id === 'GLOBAL') continue;
-
-      const memberCount = await prisma.player.count({ where: { allianceId: alliance.id } });
-      if (memberCount === 0) {
-         await prisma.alliance.delete({ where: { id: alliance.id } });
-      }
-    }
-
-    // Direct link to this server
+    // Consume this code once. Other alliances in this server are independent.
     await prisma.alliance.update({
-        where: { id: targetAlliance.id },
+        where: { id: targetAlliance.id, linkCode: code, linkCodeExpires: { gt: new Date() } },
         data: { 
             guildId: interaction.guildId,
             linkCode: null,
@@ -53,7 +37,6 @@ export async function handleAllianceLink(interaction: ChatInputCommandInteractio
         }
     });
 
-    // 3. Perform initial role sync
     await syncRolesForGuild(interaction.guild, targetAlliance.id);
 
     const embed = new EmbedBuilder()
@@ -70,8 +53,7 @@ export async function handleAllianceLink(interaction: ChatInputCommandInteractio
     }, `Alliance ${targetAlliance.name} linked to guild`);
 
   } catch (error) {
-    const errorMessage = error instanceof Error ? error.message : 'An unknown error occurred';
-    loggerService.error({ error: errorMessage, guildId: interaction.guildId }, 'Error linking alliance');
+    loggerService.error({ errorType: error instanceof Error ? error.name : 'unknown', guildId: interaction.guildId }, 'Error linking alliance');
     await interaction.editReply('An error occurred while linking the alliance.');
   }
 }

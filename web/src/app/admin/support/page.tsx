@@ -63,6 +63,7 @@ export default async function AdminSupportPage({ searchParams }: { searchParams:
         amountMinor: true,
         currency: true,
         supporterName: true,
+        anonymizedAt: true, deletedAt: true, consentRevoked: true,
         createdAt: true,
         stripeSubscriptionId: true,
       },
@@ -71,6 +72,7 @@ export default async function AdminSupportPage({ searchParams }: { searchParams:
     prisma.supportDonation.findMany({
       where: {
         stripeSubscriptionId: { not: null },
+        anonymizedAt: null, deletedAt: null, consentRevoked: false,
         status: "succeeded",
       },
       select: {
@@ -345,7 +347,7 @@ export default async function AdminSupportPage({ searchParams }: { searchParams:
                     <span className="text-muted-foreground text-xs">
                       {d.createdAt.toLocaleDateString("en-GB", { day: "2-digit", month: "short" })}
                     </span>
-                    <span>{d.supporterName || <span className="italic text-muted-foreground">Anonymous</span>}</span>
+                    <span>{(!d.anonymizedAt && !d.deletedAt && !d.consentRevoked && d.supporterName) || <span className="italic text-muted-foreground">Anonymous</span>}</span>
                     {d.stripeSubscriptionId && (
                       <Badge variant="secondary" className="text-[10px] h-4 px-1.5">recurring</Badge>
                     )}

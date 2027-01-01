@@ -1,3 +1,4 @@
+import { resolveOwnedProfile } from "./activeProfileResolver";
 import { User, ChatInputCommandInteraction, ButtonInteraction, ApplicationCommandOptionType } from "discord.js";
 import { Player } from "@prisma/client";
 import { safeReply } from "./errorHandler";
@@ -10,43 +11,15 @@ export type ActivePlayerWithAlliance = Omit<Prisma.PlayerGetPayload<{
 }>, "isBotAdmin"> & { isBotAdmin: boolean };
 
 export async function getActivePlayer(discordId: string): Promise<ActivePlayerWithAlliance | null> {
-  // 1. Fetch the BotUser for global permissions
   const botUser = await prisma.botUser.findUnique({
-    where: { discordId }
+    where: { discordId },
+    select: { isBotAdmin: true, activeProfileId: true },
   });
-
-  // 2. Fetch the Profile
-  // Try isActive: true first
-  let player = await prisma.player.findFirst({
-    where: { 
-      discordId,
-      isActive: true,
-    },
-    include: { alliance: true }
-  }) as ActivePlayerWithAlliance | null;
-
-  // Fallback 1: Use activeProfileId if set
-  if (!player && botUser?.activeProfileId) {
-    player = await prisma.player.findUnique({
-        where: { id: botUser.activeProfileId },
-        include: { alliance: true }
-    }) as ActivePlayerWithAlliance | null;
-  }
-
-  // Fallback 2: If no active player, return the first one found for this user
-  if (!player) {
-    player = await prisma.player.findFirst({
-      where: { discordId },
-      include: { alliance: true }
-    }) as ActivePlayerWithAlliance | null;
-  }
-
-  if (player && botUser) {
-    player.isBotAdmin = botUser.isBotAdmin;
-    return player;
-  }
-
-  return null;
+  if (!botUser) return null;
+  const player = await resolveOwnedProfile(discordId, botUser.activeProfileId,
+    (where, orderBy) => prisma.player.findFirst({ where, orderBy, include: { alliance: true } })
+  );
+  return player && { ...player, isBotAdmin: botUser.isBotAdmin };
 }
 
 /**
@@ -56,7 +29,7 @@ export async function getActivePlayer(discordId: string): Promise<ActivePlayerWi
  * 2. Players can manage their own profiles.
  * 3. Alliance Officers can manage members of their own alliance.
  */
-export function isAuthorizedToManage(caller: ActivePlayerWithAlliance, target: ActivePlayerWithAlliance): boolean {
+export function isAuthorizedToManage(caller: ActivePlayerWithAlliance, target: Pick<Player, "id" | "allianceId">): boolean {
   if (caller.isBotAdmin) return true;
   if (caller.id === target.id) return true;
   if (caller.allianceId && caller.allianceId === target.allianceId && caller.isOfficer) return true;

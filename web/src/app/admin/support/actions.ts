@@ -90,7 +90,6 @@ export const linkSupportDonationToPlayerAction = withActionContext(
       where: { id: playerId },
       select: {
         id: true,
-        ingameName: true,
         discordId: true,
         botUserId: true,
       },
@@ -117,7 +116,8 @@ export const linkSupportDonationToPlayerAction = withActionContext(
     };
 
     const updatedCount = await prisma.$transaction(async (tx) => {
-      const update = await tx.supportDonation.updateMany({
+      const linked = await tx.supportDonation.updateManyAndReturn({
+        select: { id: true },
         where: relatedDonationWhere,
         data: {
           playerId: player.id,
@@ -126,8 +126,13 @@ export const linkSupportDonationToPlayerAction = withActionContext(
         },
       });
 
-      if (update.count === 0) {
+      if (linked.length === 0) {
         throw new Error("No unlinked donation rows were updated.");
+      }
+
+      // A concurrent link or suppression can leave only sibling payments eligible.
+      if (!linked.some(row => row.id === donationId)) {
+        throw new Error("The selected payment changed. Refresh and try again.");
       }
 
       await tx.botJob.upsert({
@@ -150,9 +155,9 @@ export const linkSupportDonationToPlayerAction = withActionContext(
       });
 
       await recordChange(tx, actor, "Support link", {
-        before: { id: donationId, linked: false }, after: { id: donationId, linked: true }, count: update.count,
+        before: { id: donationId, linked: false }, after: { id: donationId, linked: true }, count: linked.length,
       });
-      return update.count;
+      return linked.length;
     });
 
     logger.info(
@@ -160,10 +165,7 @@ export const linkSupportDonationToPlayerAction = withActionContext(
         actorId: actor.id,
         donationId,
         playerId: player.id,
-        playerName: player.ingameName,
         updatedCount,
-        stripeCustomerId: donation.stripeCustomerId,
-        stripeSubscriptionId: donation.stripeSubscriptionId,
       },
       "Linked support donation to player from admin tool",
     );

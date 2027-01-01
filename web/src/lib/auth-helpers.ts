@@ -47,7 +47,7 @@ export const getUserPlayerWithAlliance = cache(async (): Promise<UserPlayerWithA
   const activePlayerId = await resolveActivePlayerIdForDiscord(prisma, account.providerAccountId);
   let player = activePlayerId
     ? await prisma.player.findUnique({
-        where: { id: activePlayerId },
+        where: { id: activePlayerId, discordId: account.providerAccountId },
         include: { alliance: true },
       })
     : null;
@@ -90,6 +90,7 @@ export async function getUserProfiles() {
     where: { discordId: account.providerAccountId },
     include: {
       profiles: {
+        where: { discordId: account.providerAccountId },
         include: { alliance: true },
         orderBy: { ingameName: 'asc' }
       }
@@ -101,7 +102,7 @@ export async function getUserProfiles() {
   const activePlayerId = await resolveActivePlayerIdForDiscord(prisma, account.providerAccountId);
   let activeProfile = activePlayerId
     ? await prisma.player.findUnique({
-        where: { id: activePlayerId },
+        where: { id: activePlayerId, discordId: account.providerAccountId },
         include: { alliance: true },
       })
     : null;

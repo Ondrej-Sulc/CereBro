@@ -25,31 +25,21 @@ export async function resolveActivePlayerIdForDiscord(
     select: { activeProfileId: true },
   });
 
-  if (botUser?.activeProfileId) {
-    const activeProfile = await prisma.player.findFirst({
-      where: { id: botUser.activeProfileId, discordId },
-      select: { id: true },
-    });
+  const profile = await resolveOwnedProfile(discordId, botUser?.activeProfileId,
+    (where, orderBy) => prisma.player.findFirst({ where, orderBy, select: { id: true } })
+  );
+  return profile?.id ?? null;
+}
 
-    if (activeProfile) {
-      return activeProfile.id;
-    }
+// Keep the bot and website on the same profile even while legacy flags disagree.
+export async function resolveOwnedProfile<T>(
+  discordId: string,
+  activeProfileId: string | null | undefined,
+  find: (where: { discordId: string; id?: string; isActive?: true }, orderBy?: { updatedAt: "desc" }) => Promise<T | null>,
+): Promise<T | null> {
+  if (activeProfileId) {
+    const active = await find({ id: activeProfileId, discordId });
+    if (active) return active;
   }
-
-  const legacyActiveProfile = await prisma.player.findFirst({
-    where: { discordId, isActive: true },
-    select: { id: true },
-  });
-
-  if (legacyActiveProfile) {
-    return legacyActiveProfile.id;
-  }
-
-  const latestProfile = await prisma.player.findFirst({
-    where: { discordId },
-    orderBy: { updatedAt: "desc" },
-    select: { id: true },
-  });
-
-  return latestProfile?.id ?? null;
+  return (await find({ discordId, isActive: true })) ?? find({ discordId }, { updatedAt: "desc" });
 }

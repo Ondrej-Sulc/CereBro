@@ -68,7 +68,7 @@ interface MembershipRequest {
     status: string;
     type: string;
     createdAt: Date;
-    player: Player;
+    player: Pick<Player, "ingameName" | "avatar">;
 }
 
 interface AllianceWithRequests {
@@ -87,16 +87,7 @@ interface AllianceWithRequests {
     linkCodeExpires: Date | null;
     removeMissingMembers: boolean;
     syncRolesFromDiscord: boolean;
-    officerRole: string | null;
-    plannerRole: string | null;
-    battlegroup1Role: string | null;
-    battlegroup2Role: string | null;
-    battlegroup3Role: string | null;
-    warVideosChannelId: string | null;
-    deathChannelId: string | null;
-    battlegroup1ChannelId: string | null;
-    battlegroup2ChannelId: string | null;
-    battlegroup3ChannelId: string | null;
+    discordLinked: boolean;
     screenshotUnlock?: {
         currentMonthMinor: number;
         thresholdMinor: number;
@@ -104,7 +95,7 @@ interface AllianceWithRequests {
     };
 }
 
-type PlayerWithRoster = Player & {
+type PlayerWithRoster = Pick<Player, "id" | "allianceId" | "ingameName" | "avatar" | "battlegroup" | "championPrestige" | "isOfficer" | "isPlanner"> & {
     _count: { roster: number };
     rosterLastUpdatedAt: Date | string | null;
     isSupporter?: boolean;
@@ -113,7 +104,7 @@ type PlayerWithRoster = Player & {
 interface ClientPageProps {
     initialView?: "board" | "list" | "masteries";
     members: PlayerWithRoster[];
-    currentUser: UserPlayerWithAlliance;
+    currentUser: Pick<UserPlayerWithAlliance, "id" | "allianceId" | "isOfficer" | "isBotAdmin">;
     alliance: AllianceWithRequests;
 }
 
@@ -219,6 +210,18 @@ export function AllianceManagementClient({ members: sourceMembers, currentUser, 
 
     useEffect(() => () => dragPreview.current?.remove(), []);
 
+    const handleSettingsAccessChange = (code: "UNAUTHORIZED" | "INSUFFICIENT_PERMISSIONS", partial = false) => {
+        setIsSettingsOpen(false);
+        toast({
+            title: code === "UNAUTHORIZED" ? "Your session or alliance changed" : "Your permissions changed",
+            description: partial
+                ? "Only part of the theme was saved before you lost access."
+                : "You can no longer edit alliance settings. Your changes were not saved.",
+            variant: "destructive",
+        });
+        router.refresh();
+    };
+
     // General Settings
     const [generalName, setGeneralName] = useState(alliance.name);
     const [generalTag, setGeneralTag] = useState(alliance.tag ?? '');
@@ -237,12 +240,13 @@ export function AllianceManagementClient({ members: sourceMembers, currentUser, 
         }
         setIsSavingGeneral(true);
         try {
-            await updateAllianceGeneral({
+            const result = await updateAllianceGeneral({
                 name: generalName,
                 tag: generalTag || null,
                 description: generalDescription || null,
                 inviteOnly: generalInviteOnly,
             });
+            if (!result.success) return handleSettingsAccessChange(result.code);
             toast({ title: "Saved", description: "Alliance settings updated." });
         } catch (e: unknown) {
             const message = e instanceof Error ? e.message : "Failed to save settings";
@@ -315,10 +319,15 @@ export function AllianceManagementClient({ members: sourceMembers, currentUser, 
         setSyncRolesFromDiscord(nextSyncRolesFromDiscord);
         setIsUpdatingSettings(true);
         try {
-            await updateAllianceSettings({
+            const result = await updateAllianceSettings({
                 removeMissingMembers: nextRemoveMissingMembers,
                 syncRolesFromDiscord: nextSyncRolesFromDiscord,
             });
+            if (!result.success) {
+                setRemoveMissingMembers(previousRemoveMissingMembers);
+                setSyncRolesFromDiscord(previousSyncRolesFromDiscord);
+                return handleSettingsAccessChange(result.code);
+            }
             toast({ title: "Settings Updated", description: "Alliance sync policy has been updated." });
         } catch (e: unknown) {
             const message = e instanceof Error ? e.message : "Failed to update settings";
@@ -338,7 +347,9 @@ export function AllianceManagementClient({ members: sourceMembers, currentUser, 
     const handleGenerateLinkCode = async () => {
         setIsGeneratingCode(true);
         try {
-            const { code, expires } = await generateAllianceLinkCode();
+            const result = await generateAllianceLinkCode();
+            if (!result.success) return handleSettingsAccessChange(result.code);
+            const { code, expires } = result;
             setLinkCode(code);
             setLinkExpires(expires);
             toast({ title: "Link Code Generated", description: "Use this code in Discord to link your server." });
@@ -402,7 +413,7 @@ export function AllianceManagementClient({ members: sourceMembers, currentUser, 
         }
     };
 
-    const handleToggleOfficer = async (player: Player) => {
+    const handleToggleOfficer = async (player: PlayerWithRoster) => {
         setLoadingId(player.id);
         try {
             await updatePlayerRole(player.id, { isOfficer: !player.isOfficer });
@@ -420,6 +431,10 @@ export function AllianceManagementClient({ members: sourceMembers, currentUser, 
         try {
             const result = await updateAllianceDiscordConfig(config);
             if (!result.success) {
+                const { code } = result.error;
+                if (code === "UNAUTHORIZED" || code === "INSUFFICIENT_PERMISSIONS") {
+                    return handleSettingsAccessChange(code);
+                }
                 toast({ title: "Error", description: result.error.message, variant: "destructive" });
                 return;
             }
@@ -439,7 +454,7 @@ export function AllianceManagementClient({ members: sourceMembers, currentUser, 
         }
     };
 
-    const handleTogglePlanner = async (player: Player) => {
+    const handleTogglePlanner = async (player: PlayerWithRoster) => {
         setLoadingId(player.id);
         try {
             await updatePlayerRole(player.id, { isPlanner: !player.isPlanner });
@@ -459,6 +474,13 @@ export function AllianceManagementClient({ members: sourceMembers, currentUser, 
                 updateAllianceColors(colors),
                 updateAlliancePalette(selectedPalette),
             ]);
+            const results = [colorsResult, paletteResult];
+            for (const result of results) {
+                if (result.status === "fulfilled" && !result.value.success) {
+                    const partial = results.some(r => r.status === "fulfilled" && r.value.success);
+                    return handleSettingsAccessChange(result.value.code, partial);
+                }
+            }
             const colorsFailed = colorsResult.status === 'rejected';
             const paletteFailed = paletteResult.status === 'rejected';
             if (!colorsFailed && !paletteFailed) {
@@ -813,9 +835,9 @@ export function AllianceManagementClient({ members: sourceMembers, currentUser, 
                             </div>
                             <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1">
                                 {alliance.description && <p className="max-w-2xl break-words text-xs leading-relaxed text-slate-300 sm:text-sm">{alliance.description}</p>}
-                                <span className={cn("inline-flex shrink-0 items-center gap-1.5 text-xs", alliance.guildId ? "text-emerald-300" : "text-slate-400")}>
+                                <span className={cn("inline-flex shrink-0 items-center gap-1.5 text-xs", alliance.discordLinked ? "text-emerald-300" : "text-slate-400")}>
                                     <Bot className="h-3.5 w-3.5" aria-hidden="true" />
-                                    {alliance.guildId ? "Discord linked" : "Discord not linked"}
+                                    {alliance.discordLinked ? "Discord linked" : "Discord not linked"}
                                 </span>
                             </div>
                         </div>

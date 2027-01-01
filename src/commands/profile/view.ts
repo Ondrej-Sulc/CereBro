@@ -1,3 +1,4 @@
+import { modalSubmission } from "../../utils/modalSubmission";
 import {
   ActionRowBuilder,
   ButtonBuilder,
@@ -216,9 +217,10 @@ export async function handleView(interaction: ChatInputCommandInteraction) {
           flags: MessageFlags.Ephemeral,
         });
       } else if (i.customId.startsWith("interactive:profile:rename")) {
-        const currentName = i.customId.split(":")[3];
+        const currentName = i.customId.split(":").slice(3).join(":");
+        const modalId = "interactive:profile:rename:modal:" + i.id;
         const modal = new ModalBuilder()
-          .setCustomId("interactive:profile:rename:modal")
+          .setCustomId(modalId)
           .setTitle("Rename Profile")
           .addComponents(
             new ActionRowBuilder<TextInputBuilder>().addComponents(
@@ -233,7 +235,7 @@ export async function handleView(interaction: ChatInputCommandInteraction) {
         await i.showModal(modal);
 
         try {
-          const submitted = await i.awaitModalSubmit({ time: 60000 });
+          const submitted = await i.awaitModalSubmit(modalSubmission(interaction.user.id, modalId));
           await submitted.deferUpdate();
           const renameMessage = await handleProfileRename(submitted, currentName, submitted.fields.getTextInputValue("new_name"));
           await renderProfile(interaction, renameMessage);
@@ -241,9 +243,10 @@ export async function handleView(interaction: ChatInputCommandInteraction) {
           // Modal timed out
         }
       } else if (i.customId.startsWith("interactive:profile:delete")) {
-        const profileName = i.customId.split(":")[3];
+        const profileName = i.customId.split(":").slice(3).join(":");
+        const modalId = "interactive:profile:delete:modal:" + i.id;
         const modal = new ModalBuilder()
-          .setCustomId("interactive:profile:delete:modal")
+          .setCustomId(modalId)
           .setTitle("Delete Profile")
           .addComponents(
             new ActionRowBuilder<TextInputBuilder>().addComponents(
@@ -257,7 +260,7 @@ export async function handleView(interaction: ChatInputCommandInteraction) {
         await i.showModal(modal);
 
         try {
-          const submitted = await i.awaitModalSubmit({ time: 60000 });
+          const submitted = await i.awaitModalSubmit(modalSubmission(interaction.user.id, modalId));
           const confirmName = submitted.fields.getTextInputValue("confirm_name");
           if (confirmName === profileName) {
             await submitted.deferUpdate();

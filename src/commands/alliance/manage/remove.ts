@@ -1,9 +1,11 @@
+import { getAlliance } from "../../../utils/allianceHelper";
+import type { Alliance } from "@prisma/client";
 import { ChatInputCommandInteraction, EmbedBuilder } from 'discord.js';
 import loggerService from '../../../services/loggerService';
 import { checkAndCleanupAlliance } from '../../../services/allianceService.js';
 import { changePlayerAlliance } from '../../../services/allianceMembershipService.js';
 
-export async function handleAllianceManageRemove(interaction: ChatInputCommandInteraction) {
+export async function handleAllianceManageRemove(interaction: ChatInputCommandInteraction, officerAlliance?: Alliance) {
   const { prisma } = await import('../../../services/prismaService.js');
   const userToRemove = interaction.options.getUser('user', true);
 
@@ -13,21 +15,26 @@ export async function handleAllianceManageRemove(interaction: ChatInputCommandIn
   }
 
   try {
-    const player = await prisma.player.findFirst({
-      where: {
-        discordId: userToRemove.id,
-        alliance: {
-          guildId: interaction.guildId,
-        },
-      },
+    const selected = officerAlliance ?? await getAlliance(interaction);
+    if (!selected || selected.guildId !== interaction.guildId) {
+      await interaction.editReply("Choose a profile in the intended alliance first.");
+      return;
+    }
+    const matches = await prisma.player.findMany({
+      where: { discordId: userToRemove.id, allianceId: selected.id },
+      take: 2,
     });
-
+    if (matches.length > 1) {
+      await interaction.editReply("This user has multiple profiles in this alliance. Remove the intended profile on the website.");
+      return;
+    }
+    const [player] = matches;
     if (!player) {
       await interaction.editReply({ content: `The user <@${userToRemove.id}> is not registered in this alliance.` });
       return;
     }
 
-    const allianceId = player.allianceId;
+    const allianceId = selected.id;
 
     await prisma.$transaction(async (tx) => {
       await changePlayerAlliance(tx, player.id, allianceId, null);

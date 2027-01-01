@@ -2,9 +2,11 @@
 
 import { OpenRouterService, OpenRouterMessage } from "@cerebro/core/services/openRouterService";
 import { withActionContext } from "@/lib/with-request-context";
+import { requireBotAdmin } from "@/lib/auth-helpers";
 import logger from "@/lib/logger";
 
 export const autoFormatTipsAction = withActionContext('autoFormatTipsAction', async (rawTips: string): Promise<{ success: boolean; formattedTips?: string; error?: string }> => {
+    await requireBotAdmin("MANAGE_QUESTS");
     if (!rawTips || rawTips.trim().length === 0) {
         return { success: false, error: "Tips are empty." };
     }
