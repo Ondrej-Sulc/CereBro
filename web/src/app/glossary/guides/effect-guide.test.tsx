@@ -606,7 +606,9 @@ it("shows partner names, separate choices and a link to the source from a portra
     await act(async () => document.body.dispatchEvent(new Event("pointerdown", { bubbles: true })));
     expect(picker.open).toBe(false);
     expect(el.querySelectorAll("figure button")).toHaveLength(guide.entries.length);
-    expect(el.querySelector("a[download]")?.getAttribute("href")).toBe("/effect-guides/bleed.webp");
+    const download = el.querySelector("a[download]");
+    expect(download?.textContent?.trim()).toBe("Save infographic");
+    expect(download?.getAttribute("href")).toBe("/effect-guides/bleed.webp");
     await act(async () => el.querySelector<HTMLButtonElement>('[aria-label="Zoom poster"]')!.click());
     expect(el.querySelector("figure")?.getAttribute("data-zoom")).toBe("true");
     await act(async () => el.querySelector<HTMLButtonElement>('button[aria-label^="Galan ·"]')!.click());

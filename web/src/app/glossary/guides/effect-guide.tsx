@@ -321,7 +321,7 @@ export function EffectGuide({ guide, index, portraits, titles, date, modes, libr
         <Link href={librarySearch ? `/effect-guides${librarySearch}#guide-${libraryOrigin}` : "/effect-guides"}
           prefetch={false} aria-label="Back to effect guides" title="Back to effect guides"><ArrowLeft size={20}/></Link>
         <h1>Effect guides</h1>
-        <a href={image} download={"CereBro-" + guide.slug + ".webp"}><Download size={16}/> Save image</a>
+        <a href={image} download={"CereBro-" + guide.slug + ".webp"}><Download size={16}/> Save infographic</a>
       </div>
       <GuidePicker guide={guide} index={index} modes={modes} highlight={highlight} expanded={layout !== "compact"}
         search={librarySearch ? `${librarySearch}&from=${libraryOrigin}` : ""}>
