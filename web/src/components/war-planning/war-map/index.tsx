@@ -111,7 +111,8 @@ const WarMap = memo(function WarMap({
 
   const isFull = isFullscreen !== undefined ? isFullscreen : internalFullscreen;
   const containerRef = useRef<HTMLDivElement>(null);
-  const stageSize = useCanvasSize(containerRef, isFull);
+  const surfaceRef = useRef<HTMLDivElement>(null);
+  const stageSize = useCanvasSize(surfaceRef, isFull, containerRef);
 
   // Refs for touch events (pinch-to-zoom) - Absolute Start Approach
   const gestureStartScale = useRef<number | null>(null);
@@ -351,7 +352,7 @@ const WarMap = memo(function WarMap({
           <button type="button" onClick={() => zoom(1.25)} title="Zoom in" aria-label="Zoom in"><Plus size={17}/></button>
         </div>
 
-        {stageSize.width > 0 && stageSize.height > 0 && (
+        <div ref={surfaceRef} className={styles.surface}>
           <Stage
             width={stageSize.width}
             height={stageSize.height}
@@ -407,7 +408,7 @@ const WarMap = memo(function WarMap({
               </Layer>
             </PlayerColorContext.Provider>
           </Stage>
-        )}
+        </div>
       </div>
     </div>
   );

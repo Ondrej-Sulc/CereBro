@@ -1,4 +1,4 @@
-import { useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import styles from "./mobile-sheet.module.css";
 import NodeEditor from "../node-editor";
@@ -131,10 +131,22 @@ export function MobileSheet({
 // Keep the height relative to the space below the BG switcher, including on rotation.
 function ResizableSheet({ onClose, children }: { onClose: () => void; children: ReactNode }) {
   const [height, setHeight] = useState<number | null>(null);
-  const drag = useRef<{ id: number; y: number; height: number; available: number } | null>(null);
+  const drag = useRef<{ id: number; y: number; height: number; available: number; workspace: HTMLElement } | null>(null);
   const moved = useRef(false);
   const expanded = height !== null && height > 0.7;
   const Chevron = expanded ? ChevronDown : ChevronUp;
+
+  const endDrag = useCallback(() => {
+    drag.current?.workspace.style.removeProperty("--war-map-drag-height");
+    drag.current = null;
+  }, []);
+  useEffect(() => endDrag, [endDrag]);
+
+  function cancelDrag(event: React.PointerEvent) {
+    if (drag.current?.id !== event.pointerId) return;
+    endDrag();
+    setHeight(null);
+  }
 
   return (
     <div className={`${styles.sheet} flex min-h-0 shrink-0 flex-col overflow-hidden bg-slate-950 shadow-2xl`}
@@ -151,34 +163,35 @@ function ResizableSheet({ onClose, children }: { onClose: () => void; children: 
           setHeight(event.key === "ArrowUp" ? 1 : null);
         }}
         onPointerDown={event => {
-          if (!event.isPrimary || event.button !== 0) return;
+          if (!event.isPrimary || event.button !== 0 || drag.current) return;
           const panel = event.currentTarget.parentElement;
-          const available = panel?.parentElement?.clientHeight;
-          if (!panel || !available) return;
+          const workspace = panel?.parentElement;
+          const available = workspace?.clientHeight;
+          if (!panel || !workspace || !available) return;
           moved.current = false;
-          drag.current = { id: event.pointerId, y: event.clientY, height: panel.offsetHeight, available };
           event.currentTarget.setPointerCapture(event.pointerId);
+          drag.current = { id: event.pointerId, y: event.clientY, height: panel.offsetHeight, available, workspace };
         }}
         onPointerMove={event => {
           const start = drag.current;
           if (!start || start.id !== event.pointerId) return;
           const distance = start.y - event.clientY;
-          if (!moved.current && Math.abs(distance) < 5) return;
-          moved.current = true;
+          if (!moved.current) {
+            if (Math.abs(distance) < 5) return;
+            // Cover the largest possible map once. Only the clip changes on subsequent moves.
+            start.workspace.style.setProperty("--war-map-drag-height", start.available + "px");
+            moved.current = true;
+          }
           setHeight(Math.min(1, Math.max(32, start.height + distance) / start.available));
         }}
         onPointerUp={event => {
           const start = drag.current;
           if (!start || start.id !== event.pointerId) return;
+          endDrag();
           if (moved.current && start.height + start.y - event.clientY < 60) onClose();
-          drag.current = null;
         }}
-        onLostPointerCapture={event => {
-          if (drag.current?.id === event.pointerId) {
-            drag.current = null;
-            setHeight(null);
-          }
-        }}
+        onPointerCancel={cancelDrag}
+        onLostPointerCapture={cancelDrag}
       >
         <span className="h-1 w-10 rounded-full bg-[#7093b4]" />
         <Chevron size={15} />
