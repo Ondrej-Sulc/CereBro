@@ -185,6 +185,14 @@ describe('glossary read boundaries', () => {
     const fallback = await loadGlossaryDetail('5', { group: 'RESISTANCE', form: 'BUFF' });
     expect(fallback?.filters.group).toBe('IMMUNITY');
     expect(fallback?.groups.IMMUNITY).toHaveLength(1);
+    db.championAbilityLink.findMany.mockResolvedValue([immunity, {
+      ...source, id: 2, type: 'ABILITY', championId: 2, champion: { ...champion, id: 2, name: 'Owner (Variant)' },
+    }]);
+    const guide = await loadGlossaryDetail('5', { group: 'RESISTANCE', q: 'Owner', exact: '1' });
+    expect(guide?.filters.group).toBe('IMMUNITY');
+    const manual = await loadGlossaryDetail('5', { group: 'RESISTANCE', q: 'Owner' });
+    expect(manual?.filters.group).toBe('ABILITY');
+
     db.championAbilityLink.findMany.mockResolvedValue([immunity]);
     const noMatches = await loadGlossaryDetail('5', { group: 'ABILITY', q: 'missing', page: '2' });
     expect(noMatches?.availableGroups.map(group => group.id)).toEqual(['IMMUNITY']);

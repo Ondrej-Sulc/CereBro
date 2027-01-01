@@ -175,7 +175,7 @@ export async function loadGlossaryDetail(identity: string, params: GlossaryParam
     RESISTANCE: projected.groups.RESISTANCE.map(glossaryCard),
   };
   // Search is local so clearing a search or looking up a teammate never re-reads the kits.
-  const matches = searchGlossaryCards(groups, filters.q);
+  const matches = searchGlossaryCards(groups, filters.q, filters.exact);
   const selected = availableGroups.find(item => item.id === filters.group)
     ?? availableGroups.find(item => matches[item.id].length)
     ?? availableGroups.at(0);

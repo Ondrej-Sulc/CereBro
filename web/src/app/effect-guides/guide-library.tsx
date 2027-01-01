@@ -6,7 +6,7 @@ import Link from "next/link";
 import { ArrowRight, ArrowUpDown, BookOpenText, ChevronDown, LayoutGrid, Search, ShieldCheck, Sparkles, Swords, X } from "lucide-react";
 import { EffectGlyph } from "@/components/effect-glyph";
 import type { guideLibrary } from "@/lib/data/effect-guides";
-import { effectAccent, guideSearch, guideTypes, readGuideFilters, type GuideParams } from "@/lib/effect-guide-ui";
+import { effectAccent, guideSearch, guideSearchKey as normalize, guideTypes, readGuideFilters, type GuideParams } from "@/lib/effect-guide-ui";
 import styles from "./library.module.css";
 
 type Library = ReturnType<typeof guideLibrary>;
@@ -17,8 +17,6 @@ const modes = {
   inflicts: { label: "Inflicts", icon: Swords },
   gains: { label: "Gains", icon: Sparkles },
 };
-
-const normalize = (value: string) => value.toLowerCase().replace(/[\s'’().-]/g, "");
 
 function findGuides(cards: Card[], query: string) {
   const q = normalize(query);

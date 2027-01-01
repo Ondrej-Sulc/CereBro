@@ -130,6 +130,35 @@ it('recovers from a dropped connection and refuses mismatched sources without lo
   expect(select(32)).not.toBeNull();
 });
 
+it('keeps a guide link on the selected champion until the reader edits the search', async () => {
+  const filters = normalizeGlossaryFilters({ group: 'ABILITY', q: 'Jessica Jones', exact: '1', direction: 'GAIN' });
+  const groups = { ...data.groups, ABILITY: [
+    { ...base, name: 'Jessica Jones' }, data.groups.ABILITY[1], { ...base, id: 33, name: 'Jessica Jones (Variant)' },
+  ] };
+  root = createRoot(host);
+  await act(async () => root.render(<ChampionResults data={{ ...data, groups, filters, availableGroups: GLOSSARY_GROUPS.slice(0, 2) }}/>));
+  const form = host.querySelector('form')!;
+  const tab = () => host.querySelector<HTMLAnchorElement>('nav a:last-child')!.search;
+  expect(host.querySelectorAll('[data-champion-id]')).toHaveLength(1);
+  expect(select(22)).not.toBeNull();
+  expect(tab()).toContain('exact=1');
+  expect(new FormData(form).get('exact')).toBe('1');
+  expect(pick('form a[href*="group=ABILITY"]:not([aria-current])').getAttribute('href')).not.toContain('exact=');
+  fetcher.mockResolvedValueOnce(answer(22));
+  await act(async () => select(22).click());
+  expect(fetcher.mock.calls[0][0]).toBe('/api/glossary/912/champions/22?group=ABILITY&direction=GAIN');
+  const input = pick('input[type=search]');
+  for (const value of ['jess', 'Jessica Jones']) {
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(host.querySelectorAll('[data-champion-id]')).toHaveLength(3);
+    expect(new FormData(form).has('exact')).toBe(false);
+    expect(tab()).not.toContain('exact=');
+  }
+});
+
 it('finds champions or their partners immediately, and clears without requesting kit text', async () => {
   root = createRoot(host);
   await act(async () => root.render(results));

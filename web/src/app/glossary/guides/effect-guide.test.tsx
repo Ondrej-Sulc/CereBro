@@ -55,7 +55,7 @@ it("keeps the active guide and poster together when resizing between the picker,
     const panel = document.getElementById(galan.getAttribute("aria-controls")!)!;
     expect(panel.querySelector("h2")?.textContent).toBe("Galan");
     expect(panel.querySelectorAll("section img")).toHaveLength(5);
-    expect(panel.querySelector("a")?.getAttribute("href")).toBe("/glossary/" + guide.id + "?group=IMMUNITY&q=Galan");
+    expect(panel.querySelector("a")?.getAttribute("href")).toBe("/glossary/" + guide.id + "?group=IMMUNITY&q=Galan&exact=1");
     await act(async () => resize(390));
     expect(menu()).toBeNull();
     expect(document.querySelector('aside, [role="dialog"]')).toBeNull();
@@ -289,6 +289,16 @@ it.each([
   { effect: "Cleanse", kit: 9, team: 1, unmarked: ["War Machine"] },
   { effect: "Vigilance", kit: 8, team: 2, unmarked: ["Hit-Monkey", "Gwenpool"] },
   { effect: "Immortality", kit: 5, team: 2, unmarked: ["Corvus Glaive"] },
+  { effect: "Flourish", kit: 1, team: 3, unmarked: [] },
+  { effect: "Glancing", kit: 4, team: 0, unmarked: [] },
+  { effect: "Instinct", kit: 4, team: 0, unmarked: [] },
+  { effect: "Resonance", kit: 4, team: 0, unmarked: ["Phyla-Vell"] },
+  { effect: "Stimulate", kit: 1, team: 3, unmarked: [] },
+  { effect: "Vitality", kit: 1, team: 3, unmarked: [] },
+  { effect: "Cunning", kit: 2, team: 1, unmarked: [] },
+  { effect: "Reinforce", kit: 3, team: 0, unmarked: [] },
+  { effect: "Death Immunity", kit: 1, team: 1, unmarked: [] },
+  { effect: "Undying", kit: 2, team: 0, unmarked: [] },
 ])("includes every $effect source without guessing a form", ({ effect, kit, team, unmarked }) => {
   const guide = guideForEffect(effect, "abilities");
   expect(guide?.direction).toBe("GAIN");
@@ -301,6 +311,34 @@ it.each([
       expect(detail).not.toMatch(/legacy|imported base text|unresolved|check the in-game/i);
     }
   }
+});
+
+it("keeps the survival effects distinct and includes their activation limits", () => {
+  const death = guideForEffect("Death Immunity", "abilities")!;
+  expect(death.entries.map(e => e.name)).toEqual(["The Serpent", "Moondragon"]);
+  expect(death.entries[0].conditions[0]).toMatchObject({
+    form: "Buff", needs: [], detail: expect.stringMatching(/Once per fight.*Dread.*5–8 seconds/),
+  });
+  expect(death.entries[1].conditions[0]).toMatchObject({
+    form: "Passive", needs: [["Phyla-Vell"]], detail: expect.stringMatching(/6 seconds/),
+  });
+  const undying = guideForEffect("Undying", "abilities")!;
+  expect(undying.entries.map(e => e.name)).toEqual(["Morbius", "Franken-Castle"]);
+  for (const entry of undying.entries) {
+    expect(entry.conditions[0]).toMatchObject({
+      form: "Passive", needs: [], detail: expect.stringMatching(/only prevents knockouts from non-hit damage/i),
+    });
+  }
+});
+
+it("distinguishes multiple forms, dormant effects and alternative teammates", () => {
+  const conditions = (effect: string, name: string) => guideForEffect(effect, "abilities")!
+    .entries.find(e => e.name === name)!.conditions;
+  expect(conditions("Glancing", "Maestro").map(c => c.form)).toEqual(["Buff", "Passive"]);
+  expect(conditions("Resonance", "Heimdall").map(c => c.form)).toEqual(["Buff", "Passive"]);
+  expect(conditions("Resonance", "Phyla-Vell")).toMatchObject([{ form: "Buff" }, { form: "", kind: "Dormant Resonance" }]);
+  expect(conditions("Cunning", "Spider-Man Noir")[0].needs).toEqual([["Hobgoblin (Phil Urich)", "Kraven", "Vulture"]]);
+  expect(conditions("Flourish", "The Serpent")[0].needs).toEqual([["Odin", "The Destroyer"]]);
 });
 
 it("preserves the alternate partners and distinct triggers on the new Gains guides", () => {
@@ -413,7 +451,7 @@ it("switches between Bleed guides and opens ability sources for the selected cha
     const dialog = document.querySelector('[role="dialog"]')!;
     expect(dialog.textContent).toContain("Black Widow (Claire Voyant)");
     expect(dialog.querySelector('h3 [data-ring="true"] [data-effect-icon]')).toBeTruthy();
-    expect(dialog.querySelector("a")?.getAttribute("href")).toBe("/glossary/" + guide.id + "?group=ABILITY&q=Doctor%20Strange");
+    expect(dialog.querySelector("a")?.getAttribute("href")).toBe("/glossary/" + guide.id + "?group=ABILITY&q=Doctor%20Strange&exact=1&direction=INFLICT");
   } finally {
     await act(async () => root.unmount());
     el.remove();
@@ -485,7 +523,7 @@ it("shows partner names, separate choices and a link to the source from a portra
     expect(dialog.textContent).toContain("Required teammate");
     expect(dialog.textContent).toContain("Choose one");
     expect(dialog.querySelectorAll("section img")).toHaveLength(5);
-    expect(dialog.querySelector("a")?.getAttribute("href")).toBe("/glossary/" + guide.id + "?group=IMMUNITY&q=Galan");
+    expect(dialog.querySelector("a")?.getAttribute("href")).toBe("/glossary/" + guide.id + "?group=IMMUNITY&q=Galan&exact=1");
     await act(async () => dialog.querySelector<HTMLButtonElement>('[aria-label="Close champion details"]')!.click());
     expect(document.querySelector('[role="dialog"]')).toBeNull();
   } finally {

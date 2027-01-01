@@ -2,6 +2,9 @@ export const guideTypes = ["all", "counters", "inflicts", "gains"] as const;
 export type GuideParams = Partial<Record<"q" | "type" | "sort", string | string[]>>;
 type Filters = { query: string; mode: typeof guideTypes[number]; sort?: "name" | "count" };
 
+// Keep punctuation and spacing optional in both the library and the reader.
+export const guideSearchKey = (value: string) => value.toLowerCase().replace(/[\s'’().-]/g, "");
+
 export function readGuideFilters({ q, type, sort }: GuideParams): Required<Filters> {
   return {
     query: typeof q === "string" ? q.slice(0, 100) : "",

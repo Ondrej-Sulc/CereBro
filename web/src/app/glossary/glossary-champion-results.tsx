@@ -16,10 +16,13 @@ const kitEffectKinds = { ABILITY: 'ability', IMMUNITY: 'immunity', RESISTANCE: '
 
 export function ChampionResults({ data }: { data: GlossaryDetail }) {
   const { effect, availableGroups, groups } = data;
-  const [query, setQuery] = useState(data.filters.q);
-  const term = useDeferredValue(query.trim());
-  const matches = useMemo(() => searchGlossaryCards(groups, term), [groups, term]);
-  const filters = { ...data.filters, q: query.trim() };
+  // Guide links identify a single champion. Any edit restores regular champion and teammate search.
+  const [search, setSearch] = useState({ query: data.filters.q, exact: data.filters.exact });
+  const { query, exact } = search;
+  const setQuery = (value: string) => setSearch({ query: value, exact: false });
+  const term = useDeferredValue(search);
+  const matches = useMemo(() => searchGlossaryCards(groups, term.query.trim(), term.exact), [groups, term]);
+  const filters = { ...data.filters, q: query.trim(), exact };
   const rows = filters.group ? matches[filters.group] : [];
   if (!availableGroups.length) return <EmptyState title="No champion sources recorded" description="This effect has no recorded sources for playable champions." href={filters.returnTo || '/glossary'} label="Back to the glossary" />;
   const path = glossaryHref(effect.id);
@@ -52,7 +55,7 @@ export function ChampionResults({ data }: { data: GlossaryDetail }) {
 }
 
 function championResetHref(path: string, filters: GlossaryFilters) {
-  return glossaryQuery(path, { ...filters, q: '', category: null, stars: '', championClass: '', form: '', direction: '', access: '' });
+  return glossaryQuery(path, { ...filters, q: '', exact: false, category: null, stars: '', championClass: '', form: '', direction: '', access: '' });
 }
 
 function ChampionFilters({ path, filters, query, setQuery, children }: {
@@ -77,6 +80,7 @@ function ChampionFilters({ path, filters, query, setQuery, children }: {
   function clear() { setQuery(''); }
   return <form action={path} method="get" className={styles.detailControls} role="search" aria-label="Find champions">
     <input type="hidden" name="group" value={filters.group} />
+    {filters.exact && <input type="hidden" name="exact" value="1" />}
     {filters.returnTo && <input type="hidden" name="returnTo" value={filters.returnTo} />}
     {!ability && <><input type="hidden" name="form" value={filters.form} /><input type="hidden" name="direction" value={filters.direction} /></>}
     {children}

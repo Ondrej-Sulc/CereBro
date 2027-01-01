@@ -4,7 +4,10 @@ import { abilityGuides, guides, guideProps } from "@/lib/data/effect-guides";
 import { guideSearch, readGuideFilters, type GuideParams } from "@/lib/effect-guide-ui";
 import { EffectGuide } from "../effect-guide";
 
-type Props = { params: Promise<{ slug: string }>; searchParams: Promise<GuideParams> };
+type Props = {
+  params: Promise<{ slug: string }>;
+  searchParams: Promise<GuideParams & { from?: string | string[] }>;
+};
 
 async function findGuide({ params }: Props) {
   const { slug } = await params;
@@ -28,6 +31,11 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
 
 export default async function GuidePage(props: Props) {
   const guide = await findGuide(props);
-  const search = guideSearch(readGuideFilters(await props.searchParams));
-  return <EffectGuide key={guide.slug} {...guideProps(guide)} librarySearch={search} />;
+  const params = await props.searchParams;
+  const search = guideSearch(readGuideFilters(params));
+  // The next guide may be outside the filtered results. Return to the card that opened the reader.
+  const from = typeof params.from === "string" &&
+    (guides.some(g => g.slug === params.from) || abilityGuides.some(g => g.slug === params.from))
+    ? params.from : guide.slug;
+  return <EffectGuide key={guide.slug} {...guideProps(guide)} librarySearch={search} libraryOrigin={from} />;
 }

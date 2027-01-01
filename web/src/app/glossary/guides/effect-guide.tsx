@@ -8,7 +8,7 @@ import Link from "next/link";
 import { ArrowLeft, ArrowUpRight, ChevronDown, ChevronLeft, ChevronRight, Download, Search, ShieldCheck, Sparkles, Swords, UsersRound, X, ZoomIn, ZoomOut } from "lucide-react";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import type { Guide, guideProps } from "@/lib/data/effect-guides";
-import { effectAccent } from "@/lib/effect-guide-ui";
+import { effectAccent, guideSearchKey } from "@/lib/effect-guide-ui";
 import { forms, formSymbol, instantBolt, instantBurst, type Form } from "@/lib/effect-form-symbols";
 import styles from "./guides.module.css";
 
@@ -34,7 +34,7 @@ function FormLabel({ form, guide }: { form: Form; guide: Guide }) {
     {form}
   </span>;
 }
-const href = (slug: string) => "/glossary/guides/" + slug;
+const href = (slug: string, search: string) => "/glossary/guides/" + slug + search;
 
 const modeIcons = { Counters: ShieldCheck, Inflicts: Swords, Gains: Sparkles };
 
@@ -54,11 +54,11 @@ function guideLayout() {
   return window.matchMedia?.(indexQuery).matches ? "split" : "compact";
 }
 
-const GuideIndex = memo(function GuideIndex({ index, slug }: Pick<Props, "index"> & { slug: string }) {
+const GuideIndex = memo(function GuideIndex({ index, slug, search }: Pick<Props, "index"> & { slug: string; search: string }) {
   const [query, setQuery] = useState("");
   const list = useRef<HTMLElement>(null);
-  const q = query.trim().toLowerCase();
-  const matches = index.filter(g => g.effect.toLowerCase().includes(q) || g.search.includes(q));
+  const q = guideSearchKey(query);
+  const matches = index.filter(g => guideSearchKey(g.effect).includes(q) || g.search.includes(q));
 
   useEffect(() => {
     const nav = list.current;
@@ -86,7 +86,7 @@ const GuideIndex = memo(function GuideIndex({ index, slug }: Pick<Props, "index"
     </label>
     <a className={styles.skip} href="#guide-poster">Skip to poster</a>
     <nav ref={list} aria-label="Effect guides">
-      {matches.map(g => <Link prefetch={false} key={g.slug} href={href(g.slug)}
+      {matches.map(g => <Link prefetch={false} key={g.slug} href={href(g.slug, search)}
         aria-current={g.slug === slug ? "page" : undefined}
         onClick={event => { if (g.slug === slug) event.currentTarget.closest("details")?.removeAttribute("open"); }}>
         <EffectGlyph name={g.effect} iconUrl={g.iconUrl} color={effectAccent(g.effect)} variant="badge" size={28} />
@@ -97,7 +97,7 @@ const GuideIndex = memo(function GuideIndex({ index, slug }: Pick<Props, "index"
   </div>;
 });
 
-function CompactPicker({ guide, index, children }: Pick<Props, "guide" | "index"> & { children: ReactNode }) {
+function CompactPicker({ guide, index, search, children }: Pick<Props, "guide" | "index"> & { search: string; children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const picker = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
@@ -120,12 +120,12 @@ function CompactPicker({ guide, index, children }: Pick<Props, "guide" | "index"
     }
   }}>
     <summary aria-label={"Choose effect, " + guide.effect}>{children}</summary>
-    {open && <GuideIndex index={index} slug={guide.slug}/>}
+    {open && <GuideIndex index={index} slug={guide.slug} search={search}/>}
   </details>;
 }
 
-function GuidePicker({ guide, index, modes, highlight, expanded, children }: Pick<Props, "guide" | "index" | "modes"> & {
-  highlight?: Form; expanded: boolean; children: ReactNode;
+function GuidePicker({ guide, index, modes, highlight, expanded, search, children }: Pick<Props, "guide" | "index" | "modes"> & {
+  highlight?: Form; expanded: boolean; search: string; children: ReactNode;
 }) {
   const position = index.findIndex(g => g.slug === guide.slug);
   const previous = index[(position + index.length - 1) % index.length];
@@ -153,7 +153,7 @@ function GuidePicker({ guide, index, modes, highlight, expanded, children }: Pic
     <nav className={styles.modes} aria-label="Guide type">
       {(Object.keys(modeIcons) as (keyof typeof modeIcons)[]).map(label => {
         const Icon = modeIcons[label];
-        return <Link key={label} prefetch={false} href={href(modes[label])}
+        return <Link key={label} prefetch={false} href={href(modes[label], search)}
           aria-current={modes[label] === guide.slug ? "page" : undefined}>
           <Icon size={16} aria-hidden/>{label}
         </Link>;
@@ -161,10 +161,10 @@ function GuidePicker({ guide, index, modes, highlight, expanded, children }: Pic
     </nav>
     <div className={styles.selector}>
       {expanded ? <div className={styles.current}>{identity}</div> :
-        <CompactPicker guide={guide} index={index}>{identity}</CompactPicker>}
+        <CompactPicker guide={guide} index={index} search={search}>{identity}</CompactPicker>}
       <div className={styles.steps}>
-        <Link prefetch={false} aria-label={"Previous effect, " + previous.effect} title={previous.effect} href={href(previous.slug)}><ChevronLeft size={20}/></Link>
-        <Link prefetch={false} aria-label={"Next effect, " + next.effect} title={next.effect} href={href(next.slug)}><ChevronRight size={20}/></Link>
+        <Link prefetch={false} aria-label={"Previous effect, " + previous.effect} title={previous.effect} href={href(previous.slug, search)}><ChevronLeft size={20}/></Link>
+        <Link prefetch={false} aria-label={"Next effect, " + next.effect} title={next.effect} href={href(next.slug, search)}><ChevronRight size={20}/></Link>
       </div>
     </div>
     <div className={styles.breakdown}>
@@ -180,7 +180,7 @@ function GuidePicker({ guide, index, modes, highlight, expanded, children }: Pic
       <Link prefetch={false} href={destination}>Glossary <ArrowUpRight size={15}/></Link>
     </div>
     {children}
-    {expanded && <GuideIndex index={index} slug={guide.slug}/>}
+    {expanded && <GuideIndex index={index} slug={guide.slug} search={search}/>}
   </div>;
 }
 
@@ -221,6 +221,7 @@ function ChampionDetails({ entry, guide, titles, portraits, inline, entries, onC
   const sections = conditionGroups(entry);
   const first = entry.conditions[0];
   const group = guide.direction ? "ABILITY" : first.group < 3 ? "IMMUNITY" : "RESISTANCE";
+  const direction = guide.direction ? "&direction=" + guide.direction : "";
   const tint = effectAccent(guide.effect);
   const Title = inline ? "h2" : DialogTitle;
   return <div className={styles.reader}>
@@ -258,14 +259,16 @@ function ChampionDetails({ entry, guide, titles, portraits, inline, entries, onC
           </section>;
         })}
       </div>
-      <Link prefetch={false} href={"/glossary/" + guide.id + "?group=" + group + "&q=" + encodeURIComponent(entry.name)}>
+      <Link prefetch={false} href={"/glossary/" + guide.id + "?group=" + group + "&q=" + encodeURIComponent(entry.name) + "&exact=1" + direction}>
         Sources and rarities <ArrowUpRight size={17}/>
       </Link>
     </div>
   </div>;
 }
 
-export function EffectGuide({ guide, index, portraits, titles, date, modes, librarySearch }: Props & { librarySearch?: string }) {
+export function EffectGuide({ guide, index, portraits, titles, date, modes, librarySearch, libraryOrigin = guide.slug }: Props & {
+  librarySearch?: string; libraryOrigin?: string;
+}) {
   const ability = Boolean(guide.direction);
   const action = guide.direction === "GAIN" ? "gain" : "inflict";
   const layout = useSyncExternalStore(subscribeLayout, guideLayout, () => "compact");
@@ -291,12 +294,13 @@ export function EffectGuide({ guide, index, portraits, titles, date, modes, libr
   return <div className={styles.page} style={tint}>
     <div className={styles.navigator}>
       <div className={styles.top}>
-        <Link href={librarySearch ? `/effect-guides${librarySearch}#guide-${guide.slug}` : "/effect-guides"}
+        <Link href={librarySearch ? `/effect-guides${librarySearch}#guide-${libraryOrigin}` : "/effect-guides"}
           prefetch={false} aria-label="Back to effect guides" title="Back to effect guides"><ArrowLeft size={20}/></Link>
         <h1>Effect guides</h1>
         <a href={image} download={"CereBro-" + guide.slug + ".webp"}><Download size={16}/> Save image</a>
       </div>
-      <GuidePicker guide={guide} index={index} modes={modes} highlight={highlight} expanded={layout !== "compact"}>
+      <GuidePicker guide={guide} index={index} modes={modes} highlight={highlight} expanded={layout !== "compact"}
+        search={librarySearch ? `${librarySearch}&from=${libraryOrigin}` : ""}>
         {uniformForm ? <div className={styles.filters}><FormLabel guide={guide} form={available[0]}/></div> :
           !!available.length && <div className={styles.filters} role="group" aria-label="Highlight champions by effect form">
             {available.map(form => <button key={form} aria-pressed={highlight === form}

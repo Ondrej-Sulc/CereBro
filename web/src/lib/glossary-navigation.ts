@@ -6,7 +6,7 @@ export function glossaryEffectId(value: string): number | null {
 }
 
 export function glossaryQuery(path: string, filters: GlossaryFilters, overrides: Record<string, string | number | null> = {}) {
-  const values = { q: filters.q, category: filters.category, stars: filters.stars, class: filters.championClass,
+  const values = { q: filters.q, exact: filters.exact ? '1' : '', category: filters.category, stars: filters.stars, class: filters.championClass,
     form: filters.form, direction: filters.direction, group: filters.group, access: filters.access,
     returnTo: path === '/glossary' ? '' : filters.returnTo, ...overrides };
   const query = new URLSearchParams();

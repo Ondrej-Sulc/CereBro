@@ -1,5 +1,6 @@
 import catalog from "./effect-guides.json";
 import abilities from "./ability-guides.json";
+import { guideSearchKey } from "../effect-guide-ui";
 
 export type Guide = {
   effect: string;
@@ -31,7 +32,7 @@ export const abilityGuides: Guide[] = abilities.guides.map(g => {
 function makeIndex(collection: Guide[]) {
   return collection.map(({ effect, slug, iconUrl, entries }) => ({
     effect, slug, iconUrl, count: entries.length,
-    search: [...new Set(entries.flatMap(e => [e.name, ...e.conditions.flatMap(c => c.needs.flat())]))].join(" ").toLowerCase(),
+    search: [...new Set(entries.flatMap(e => [e.name, ...e.conditions.flatMap(c => c.needs.flat())]))].map(guideSearchKey).join(" "),
   })).sort((a, b) => b.count - a.count || a.effect.localeCompare(b.effect, "en"));
 }
 export const guideIndex = makeIndex(guides);
@@ -77,6 +78,16 @@ const covers: Record<string, string[]> = {
   "abilities-cleanse": ["Black Cat", "Shang-Chi"],
   "abilities-vigilance": ["Cosmic Ghost Rider", "Silver Surfer"],
   "abilities-immortality": ["Hercules", "Hulk (Immortal)"],
+  "abilities-flourish": ["Nico Minoru", "Odin"],
+  "abilities-glancing": ["Sersi", "Maestro"],
+  "abilities-instinct": ["Superior Iron Man", "Carina Tivan"],
+  "abilities-resonance": ["Beta Ray Bill", "Heimdall"],
+  "abilities-stimulate": ["Nico Minoru", "Magik"],
+  "abilities-vitality": ["Spider-Man (Symbiote)", "Kindred"],
+  "abilities-cunning": ["Lumatrix", "Black Tarantula"],
+  "abilities-reinforce": ["Gentle", "Northstar"],
+  "abilities-death-immunity": ["The Serpent", "Moondragon"],
+  "abilities-undying": ["Franken-Castle", "Morbius"],
 };
 
 export function coverChampions(guide: Guide) {

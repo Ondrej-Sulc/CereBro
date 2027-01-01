@@ -49,6 +49,8 @@ it("gives the opening row distinct champions and keeps the preview art consisten
   expect(new Set(links().slice(0, 4).flatMap(faces)).size).toBe(8);
   expect(faces(guide("bleed")!)).toContain("Colossus");
   expect(faces(guide("abilities-regeneration")!)).toContain("Wolverine");
+  expect(faces(guide("abilities-death-immunity")!)).toEqual(["The Serpent", "Moondragon"]);
+  expect(faces(guide("abilities-undying")!)).toEqual(["Franken-Castle", "Morbius"]);
   expect(faces(guide("abilities-shock")!)).toContain("Storm");
   expect(faces(guide("abilities-true-focus")!)).toEqual(["Cyclops (Blue Team)", "The Serpent"]);
   expect(faces(guide("abilities-true-sense")!)).toContain("Hercules");
@@ -99,9 +101,8 @@ it("can switch to Gains before hydration while keeping the search and sort", asy
   expect(Object.fromEntries(new FormData(gains.form!, gains))).toEqual({ q: "Shuri", type: "gains", sort: "name" });
 });
 
-it("filters by guide type without losing the search and recovers from empty results", async () => {
-  await visit();
-  await choose("Counters");
+it("filters by guide type without losing the search", async () => {
+  await visit({ type: "counters" });
   expect(links()).toHaveLength(74);
   expect(guide("shock")).toBeDefined();
   expect(guide("abilities-shock")).toBeUndefined();
@@ -113,6 +114,13 @@ it("filters by guide type without losing the search and recovers from empty resu
   await choose("Gains");
   expect(links()).toEqual([guide("abilities-armor-up"), guide("abilities-indestructible"), guide("abilities-untouchable")]);
   expect(document.querySelector('[aria-pressed="true"]')?.textContent).toContain("Gains");
+  await choose("Counters");
+  expect(searchbox().value).toBe("shuri");
+  expect(links().every(link => link.dataset.type === "counters")).toBe(true);
+});
+
+it("clears the active type and restores focus after a search returns no results", async () => {
+  await visit({ type: "gains", q: "shuri" });
   await search("nothing matches here");
   expect(links()).toHaveLength(0);
   expect(document.querySelector('[role="status"]')?.textContent).toBe("No matching guides");
@@ -128,10 +136,13 @@ it("includes the new Gains guides even when only a few champions gain the effect
   expect(slugs).toEqual(expect.arrayContaining([
     "pursuit", "heavy-proficiency", "pierce", "steadfast", "untouchable", "amplify", "fervor",
     "grit", "undermine", "confidence", "rejuvenate", "uncanny", "impact", "intensify", "reverb",
-    "true-sense", "true-focus",
+    "true-sense", "true-focus", "flourish", "glancing", "instinct", "resonance", "stimulate",
+    "vitality", "cunning", "reinforce", "death-immunity", "undying",
   ].map(effect => "abilities-" + effect)));
   expect(guide("abilities-true-sense")?.textContent).toContain("4 champions");
   expect(guide("abilities-true-focus")?.textContent).toContain("3 champions");
+  expect(guide("abilities-death-immunity")?.textContent).toContain("2 champions");
+  expect(guide("abilities-undying")?.textContent).toContain("2 champions");
 });
 
 it("can browse by champion count or alphabetically within a guide type", async () => {
@@ -179,6 +190,41 @@ it("returns from the reader to the selected card in the same filtered library", 
   expect(back.search).toBe(initial.search);
   expect(back.hash).toBe("#guide-abilities-armor-up");
   expect(link.id).toBe(back.hash.slice(1));
+
+  const next = document.querySelector<HTMLAnchorElement>('a[aria-label^="Next effect"]')!;
+  const nextUrl = new URL(next.href);
+  expect(nextUrl.searchParams.get("from")).toBe("abilities-armor-up");
+  const picker = document.querySelector("details")!;
+  await act(async () => {
+    picker.open = true;
+    picker.dispatchEvent(new Event("toggle"));
+  });
+  const input = picker.querySelector<HTMLInputElement>('input[type="search"]')!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "frankencastle");
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  const undying = picker.querySelector<HTMLAnchorElement>('a[href*="abilities-undying"]')!;
+  expect(undying.search).toBe(nextUrl.search);
+  const sibling = await GuidePage({
+    params: Promise.resolve({ slug: nextUrl.pathname.split("/").at(-1)! }),
+    searchParams: Promise.resolve(Object.fromEntries(nextUrl.searchParams)),
+  });
+  await act(async () => root.render(sibling));
+  expect(document.querySelector<HTMLAnchorElement>('a[aria-label="Back to effect guides"]')?.href).toBe(back.href);
+  for (const mode of document.querySelectorAll<HTMLAnchorElement>('nav[aria-label="Guide type"] a')) {
+    expect(mode.search).toBe(nextUrl.search);
+  }
+});
+
+it("only accepts known guide slugs as the library return target", async () => {
+  const reader = await GuidePage({
+    params: Promise.resolve({ slug: "abilities-glancing" }),
+    searchParams: Promise.resolve({ q: "Sersi", from: "invalid#target" }),
+  });
+  await act(async () => root.render(reader));
+  const back = document.querySelector<HTMLAnchorElement>('a[aria-label="Back to effect guides"]')!;
+  expect(back.getAttribute("href")).toBe("/effect-guides?q=Sersi#guide-abilities-glancing");
 });
 
 it("offers the broader glossary when no guide matches a term", async () => {

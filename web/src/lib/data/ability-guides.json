@@ -52342,6 +52342,770 @@
           ]
         }
       ]
+    },
+    {
+      "effect": "Flourish",
+      "id": 777,
+      "slug": "abilities-flourish",
+      "direction": "GAIN",
+      "iconUrl": "https://storage.googleapis.com/champion-images/mcoc/glossary-icons/flourish.svg",
+      "entries": [
+        {
+          "name": "Nico Minoru",
+          "rect": [
+            43,
+            471,
+            244,
+            244
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "On defense, Nico stores 40% of damage taken as Adrenaline. She gains 15% Flourish while she has more than 5% Adrenaline stored.",
+              "form": "Passive",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Odin",
+          "rect": [
+            43,
+            809,
+            244,
+            300
+          ],
+          "conditions": [
+            {
+              "group": 1,
+              "detail": "Minister of Justice requires The Serpent at 5★ or higher. Gain 20% Flourish while the opponent is below 25% of Max Health. Duplicate synergies do not stack.",
+              "form": "Passive",
+              "needs": [
+                [
+                  "The Serpent"
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "name": "The Serpent",
+          "rect": [
+            43,
+            1139,
+            244,
+            300
+          ],
+          "conditions": [
+            {
+              "group": 1,
+              "detail": "Minister of Justice requires The Serpent at 5★ or higher. Gain 20% Flourish while the opponent is below 25% of Max Health. Duplicate synergies do not stack.",
+              "form": "Passive",
+              "needs": [
+                [
+                  "Odin",
+                  "The Destroyer"
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "name": "The Destroyer",
+          "rect": [
+            43,
+            1469,
+            244,
+            300
+          ],
+          "conditions": [
+            {
+              "group": 1,
+              "detail": "Minister of Justice requires The Serpent at 5★ or higher. Gain 20% Flourish while the opponent is below 25% of Max Health. Duplicate synergies do not stack.",
+              "form": "Passive",
+              "needs": [
+                [
+                  "The Serpent"
+                ]
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "effect": "Glancing",
+      "id": 784,
+      "slug": "abilities-glancing",
+      "direction": "GAIN",
+      "iconUrl": "https://storage.googleapis.com/champion-images/mcoc/glossary-icons/glancing.svg",
+      "entries": [
+        {
+          "name": "Shatterstar",
+          "rect": [
+            43,
+            583,
+            246,
+            246
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "Hold Block for 0.3 seconds to gain Glancing until you stop Blocking. Glances reduce Offensive Ability Accuracy by 25%. Damage reduction starts at 0%, or 25% against Skill, and rises by 5% per Daunted on the opponent, up to 60% total.",
+              "form": "Passive",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Karolina Dean",
+          "rect": [
+            43,
+            859,
+            246,
+            246
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "Block a Light or Medium Attack to spend 1 Iridescence Buff for Glancing. SP1 costs 3 and SP2 costs 6. With her Signature, blocking a Heavy costs 6 and resists Block Break. Glancing lasts for the attack and ends if Karolina is struck.",
+              "form": "Buff",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Maestro",
+          "rect": [
+            43,
+            1135,
+            246,
+            246
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "At 10 Neutronium, gain a 36-second ISO-8 Glancing Buff that makes incoming Basic Attacks Glance. Reaching later ISO-8 Buff thresholds retriggers it.",
+              "form": "Buff",
+              "needs": []
+            },
+            {
+              "group": 0,
+              "detail": "At 40 Neutronium, Superior Rage converts active personal Buffs into equivalent Passives. Reaching zero Neutronium ends Rage and removes the Passives.",
+              "form": "Passive",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Sersi",
+          "rect": [
+            43,
+            1411,
+            246,
+            246
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "Taking at least 120% of the opponent’s Attack Rating as damage in a single hit grants Glancing for 10 seconds. Sersi’s Specials pause it for 4 seconds. The Buff has a 7-second cooldown.",
+              "form": "Buff",
+              "needs": []
+            },
+            {
+              "group": 0,
+              "detail": "Charging a Heavy Attack also grants Glancing for 10 seconds.",
+              "form": "Buff",
+              "needs": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "effect": "Instinct",
+      "id": 802,
+      "slug": "abilities-instinct",
+      "direction": "GAIN",
+      "iconUrl": "https://storage.googleapis.com/champion-images/mcoc/glossary-icons/instinct.svg",
+      "entries": [
+        {
+          "name": "Hobgoblin (Phil Urich)",
+          "rect": [
+            43,
+            583,
+            246,
+            246
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "Maintain at least 10 Maniacal Charges for Instinct, or 5 against Mutants. The third Light Attack grants 1 charge, and each SP1 hit grants 2.",
+              "form": "Passive",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Carina Tivan",
+          "rect": [
+            43,
+            859,
+            246,
+            246
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "SP3 grants a stackable Instinct Buff for 12 seconds, allowing the Parry Mastery to Stun on non-contact attacks.",
+              "form": "Buff",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Karolina Dean",
+          "rect": [
+            43,
+            1135,
+            246,
+            246
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "Karolina starts each fight with an indefinite Instinct Buff, allowing the Parry Mastery to Stun on non-contact attacks.",
+              "form": "Buff",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Superior Iron Man",
+          "rect": [
+            43,
+            1411,
+            246,
+            246
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "Charging a Heavy Attack grants Superior Instinct for 10 seconds. It pauses during Specials and refreshes when a new unique Superior Buff activates. Charging another Heavy while Instinct is active cannot retrigger it.",
+              "form": "Buff",
+              "needs": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "effect": "Resonance",
+      "id": 862,
+      "slug": "abilities-resonance",
+      "direction": "GAIN",
+      "iconUrl": "https://storage.googleapis.com/champion-images/mcoc/glossary-icons/resonance.svg",
+      "entries": [
+        {
+          "name": "Dazzler",
+          "rect": [
+            43,
+            583,
+            246,
+            246
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "Activate SP2 without Cowardice to gain 10% Resonance until the attack ends. Each Tempo adds 1 percentage point of potency. SP2 resets Tempo when it ends.",
+              "form": "Buff",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Beta Ray Bill",
+          "rect": [
+            43,
+            859,
+            246,
+            246
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "SP3 grants 65% Resonance for 20 seconds. The timer pauses during the attack and while charging a Heavy Attack.",
+              "form": "Buff",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Heimdall",
+          "rect": [
+            43,
+            1135,
+            246,
+            246
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "Activating SP2 grants 7.5% Resonance for 12 seconds. Each active Buff or personal Passive adds 7.5 percentage points of base potency, up to 100% total.",
+              "form": "Buff",
+              "needs": []
+            },
+            {
+              "group": 0,
+              "detail": "SP3 converts active personal Buffs into Passives. A personal Buff prevented by Immunity also returns as a Passive. Both routes give Resonance 50% more base duration and 25% more base potency.",
+              "form": "Passive",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Phyla-Vell",
+          "rect": [
+            43,
+            1411,
+            246,
+            246
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "Dormant Resonance becomes a Buff during Phyla’s next Special. Base potency starts at 0% and rises by 20% per 10 Oblivion Energy spent. On defense, base potency is 50% instead. Her Signature adds up to 50%.",
+              "form": "Buff",
+              "needs": []
+            },
+            {
+              "group": 0,
+              "detail": "Release a Heavy Attack to spend all Oblivion Energy and gain dormant Resonance. On defense, this happens automatically at 100 Energy instead. Dormant Resonance does not stack and is required to activate SP2.",
+              "form": "",
+              "kind": "Dormant Resonance",
+              "needs": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "effect": "Stimulate",
+      "id": 896,
+      "slug": "abilities-stimulate",
+      "direction": "GAIN",
+      "iconUrl": "https://storage.googleapis.com/champion-images/mcoc/glossary-icons/stimulate.svg",
+      "entries": [
+        {
+          "name": "Nico Minoru",
+          "rect": [
+            43,
+            471,
+            244,
+            244
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "Choose Absorb before the fight for 55% Stimulate while Blocking. The spell lasts until the opponent is defeated. Nico can cast it only once per quest.",
+              "form": "Passive",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Magik",
+          "rect": [
+            43,
+            809,
+            244,
+            300
+          ],
+          "conditions": [
+            {
+              "group": 1,
+              "detail": "Sisters of the Abbey requires a 4★ or higher Nico Minoru. Gain 30% Stimulate while Blocking. This synergy does not stack.",
+              "form": "Passive",
+              "needs": [
+                [
+                  "Nico Minoru"
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Scarlet Witch",
+          "rect": [
+            43,
+            1139,
+            244,
+            300
+          ],
+          "conditions": [
+            {
+              "group": 1,
+              "detail": "Sisters of the Abbey requires a 4★ or higher Nico Minoru. Gain 30% Stimulate while Blocking. This synergy does not stack.",
+              "form": "Passive",
+              "needs": [
+                [
+                  "Nico Minoru"
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Scarlet Witch (Classic)",
+          "rect": [
+            43,
+            1469,
+            244,
+            300
+          ],
+          "conditions": [
+            {
+              "group": 1,
+              "detail": "Sisters of the Abbey requires a 4★ or higher Nico Minoru. Gain 30% Stimulate while Blocking. This synergy does not stack.",
+              "form": "Passive",
+              "needs": [
+                [
+                  "Nico Minoru"
+                ]
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "effect": "Vitality",
+      "id": 923,
+      "slug": "abilities-vitality",
+      "direction": "GAIN",
+      "iconUrl": "https://storage.googleapis.com/champion-images/mcoc/glossary-icons/vitality.svg",
+      "entries": [
+        {
+          "name": "Spider-Man (Symbiote)",
+          "rect": [
+            43,
+            471,
+            244,
+            244
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "When Genetic Reflex shows Vitality, the third Light Attack grants 22.5% Vitality for 30 seconds, refreshes all Reflex Buffs and cycles to the next Buff. Vitality stacks twice and pauses during the opponent’s Specials.",
+              "form": "Buff",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Hulk (Immortal)",
+          "rect": [
+            43,
+            809,
+            244,
+            300
+          ],
+          "conditions": [
+            {
+              "group": 1,
+              "detail": "With a 4★ or higher Dazzler, land exactly 4 consecutive Basic Attacks, then dodge back. Stayin’ Alive grants a non-stacking 10.4% Vitality Buff for 10.4 seconds.",
+              "form": "Buff",
+              "needs": [
+                [
+                  "Dazzler"
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Black Widow (Claire Voyant)",
+          "rect": [
+            43,
+            1139,
+            244,
+            300
+          ],
+          "conditions": [
+            {
+              "group": 1,
+              "detail": "With a 4★ or higher Dazzler, land exactly 4 consecutive Basic Attacks, then dodge back. Stayin’ Alive grants a non-stacking 10.4% Vitality Buff for 10.4 seconds.",
+              "form": "Buff",
+              "needs": [
+                [
+                  "Dazzler"
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Kindred",
+          "rect": [
+            43,
+            1469,
+            244,
+            300
+          ],
+          "conditions": [
+            {
+              "group": 1,
+              "detail": "With a 4★ or higher Dazzler, land exactly 4 consecutive Basic Attacks, then dodge back. Stayin’ Alive grants a non-stacking 10.4% Vitality Buff for 10.4 seconds.",
+              "form": "Buff",
+              "needs": [
+                [
+                  "Dazzler"
+                ]
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "effect": "Cunning",
+      "id": 735,
+      "slug": "abilities-cunning",
+      "direction": "GAIN",
+      "iconUrl": "https://storage.googleapis.com/champion-images/mcoc/glossary-icons/cunning.svg",
+      "entries": [
+        {
+          "name": "Black Tarantula",
+          "rect": [
+            43,
+            534,
+            304,
+            304
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "Each time the Combo Meter reaches a multiple of 20, gain one indefinite 24% Cunning stack. Black Tarantula can hold up to 30 stacks.",
+              "form": "Passive",
+              "needs": []
+            },
+            {
+              "group": 0,
+              "detail": "The last hit of SP1 grants 2 Cunning stacks unless the opponent performs a Well-Timed Block against it.",
+              "form": "Passive",
+              "needs": []
+            },
+            {
+              "group": 0,
+              "detail": "SP3 grants 2 Cunning stacks. Black Tarantula can use SP3 twice per fight.",
+              "form": "Passive",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Lumatrix",
+          "rect": [
+            43,
+            886,
+            304,
+            304
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "Gain 1 extra Cunning stack if at least 1 full bar of Power remains after activating a Special. Each 40% stack lasts 12 seconds. Gaining a stack refreshes all stacks. At the maximum of 8 stacks, all hits are Guaranteed Critical Hits.",
+              "form": "Passive",
+              "needs": []
+            },
+            {
+              "group": 0,
+              "detail": "Any Evade consumes the Evade Charge and grants 1 Cunning stack. While Invisible or performing SP1, Cunning pauses and doubles in potency.",
+              "form": "Passive",
+              "needs": []
+            },
+            {
+              "group": 0,
+              "detail": "Activating SP1, SP2 or SP3 grants 1, 3 or 7 Cunning stacks respectively. SP3 also activates Invisibility and pauses it for 10 seconds.",
+              "form": "Passive",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Spider-Man Noir",
+          "rect": [
+            43,
+            1346,
+            304,
+            360
+          ],
+          "conditions": [
+            {
+              "group": 1,
+              "detail": "Biting Origins lets 6★ and 7★ Spider-Man Noir start fights against #Villains with indefinite 20% Cunning. This synergy does not stack.",
+              "form": "Passive",
+              "needs": [
+                [
+                  "Hobgoblin (Phil Urich)",
+                  "Kraven",
+                  "Vulture"
+                ]
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "effect": "Reinforce",
+      "id": 859,
+      "slug": "abilities-reinforce",
+      "direction": "GAIN",
+      "iconUrl": "https://storage.googleapis.com/champion-images/mcoc/glossary-icons/reinforce.svg",
+      "entries": [
+        {
+          "name": "Gentle",
+          "rect": [
+            43,
+            616,
+            304,
+            304
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "Gain Reinforce for 20 seconds after taking a Critical Hit through Block, a Guaranteed Critical Hit or 2 Critical Hits within 2 seconds of each other.",
+              "form": "Passive",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Northstar",
+          "rect": [
+            43,
+            968,
+            304,
+            304
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "Northstar’s Signature grants Reinforce while Physical Resistance is active. Whenever he would gain Momentum, he gains Physical Resistance for 6 seconds plus 3 seconds per Momentum. Specials grant 1 Momentum per level.",
+              "form": "Passive",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Silver Samurai",
+          "rect": [
+            43,
+            1320,
+            304,
+            304
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "Gain Reinforce while the opponent’s Combo Meter is at 50 or higher or the opponent has at least 8 Daunted effects.",
+              "form": "Passive",
+              "needs": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "effect": "Death Immunity",
+      "id": 740,
+      "slug": "abilities-death-immunity",
+      "direction": "GAIN",
+      "iconUrl": "https://storage.googleapis.com/champion-images/mcoc/glossary-icons/death_immunity.svg",
+      "entries": [
+        {
+          "name": "The Serpent",
+          "rect": [
+            43,
+            621,
+            350,
+            350
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "Once per fight, when he would be knocked out, his Signature has a 125% chance to consume all Dread for 5–8 seconds of Death Immunity. This Buff cannot be Staggered or Nullified. Each Dread spent restores 1.25% of Max Health per second while it lasts.",
+              "form": "Buff",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Moondragon",
+          "rect": [
+            43,
+            1213,
+            350,
+            406
+          ],
+          "conditions": [
+            {
+              "group": 1,
+              "detail": "Pair a 3★ or higher Moondragon with a 2★ or higher Phyla-Vell. When Moondragon would be knocked out, A Cost Too Great grants her 6 seconds of Death Immunity. This synergy does not stack.",
+              "form": "Passive",
+              "needs": [
+                [
+                  "Phyla-Vell"
+                ]
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "effect": "Undying",
+      "id": 916,
+      "slug": "abilities-undying",
+      "direction": "GAIN",
+      "iconUrl": "https://storage.googleapis.com/champion-images/mcoc/glossary-icons/undying.svg",
+      "entries": [
+        {
+          "name": "Morbius",
+          "rect": [
+            43,
+            755,
+            350,
+            350
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "Taking Direct Damage triggers his non-stacking Signature Passive. It only prevents knockouts from non-hit damage. It ends after 2 seconds without Direct Damage and has an 8-second cooldown. While active, he instantly heals 10–50% of Direct Damage taken, halved against Skill opponents.",
+              "form": "Passive",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Franken-Castle",
+          "rect": [
+            43,
+            1135,
+            350,
+            350
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "Activating any Special Attack triggers his Signature, granting Undying for 5–10 seconds based on Signature level. It only prevents knockouts from non-hit damage. Each save grants his personal Rage Debuff for 20 seconds.",
+              "form": "Passive",
+              "needs": []
+            }
+          ]
+        }
+      ]
     }
   ]
 }

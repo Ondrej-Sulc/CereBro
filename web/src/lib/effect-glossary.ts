@@ -15,8 +15,9 @@ export type GlossaryParams = Record<string, string | string[] | undefined>;
 const first = (value: string | string[] | undefined) => Array.isArray(value) ? value[0] : value;
 export function normalizeGlossaryFilters(params: GlossaryParams) {
   const value = (key: string) => first(params[key]) ?? '';
+  const q = value('q').trim().slice(0, 100);
   return {
-    q: value('q').trim().slice(0, 100),
+    q, exact: !!q && value('exact') === '1',
     category: glossaryEffectId(value('category')),
     access: value('access') === 'kit' || value('access') === 'team' ? value('access') : '',
     form: ['BUFF', 'DEBUFF', 'PASSIVE', 'UNKNOWN'].includes(value('form')) ? value('form') : '',
