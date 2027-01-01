@@ -5,6 +5,7 @@ import type { HomeFeaturedChampion } from "@/lib/data/home-featured-champions";
 import type { HomeFeaturedRelic } from "@/lib/data/home-featured-relics";
 import { getChampionClassColors } from "@/lib/championClassHelper";
 import { HomeChampionSearch } from "./HomeChampionSearch";
+import { HomeEffects } from "./HomeEffects";
 import styles from "./home-discovery.module.css";
 
 // The Greater Empowered Crystal and 7-Star Hero Crystal from the published artwork manifest.
@@ -24,8 +25,9 @@ const championTopics = [
 export function HomeDiscovery({ featuredChampions, featuredRelics }: { featuredChampions: HomeFeaturedChampion[]; featuredRelics: HomeFeaturedRelic[] }) {
   const primaryChampion = featuredChampions[0];
   return (
-    <section id="explore" aria-labelledby="explore-title" className={styles.explore}>
+    <section id="explore" aria-label="Game reference" className={styles.explore}>
       <div className={styles.container}>
+        <HomeEffects />
         <div className={styles.sectionHeading}>
           <div><p className={styles.sectionBadge}><BookOpen aria-hidden="true" /> Game reference</p><h2 id="explore-title">Champions, crystals &amp; relics</h2></div>
           <p>Read champion kits, inspect crystal pools and compare relics. Public catalogs, no sign-in needed.</p>

@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { unstable_cache } from "next/cache";
-import { BookOpen, ChevronRight, CircleHelp, Heart, LayoutDashboard, LogIn, Shield, Users, Video } from "lucide-react";
+import { BookOpen, BookOpenText, ChevronRight, CircleHelp, Heart, LayoutDashboard, LogIn, Shield, Users, Video } from "lucide-react";
 import { auth } from "@/auth";
 import { signInAction } from "@/app/actions/auth";
 import { Faq } from "@/components/Faq";
 import { HomeDiscovery } from "@/components/home/HomeDiscovery";
+import { HomeGuideShortcut } from "@/components/home/HomeEffects";
 import { HomeGameTools } from "@/components/home/HomeGameTools";
 import { HomeMasteries } from "@/components/home/HomeMasteries";
 import { HomeOnboarding, HomeOperations, HomeWarVisual } from "@/components/home/HomeOperations";
@@ -21,7 +22,7 @@ import { MyWarHome } from "@/components/war-planning/my-war/summary";
 
 export const metadata: Metadata = {
   title: "Alliance War Planning, Discord Bot & MCOC Reference Tools - CereBro",
-  description: "Plan Alliance Wars and share assignments in Discord. Compare MCOC mastery setups, scout quest maps, look up effects and rewards, and explore champions, crystals and relics.",
+  description: "Plan Alliance Wars in Discord, compare MCOC masteries and scout quest maps. Look up effects, read counter guides and find rewards, champions, crystals and relics.",
 };
 
 const getHomeHeroStats = unstable_cache(
@@ -74,8 +75,10 @@ export default async function Home() {
               <div className={styles.heroAccount}>
                 {!isSignedIn ? <form action={signInAction}><button type="submit"><LogIn aria-hidden="true" /> Sign in with Discord</button></form> : <Link href="/champions?view=personal">Open your roster <ChevronRight aria-hidden="true" /></Link>}
               </div>
-              <nav aria-label="On this page" className={styles.heroNavigation}>
-                <Link href="#game-tools">Quests &amp; effects</Link>
+              <nav aria-label="Explore CereBro" className={styles.heroNavigation}>
+                <Link href="/glossary" prefetch={false} className={styles.glossaryLink}><BookOpenText aria-hidden="true" /> Effect Glossary</Link>
+                <HomeGuideShortcut className={styles.guidesLink} />
+                <Link href="#game-tools">Quests</Link>
                 <Link href="#masteries">Masteries</Link>
                 <Link href="#web-platform">Alliance tools</Link>
                 <Link href="#setup">Get started</Link>

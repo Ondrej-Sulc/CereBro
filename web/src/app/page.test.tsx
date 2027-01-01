@@ -110,26 +110,27 @@ it("places live community counters directly below the hero and preserves exact c
   expect([...updated.querySelectorAll('section[aria-labelledby="community-stats-title"] dd')].map(counter => counter.textContent)).toEqual(["0", "9,999", "10K+", "999K+"]);
 });
 
-it("orders catalogs, quest and effect tools, masteries, and alliance tools, with rewards within the quest card", async () => {
+it("offers the glossary and a choice of guides directly from the opening section", async () => {
+  const document = await renderHome();
+  const nav = document.querySelector('section[aria-labelledby="home-title"] nav');
+  expect(nav?.querySelector('a[href="/glossary"]')?.textContent?.trim()).toBe("Effect Glossary");
+  expect(nav?.querySelector('button[aria-haspopup="dialog"]')?.textContent?.trim()).toBe("Effect Guides");
+});
+
+it("keeps quests, masteries and alliance tools after the catalogs, with rewards inside Quest Explorer", async () => {
   const document = await renderHome();
   const tools = document.querySelector("#game-tools");
   expect(tools?.getAttribute("aria-labelledby")).toBe("game-tools-title");
   expect(document.querySelector("#explore")?.nextElementSibling?.id).toBe("game-tools");
   expect(tools?.nextElementSibling?.id).toBe("masteries");
   expect(document.querySelector("#masteries")?.nextElementSibling?.id).toBe("web-platform");
-  expect([...document.querySelectorAll('nav[aria-label="On this page"] a')].map(link => link.getAttribute("href")))
+  expect([...document.querySelectorAll('section[aria-labelledby="home-title"] nav a[href^="#"]')].map(link => link.getAttribute("href")))
     .toEqual(["#game-tools", "#masteries", "#web-platform", "#setup"]);
-  expect([...tools!.querySelectorAll("h3")].map(heading => heading.textContent)).toEqual([
-    "Quest Explorer", "Effect Glossary",
-  ]);
-  for (const destination of ["/quests", "/glossary"]) {
-    const link = tools!.querySelector(`a[href="${destination}"]`);
-    expect(link?.textContent?.trim().length, destination).toBeGreaterThan(5);
-  }
+  expect(tools?.querySelector('a[href="/quests"]')?.textContent).toContain("Explore quests");
   const rewards = [...document.querySelectorAll('main a[href="/rewards"]')];
   expect(rewards).toHaveLength(1);
   expect(rewards[0].textContent?.trim()).toBe("Find a reward");
-  expect(rewards[0].closest("article")?.querySelector("h3")?.textContent).toBe("Quest Explorer");
+  expect(rewards[0].closest("article")?.querySelector("h2")?.textContent).toBe("Quest Explorer");
   expect(tools!.textContent).toMatch(/Act 10.*Towers/);
   expect(document.querySelector('main a[href="/nodes"], main a[href="/assets"]')).toBeNull();
   expect(metadata.description).toMatch(/quest maps.*effects.*rewards/i);
@@ -168,11 +169,18 @@ it("uses functional headings and keeps the catalog usable when featured champion
   expect(document.querySelectorAll('#explore a[href^="/relics/"]')).toHaveLength(0);
 });
 
-it("links the glossary card to the full catalog and prefilled searches for each featured effect", async () => {
+it("lets players search the glossary before the catalogs or start with a featured effect", async () => {
   const document = await renderHome();
-  const card = [...document.querySelectorAll("#game-tools article")].find(article =>
-    article.querySelector("h3")?.textContent === "Effect Glossary"
-  );
+  const card = document.querySelector("#explore article");
+  expect(card?.querySelector("h2")?.textContent).toBe("Effect Glossary");
+  const search = card!.querySelector<HTMLFormElement>('form[role="search"]')!;
+  expect(search.method).toBe("get");
+  expect(search.getAttribute("action")).toBe("/glossary#effects-results");
+  const field = search.querySelector<HTMLInputElement>('input[type="search"]')!;
+  expect(field.getAttribute("aria-label")).toMatch(/search effects/i);
+  expect(search.querySelector('button[type="submit"]')?.getAttribute("aria-label")).toMatch(/search/i);
+  field.value = "Armor Up";
+  expect(new document.defaultView!.FormData(search).get("q")).toBe("Armor Up");
   expect(card?.querySelector('a[href="/glossary"]')?.textContent?.trim()).toBe("Browse all effects");
   const shortcuts = [...card!.querySelectorAll<HTMLAnchorElement>('ul[aria-label="Effect searches"] a')];
   expect(shortcuts.map(link => link.textContent?.trim())).toEqual(["Bleed", "Armor Up", "Regeneration"]);
@@ -181,6 +189,22 @@ it("links the glossary card to the full catalog and prefilled searches for each 
     expect(destination.pathname).toBe("/glossary");
     expect(destination.searchParams.get("q")).toBe(link.textContent?.trim());
     expect(destination.hash).toBe("#effects-results");
+  }
+});
+
+it("pairs the glossary with guides for countering, inflicting and gaining effects", async () => {
+  const document = await renderHome();
+  const headings = [...document.querySelectorAll("#explore h2")].map(heading => heading.textContent);
+  expect(headings.slice(0, 3)).toEqual(["Effect Glossary", "Effect Guides", "Champions, crystals & relics"]);
+  const featured = document.querySelectorAll('#explore ul[aria-label="Featured guides"] a');
+  expect(Array.from(featured, link => link.getAttribute("href"))).toEqual([
+    "/glossary/guides/bleed", "/glossary/guides/abilities-shock", "/glossary/guides/abilities-regeneration",
+  ]);
+  for (const [index, title] of ["Counter Bleed", "Inflict Shock", "Gain Regeneration"].entries()) {
+    const guide = featured[index];
+    expect(guide.textContent).toContain(title);
+    expect(guide.textContent).toMatch(/\d+ champions/);
+    expect(guide.querySelectorAll("img[title]").length).toBeGreaterThan(0);
   }
 });
 
@@ -253,6 +277,8 @@ it("prioritizes the active profile's briefing and keeps the planner, catalogs an
   expect(Array.from(document.querySelectorAll('nav[aria-label="Quick links"] a'), a => a.getAttribute("href")))
     .toEqual(["/champions?view=personal", "/war-videos", "/planning/quests", "/planning"]);
   expect(document.querySelector("#explore")).not.toBeNull();
+  expect(document.querySelector('#explore a[href="/glossary"]')).not.toBeNull();
+  expect(document.querySelector('#explore a[href="/glossary/guides/abilities-shock"]')).not.toBeNull();
   expect(document.querySelector('#masteries a[href="/profile/masteries"]')).not.toBeNull();
 });
 
