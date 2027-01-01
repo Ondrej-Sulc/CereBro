@@ -76,6 +76,7 @@ const covers: Record<string, string[]> = {
   "abilities-self-repair": ["Ultron", "Nimrod"],
   "abilities-cleanse": ["Black Cat", "Shang-Chi"],
   "abilities-vigilance": ["Cosmic Ghost Rider", "Silver Surfer"],
+  "abilities-immortality": ["Hercules", "Hulk (Immortal)"],
 };
 
 export function coverChampions(guide: Guide) {

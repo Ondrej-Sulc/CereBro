@@ -288,6 +288,7 @@ it.each([
   { effect: "Self-Repair", kit: 8, team: 3, unmarked: ["Guillotine 2099"] },
   { effect: "Cleanse", kit: 9, team: 1, unmarked: ["War Machine"] },
   { effect: "Vigilance", kit: 8, team: 2, unmarked: ["Hit-Monkey", "Gwenpool"] },
+  { effect: "Immortality", kit: 5, team: 2, unmarked: ["Corvus Glaive"] },
 ])("includes every $effect source without guessing a form", ({ effect, kit, team, unmarked }) => {
   const guide = guideForEffect(effect, "abilities");
   expect(guide?.direction).toBe("GAIN");
@@ -314,6 +315,18 @@ it("preserves the alternate partners and distinct triggers on the new Gains guid
   expect(conditions("Vigilance", "Hit-Monkey")[0]).toMatchObject({ kind: "Special Attack 1", form: "" });
   expect(conditions("Vigilance", "Gwenpool")[0]).toMatchObject({
     kind: "Fourth Wall Crawler", form: "", needs: [["Spider-Ham"]], detail: expect.stringMatching(/Bleeding/),
+  });
+  expect(conditions("Immortality", "Corvus Glaive")[0]).toMatchObject({
+    kind: "Glaive of Immortality", form: "", detail: expect.stringMatching(/4 Glaive Charges.*2.*Well-Timed Block/),
+  });
+  expect(conditions("Immortality", "Dark Phoenix").map(c => c.form)).toEqual(["Buff", "Passive"]);
+  expect(conditions("Immortality", "Dazzler")[0]).toMatchObject({
+    needs: [["Black Widow (Claire Voyant)", "Hulk (Immortal)", "Kindred"]],
+    detail: expect.stringMatching(/once per quest.*6 seconds/i),
+  });
+  expect(conditions("Immortality", "Kraven")[0]).toMatchObject({
+    needs: [["Spider-Man (Classic)", "Spider-Man (Symbiote)"]],
+    detail: expect.stringMatching(/once per fight.*8 seconds/i),
   });
 });
 

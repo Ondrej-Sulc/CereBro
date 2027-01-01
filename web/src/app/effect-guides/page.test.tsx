@@ -52,6 +52,7 @@ it("gives the opening row distinct champions and keeps the preview art consisten
   expect(faces(guide("abilities-shock")!)).toContain("Storm");
   expect(faces(guide("abilities-true-focus")!)).toEqual(["Cyclops (Blue Team)", "The Serpent"]);
   expect(faces(guide("abilities-true-sense")!)).toContain("Hercules");
+  expect(faces(guide("abilities-immortality")!)).toEqual(["Hercules", "Hulk (Immortal)"]);
 });
 
 const searchbox = () => document.querySelector<HTMLInputElement>('input[type="search"]')!;

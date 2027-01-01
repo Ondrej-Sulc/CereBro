@@ -52196,6 +52196,152 @@
           ]
         }
       ]
+    },
+    {
+      "effect": "Immortality",
+      "id": 792,
+      "slug": "abilities-immortality",
+      "direction": "GAIN",
+      "iconUrl": "https://storage.googleapis.com/champion-images/mcoc/glossary-icons/immortality.svg",
+      "entries": [
+        {
+          "name": "Hulk (Immortal)",
+          "rect": [
+            44,
+            525,
+            320,
+            320
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "At 15% Gamma Radiation or more, lethal damage consumes 15% to grant Immortality and Unblockable for 8 seconds. Prevented damage also drains Gamma Radiation, except for self-damage. Cooldown is 50 seconds.",
+              "form": "Passive",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Corvus Glaive",
+          "rect": [
+            380,
+            525,
+            320,
+            320
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "His Signature prevents a knockout while Glaive’s Immunity is active. Each save costs 4 Glaive Charges, or 2 if he makes a Well-Timed Block against that hit.",
+              "form": "",
+              "kind": "Glaive of Immortality",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Dark Phoenix",
+          "rect": [
+            717,
+            525,
+            320,
+            320
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "Reach 10 Ember Charges for the first time in a fight to gain a Phoenix Rising Charge. Her Signature lowers the threshold to 5 on defense. Lethal damage consumes the charge for 12 seconds of Immortality.",
+              "form": "Buff",
+              "needs": []
+            },
+            {
+              "group": 0,
+              "detail": "If Ability Accuracy Reduction prevents the Immortality Buff, or Stagger or Nullify removes it, Immortality returns as a Passive.",
+              "form": "Passive",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Hercules",
+          "rect": [
+            156,
+            861,
+            320,
+            320
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "Once per fight, his Signature prevents a knockout and makes him Unblockable. The timer pauses during his Special Attacks and while he lands Basic Attacks. The opponent’s SP3 removes the Buff.",
+              "form": "Buff",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Phoenix",
+          "rect": [
+            604,
+            861,
+            320,
+            320
+          ],
+          "conditions": [
+            {
+              "group": 0,
+              "detail": "SP3 grants a Rite of the Phoenix Charge once per fight if she has none. Her Signature can also grant it at the start. Lethal damage spends the charge for 5 seconds of Immortality and Regeneration, healing 20% of Max Health.",
+              "form": "Buff",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Dazzler",
+          "rect": [
+            122,
+            1328,
+            331,
+            387
+          ],
+          "conditions": [
+            {
+              "group": 1,
+              "detail": "Once per quest, Stayin’ Alive grants 6 seconds of Immortality when Dazzler would be knocked out. This synergy does not stack.",
+              "form": "Buff",
+              "needs": [
+                [
+                  "Black Widow (Claire Voyant)",
+                  "Hulk (Immortal)",
+                  "Kindred"
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Kraven",
+          "rect": [
+            627,
+            1328,
+            331,
+            387
+          ],
+          "conditions": [
+            {
+              "group": 1,
+              "detail": "Once per fight, Obsession grants 8 seconds of Immortality when Kraven would be knocked out. This synergy does not stack.",
+              "form": "Buff",
+              "needs": [
+                [
+                  "Spider-Man (Classic)",
+                  "Spider-Man (Symbiote)"
+                ]
+              ]
+            }
+          ]
+        }
+      ]
     }
   ]
 }
