@@ -46,7 +46,8 @@ export async function MainLayout({ children }: { children: React.ReactNode }) {
       />
       <Header userButton={<UserButton />} isInAlliance={isInAlliance} hasPlayerProfile={!!player} />
       <main className="flex-grow">
-        {children}
+        {/* A keyed fragment keeps a suspended route retry inside the already claimed <main>. */}
+        <React.Fragment key="route">{children}</React.Fragment>
       </main>
       <ConditionalFooter />
     </div>

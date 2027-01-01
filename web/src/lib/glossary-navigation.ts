@@ -6,11 +6,11 @@ export function glossaryEffectId(value: string): number | null {
 }
 
 export function glossaryQuery(path: string, filters: GlossaryFilters, overrides: Record<string, string | number | null> = {}) {
-  const values = { q: filters.q, category: filters.category, stars: filters.stars, class: filters.championClass,
-    form: filters.form, direction: filters.direction, group: filters.group, page: filters.page,
+  const values = { q: filters.q, exact: filters.exact ? '1' : '', category: filters.category, stars: filters.stars, class: filters.championClass,
+    form: filters.form, direction: filters.direction, group: filters.group, access: filters.access,
     returnTo: path === '/glossary' ? '' : filters.returnTo, ...overrides };
   const query = new URLSearchParams();
-  for (const [key, value] of Object.entries(values)) if (value && !(key === 'page' && value === 1)) query.set(key, String(value));
+  for (const [key, value] of Object.entries(values)) if (value) query.set(key, String(value));
   return `${path}${query.size ? `?${query}` : ''}`;
 }
 
@@ -21,12 +21,11 @@ export function normalizeGlossaryReturnTo(value: string): string {
   const query = new URLSearchParams();
   const q = (url.searchParams.get('q') ?? '').trim().slice(0, 100);
   const category = glossaryEffectId(url.searchParams.get('category') ?? '');
-  const requestedPage = url.searchParams.get('page') ?? '';
-  const page = /^\d{1,6}$/.test(requestedPage) ? Math.max(1, Number(requestedPage)) : 1;
+
   if (q) query.set('q', q);
   if (category) query.set('category', String(category));
-  if (page > 1) query.set('page', String(page));
-  return `/glossary${query.size ? `?${query}` : ''}#effects-results`;
+  const anchor = /^#effect-([1-9]\d{0,9})$/.exec(url.hash)?.[1];
+  return `/glossary${query.size ? `?${query}` : ''}#${anchor && glossaryEffectId(anchor) ? 'effect-' + anchor : 'effects-results'}`;
 }
 
 export const glossaryHref = (id: number, returnTo = '') => {

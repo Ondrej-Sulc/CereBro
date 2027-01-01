@@ -13,7 +13,7 @@ export function findInlineSourceReference(condition: string, label: string) {
   return match ? { before: condition.slice(0, match.index), text: match[0], after: condition.slice(match.index + match[0].length) } : null
 }
 
-type SynergyReference = Pick<ChampionKitSynergyLink, "key" | "label" | "synergyId" | "rarities"> & {
+type SynergyReference = Pick<ChampionKitSynergyLink, "key" | "label" | "synergyId" | "rarities" | "fact"> & {
   level?: string; partnerRarities?: number[]; partnerRequirement?: string; variantLabel?: string
   details?: Array<{ text: string; ariaLabel: string }>
 }
@@ -51,14 +51,20 @@ export function groupSynergySourceDisplay(rows: ChampionKitPartnerSources[]): Sy
     const family = level?.[1] ?? link.label
     const requirement = knownPartnerRequirement(row)
     const reference: SynergyReference = { key: `${row.key}:${link.key}`, label: link.label, synergyId: link.synergyId,
-      rarities: link.rarities, level: level?.[2], partnerRarities: row.partnerRarities, partnerRequirement: requirement?.label }
+      rarities: link.rarities, fact: link.fact, level: level?.[2], partnerRarities: row.partnerRarities, partnerRequirement: requirement?.label }
     // Owner and partner stars stay on each reference. Never union independent
     // partner ranges or assume that another recipient's bonus is identical.
     const canShare = requirement && link.rarities?.length && row.unique !== undefined && link.conditions.length
+    // A guaranteed level can use “activates” where lower ranks say “has a chance to
+    // activate”. Merge only this exact wording difference on verified, numbered levels.
+    const chance = !!level && link.fact?.label === "Chance" && link.conditions.length === 1
+    const comparison = chance && link.fact?.value === "100%"
+      ? [link.conditions[0].replace(/\bactivates\b/, "has a chance to activate")] : link.conditions
     const identity = canShare ? JSON.stringify([row.champions.map(champion => champion.slug ?? champion.name).sort(), family,
-      !!level, requirement.mode, row.unique, [...link.conditions].sort(), link.resistance, link.values, link.bonus]) : null
+      !!level, requirement.mode, row.unique, chance, [...comparison].sort(), link.resistance, link.values, link.bonus]) : null
     const previous = identity ? equivalent.get(identity) : undefined
     if (previous) {
+      if (chance && link.fact?.value !== "100%") previous.conditions = link.conditions
       previous.references.push(reference)
       continue
     }
@@ -70,7 +76,7 @@ export function groupSynergySourceDisplay(rows: ChampionKitPartnerSources[]): Sy
   for (const display of result) if (display.references.length > 1) {
     const activations = new Map<string, SynergyReference>()
     for (const reference of display.references) {
-      const identity = JSON.stringify([reference.level, stars(reference.rarities), reference.partnerRequirement])
+      const identity = JSON.stringify([reference.level, stars(reference.rarities), reference.partnerRequirement, reference.fact])
       const previous = activations.get(identity)
       if (previous) {
         if (previous.synergyId !== reference.synergyId) previous.synergyId = undefined

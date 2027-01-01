@@ -53,6 +53,7 @@ const getChampionDetails = unstable_cache(
           effectDirection: true,
           ability: {
             select: {
+              id: true,
               name: true,
               description: true,
               iconUrl: true,

@@ -22,6 +22,17 @@ export type QuickChampionItem = Pick<ProfileRosterEntry, "id" | "stars" | "rank"
   champion: Pick<ProfileRosterEntry["champion"], "name" | "class" | "slug" | "images" | "tags" | "abilities"> & { isPlayable?: boolean }
 }
 
+function kitRequest(item: QuickChampionItem) {
+  if (!item.champion.slug) return null
+  const params = new URLSearchParams()
+  if (item.stars) params.set("rarity", String(item.stars))
+  if (!item.isUnowned) {
+    params.set("sig", String(item.isAwakened ? item.sigLevel : 0))
+    if (item.rank) params.set("rank", String(item.rank))
+  }
+  return `/api/champions/${encodeURIComponent(item.champion.slug)}/kit?${params}`
+}
+
 export function QuickChampionDialog({ item, prestige, open, onOpenChange, filters, showUnownedState }: {
   item: QuickChampionItem
   prestige?: number
@@ -34,30 +45,25 @@ export function QuickChampionDialog({ item, prestige, open, onOpenChange, filter
   const nonPlayable = item.champion.isPlayable === false
   const heroUrl = getChampionImageUrlOrPlaceholder(item.champion.images, "full", "hero")
   const portraitUrl = getChampionImageUrlOrPlaceholder(item.champion.images, "full")
-  const [details, setDetails] = useState<RosterKitDetails | null>(null)
-  const [detailsError, setDetailsError] = useState(false)
+  // A different rank or signature can change the numbers. Only display the response
+  // for the active build, even on the first render after switching champions.
+  const url = kitRequest(item)
+  const [response, setResponse] = useState<{ url: string; details: RosterKitDetails | null }>()
   const [retry, setRetry] = useState(0)
   useEffect(() => {
-    if (!open || !item.champion.slug) return
+    if (!open || !url) return
     const controller = new AbortController()
-    setDetails(null)
-    setDetailsError(false)
-    const params = new URLSearchParams()
-    if (item.stars) params.set("rarity", String(item.stars))
-    if (!item.isUnowned) {
-      params.set("sig", String(item.isAwakened ? item.sigLevel : 0))
-      if (item.rank) params.set("rank", String(item.rank))
-    }
-    fetch(`/api/champions/${encodeURIComponent(item.champion.slug)}/kit?${params}`, { signal: controller.signal, cache: "no-store" })
-      .then(async response => {
-        if (!response.ok) throw new Error("Unable to load kit details")
-        const result: RosterKitDetails = await response.json()
-        if (!controller.signal.aborted) setDetails(result)
-      }).catch(() => { if (!controller.signal.aborted) setDetailsError(true) })
+    fetch(url, { signal: controller.signal, cache: "no-store" })
+      .then(async res => {
+        if (!res.ok) throw new Error("Unable to load kit details")
+        const details: RosterKitDetails = await res.json()
+        if (!controller.signal.aborted) setResponse({ url, details })
+      }).catch(() => { if (!controller.signal.aborted) setResponse({ url, details: null }) })
     return () => controller.abort()
-  }, [open, item.champion.slug, item.stars, item.rank, item.sigLevel, item.isAwakened, item.isUnowned, retry])
+  }, [open, url, retry])
+  const details = response?.url === url ? response.details : undefined
   const sections = buildRosterKitSections(details?.entries ?? item.champion.abilities, filters, item.stars || undefined)
-  const loading = !details && !detailsError
+  const loading = !!url && details === undefined
   const filterKey = JSON.stringify([filters.abilities, filters.categories, filters.immunities, filters.includeResistances, filters.effectForms, filters.effectDirections, filters.minResistancePotency])
   const matchingTagsOnly = filters.tags.length > 0
   const highlightedTags = matchingTagsOnly ? item.champion.tags.filter(tag => filters.tags.includes(tag.name)) : item.champion.tags.slice(0, 12)
@@ -76,7 +82,7 @@ export function QuickChampionDialog({ item, prestige, open, onOpenChange, filter
     <DialogContent onEscapeKeyDown={event => {
       // The detail panel handles Escape and returns focus to its tile. Radix's
       // document-level listener runs first, so prevent it from closing the dialog.
-      if (document.activeElement?.closest("[data-effect-panel]")) event.preventDefault()
+      if (document.activeElement?.closest('[data-effect-panel], [data-effect-tile][aria-expanded="true"]')) event.preventDefault()
     }} onCloseAutoFocus={event => {
       event.preventDefault()
       // The virtualized grid can replace the original trigger while the dialog is open.
@@ -121,7 +127,7 @@ export function QuickChampionDialog({ item, prestige, open, onOpenChange, filter
           const matchedCount = section.effects.filter(effect => effect.matched).length
           return <section key={section.key} aria-label={section.title}>
             <div className="mb-3 flex items-center gap-2.5 border-b border-white/[.06] pb-3"><Icon aria-hidden="true" className="h-4 w-4 text-slate-500" /><h4 className="flex-1 text-sm font-semibold text-slate-200">{section.title}</h4>{matchedCount > 0 && <span className="text-[10px] text-sky-300">{matchedCount} matched</span>}<span className="min-w-6 rounded-md border border-white/[.06] bg-white/[.025] px-1.5 py-0.5 text-center text-[11px] tabular-nums text-slate-500">{section.effects.length}</span></div>
-            {section.effects.length ? <CompactEffectGrid dense>{section.effects.map(effect => <QuickEffect key={`${effect.type}:${effect.name}:${filterKey}`} effect={effect} groups={details?.groups[`${section.key}:${effect.type}:${effect.name}`] ?? details?.groups[`${section.key}:${effect.name}`]} minResistancePotency={filters.includeResistances !== false ? filters.minResistancePotency : null} loading={loading} error={detailsError} onRetry={() => setRetry(value => value + 1)} abilityHref={abilityHref} synergiesHref={`/champions/${item.champion.slug}?${synergyParams}`} />)}</CompactEffectGrid> : <p className="text-xs text-slate-500">No immunities or resistances recorded.</p>}
+            {section.effects.length ? <CompactEffectGrid dense>{section.effects.map(effect => <QuickEffect key={`${effect.type}:${effect.name}:${filterKey}`} effect={effect} groups={details?.groups[`${section.key}:${effect.type}:${effect.name}`] ?? details?.groups[`${section.key}:${effect.name}`]} minResistancePotency={filters.includeResistances !== false ? filters.minResistancePotency : null} loading={loading} error={details === null} onRetry={() => { setResponse(undefined); setRetry(value => value + 1) }} abilityHref={abilityHref} synergiesHref={`/champions/${item.champion.slug}?${synergyParams}`} />)}</CompactEffectGrid> : <p className="text-xs text-slate-500">No immunities or resistances recorded.</p>}
           </section>
         })}
         {highlightedTags.length > 0 && <section aria-label={matchingTagsOnly ? "Matching tags" : "Tags"} className="border-t border-white/[.06] pt-5"><h4 className="mb-3 flex items-center gap-2 text-xs font-medium text-slate-500"><Tag aria-hidden="true" className="h-3.5 w-3.5" />{matchingTagsOnly ? "Matching tags" : "Tags"}</h4><div className="flex flex-wrap gap-1.5">{highlightedTags.map(tag => <span key={tag.id} className="inline-flex items-center gap-1 rounded-md border border-white/[.07] bg-white/[.025] px-2 py-1 text-[11px] text-slate-400"><Hash aria-hidden="true" className="h-3 w-3 text-slate-600" />{tag.name}</span>)}</div></section>}
@@ -147,7 +153,7 @@ export function QuickEffect({ effect, groups, minResistancePotency, loading, err
   return <CompactEffectTile effect={effect} matched={effect.matched}>
     {loading ? undefined
       : error ? <div className="space-y-2 border-t border-white/[.06] px-4 py-4 text-xs text-slate-400"><p>Conditions couldn&apos;t be loaded.</p><button type="button" onClick={onRetry} className="text-sky-300 hover:text-sky-100">Try again</button></div>
-        : visibleGroups.length ? <EffectSources effect={effect} groups={visibleGroups} abilityHref={abilityHref} synergiesHref={synergiesHref} />
+        : visibleGroups.length ? <EffectSources compact effect={effect} groups={visibleGroups} abilityHref={abilityHref} synergiesHref={synergiesHref} />
           : undefined}
   </CompactEffectTile>
 }

@@ -41,6 +41,48 @@ function galanSources() {
   return { condition, groups: details.groups['GAIN:Heavy Attack Stun Charge'] };
 }
 
+describe('compact effect details', () => {
+  it('keeps the activation, measured values and navigation in one panel', () => {
+    const groups: ChampionKitSourceGroup[] = [{ key: 'PASSIVE:GAIN', effectForm: 'PASSIVE', effectDirection: 'GAIN', synergies: [],
+      nativeSources: [{ key: 'source', label: 'Heavy attacks', target: { recordId: '4', chapter: 'base', title: 'Heavy attacks' },
+        condition: 'The opening Heavy hit grants non-stacking Pursuit that lasts longer against Mutants.',
+        facts: [{ value: '10s', label: 'Normally', detail: 'This hit can’t be Evaded. Pursuit doesn’t stack.' }, { value: '16s', label: 'vs. Mutants' }] }] }];
+    const effect = { ...bleed, name: 'Pursuit', abilityId: 856 };
+    const html = renderToStaticMarkup(createElement(EffectSources, { compact: true, effect, groups, abilityHref: t => '/abilities#' + t.recordId }));
+    expect(html).toContain('First hit of a Heavy Attack');
+    expect(html).toContain('This hit can’t be Evaded.');
+    expect(html).not.toContain('The opening Heavy hit');
+    expect(html).not.toContain('data-effect-mark');
+    expect(html.match(/<dd>.+?<\/dd>/g)).toEqual(['<dd>10s</dd>', '<dd>16s</dd>']);
+    expect(html).toContain('href="/abilities#4"');
+    expect(html).toContain('href="/glossary/856?group=ABILITY"');
+  });
+
+  it('pairs each chance with the right owner stars and link, even when the guaranteed level comes first', () => {
+    const levels = [
+      { level: 3, rarity: [5, 6, 7], chance: '100%', verb: 'activates' },
+      { level: 2, rarity: [4], chance: '30%', verb: 'has a chance to activate' },
+      { level: 1, rarity: [3], chance: '15%', verb: 'has a chance to activate' },
+    ];
+    const links = levels.map(({ level, rarity, chance, verb }) => ({
+      key: String(level), label: 'Enhanced Soldiers Lv. ' + level, synergyId: 'level-' + level,
+      conditions: ['Intercepting ' + verb + ' True Strike.'], rarities: rarity, fact: { label: 'Chance', value: chance },
+    }));
+    const effect = { ...bleed, name: 'True Strike' };
+    const groups: ChampionKitSourceGroup[] = [{ key: 'UNKNOWN:GAIN', effectForm: 'UNKNOWN', effectDirection: 'GAIN', nativeSources: [],
+      synergies: [{ key: 'team', unique: true, partnerRequirement: 'Winter Soldier (2★/3★/4★/5★/6★)', partnerRarities: [2, 3, 4, 5, 6], links,
+        champions: [{ name: 'Winter Soldier', slug: 'winter-soldier', images: null }] }] }];
+    const render = () => renderToStaticMarkup(createElement(EffectSources, { effect, groups, synergiesHref: '/team', compact: true }));
+    const html = render();
+    expect(html.match(/data-synergy-source/g)).toHaveLength(1);
+    expect(html).toContain('Intercepting has a chance to activate True Strike.');
+    expect(html).toContain('2–6★');
+    expect(html).toMatch(/15%.*#champion-synergy-level-1".*3★.*30%.*#champion-synergy-level-2".*4★.*100%.*#champion-synergy-level-3".*5–7★/);
+    links[0].conditions[0] = 'Winning a fight activates True Strike.';
+    expect(render().match(/data-synergy-source/g)).toHaveLength(2);
+  });
+});
+
 describe('inline effect source references', () => {
   it.each([
     ['Haymakers', 'Dashing activates temporary Haymakers, subject to a cooldown.', 'Haymakers'],

@@ -3,10 +3,11 @@ import { readAbilitySource, type EffectSourceMetadata, type EffectForm, type Eff
 import type { ChampionSynergyCard } from "./champion-synergies"
 import type { ResistanceDetail } from "./champion-resistance"
 import { nativeResistanceValues, synergyResistanceValues, type RecordedResistanceValue, type ResistanceValueContext } from "./champion-resistance-values"
+import { nativeEffectFacts, synergyEffectFact, type EffectFact } from "./champion-effect-facts"
 import { recordedSynergyBonus, type SynergyBonusSource } from "./champion-kit-synergy-bonus"
 
 type KitChampion = { name: string; slug: string | null; images: unknown; class?: string | null }
-type KitAbility = { name: string; description?: string | null; iconUrl?: string | null; gameGlossaryTermId?: string | null; gameGlossaryTerm?: { raw: unknown } | null }
+type KitAbility = { id?: number; name: string; description?: string | null; iconUrl?: string | null; gameGlossaryTermId?: string | null; gameGlossaryTerm?: { raw: unknown } | null }
 export type KitResistance = ResistanceDetail & { effect: KitAbility }
 type KitLink = Partial<EffectSourceMetadata> & {
   id: number
@@ -21,6 +22,7 @@ type KitLink = Partial<EffectSourceMetadata> & {
 type KitGlossary = { description: string | null; raw: unknown; iconUrl?: string | null }
 
 export type ChampionKitEffect = {
+  abilityId?: number
   name: string
   type: KitLink["type"]
   iconUrl: string | null
@@ -111,21 +113,24 @@ export function isChampionKitSourceAvailableAtRarity(source: string | null, rari
 type KitSynergyHeader = { name: string; rarities: number[]; partners: string; unique: boolean; condition: string }
 
 /** Only the canonical imported header establishes star requirements; legacy prose stays visible. */
-function readKitSynergyHeader(source: string): KitSynergyHeader | null {
-  // Accept a sentence separator only after a complete partner rarity group.
-  // Match it before the legacy colon form, since the condition can itself contain
-  // a colon. Dots in names (Mr.) and synergy levels (Lv.) are not separators.
-  const match = source.match(/^\s*Synergy:\s*(.+?)\s+\(([1-7]★(?:\/[1-7]★)*)\)\s+with\s+([^:\r\n]+?\([1-7]★(?:\/[1-7]★)*\))(; does not stack)?\.\s+/i)
-    ?? source.match(/^\s*Synergy:\s*(.+?)\s+\(([1-7]★(?:\/[1-7]★)*)\)\s+with\s+(.+?)(; does not stack)?:\s*/i)
+export function readKitSynergyHeader(source: string): KitSynergyHeader | null {
+  // Bind the owner before parsing the partners. A second synergy in the condition
+  // must never become part of this one's name, even if it uses a different separator.
+  const owner = source.match(/^\s*Synergy:\s*(.+?)\s+\(([1-7]★(?:\/[1-7]★)*)\)\s+with\s+/i)
+  if (!owner) return null
+  const rest = source.slice(owner[0].length)
+  // Dots in names (Mr.) and synergy levels (Lv.) are not separators.
+  const match = rest.match(/^([^:\r\n]+?\([1-7]★(?:\/[1-7]★)*\))(; does not stack)?\.\s+/i)
+    ?? rest.match(/^(.+?)(; does not stack)?:\s*/i)
   if (!match) return null
   // This known enrichment annotation describes a catalog flag discrepancy,
   // not an activation requirement. Preserve the raw source and original flag.
-  const partners = match[3].replace(/; text prohibits duplicate stacking despite non-unique metadata$/i, "")
-  return { name: match[1], rarities: [...match[2].matchAll(/[1-7]/g)].map(item => Number(item[0])), partners, unique: !!match[4], condition: source.slice(match[0].length).trim() }
+  const partners = match[1].replace(/; text prohibits duplicate stacking despite non-unique metadata$/i, "")
+  return { name: owner[1], rarities: [...owner[2].matchAll(/[1-7]/g)].map(item => Number(item[0])), partners, unique: !!match[2], condition: rest.slice(match[0].length).trim() }
 }
 
-export type ChampionKitNativeSource = { key: string; label: string; condition: string; target: ChampionKitAbilityTarget | null; resistance?: ResistanceDetail; values?: RecordedResistanceValue[] }
-export type ChampionKitSynergyLink = { key: string; label: string; conditions: string[]; synergyId?: string; rarities?: number[]; resistance?: ResistanceDetail; values?: RecordedResistanceValue[]
+export type ChampionKitNativeSource = { key: string; label: string; condition: string; target: ChampionKitAbilityTarget | null; facts?: EffectFact[]; resistance?: ResistanceDetail; values?: RecordedResistanceValue[] }
+export type ChampionKitSynergyLink = { key: string; label: string; conditions: string[]; synergyId?: string; fact?: EffectFact; rarities?: number[]; resistance?: ResistanceDetail; values?: RecordedResistanceValue[]
   bonus?: { text: string; nonStacking: boolean; sources: Array<{ label: string; target: ChampionKitAbilityTarget }> } }
 export type ChampionKitPartnerSources = { key: string; champions: KitChampion[]; links: ChampionKitSynergyLink[]; partnerRarities?: number[]; partnerRequirement?: string; unique?: boolean }
 export type ChampionKitSourceGroup = EffectSourceMetadata & {
@@ -169,6 +174,8 @@ export function groupChampionKitSources(effect: ChampionKitEffect, view: Prepare
       let label = source.label
       if (["Conditional", "Base kit"].includes(label) && target && ![normalizedWords(effect.name), "always active", "attack details"].includes(normalizedWords(target.title)) && target.title.length <= 48 && !/[{}]|text:\d+|unresolved|legacy/i.test(target.title)) label = target.title
       if (!group.nativeSources.some(item => item.key === sourceKey)) group.nativeSources.push({ key: sourceKey, label, condition, target, resistance: source.resistance ? { mechanism: source.resistance.mechanism, percent: source.resistance.percent } : undefined,
+        facts: effect.type === "ABILITY" ? nativeEffectFacts(effect.name, target,
+          { condition: recordedCondition, effectForm: source.effectForm, overviewSummary: source.overviewSummary }, view, context) : undefined,
         values: nativeResistanceValues(effect.name, source.resistance, source.rawLabel, view, context) })
       continue
     }
@@ -188,11 +195,17 @@ export function groupChampionKitSources(effect: ChampionKitEffect, view: Prepare
     // variants with identical source mechanics and displayed copy; keep their
     // availability explicitly rather than treating each raw header as a new link.
     const linkKey = synergyId ?? (header ? JSON.stringify([normalizedWords(header.name), header.condition, condition]) : source.rawLabel)
+    const fact = synergyId && effect.type === "ABILITY"
+      ? synergyEffectFact(effect.name, matchingCards[0], recordedCondition, context.championName) : undefined
     let link = row.links.find(link => link.key === linkKey)
     if (!link) {
       link = { key: linkKey, label: header ? sourceLabel(header.name)! : "Team bonus", conditions: [], synergyId, resistance: source.resistance ? { mechanism: source.resistance.mechanism, percent: source.resistance.percent } : undefined,
+        fact,
         values: synergyResistanceValues(effect.name, source.resistance, matchingCards, context, source.rawLabel) }
       row.links.push(link)
+    } else if (link.fact && (link.fact.value !== fact?.value || link.fact.label !== fact.label)) {
+      // A shared heading must not imply that different triggers share a number.
+      link.fact = undefined
     }
     if (header) link.rarities = [...new Set([...(link.rarities ?? []), ...header.rarities])].sort((a, b) => a - b)
     if (condition && !link.conditions.includes(condition)) link.conditions.push(condition)
@@ -339,6 +352,7 @@ export function buildChampionKitEffects(items: KitLink[], glossary: Map<string, 
     const raw = term?.raw && typeof term.raw === "object" ? term.raw as Record<string, unknown> : undefined
     const description = item.ability.description?.trim() || term?.description?.trim() || (typeof raw?.description === "string" ? raw.description : null)
     const group: ChampionKitEffect = groups.get(key) ?? {
+      ...(item.ability.id && { abilityId: item.ability.id }),
       name: item.ability.name,
       type: item.type,
       iconUrl: item.ability.iconUrl ?? term?.iconUrl ?? null,

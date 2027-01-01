@@ -2,7 +2,7 @@
 
 import * as Dialog from '@radix-ui/react-dialog';
 import * as Tabs from '@radix-ui/react-tabs';
-import { Check, ChevronDown, LayoutGrid, X } from 'lucide-react';
+import { Check, ChevronDown, Funnel, X } from 'lucide-react';
 import Link from 'next/link';
 import { createContext, useContext, useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { EffectGlyph } from '@/components/effect-glyph';
@@ -20,6 +20,7 @@ export function GlossaryQueryProvider({ initialQuery, children }: { initialQuery
   return <Draft.Provider value={{ query, setQuery }}>{children}</Draft.Provider>;
 }
 
+const filterLabel = 'Filter by category';
 const countLabel = (count: number) => `${count} ${count === 1 ? 'effect' : 'effects'}`;
 const opensHere = (event: MouseEvent) =>
   event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
@@ -30,7 +31,7 @@ export function GlossaryCategoryPicker({ filters, pinned, sections }: {
   sections: { group: string; items: CategoryChoice[] }[];
 }) {
   const { query = filters.q } = useGlossaryDraft();
-  const href = (category: number | null) => `${glossaryQuery('/glossary', filters, { category, page: 1, q: query.trim() })}#effects-results`;
+  const href = (category: number | null) => `${glossaryQuery('/glossary', filters, { category, q: query.trim() })}#effects-results`;
   const current = (item: CategoryChoice) => item.id === filters.category;
   const section = sections.find(({ items }) => items.some(current));
   const selected = section?.items.find(current) ?? pinned.find(current);
@@ -70,7 +71,7 @@ export function GlossaryCategoryPicker({ filters, pinned, sections }: {
     </Link>;
   }
 
-  return <section id="effect-categories" className={styles.browser} aria-label="Filter by category">
+  return <section id="effect-categories" className={styles.browser} aria-label={filterLabel}>
     <nav className={styles.sidebar} aria-label="Effect categories">
       <h2>Categories</h2>
       <div>{pinned.map(choice)}</div>
@@ -82,11 +83,14 @@ export function GlossaryCategoryPicker({ filters, pinned, sections }: {
     <div className={styles.filters}>
       <Dialog.Root open={open} onOpenChange={setOpen}>
         <Dialog.Trigger ref={trigger} data-category-picker data-selected={filters.category !== null} className={styles.pick}
-          aria-label={`Choose category, ${title}, ${countLabel(count)}`}>
-          {selected?.id ? <EffectGlyph kind="category" name={selected.name} size={18}/> : <LayoutGrid size={18} aria-hidden="true"/>}
-          <span>{title}</span>
+          aria-label={`${filterLabel}, ${title}, ${countLabel(count)}`}>
+          <Funnel size={18} aria-hidden="true"/>
+          <span className={styles.pickText}>
+            <span>{filterLabel}</span>
+            <span className={styles.value}>{title}</span>
+          </span>
           <span className={styles.count}>{count}</span>
-          <ChevronDown size={16} aria-hidden="true"/>
+          <ChevronDown size={18} aria-hidden="true"/>
         </Dialog.Trigger>
         <Dialog.Portal>
           <Dialog.Overlay className={styles.overlay}/>

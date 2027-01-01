@@ -42,10 +42,27 @@ async function key(target: Element, key: string) {
   });
 }
 
+it('shows how to filter before a category is selected, alongside the current scope and total', async () => {
+  await render();
+  const button = trigger();
+  expect(button.textContent).toContain('Filter by category');
+  expect(button.textContent).toContain('All effects');
+  expect(button.textContent).toContain('100');
+  expect(button.getAttribute('aria-label')).toBe('Filter by category, All effects, 100 effects');
+  expect(button.getAttribute('aria-haspopup')).toBe('dialog');
+  expect(button.getAttribute('aria-expanded')).toBe('false');
+  expect(container.querySelector('[aria-label="Clear category"]')).toBeNull();
+  await open();
+  expect(button.getAttribute('aria-expanded')).toBe('true');
+  expect(dialog()?.querySelector('a[aria-current=page]')?.getAttribute('aria-label')).toBe('All effects, 100 effects');
+});
+
 it('opens on the deep-linked scope, pins both shortcuts, and exposes real accessible links', async () => {
   await render('1');
   expect(dialog()).toBeNull();
-  expect(trigger().getAttribute('aria-label')).toBe('Choose category, Self · Power control, 3 effects');
+  expect(trigger().textContent).toContain('Filter by category');
+  expect(trigger().textContent).toContain('Self · Power control');
+  expect(trigger().getAttribute('aria-label')).toBe('Filter by category, Self · Power control, 3 effects');
   expect(container.querySelector('[aria-label="Clear category"]')?.getAttribute('href')).toBe('/glossary?q=a+%26+b#effects-results');
   await open();
   expect(active()?.textContent).toBe('Self');

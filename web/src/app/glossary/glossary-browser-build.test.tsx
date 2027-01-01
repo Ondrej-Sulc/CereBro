@@ -16,7 +16,8 @@ const bundler = createRequire(vite.resolve('vite/package.json'))('esbuild') as {
 it.each([
   ['effect autocomplete', 'glossary-search-form.tsx'],
   ['category picker', 'glossary-category-picker.tsx'],
-  ['flowing champion cards', 'glossary-champion-grid.tsx'],
+  ['searchable champion cards', 'glossary-champion-results.tsx'],
+  ['continuous effect list', 'glossary-effect-list.tsx'],
 ])('bundles %s for the browser without Node-only dependencies', async (_feature, entry) => {
   await expect(bundler.build({
     absWorkingDir: fileURLToPath(new URL('../../../../', import.meta.url)),

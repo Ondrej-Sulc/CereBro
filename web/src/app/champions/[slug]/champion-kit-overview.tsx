@@ -114,7 +114,7 @@ function CompactEffectCard({ effect, view, synergyCards, ...navigation }: {
   synergyCards: ChampionSynergyCard[]
 } & EffectNavigation) {
   const groups = groupChampionKitSources(effect, view.descriptionView, synergyCards, sourceValueContext(view))
-  return <CompactEffectTile effect={effect}>{groups.length > 0 ? <EffectSources effect={effect} groups={groups} {...navigation} /> : undefined}</CompactEffectTile>
+  return <CompactEffectTile effect={effect}>{groups.length > 0 ? <EffectSources compact effect={effect} groups={groups} {...navigation} /> : undefined}</CompactEffectTile>
 }
 
 function EffectCard({ effect, wide, view, synergyCards, onViewAbility, onViewSynergies }: {

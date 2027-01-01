@@ -32,7 +32,7 @@ export const GET = withRouteContext(async (request: NextRequest, context: { para
     abilities: { select: {
       id: true, championId: true, abilityId: true, type: true, source: true, effectForm: true, effectDirection: true,
       overviewSummary: { select: { text: true, sourceHash: true } },
-      ability: { select: { name: true, description: true, iconUrl: true, gameGlossaryTermId: true,
+      ability: { select: { id: true, name: true, description: true, iconUrl: true, gameGlossaryTermId: true,
         gameGlossaryTerm: { select: { raw: true } }, categories: { select: { name: true } } } },
       synergyChampions: { select: { championId: true, champion: { select: { name: true, slug: true, images: true, class: true } } } },
     } },

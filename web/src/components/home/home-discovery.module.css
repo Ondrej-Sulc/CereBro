@@ -1,16 +1,14 @@
 .container { width: 100%; max-width: 1280px; margin: 0 auto; padding: 0 24px; }
-.explore { position: relative; padding: 40px 0 34px; background: radial-gradient(ellipse at 12% 30%, #0ea5e909, transparent 60%), radial-gradient(ellipse at 90% 55%, #8b5cf60c, transparent 65%); }
+.explore { position: relative; padding: 0 0 34px; background: radial-gradient(ellipse at 12% 30%, #0ea5e909, transparent 60%), radial-gradient(ellipse at 90% 55%, #8b5cf60c, transparent 65%); }
 .sectionBadge { display: inline-flex; align-items: center; gap: 7px; width: fit-content; border: 1px solid #38bdf833; border-radius: 7px; background: #0c4a6e26; padding: 6px 9px; color: #7dd3fc; font-size: 11px; font-weight: 600; line-height: 1.3; letter-spacing: .035em; }
 .sectionBadge svg { width: 14px; height: 14px; flex-shrink: 0; }
 .sectionHeading { display: flex; align-items: flex-end; justify-content: space-between; gap: 32px; margin-bottom: 28px; }
 .sectionHeading h2 { margin-top: 10px; color: white; font-size: clamp(28px, 3vw, 40px); line-height: 1.18; font-weight: 700; letter-spacing: -.035em; }
 .sectionHeading > p { max-width: 390px; color: #94a3b8; font-size: 15px; line-height: 1.7; }
 .gameTools { padding: 0 0 44px; }
-.gameToolsHeading { margin-bottom: 18px; color: white; font-size: clamp(26px, 3vw, 36px); line-height: 1.18; font-weight: 700; letter-spacing: -.035em; }
-.gameToolsGrid { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 14px; }
 .gameTool { position: relative; isolation: isolate; overflow: hidden; min-width: 0; border: 1px solid #33465e; border-radius: 20px; }
 .gameTool:focus-within { border-color: #7dd3fc; }
-.gameTool h3 { color: #f5f8ff; font-weight: 700; line-height: 1.16; letter-spacing: -.025em; }
+.gameTool :is(h2, h3) { color: #f5f8ff; font-weight: 700; line-height: 1.16; letter-spacing: -.025em; }
 .gameTool p { color: #c1cde0; font-size: 14px; line-height: 1.65; }
 .questTool {
   display: flex;
@@ -18,7 +16,7 @@
   padding: clamp(22px, 3vw, 38px);
   background: radial-gradient(ellipse at 86% 48%, #283e59 0%, transparent 64%), #0c1829;
 }
-.questToolCopy { z-index: 1; max-width: 340px; width: 56%; }
+.questToolCopy { z-index: 1; max-width: 520px; width: 50%; }
 .gameToolIcon {
   display: grid;
   place-items: center;
@@ -31,14 +29,14 @@
   background: #132941;
 }
 .gameToolIcon svg { width: 22px; height: 22px; }
-.questTool h3 { font-size: clamp(30px, 3.4vw, 45px); }
+.questTool h2 { font-size: clamp(30px, 3.4vw, 45px); }
 .questTool p { margin: 12px 0 20px; }
 .questToolActions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; }
 .questTool .primaryLink { min-height: 44px; gap: 10px; }
 .questTool .sampleLink { display: inline-flex; align-items: center; min-height: 44px; margin-top: 0; }
 .questPosters {
   position: absolute;
-  inset: 0 0 0 37%;
+  inset: 0 0 0 44%;
   display: flex;
   gap: clamp(5px, 1vw, 12px);
   align-items: center;
@@ -50,7 +48,7 @@
 }
 .questPosters img {
   width: 35%;
-  max-width: 156px;
+  max-width: 190px;
   height: 94%;
   max-height: 312px;
   object-fit: cover;
@@ -60,46 +58,6 @@
 }
 .questPosters img:first-child { translate: 0 16px; opacity: .78; }
 .questPosters img:last-child { translate: 0 -16px; opacity: .86; }
-.glossaryTool {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  padding: clamp(22px, 2.6vw, 34px);
-  border-color: #665080;
-  background: radial-gradient(ellipse at 95% 2%, #584080a6, transparent 68%), #1b172e;
-}
-.glossaryTool:focus-within { border-color: #d8b4fe; }
-.glossaryTool .gameToolIcon { margin-bottom: 12px; color: #e2c7fc; border-color: #d8b4fe50; background: #33254d; }
-.glossaryTool h3 { font-size: clamp(27px, 3vw, 38px); }
-.glossaryTool p { max-width: 37ch; margin: 8px 0 16px; }
-.effectShortcuts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; width: 100%; max-width: 420px; margin-bottom: 8px; }
-.effectShortcut {
-  --shortcut-color: #d8b4fe;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  height: 100%;
-  min-height: 68px;
-  padding: 8px 4px;
-  border: 1px solid color-mix(in srgb, var(--shortcut-color) 35%, transparent);
-  border-radius: 12px;
-  background: linear-gradient(165deg, color-mix(in srgb, var(--shortcut-color) 14%, #1c172d), #211a33);
-  color: #f4ecff;
-  font-size: clamp(11px, 1.1vw, 13px);
-  font-weight: 600;
-  line-height: 1.25;
-  text-align: center;
-  transition: border-color .18s, background-color .18s;
-}
-.effectShortcut span { overflow-wrap: anywhere; }
-.effectShortcut[data-effect="bleed"] { --shortcut-color: #fda4af; }
-.effectShortcut[data-effect="armor_up"] { --shortcut-color: #7dd3fc; }
-.effectShortcut[data-effect="regeneration"] { --shortcut-color: #86efac; }
-.effectShortcut img { width: 28px; height: 28px; object-fit: contain; filter: drop-shadow(0 0 9px var(--shortcut-color)); }
-.effectShortcut:is(:hover, :focus-visible) { border-color: var(--shortcut-color); }
-.glossaryTool .textLink { width: fit-content; min-height: 44px; margin-top: auto; color: #e2c7fc; }
 .crystalFeature { display: flex; align-items: center; min-height: 170px; padding: 22px 24px; background: radial-gradient(ellipse at 100% 56%, #7d513955, transparent 68%), #211c2b; border-color: #574653; }
 .crystalFeature:is(:focus-within, :has(a:hover)) { border-color: #fed7aa80; }
 .crystalFeature .smallToolCopy { width: calc(100% - 114px); max-width: 34ch; }
@@ -202,9 +160,13 @@ a.topicItem:hover { background: #162239; border-color: #7dd3fc80; }
 .heroAccount a, .heroAccount button { display: inline-flex; align-items: center; gap: 5px; border-radius: 4px; }
 .heroAccount a:hover, .heroAccount button:hover { color: white; }
 .heroAccount svg { width: 14px; height: 14px; }
-.heroNavigation { display: flex; flex-wrap: wrap; gap: 12px 24px; border-top: 1px solid #33415580; margin-top: 28px; padding-top: 20px; color: #94a3b8; font-size: 12px; }
-.heroNavigation a { border-radius: 4px; }
-.heroNavigation a:hover { color: #7dd3fc; }
+.heroNavigation { display: flex; flex-wrap: wrap; align-items: center; gap: 0 18px; border-top: 1px solid #33415580; margin-top: 22px; padding-top: 10px; color: #a6b6cc; font-size: 12px; }
+.heroNavigation :is(a, button) { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; border-radius: 4px; cursor: pointer; }
+.heroNavigation :is(a, button):hover { color: white; }
+.heroNavigation svg { width: 16px; height: 16px; flex: none; }
+.glossaryLink, .guidesLink { font-size: 13px; font-weight: 600; }
+.glossaryLink { color: #7de4ff; }
+.guidesLink { color: #d3b3ff; }
 .warVisual { position: relative; width: 100%; min-width: 0; padding-bottom: 116px; }
 .webPreview, .discordPreview { border: 1px solid #47556980; border-radius: 20px; background: #0b1425; box-shadow: 0 20px 60px #0004; overflow: hidden; }
 .webPreview { margin-right: 28px; }
@@ -285,6 +247,10 @@ a.topicItem:hover { background: #162239; border-color: #7dd3fc80; }
 .faqItem[open] summary svg { transform: rotate(180deg); }
 .faqItem > p { padding: 0 24px 24px; max-width: 1000px; color: #94a3b8; font-size: 14px; line-height: 1.8; }
 
+@media (min-width: 1024px) and (max-width: 1199px) {
+  .heroNavigation { display: grid; grid-template-columns: repeat(4, max-content); column-gap: 24px; }
+  .glossaryLink, .guidesLink { grid-column: span 2; }
+}
 @media (max-width: 1023px) {
   .heroGrid { grid-template-columns: 1fr; gap: 36px; }
   .heroCopy h1 { font-size: clamp(38px, 6.5vw, 58px); }
@@ -300,7 +266,6 @@ a.topicItem:hover { background: #162239; border-color: #7dd3fc80; }
   .communityStats dt { font-size: 12px; }
   .sectionHeading { align-items: flex-start; flex-direction: column; gap: 16px; }
   .sectionHeading > p { max-width: 600px; }
-  .gameToolsGrid { grid-template-columns: minmax(0, 1fr); }
   .discoveryGrid { grid-template-columns: 1fr; }
   .championFeature { grid-row: auto; min-height: 420px; }
   .featureChampionArt { max-width: 44%; height: 350px !important; top: 120px !important; }
@@ -311,7 +276,6 @@ a.topicItem:hover { background: #162239; border-color: #7dd3fc80; }
   .heroCopy h1 { font-size: clamp(32px, 8.6vw, 46px); }
   .heroDescription { font-size: 15px; }
   .gameTools { padding-bottom: 32px; }
-  .gameToolsGrid { gap: 12px; }
   .questToolCopy { width: 78%; }
   .questPosters { inset-inline-start: 59%; mask-image: linear-gradient(90deg, transparent 10%, #0006 48%, #000c); }
   .questPosters img { min-width: 72px; height: 85%; }
@@ -324,7 +288,7 @@ a.topicItem:hover { background: #162239; border-color: #7dd3fc80; }
   .heroAccount { font-size: 12px; }
   .heroAccount a, .heroAccount button { min-height: 44px; padding: 8px 4px; }
   .heroNavigation { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0 12px; padding-top: 12px; }
-  .heroNavigation a { display: inline-flex; align-items: center; min-height: 44px; padding: 8px 4px; }
+  .heroNavigation :is(a, button) { padding: 8px 4px; }
   .home .primaryLink, .home .secondaryLink, .home .textLink, .home .sampleLink { min-height: 44px; }
   .home .textLink, .home .sampleLink { padding-top: 8px; padding-bottom: 8px; }
   .onboardingNote a, .faqItem a { display: inline-flex; align-items: center; min-height: 44px; padding: 6px 4px; vertical-align: middle; }
@@ -359,7 +323,7 @@ a.topicItem:hover { background: #162239; border-color: #7dd3fc80; }
   .faqItem summary { padding: 18px 20px; font-size: 13px; }
   .faqItem > p { padding: 0 20px 20px; }
   .container { padding: 0 16px; }
-  .explore { padding: 24px 0 28px; }
+  .explore { padding-bottom: 28px; }
   .championFeature { min-height: 470px; padding: 24px; }
   .championFeature > p { max-width: 250px; }
   .featureChampionArt { max-width: 58%; height: 300px !important; top: 172px !important; opacity: .62; }
@@ -376,9 +340,6 @@ a.topicItem:hover { background: #162239; border-color: #7dd3fc80; }
   .finderLinks .textLink { min-height: 44px; }
 }
 @media (max-width: 359px) {
-  .glossaryTool { padding-inline: 18px; }
-  .effectShortcuts { gap: 6px; }
-  .effectShortcut { padding-inline: 3px; }
   .featuredChampions > div { grid-template-columns: 1fr; }
   .featuredChampions a { flex-direction: row; text-align: left; padding: 8px 10px; }
   .featuredChampions a > svg { display: block; width: 14px; height: 14px; margin-left: auto; flex-shrink: 0; }
