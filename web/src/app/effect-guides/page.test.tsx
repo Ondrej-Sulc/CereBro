@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { abilityGuides, guides } from "@/lib/data/effect-guides";
 import GuidesPage from "./page";
@@ -85,6 +86,17 @@ async function choose(label: string) {
   expect(control, label).toBeDefined();
   await act(async () => control!.click());
 }
+
+it("can switch to Gains before hydration while keeping the search and sort", async () => {
+  const page = await GuidesPage({ searchParams: Promise.resolve({ q: "Shuri", type: "inflicts", sort: "name" }) });
+  const html = document.createElement("div");
+  html.innerHTML = renderToStaticMarkup(page);
+  const gains = html.querySelector<HTMLButtonElement>('button[data-type="gains"]')!;
+  expect(gains.type).toBe("submit");
+  expect(gains.form?.method).toBe("get");
+  expect(gains.form?.getAttribute("action")).toBe("/effect-guides");
+  expect(Object.fromEntries(new FormData(gains.form!, gains))).toEqual({ q: "Shuri", type: "gains", sort: "name" });
+});
 
 it("filters by guide type without losing the search and recovers from empty results", async () => {
   await visit();

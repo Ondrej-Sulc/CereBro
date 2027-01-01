@@ -102,14 +102,23 @@ export function GuideLibrary({ cards, portraits, initial }: Library & { initial:
             value={query} maxLength={100} onChange={event => update({ query: event.target.value })} />
           {query && <button type="button" aria-label="Clear search" onClick={() => clearSearch()}><X size={18} aria-hidden /></button>}
         </div>
-        <div role="group" aria-label="Guide type" className={styles.filters}>
-          {guideTypes.map(type => {
-            const { label, icon: Icon } = modes[type];
-            return <button key={type} type="button" data-type={type} aria-pressed={type === mode} onClick={() => update({ mode: type })}>
-              <Icon size={17} aria-hidden />{label}
-            </button>;
-          })}
-        </div>
+        {/* A tap before hydration can still open the filtered library. */}
+        <form action="/effect-guides">
+          {query && <input type="hidden" name="q" value={query} />}
+          <div role="group" aria-label="Guide type" className={styles.filters}>
+            {guideTypes.map(type => {
+              const { label, icon: Icon } = modes[type];
+              return <button key={type} type="submit" name={type === "all" ? undefined : "type"} value={type}
+                data-type={type} aria-pressed={type === mode} onClick={event => {
+                  event.preventDefault();
+                  update({ mode: type });
+                }}>
+                <Icon size={17} aria-hidden />{label}
+              </button>;
+            })}
+          </div>
+          {sort === "name" && <input type="hidden" name="sort" value={sort} />}
+        </form>
       </div>
       <div className={total ? styles.summary : styles.empty}>
         <p role="status">{total ? `${total} ${total === 1 ? "guide" : "guides"}` : "No matching guides"}</p>
