@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { summarizeWarDeaths } from "@/lib/war-death-summary";
 import { WarDeathSummaryDialog } from "./war-death-summary-dialog";
-import { WarFight, War, WarStatus } from "@prisma/client";
+import { War, WarStatus } from "@prisma/client";
 import type { WarPlannerChampion } from "@/types/champion";
 import { cn } from "@/lib/utils";
 import { PlayerWithRoster, SeasonBanWithChampion, WarBanWithChampion } from "@cerebro/core/data/war-planning/types";
@@ -24,7 +24,7 @@ import { MobileSheet } from "./details/mobile-sheet";
 import { CloseWarDialog } from "./close-war-dialog";
 import { PlayerBriefingModal } from "./details/player-briefing-modal";
 import { useToast } from "@/hooks/use-toast";
-import { distributePlan, type WarMutationResult } from "@/app/planning/actions";
+import { distributePlan, type updateWarFight, type WarMutationResult } from "@/app/planning/actions";
 import { exportBattlegroupText, exportBattlegroupMarkdown } from "@/lib/war-plan-export";
 import { PlayerColorProvider } from "./player-color-context";
 import { PlayerPaletteStyle } from "@/lib/player-colors";
@@ -35,9 +35,7 @@ import type { WarDefenseImportAccess } from "@/lib/war-defense-import-access";
 interface WarDetailsClientProps {
   war: War;
   warId: string;
-  updateWarFight: (updatedFight: Partial<WarFight> & { 
-    prefightUpdates?: { championId: number; playerId?: string | null }[] 
-  }) => Promise<{ success: boolean; error?: string }>;
+  updateWarFight: typeof updateWarFight;
   updateWarStatus: (warId: string, status: WarStatus) => Promise<WarMutationResult>;
   champions: WarPlannerChampion[];
   players: PlayerWithRoster[];
@@ -423,6 +421,12 @@ export default function WarDetailsClient(props: WarDetailsClientProps) {
           />
 
           <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+            {deathSummaryError && (
+              <div role="alert" className="flex items-center justify-center gap-3 bg-rose-950 px-3 py-2 text-sm text-rose-100">
+                {deathSummaryError}
+                <button type="button" className="font-semibold underline" onClick={refreshFights}>Retry</button>
+              </div>
+            )}
             <WarTabs
               renderToolbar={isFullscreen ? undefined : actions => (
                 <MapToolbar

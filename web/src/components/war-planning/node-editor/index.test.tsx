@@ -154,6 +154,16 @@ it("uses the loaded fight ID for a draft started on the same node", () => {
   expect(save).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: "fight", notes: "Use SP2" }));
 });
 
+it("never rebinds an adopted draft to a different fight at the same node", () => {
+  render(null);
+  edit("notes", "Only B");
+  render("b", "Old B");
+  edit("deaths", "2");
+  render("a", "Protect A");
+  act(() => vi.advanceTimersByTime(1000));
+  expect(save).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: "b", notes: "Only B", death: 2 }));
+});
+
 it("accepts teammate changes after both fields are reverted", () => {
   render();
   const notes = edit("notes", "Draft");

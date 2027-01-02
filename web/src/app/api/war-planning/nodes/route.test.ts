@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 import type { Prisma } from '@prisma/client';
+import { clearCache } from '@/lib/cache';
 
 const mocks = vi.hoisted(() => ({ player: vi.fn(), plan: vi.fn(), war: vi.fn(), nodes: vi.fn() }));
 vi.mock('@/lib/auth-helpers', () => ({ getUserPlayerWithAlliance: mocks.player }));
@@ -8,12 +9,12 @@ vi.mock('@/lib/prisma', () => ({ prisma: {
   warDefensePlan: { findUnique: mocks.plan }, war: { findUnique: mocks.war }, warNode: { findMany: mocks.nodes },
 } }));
 vi.mock('@/lib/with-request-context', () => ({ withRouteContext: (fn: unknown) => fn }));
-vi.mock('@/lib/cache', () => ({ getFromCache: (_key: string, _ttl: number, load: () => Promise<unknown>) => load() }));
 vi.mock('@/lib/logger', () => ({ default: { error: vi.fn() } }));
 
 import { GET } from './route';
 
 beforeEach(() => {
+  clearCache('war-nodes-', true);
   vi.clearAllMocks();
   mocks.player.mockResolvedValue({ id: 'officer', allianceId: 'alliance', isBotAdmin: false });
   mocks.plan.mockResolvedValue({ allianceId: 'alliance', mapType: 'BIG_THING' });
@@ -27,6 +28,19 @@ beforeEach(() => {
 });
 
 describe('war map nodes', () => {
+  it.each(['empty', 'error'])('re-reads after an %s result and caches the successful retry', async failure => {
+    const getNodes = () => GET(new NextRequest('https://cerebro.test/api/war-planning/nodes?warId=big'));
+    if (failure === 'empty') mocks.nodes.mockResolvedValueOnce([]);
+    else mocks.nodes.mockRejectedValueOnce(new Error('offline'));
+    const initial = await getNodes();
+    if (failure === 'empty') expect(await initial.json()).toEqual([]);
+    else expect(initial.status).toBe(500);
+    expect(await (await getNodes()).json()).toHaveLength(10);
+    expect(await (await getNodes()).json()).toHaveLength(10);
+    expect(mocks.nodes).toHaveBeenCalledTimes(2);
+    expect(mocks.player).toHaveBeenCalledTimes(3);
+  });
+
   it.each(['planId', 'warId'])('returns only the ten Big Thing nodes for %s', async key => {
     const response = await GET(new NextRequest(`https://cerebro.test/api/war-planning/nodes?${key}=big`));
     expect(response.status).toBe(200);

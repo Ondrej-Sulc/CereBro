@@ -1,5 +1,6 @@
 'use server';
 
+import { createHash } from "node:crypto";
 import { z } from "zod";
 import { getMatchupVideos } from "@/lib/data/my-war";
 import { parseMasteryRequirements } from "@/lib/masteries/war";
@@ -379,9 +380,37 @@ export const createWar = withActionContext('createWar', async (formData: FormDat
   }
 });
 
+const replayFields = {
+  id: true, attackerId: true, defenderId: true, playerId: true, notes: true, death: true, masteryRequirements: true,
+  createdAt: true, attemptCount: true, attemptRevision: true, contribution: true,
+  prefightChampions: {
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+    select: { id: true, championId: true, playerId: true },
+  },
+} satisfies Prisma.WarFightSelect;
+
+export type WarFightSaveResult =
+  | {
+      success: true;
+      fightId: string;
+      convertedExtras: { playerId: string; championId: number }[];
+      replayed?: true;
+      committed?: Prisma.WarFightGetPayload<{ select: typeof replayFields }>;
+    }
+  | { success: false; error: string };
+
+const offseasonCreate = z.object({
+  id: z.undefined(),
+  createKey: z.string().uuid(),
+  warId: z.string().min(1),
+  battlegroup: z.number().int().min(1).max(3),
+  nodeId: z.number().int().positive(),
+});
+
 export const updateWarFight = withActionContext('updateWarFight', async (updatedFight: Partial<WarFight> & {
+  createKey?: string;
   prefightUpdates?: { championId: number; playerId?: string | null }[]
-}): Promise<{ success: boolean; error?: string }> => {
+}): Promise<WarFightSaveResult> => {
   const player = await getUserPlayerWithAlliance();
 
   if (!player || (!player.allianceId && !player.isBotAdmin)) {
@@ -392,9 +421,13 @@ export const updateWarFight = withActionContext('updateWarFight', async (updated
     return { success: false, error: "You must be an Alliance Planner, Officer, or Bot Admin to update war fights." };
   }
 
-  const { id, warId, battlegroup, nodeId, prefightUpdates, ...rest } = updatedFight;
+  const { id, warId, battlegroup, nodeId, createKey, prefightUpdates, ...rest } = updatedFight;
+  if (createKey !== undefined && !offseasonCreate.safeParse(updatedFight).success) {
+    return { success: false, error: "Invalid fight creation key or slot." };
+  }
 
   const changesResult = rest.playerId !== undefined || rest.attackerId !== undefined || rest.defenderId !== undefined || rest.death !== undefined;
+  let targetBattlegroup = battlegroup;
   let targetWar: (War & { alliance: Alliance }) | null = null;
   let targetNodeNumber: number | null = null;
 
@@ -418,7 +451,7 @@ export const updateWarFight = withActionContext('updateWarFight', async (updated
       if (!existingFight.node) return { success: false, error: "Node data missing for this fight." };
       targetWar = existingFight.war;
       targetNodeNumber = existingFight.node.nodeNumber;
-      updatedFight.warId = existingFight.war.id;
+      targetBattlegroup = existingFight.battlegroup;
   } else {
       if (!warId) return { success: false, error: "War ID is required for creating a fight." };
       if (!nodeId) return { success: false, error: "Node ID is required for creating a fight." };
@@ -439,6 +472,25 @@ export const updateWarFight = withActionContext('updateWarFight', async (updated
       }
   }
 
+  const slot = warId && battlegroup && nodeId ? { warId, battlegroup, nodeId } : null;
+  const numberedWar = targetWar.warNumber !== null;
+  // Never take a fight ID from the create request. Different keys in the same
+  // offseason slot are independent. Identical retries contend on the primary key.
+  const createId = !numberedWar && slot && createKey
+    ? "wf_" + createHash("sha256").update(JSON.stringify([warId, battlegroup, nodeId, createKey.toLowerCase()])).digest("hex")
+    : undefined;
+  const readReplay = async (): Promise<WarFightSaveResult | null> => {
+    if (!createId || !slot) return null;
+    const saved = await prisma.warFight.findUnique({
+      where: { id: createId, ...slot, attemptOfId: null }, select: replayFields,
+    });
+    return saved ? { success: true, fightId: saved.id, convertedExtras: [], replayed: true, committed: saved } : null;
+  };
+  if (createId) {
+    const replay = await readReplay();
+    if (replay) return replay;
+  }
+
   // Only an explicit empty list clears the rules. Other edits may come from
   // a planner who has not yet polled the latest requirements.
   let masteryRequirements: Prisma.InputJsonArray | undefined;
@@ -455,9 +507,9 @@ export const updateWarFight = withActionContext('updateWarFight', async (updated
           where: {
               warId: targetWar.id,
               attemptOfId: null,
-              battlegroup: battlegroup || updatedFight.battlegroup,
+              battlegroup: targetBattlegroup,
               playerId: rest.playerId,
-              id: { not: id } 
+              id: { not: id ?? createId }
           },
           include: { node: true }
       });
@@ -468,91 +520,80 @@ export const updateWarFight = withActionContext('updateWarFight', async (updated
       const validation = validateNodeAssignment(targetNodeNumber, existingNodes);
 
       if (!validation.valid) {
-          return { success: false, error: validation.message };
+          return { success: false, error: validation.message || "Invalid node assignment." };
       }
   }
 
-  const updateData = {
-      attackerId: rest.attackerId,
-      defenderId: rest.defenderId,
-      playerId: rest.playerId,
-      death: rest.death,
-      notes: rest.notes,
-      masteryRequirements,
-      prefightChampions: prefightUpdates ? {
-          deleteMany: {}, 
-          create: prefightUpdates.map(p => ({
-              championId: p.championId,
-              playerId: p.playerId
-          }))
-      } : undefined,
+  const fields = {
+    attackerId: rest.attackerId,
+    defenderId: rest.defenderId,
+    playerId: rest.playerId,
+    death: rest.death,
+    notes: rest.notes,
+    masteryRequirements,
+  };
+  const prefights = prefightUpdates?.map(({ championId, playerId }) => ({ championId, playerId }));
+  const select = { id: true, warId: true, battlegroup: true, playerId: true, attackerId: true } as const;
+
+  // Offseason nodes can legitimately host several independent fights. Only
+  // numbered wars resolve a missing ID to an existing assignment on the server.
+  const write = async (tx: Prisma.TransactionClient): Promise<WarFightSaveResult> => {
+    let fightId = id;
+    if (!fightId && slot && numberedWar) {
+      const existing = await tx.warFight.findFirst({
+        where: { ...slot, attemptOfId: null }, select: { id: true },
+      });
+      fightId = existing?.id;
+    }
+    let saved;
+    if (fightId) {
+      saved = await tx.warFight.update({
+        where: { id: fightId, attemptOfId: null, attemptCount: !id || changesResult ? 1 : undefined },
+        data: { ...fields, prefightChampions: prefights ? { deleteMany: {}, create: prefights } : undefined },
+        select,
+      });
+    } else if (slot) {
+      saved = await tx.warFight.create({
+        data: {
+          ...fields, ...slot, id: createId, death: rest.death ?? 0,
+          prefightChampions: prefights ? { create: prefights } : undefined,
+        },
+        select,
+      });
+    } else {
+      return { success: false, error: "WarFight ID is missing, and WarID/BG/NodeID are not sufficient to create it." };
+    }
+
+    // Convert extras only for assignments in this edit, using the persisted
+    // player and BG even when the editor sent just one changed field.
+    const convertedExtras: { playerId: string; championId: number }[] = [];
+    if ((rest.attackerId !== undefined || rest.playerId !== undefined) && saved.playerId && saved.attackerId) {
+      convertedExtras.push({ playerId: saved.playerId, championId: saved.attackerId });
+    }
+    for (const { playerId, championId } of prefights ?? []) {
+      if (playerId) convertedExtras.push({ playerId, championId });
+    }
+    if (convertedExtras.length) {
+      await tx.warExtraChampion.deleteMany({
+        where: { warId: saved.warId, battlegroup: saved.battlegroup, OR: convertedExtras },
+      });
+    }
+    return { success: true, fightId: saved.id, convertedExtras };
   };
 
-  if (id) {
-      await prisma.warFight.update({
-          where: { id, attemptOfId: null, attemptCount: changesResult ? 1 : undefined },
-          data: updateData,
-      });
-  } else {
-      if (!updatedFight.warId || !battlegroup || !nodeId) {
-          return { success: false, error: "WarFight ID is missing, and WarID/BG/NodeID are not sufficient to create it." };
-      }
-      
-      if (targetWar.warNumber === null) {
-        await prisma.warFight.create({
-            data: {
-                warId: updatedFight.warId,
-                battlegroup,
-                nodeId,
-                attackerId: rest.attackerId,
-                defenderId: rest.defenderId,
-                playerId: rest.playerId,
-                death: rest.death ?? 0,
-                notes: rest.notes,
-                masteryRequirements,
-                prefightChampions: prefightUpdates ? {
-                    create: prefightUpdates.map(p => ({
-                        championId: p.championId,
-                        playerId: p.playerId
-                    }))
-                } : undefined
-            }
-        });
-      } else {
-        const existingFight = await prisma.warFight.findFirst({
-            where: { warId: updatedFight.warId, battlegroup, nodeId, attemptOfId: null }
-        });
-
-        if (existingFight) {
-            await prisma.warFight.update({
-                where: { id: existingFight.id, attemptCount: 1 },
-                data: updateData
-            });
-        } else {
-            await prisma.warFight.create({
-                data: {
-                    warId: updatedFight.warId,
-                    battlegroup,
-                    nodeId,
-                    attackerId: rest.attackerId,
-                    defenderId: rest.defenderId,
-                    playerId: rest.playerId,
-                    death: rest.death ?? 0,
-                    notes: rest.notes,
-                    masteryRequirements,
-                    prefightChampions: prefightUpdates ? {
-                        create: prefightUpdates.map(p => ({
-                            championId: p.championId,
-                            playerId: p.playerId
-                        }))
-                    } : undefined
-                }
-            });
-        }
-      }
+  try {
+    return rest.attackerId || rest.playerId || prefights?.some(p => p.playerId)
+      ? await prisma.$transaction(write)
+      : await write(prisma);
+  } catch (error) {
+    // A competing insert may have committed after the first read. Read only
+    // after rollback and never replay assignments or extra cleanup on the winner.
+    if (createId && error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+      const replay = await readReplay();
+      if (replay) return replay;
+    }
+    throw error;
   }
-
-  return { success: true };
 });
 
 export const getPlayerRoster = withActionContext('getPlayerRoster', async (playerId: string) => {
