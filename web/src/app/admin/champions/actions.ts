@@ -23,6 +23,7 @@ import {
   type McocGameTagsImportReport,
 } from "@cerebro/core/services/mcocGameTagsImportService"
 import { generateChampionSlug } from "@/lib/championHelper"
+import { ChampionImportError } from "@cerebro/core/services/mcocImportValidation"
 
 export type ModelOption = { id: string; name: string }
 
@@ -429,20 +430,28 @@ export type SyncTagsResult = McocGameTagsImportReport
 
 export const syncTagsFromGameData = withActionContext('syncTagsFromGameData', async (
   formData: FormData
-): Promise<SyncTagsResult> => {
+): Promise<SyncTagsResult | { error: string }> => {
   await ensureAdmin("MANAGE_CHAMPIONS")
 
-  const championsFile = formData.get("champion_display") as File | null
-  const tagsFile = formData.get("tags") as File | null
-  const heroTiersFile = formData.get("hero_tiers") as File | null
+  const championsFile = formData.get("champion_display")
+  const tagsFile = formData.get("tags")
+  const heroTiersFile = formData.get("hero_tiers")
 
-  if (!championsFile || !tagsFile || !heroTiersFile) throw new Error("champion_display.json, tags.json, and hero_tiers.json are required")
+  if (!(championsFile instanceof File) || !(tagsFile instanceof File) || !(heroTiersFile instanceof File)) {
+    return { error: "champion_display.json, tags.json, and hero_tiers.json are required" }
+  }
 
-  const result = await importMcocGameTags(prisma, {
-    champions: parseMcocChampionTagsJson(await championsFile.text()),
-    tags: parseMcocGameTagsJson(await tagsFile.text()),
-    heroTiers: parseMcocHeroTiersJson(await heroTiersFile.text()),
-  }, { write: true, pruneUnusedTags: true })
+  let result: SyncTagsResult
+  try {
+    result = await importMcocGameTags(prisma, {
+      champions: parseMcocChampionTagsJson(await championsFile.text()),
+      tags: parseMcocGameTagsJson(await tagsFile.text()),
+      heroTiers: parseMcocHeroTiersJson(await heroTiersFile.text()),
+    }, { write: true, pruneUnusedTags: true })
+  } catch (error) {
+    if (error instanceof ChampionImportError) return { error: error.message }
+    throw error
+  }
 
   revalidateChampionData()
   return result
