@@ -569,6 +569,8 @@ it("shows Unblockable counter types and links each counter to the ability that m
     expect(filters.map(b => b.querySelector("span")?.textContent)).toEqual(["7", "9", "10", "4"]);
     expect(el.querySelector("a[download]")?.getAttribute("href")).toBe("/effect-guides/unblockable.webp");
     expect(el.querySelector('a[href="/glossary/913"]')).toBeTruthy();
+    expect(el.querySelector('a[href="/glossary?category=Unblockable%20Counters#effects-results"]')?.textContent)
+      .toContain("See effects that counter Unblockable");
     expect(el.querySelector('a[href*="group=IMMUNITY"],a[href*="group=RESISTANCE"]')).toBeNull();
     expect(el.querySelector('a[href="/glossary/guides/abilities-fear"]')).toBeTruthy();
     await act(async () => filters[0].click());

@@ -73,6 +73,11 @@ export async function loadEffectGlossary(params: GlossaryParams) {
     prisma.abilityCategory.findMany({ orderBy: { name: 'asc' }, select: { id: true, name: true, description: true } }),
     loadPreviewIndex(),
   ]);
+  // Guides know the category name. Resolve it from this catalog so links also
+  // work when beta and production allocated different IDs for the same category.
+  if (filters.category === null && typeof params.category === 'string') {
+    filters.category = categoryRows.find(category => category.name === params.category)?.id ?? null;
+  }
   const members = new Map(categoryRows.map(category => [category.id, [] as typeof catalog]));
   for (const row of catalog) {
     for (const category of row.effect.categories) members.get(category.id)?.push(row);

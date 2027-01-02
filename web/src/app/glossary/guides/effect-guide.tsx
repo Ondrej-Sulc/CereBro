@@ -397,6 +397,11 @@ export function EffectGuide({ guide, index, portraits, titles, date, modes, libr
       <p>Guide updated {date}. {ability
         ? "Based on recorded abilities. Champions with the effect in their own kit appear once. Check the glossary for rarities and additional synergies."
         : guide.mechanics?.note ?? "Resistance reduces an effect and may still let it apply."}</p>
+      {guide.mechanics && <p className={styles.related}>
+        <Link prefetch={false} href={"/glossary?category=" + encodeURIComponent(guide.mechanics.category) + "#effects-results"}>
+          See effects that counter {guide.effect} <ArrowUpRight size={14} aria-hidden/>
+        </Link>
+      </p>}
     </div>
     {inline ? <aside className={styles.inspector} id="guide-champion" aria-label="Champion details">
       <div className={styles.caption}><UsersRound size={18}/> Champions

@@ -22,7 +22,9 @@ Review individual ability applications before including a champion. Check the ta
 
 Run `node generate.cjs "<repository root>" --write` from the CereBro HQ `Mechanic-Counters` directory. Commit `web/src/lib/data/mechanic-guides.json` with its matching WebPs. The portrait size controls the thumbnail crop independently of the wider interactive target for a caption or teammate strip. Refresh these separately from the other two batches above. Test with `pnpm exec vitest run web/src/app/glossary web/src/app/effect-guides`.
 
-Apply the `20270102064500_unblockable_counters` data migration with the normal catalog deployment. It adds a category and six links using effect names. Existing definitions and manual descriptions are preserved. When refreshing an empty database from a catalog snapshot, include those memberships in the snapshot.
+The links below each of these posters use the exact category name. The catalog resolves the name from its existing query, then uses its local numeric category ID for filters, detail links and return navigation.
+
+The `20270102064500_unblockable_counters` data migration adds a category and six links using effect names. The following `20270102065000_counter_definitions` migration fills three empty descriptions only on records with no bound game term. Existing definitions and manual descriptions are preserved. When refreshing an empty database from a catalog snapshot, include those memberships and definitions in the snapshot.
 
 ## Category-first browsing (12 November 2026)
 
