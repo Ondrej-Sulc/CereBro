@@ -61,13 +61,14 @@ export async function readBusinessReport(db: Pick<Prisma.TransactionClient, "$qu
     ) uploads
     ORDER BY periods.start`
 
-  // Status changes are written back to donation records. Neither updatedAt nor createdAt dates cancellation.
+  // Both plan queries mirror preferFundingReceipt. The local id is only a
+  // final tie-breaker after equal Stripe timestamps and equal amounts.
   const [subscriptions] = await db.$queryRaw<Subscriptions[]>`
     WITH latest AS (
       SELECT DISTINCT ON ("stripeSubscriptionId") "stripeSubscriptionStatus" AS state, "amountMinor", currency
       FROM "SupportDonation"
       WHERE ${validPayment} AND "stripeSubscriptionId" IS NOT NULL AND "createdAt" < ${timestamp(now)}
-      ORDER BY "stripeSubscriptionId", "createdAt" DESC, id DESC
+      ORDER BY "stripeSubscriptionId", "createdAt" DESC, "amountMinor" ASC, id DESC
     )
     SELECT COUNT(*) FILTER (WHERE state = 'active')::int AS active,
            COALESCE(SUM("amountMinor") FILTER (WHERE state = 'active'), 0)::float8 AS mrr,
@@ -96,7 +97,8 @@ export async function readBusinessReport(db: Pick<Prisma.TransactionClient, "$qu
   const [alliances] = await db.$queryRaw<Alliances[]>`
     WITH payments AS (
       SELECT p."allianceId", "stripeSubscriptionId" AS plan, "amountMinor",
-             ROW_NUMBER() OVER (PARTITION BY p."allianceId", "stripeSubscriptionId" ORDER BY d."createdAt" DESC, d.id DESC) AS position
+             ROW_NUMBER() OVER (PARTITION BY p."allianceId", "stripeSubscriptionId"
+                                ORDER BY d."createdAt" DESC, d."amountMinor" ASC, d.id DESC) AS position
       FROM "SupportDonation" d JOIN "Player" p ON p.id = d."playerId"
       WHERE ${validPayment} AND p."allianceId" IS NOT NULL AND d."createdAt" < ${timestamp(now)}
         AND (d."createdAt" >= ${timestamp(getAllianceSupportUnlockWindowStart(now))}

@@ -16,6 +16,7 @@ it.skipIf(!url)("aggregates only eligible payments and mature cohorts without le
   try {
     await db.$transaction(async tx => {
       await tx.$executeRaw`SET LOCAL TIME ZONE 'Europe/Prague'`
+      await tx.$executeRaw`SET LOCAL cerebro.ordered_subscription_writer = 'on'`
       const blank = await readBusinessReport(tx, now)
       expect(blank).toMatchObject({ gross: 0, batches: 0, failures: [], conversion: { paid: 0, eligible: 0 } })
       expect(blank.history).toHaveLength(6)
@@ -83,6 +84,14 @@ it.skipIf(!url)("aggregates only eligible payments and mature cohorts without le
         eurReceipts: 5, otherReceipts: 1, productive: result.productive,
       })
       expect(JSON.stringify(result)).not.toMatch(/sensitive text|private-name/)
+
+      // The tie must not be decided by the receipt id or delivery order.
+      await tx.supportDonation.create({ data: {
+        ...plan, id: "aa-tie", stripeCheckoutSessionId: "same-second", amountMinor: 1000,
+      } })
+      expect(await readBusinessReport(tx, now)).toMatchObject({
+        subscriptions: { mrr: 1000 }, alliances: { funded: 0, partial: 1, unlocked: 0 },
+      })
 
       // Local midnight differs from UTC. February also has a leap day in this fixture.
       const febStart = new Date("2024-02-01T00:00:00.000Z")

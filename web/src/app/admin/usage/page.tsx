@@ -15,6 +15,7 @@ import {
   FREE_SCREENSHOT_MONTHLY_LIMIT,
   ALLIANCE_SUPPORT_UNLOCK_WINDOW_DAYS,
   getAllianceSupportUnlockWindowStart,
+  preferFundingReceipt,
 } from "@cerebro/core/services/rosterScreenshotQuotaService";
 import { ensureAdmin } from "../actions";
 import { prisma } from "@/lib/prisma";
@@ -314,7 +315,7 @@ export default async function UsagePage({ searchParams }: UsagePageProps) {
     if (donation.stripeSubscriptionId) {
       const key = `${allianceId}:${donation.stripeSubscriptionId}`;
       const existing = latestSubscriptionByAlliance.get(key);
-      if (!existing || donation.createdAt > existing.createdAt) {
+      if (preferFundingReceipt(donation, existing)) {
         latestSubscriptionByAlliance.set(key, {
           allianceId,
           amountMinor: donation.amountMinor,

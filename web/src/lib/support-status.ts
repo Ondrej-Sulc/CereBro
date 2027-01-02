@@ -3,6 +3,7 @@ import {
   ALLIANCE_SUPPORT_UNLOCK_WINDOW_DAYS,
   ACTIVE_SUPPORT_SUBSCRIPTION_STATUSES,
   getAllianceSupportUnlockWindowStart,
+  preferFundingReceipt,
 } from "@cerebro/core/services/rosterScreenshotQuotaService";
 import { prisma } from "@/lib/prisma";
 import { checkoutPreviewOnly, supportTopUpMinor } from "@/lib/support-pricing";
@@ -163,7 +164,7 @@ export async function getAllianceScreenshotUnlockStatus(
     }
 
     const existing = latestSubscriptions.get(donation.stripeSubscriptionId);
-    if (!existing || donation.createdAt > existing.createdAt) {
+    if (preferFundingReceipt(donation, existing)) {
       latestSubscriptions.set(donation.stripeSubscriptionId, donation);
     }
   }

@@ -60,6 +60,15 @@ function supportActorWhere(actor: RosterScreenshotQuotaActor) {
   return ors.length > 0 ? { OR: ors } : null;
 }
 
+type FundingReceipt = { amountMinor: number; createdAt: Date };
+
+// Match the business report: newest payment first, then the lower amount.
+// Generated receipt ids encode delivery order, which cannot break a Stripe tie.
+export function preferFundingReceipt(candidate: FundingReceipt, current: FundingReceipt | undefined) {
+  return !current || candidate.createdAt > current.createdAt ||
+    (candidate.createdAt.getTime() === current.createdAt.getTime() && candidate.amountMinor < current.amountMinor);
+}
+
 export async function getAllianceSupportWindowMinor(
   prisma: PrismaClient | Prisma.TransactionClient,
   allianceId: string,
@@ -86,7 +95,7 @@ export async function getAllianceSupportWindowMinor(
   });
 
   let supportWindowMinor = 0;
-  const latestSubscriptions = new Map<string, { amountMinor: number; createdAt: Date }>();
+  const latestSubscriptions = new Map<string, FundingReceipt>();
 
   for (const donation of donations) {
     if (!donation.stripeSubscriptionId) {
@@ -97,11 +106,8 @@ export async function getAllianceSupportWindowMinor(
     }
 
     const existing = latestSubscriptions.get(donation.stripeSubscriptionId);
-    if (!existing || donation.createdAt > existing.createdAt) {
-      latestSubscriptions.set(donation.stripeSubscriptionId, {
-        amountMinor: donation.amountMinor,
-        createdAt: donation.createdAt,
-      });
+    if (preferFundingReceipt(donation, existing)) {
+      latestSubscriptions.set(donation.stripeSubscriptionId, donation);
     }
   }
 
