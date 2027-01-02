@@ -512,6 +512,14 @@ model Player {
   @@index([allianceId])
 }
 
+// Independent of receipts so a deletion can arrive before the first payment.
+model SupportSubscriptionState {
+  stripeSubscriptionId String    @id
+  status               String    @default("active")
+  lastEventAt          DateTime?
+  snapshotAt           DateTime?
+}
+
 model SupportDonation {
   id                       String    @id @default(cuid())
   amountMinor              Int

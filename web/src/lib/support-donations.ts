@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import logger from "@/lib/logger";
 import { requireBotAdmin } from "@/lib/auth-helpers";
-import { Prisma } from "@prisma/client";
+import { Prisma, type SupportSubscriptionState } from "@prisma/client";
 
 export const DONATION_RETENTION_WORKER = "DonationRetentionWorker";
 export const DONATION_RETENTION_POLICY =
@@ -19,7 +19,9 @@ type UpsertDonationInput = {
   stripePaymentIntentId: string | null;
   stripeCustomerId: string | null;
   stripeSubscriptionId: string | null;
-  stripeSubscriptionStatus?: string | null;
+  // Use the signed payment event time for plan amounts and rolling funding
+  // windows. Late delivery must not make an older receipt the newest one.
+  createdAt?: Date;
   supporterName: string | null;
   supporterEmail: string | null;
   playerId: string | null;
@@ -150,13 +152,151 @@ function rankSupporterTotals(donations: SupporterDonationForTotal[], limit: numb
     }));
 }
 
-export async function upsertSupportDonation(input: UpsertDonationInput) {
+const terminalStatuses = ["canceled", "incomplete_expired"];
+
+// Stripe event timestamps have second precision. Prefer fewer entitlements
+// on ties, independent of delivery order. Only active grants personal access.
+function subscriptionPriority(status: string) {
+  switch (status) {
+    case "active": return 0;
+    case "trialing": return 1;
+    case "past_due": return 2;
+    case "incomplete": return 3;
+    case "paused": return 4;
+    case "unpaid": return 5;
+    case "incomplete_expired": return 6;
+    case "canceled": return 7;
+    default: return 3;
+  }
+}
+
+function shouldApplyStatus(state: SupportSubscriptionState, status: string, eventAt: Date) {
+  if (terminalStatuses.includes(state.status)) return false;
+  if (terminalStatuses.includes(status) || !state.lastEventAt) return true;
+  if (Math.floor(eventAt.getTime() / 1000) === Math.floor(state.lastEventAt.getTime() / 1000)) {
+    return subscriptionPriority(status) > subscriptionPriority(state.status);
+  }
+  return eventAt > state.lastEventAt;
+}
+
+async function resolveSubscriptionStatus(
+  tx: Prisma.TransactionClient,
+  stripeSubscriptionId: string,
+  event?: { status: string; createdAt: Date; currentStatus?: string },
+) {
+  // The unique insert serializes competing first deliveries. Hold the same row
+  // lock through receipt insertion or status propagation on every later delivery.
+  await tx.supportSubscriptionState.createMany({ data: [{ stripeSubscriptionId }], skipDuplicates: true });
+  const [state] = await tx.$queryRaw<SupportSubscriptionState[]>`
+    SELECT * FROM "SupportSubscriptionState"
+    WHERE "stripeSubscriptionId" = ${stripeSubscriptionId} FOR UPDATE
+  `;
+  // Transaction-local compatibility marker for the rolling-upgrade triggers.
+  // Only workers holding the plan lock can proceed to write its receipts.
+  await tx.$executeRaw`SET LOCAL cerebro.ordered_subscription_writer = 'on'`;
+  const previous = state.status;
+  // Reconcile legacy receipts that disagree with the subscription snapshot.
+  const divergent = await tx.supportDonation.findMany({
+    where: {
+      stripeSubscriptionId,
+      OR: [{ stripeSubscriptionStatus: null }, { stripeSubscriptionStatus: { not: previous } }],
+    },
+    select: { stripeSubscriptionStatus: true },
+  });
+  for (const { stripeSubscriptionStatus: legacy } of divergent) {
+    if (legacy && subscriptionPriority(legacy) > subscriptionPriority(state.status)) {
+      state.status = legacy;
+    }
+  }
+  // An undated restriction cannot be safely lifted by a delayed active event.
+  // Establish the observation time once, without moving an existing cutoff back.
+  const recovered = previous !== state.status || (!state.lastEventAt && !state.snapshotAt && state.status !== "active");
+  if (recovered) {
+    state.lastEventAt = new Date(Math.max(state.lastEventAt?.getTime() ?? 0, Date.now()));
+  }
+  // A migrated receipt does not tell us whether this event was in flight at
+  // cutover. Resolve a conflict once, outside the lock, then check for races.
+  if (event && state.snapshotAt && event.createdAt <= state.snapshotAt && !terminalStatuses.includes(event.status)) {
+    if (state.lastEventAt || terminalStatuses.includes(state.status) || event.status === state.status) {
+      event = undefined;
+    } else if (!event.currentStatus) {
+      return null;
+    } else {
+      event = { status: event.currentStatus, createdAt: state.snapshotAt };
+    }
+  }
+  const accepted = event && shouldApplyStatus(state, event.status, event.createdAt) ? event : undefined;
+  const status = accepted?.status ?? state.status;
+  if (accepted || recovered) {
+    await tx.supportSubscriptionState.update({
+      where: { stripeSubscriptionId }, data: { status, lastEventAt: accepted?.createdAt ?? state.lastEventAt },
+    });
+  }
+  if (divergent.length || previous !== status) {
+    await tx.supportDonation.updateMany({
+      where: { stripeSubscriptionId }, data: { stripeSubscriptionStatus: status },
+    });
+  }
+  return status;
+}
+
+export async function updateStoredSubscriptionStatus(
+  stripeSubscriptionId: string, status: string, created: number, readCurrentStatus: () => Promise<string>,
+) {
+  const createdAt = new Date(created * 1000);
+  const apply = (currentStatus?: string) => prisma.$transaction(tx =>
+    resolveSubscriptionStatus(tx, stripeSubscriptionId, { status, createdAt, currentStatus }),
+  );
+  if (await apply() !== null) return true;
+  const currentStatus = await readCurrentStatus().catch(() => null);
+  if (!currentStatus) return false;
+  return await apply(currentStatus) !== null;
+}
+
+async function invoiceAttribution(tx: Prisma.TransactionClient, input: UpsertDonationInput) {
+  if (input.discordId || !input.stripeCustomerId || !input.stripeSubscriptionId) return;
+  // Skip receipts that never had identity. A prior role job on an unlinked
+  // receipt is evidence of a removed link. Stop there or at a privacy action
+  // instead of reaching past it to an older identity. Lock through insertion.
+  type Attribution = Pick<UpsertDonationInput, "playerId" | "botUserId" | "discordId" | "supporterName">;
+  const [linked] = await tx.$queryRaw<Attribution[]>`
+    SELECT "playerId", "botUserId", "discordId", "supporterName"
+    FROM (
+      SELECT d."playerId", d."botUserId", d."discordId", d."supporterName",
+             d."retentionState", d."anonymizedAt", d."deletedAt", d."consentRevoked"
+      FROM "SupportDonation" d
+      WHERE d."stripeCustomerId" = ${input.stripeCustomerId}
+        AND d."stripeSubscriptionId" = ${input.stripeSubscriptionId}
+        AND d.status = 'succeeded'
+        AND (d."playerId" IS NOT NULL OR d."botUserId" IS NOT NULL OR d."discordId" IS NOT NULL
+          OR d."retentionState" <> 'ACTIVE' OR d."anonymizedAt" IS NOT NULL
+          OR d."deletedAt" IS NOT NULL OR d."consentRevoked"
+          OR EXISTS (
+            SELECT 1 FROM "BotJob" j WHERE j.type = 'ASSIGN_SUPPORTER_ROLE'
+              AND j."referenceId" IN (d.id, 'manual-support-link:' || d.id)
+          ))
+      ORDER BY d."createdAt" DESC, d.id DESC
+      LIMIT 1 FOR SHARE OF d
+    ) candidate
+    WHERE "retentionState" = 'ACTIVE' AND "anonymizedAt" IS NULL AND "deletedAt" IS NULL
+      AND NOT "consentRevoked" AND ("playerId" IS NOT NULL OR "botUserId" IS NOT NULL OR "discordId" IS NOT NULL)
+  `;
+  if (!linked || (input.playerId && input.playerId !== linked.playerId) ||
+      (input.botUserId && input.botUserId !== linked.botUserId)) return;
+  return { ...linked, supporterName: input.supporterName ?? linked.supporterName };
+}
+
+export async function upsertSupportDonation({ source, ...input }: UpsertDonationInput & { source?: "invoice" }) {
   const { donation, firstSupporterPaymentEvent } = await prisma.$transaction(async (tx) => {
+    const stripeSubscriptionStatus = input.stripeSubscriptionId
+      ? await resolveSubscriptionStatus(tx, input.stripeSubscriptionId)
+      : null;
+    const attribution = source === "invoice" ? await invoiceAttribution(tx, input) : undefined;
     // Stripe can retry a checkout concurrently and deliver an earlier unpaid event
     // after settlement. Only advance payment status, never reapply customer details,
     // manual account links or a subscription status from an old checkout.
     const inserted = await tx.supportDonation.createMany({
-      data: [{ ...input, retentionState: getRetentionState(false) }],
+      data: [{ ...input, ...attribution, stripeSubscriptionStatus, retentionState: getRetentionState(false) }],
       skipDuplicates: true,
     });
     let newlySettled = inserted.count === 1 && input.status === "succeeded";
@@ -168,6 +308,7 @@ export async function upsertSupportDonation(input: UpsertDonationInput) {
         },
         data: {
           status: input.status,
+          createdAt: input.status === "succeeded" ? input.createdAt : undefined,
           stripePaymentIntentId: input.stripePaymentIntentId ?? undefined,
           stripeCustomerId: input.stripeCustomerId ?? undefined,
         },

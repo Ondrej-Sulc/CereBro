@@ -2,9 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import Stripe from "stripe";
 import { trackAllianceFunding } from "@/lib/alliance-funding-metrics";
 import logger from "@/lib/logger";
-import { upsertSupportDonation } from "@/lib/support-donations";
+import { updateStoredSubscriptionStatus, upsertSupportDonation } from "@/lib/support-donations";
 import { ALLIANCE_CHECKOUT_SOURCE, ROSTER_CHECKOUT_SOURCE, trackSupportCheckout } from "@/lib/support-checkout";
-import { prisma } from "@/lib/prisma";
 import {
   getInvoiceSubscriptionId,
   getInvoiceSubscriptionMetadata,
@@ -24,18 +23,6 @@ function getCustomerId(customer: string | Stripe.Customer | Stripe.DeletedCustom
 function getSubscriptionId(subscription: string | Stripe.Subscription | null | undefined): string | null {
   if (!subscription) return null;
   return typeof subscription === "string" ? subscription : subscription.id;
-}
-
-async function updateStoredSubscriptionStatus(subscription: Stripe.Subscription) {
-  await prisma.supportDonation.updateMany({
-    where: { stripeSubscriptionId: subscription.id },
-    data: { stripeSubscriptionStatus: subscription.status },
-  });
-
-  logger.info(
-    { stripeSubscriptionId: subscription.id, stripeSubscriptionStatus: subscription.status },
-    "Updated stored support subscription status",
-  );
 }
 
 function mapDonationStatus(event: Stripe.Event, session: Stripe.Checkout.Session): string {
@@ -89,11 +76,20 @@ export const POST = withRouteContext(async (request: NextRequest): Promise<NextR
 
   // Handle invoice payments for recurring subscriptions
   if (event.type === "invoice.payment_succeeded") {
-    return handleInvoicePaymentSucceeded(event.data.object as Stripe.Invoice);
+    return handleInvoicePaymentSucceeded(event.data.object, event.created);
   }
 
   if (event.type === "customer.subscription.updated" || event.type === "customer.subscription.deleted") {
-    await updateStoredSubscriptionStatus(event.data.object as Stripe.Subscription);
+    const subscription = event.data.object;
+    const status = event.type === "customer.subscription.deleted" ? "canceled" : subscription.status;
+    const recorded = await updateStoredSubscriptionStatus(subscription.id, status, event.created, async () => {
+      const current = await stripe.subscriptions.retrieve(subscription.id, { timeout: 4000, maxNetworkRetries: 0 });
+      return current.status;
+    });
+    if (!recorded) {
+      logger.warn("Unable to confirm subscription during upgrade. Awaiting redelivery.");
+      return NextResponse.json({ error: "Subscription check unavailable." }, { status: 503 });
+    }
     return NextResponse.json({ received: true });
   }
 
@@ -144,7 +140,7 @@ export const POST = withRouteContext(async (request: NextRequest): Promise<NextR
       stripePaymentIntentId: paymentIntentId,
       stripeCustomerId,
       stripeSubscriptionId,
-      stripeSubscriptionStatus: stripeSubscriptionId ? "active" : null,
+      createdAt: stripeSubscriptionId ? new Date(event.created * 1000) : undefined,
       supporterName,
       supporterEmail,
       playerId,
@@ -171,7 +167,7 @@ export const POST = withRouteContext(async (request: NextRequest): Promise<NextR
   }
 });
 
-async function handleInvoicePaymentSucceeded(invoice: Stripe.Invoice): Promise<NextResponse> {
+async function handleInvoicePaymentSucceeded(invoice: Stripe.Invoice, created: number): Promise<NextResponse> {
   // Skip the initial invoice — it is already captured by checkout.session.completed
   if (invoice.billing_reason === "subscription_create") {
     return NextResponse.json({ received: true });
@@ -213,35 +209,6 @@ async function handleInvoicePaymentSucceeded(invoice: Stripe.Invoice): Promise<N
   // Pull metadata from subscription_details (populated from subscription_data.metadata at checkout)
   const meta = getInvoiceSubscriptionMetadata(invoice);
 
-  let playerId: string | null = meta.playerId || null;
-  let botUserId: string | null = meta.botUserId || null;
-  let discordId: string | null = meta.discordId || null;
-  let supporterName: string | null = meta.supporterName || null;
-  const supporterEmail: string | null = invoice.customer_email || null;
-
-  // If metadata is missing, fall back to looking up by stripeCustomerId in existing donations
-  if (!discordId && stripeCustomerId) {
-    try {
-      const existing = await prisma.supportDonation.findFirst({
-        where: { stripeCustomerId, stripeSubscriptionId: stripeSubscriptionId ?? undefined },
-        select: { playerId: true, botUserId: true, discordId: true, supporterName: true },
-        orderBy: { createdAt: "desc" },
-      });
-
-      if (existing) {
-        playerId = playerId || existing.playerId;
-        botUserId = botUserId || existing.botUserId;
-        discordId = discordId || existing.discordId;
-        supporterName = supporterName || existing.supporterName;
-      }
-    } catch (error) {
-      logger.error(
-        { error, invoiceId: invoice.id },
-        "Failed to look up existing donation for invoice player resolution",
-      );
-    }
-  }
-
   try {
     // Use invoice.id as the unique checkout session ID for recurring payments
     const donation = await upsertSupportDonation({
@@ -252,12 +219,13 @@ async function handleInvoicePaymentSucceeded(invoice: Stripe.Invoice): Promise<N
       stripePaymentIntentId: paymentIntentId,
       stripeCustomerId,
       stripeSubscriptionId,
-      stripeSubscriptionStatus: "active",
-      supporterName,
-      supporterEmail,
-      playerId,
-      discordId,
-      botUserId,
+      createdAt: new Date(created * 1000),
+      source: "invoice",
+      supporterName: meta.supporterName || null,
+      supporterEmail: invoice.customer_email || null,
+      playerId: meta.playerId || null,
+      discordId: meta.discordId || null,
+      botUserId: meta.botUserId || null,
     });
 
     if (invoice.billing_reason === "subscription_cycle" && firstActivePayment(donation)) {

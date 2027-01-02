@@ -75,7 +75,7 @@ export const GET = withRouteContext(async (request) => {
                 }
             }
         });
-    });
+    }, nodes => nodes.length > 0);
 
     return NextResponse.json(nodes);
     } catch (error) {

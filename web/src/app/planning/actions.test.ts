@@ -71,7 +71,7 @@ vi.mock("next/cache", () => cacheFake);
 
 import { createWar, removeExtraChampion, removeWarBan, updateWarFight, updateWarStatus } from "./actions";
 
-describe("fight mastery requirements", () => {
+describe("war fight saves", () => {
   const war = { id: "w", allianceId: "a", alliance: { id: "a" }, warNumber: 1 };
   const fight = { id: "f", war, node: { nodeNumber: 1 }, attemptCount: 1 };
   const masteryRequirements = [
@@ -81,6 +81,9 @@ describe("fight mastery requirements", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    prismaFake.$transaction.mockImplementation(async callback => callback(prismaFake));
+    prismaFake.warFight.create.mockResolvedValue({ ...fight, id: "created", warId: war.id, battlegroup: 1 });
+    prismaFake.warFight.update.mockResolvedValue({ ...fight, warId: war.id, battlegroup: 1 });
     authHelpersFake.getUserPlayerWithAlliance.mockResolvedValue({ allianceId: "a" });
     permissionsFake.canPlanAllianceWar.mockReturnValue(true);
     prismaFake.warFight.findUnique.mockResolvedValue(fight);
@@ -100,8 +103,136 @@ describe("fight mastery requirements", () => {
   it.each([null, 1])("saves rules on a newly assigned node in war %s", async warNumber => {
     prismaFake.war.findUnique.mockResolvedValue({ ...war, warNumber });
     const result = await updateWarFight({ warId: war.id, nodeId: 7, battlegroup: 1, masteryRequirements });
-    expect(result.success).toBe(true);
+    expect(result).toMatchObject({ success: true, fightId: "created" });
     expect(prismaFake.warFight.create.mock.calls[0][0].data.masteryRequirements).toEqual(masteryRequirements);
+  });
+
+  it("uses the saved fight's actual team for atomic attacker and prefight conversions", async () => {
+    const attacker = { playerId: "p", championId: 7 };
+    const prefight = { playerId: "q", championId: 8 };
+    const tx = {
+      warFight: { update: vi.fn().mockResolvedValue({ id: "f", warId: war.id, battlegroup: 2, playerId: "p", attackerId: 7 }) },
+      warExtraChampion: { deleteMany: vi.fn().mockResolvedValue({ count: 2 }) },
+    };
+    prismaFake.$transaction.mockImplementationOnce(async callback => callback(tx));
+    const result = await updateWarFight({
+      id: "f", warId: "ignored", battlegroup: 3, attackerId: 7, prefightUpdates: [prefight, { championId: 9, playerId: null }],
+    });
+    expect(tx.warFight.update).toHaveBeenCalledOnce();
+    expect(tx.warExtraChampion.deleteMany).toHaveBeenCalledWith({
+      where: { warId: war.id, battlegroup: 2, OR: [attacker, prefight] },
+    });
+    expect(result).toMatchObject({ success: true, fightId: "f", convertedExtras: [attacker, prefight] });
+  });
+
+  it("does not convert extras if the fight write fails", async () => {
+    prismaFake.warFight.update.mockRejectedValueOnce(new Error("conflict"));
+    await expect(updateWarFight({ id: "f", prefightUpdates: [{ championId: 7, playerId: "p" }] })).rejects.toThrow("conflict");
+    expect(prismaFake.warExtraChampion.deleteMany).not.toHaveBeenCalled();
+  });
+
+  it("converts the attacker when a player completes the pair, leaving it alone for unrelated saves", async () => {
+    prismaFake.warFight.update.mockResolvedValue({ id: "f", warId: war.id, battlegroup: 1, playerId: "p", attackerId: 7 });
+    await updateWarFight({ id: "f", playerId: "p" });
+    await updateWarFight({ id: "f", notes: "Later" });
+    await updateWarFight({ id: "f", prefightUpdates: [] });
+    expect(prismaFake.warExtraChampion.deleteMany).toHaveBeenCalledExactlyOnceWith({
+      where: { warId: war.id, battlegroup: 1, OR: [{ playerId: "p", championId: 7 }] },
+    });
+  });
+
+  it("returns the existing numbered-war fight ID when an empty node was filled by another planner", async () => {
+    prismaFake.warFight.findFirst.mockResolvedValueOnce({ id: "f" });
+    const result = await updateWarFight({ warId: war.id, battlegroup: 1, nodeId: 7, defenderId: 3 });
+    expect(result).toMatchObject({ success: true, fightId: "f" });
+    expect(prismaFake.warFight.create).not.toHaveBeenCalled();
+    expect(prismaFake.warFight.update).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: "f", attemptOfId: null, attemptCount: 1 },
+    }));
+  });
+
+  it("allows separate explicit offseason creates and returns each ID", async () => {
+    prismaFake.war.findUnique.mockResolvedValue({ ...war, warNumber: null });
+    for (const id of ["one", "two"]) {
+      prismaFake.warFight.create.mockResolvedValueOnce({ id, warId: war.id, battlegroup: 1 });
+      expect(await updateWarFight({ warId: war.id, battlegroup: 1, nodeId: 7, defenderId: 3 }))
+        .toMatchObject({ success: true, fightId: id });
+    }
+    expect(prismaFake.warFight.findFirst).not.toHaveBeenCalled();
+    expect(prismaFake.warFight.create).toHaveBeenCalledTimes(2);
+  });
+
+  const keyed = { warId: "w", nodeId: 7, battlegroup: 1, createKey: "e917301d-a1fa-4c99-b6d6-973bc0c6c041" };
+
+  it("derives distinct server IDs for independent keys, wars, BGs and nodes", async () => {
+    prismaFake.war.findUnique.mockImplementation(async ({ where }) => ({ ...war, id: where.id, warNumber: null }));
+    prismaFake.warFight.findUnique.mockResolvedValue(null);
+    prismaFake.warFight.create.mockImplementation(async ({ data }) => data);
+    const ids = new Set<string>();
+    for (const change of [{}, { createKey: crypto.randomUUID() }, { warId: "other" }, { battlegroup: 2 }, { nodeId: 8 }]) {
+      const input = { ...keyed, ...change };
+      const result = await updateWarFight(input);
+      if (!result.success) throw new Error(result.error);
+      expect(result.fightId).toBeTruthy();
+      expect(result.fightId).not.toBe(input.createKey);
+      ids.add(result.fightId);
+    }
+    expect(ids.size).toBe(5);
+  });
+
+  it("resolves concurrent key collisions without replaying edits or removing extras again", async () => {
+    prismaFake.war.findUnique.mockResolvedValue({ ...war, warNumber: null });
+    const rows = new Map<string, typeof keyed & { id: string; defenderId: number }>();
+    prismaFake.warFight.findUnique.mockImplementation(async ({ where }) => {
+      const current = rows.get(where.id);
+      return current ? { ...current, prefightChampions: [{ id: "prefight", championId: 7, playerId: "p" }] } : null;
+    });
+    prismaFake.warFight.create.mockImplementation(async ({ data }) => {
+      if (rows.has(data.id)) throw new Prisma.PrismaClientKnownRequestError("Duplicate", {
+        code: "P2002", clientVersion: "test", meta: { target: ["id"] },
+      });
+      rows.set(data.id, data);
+      return data;
+    });
+    const edit = { ...keyed, defenderId: 12, prefightUpdates: [{ championId: 7, playerId: "p" }] };
+    const [first, concurrent] = await Promise.all([updateWarFight(edit), updateWarFight(edit)]);
+    if (!first.success) throw new Error(first.error);
+    const replay = { success: true, fightId: first.fightId, convertedExtras: [], replayed: true };
+    expect(concurrent).toMatchObject({ ...replay, committed: { defenderId: 12 } });
+    const row = rows.get(first.fightId)!;
+    row.defenderId = 14;
+    expect(await updateWarFight({ ...edit, createKey: keyed.createKey.toUpperCase() })).toMatchObject({
+      ...replay, committed: { defenderId: 14, prefightChampions: [{ championId: 7, playerId: "p" }] },
+    });
+    expect(row.defenderId).toBe(14);
+    expect(prismaFake.warFight.update).not.toHaveBeenCalled();
+    expect(prismaFake.warExtraChampion.deleteMany).toHaveBeenCalledOnce();
+    expect(prismaFake.warFight.findUnique).toHaveBeenLastCalledWith(expect.objectContaining({
+      where: { id: first.fightId, warId: "w", battlegroup: 1, nodeId: 7, attemptOfId: null },
+    }));
+  });
+
+  it("rejects malformed or mixed create keys and checks permissions before looking up a replay", async () => {
+    prismaFake.war.findUnique.mockResolvedValue({ ...war, warNumber: null });
+    for (const change of [{ createKey: "foreign-id" }, { createKey: "" }, { id: "foreign-id" }, { battlegroup: 4 }]) {
+      expect((await updateWarFight({ ...keyed, ...change })).success).toBe(false);
+    }
+    authHelpersFake.getUserPlayerWithAlliance.mockResolvedValueOnce({ allianceId: "other" });
+    expect((await updateWarFight(keyed)).success).toBe(false);
+    permissionsFake.canPlanAllianceWar.mockReturnValueOnce(false);
+    expect((await updateWarFight(keyed)).success).toBe(false);
+    expect(prismaFake.warFight.findUnique).not.toHaveBeenCalled();
+    expect(prismaFake.warFight.create).not.toHaveBeenCalled();
+    expect(prismaFake.warFight.update).not.toHaveBeenCalled();
+  });
+
+  it("propagates a unique conflict without a committed row matching the authorized slot", async () => {
+    prismaFake.war.findUnique.mockResolvedValue({ ...war, warNumber: null });
+    prismaFake.warFight.findUnique.mockResolvedValue(null);
+    const conflict = p2002Error();
+    prismaFake.warFight.create.mockRejectedValueOnce(conflict);
+    await expect(updateWarFight(keyed)).rejects.toBe(conflict);
+    expect(prismaFake.warFight.update).not.toHaveBeenCalled();
   });
 
   it("rejects malformed or out-of-range rules before writing any changes", async () => {

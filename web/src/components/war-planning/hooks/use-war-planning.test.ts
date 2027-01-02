@@ -3,7 +3,7 @@ import { KonvaRenderer } from "react-konva/lib/ReactKonvaCore";
 import { WarMapType, WarResult, WarStatus, type War } from "@prisma/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FightWithNode } from "@cerebro/core/data/war-planning/types";
-import { getExtraChampions, getWarProgress, type ExtraChampion, type WarProgress } from "@/app/planning/actions";
+import { getExtraChampions, getWarProgress, removeExtraChampion, type ExtraChampion, type WarProgress, type WarFightSaveResult } from "@/app/planning/actions";
 import { reportClientError } from "@/lib/observability/client";
 import { useWarPlanning } from "./use-war-planning";
 
@@ -11,6 +11,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 vi.mock("@/app/planning/actions", () => ({
   getActiveTactic: vi.fn().mockResolvedValue(null),
   getExtraChampions: vi.fn(),
+  removeExtraChampion: vi.fn().mockResolvedValue({ success: true }),
   getWarProgress: vi.fn(),
 }));
 vi.mock("@/lib/observability/client", () => ({ reportClientError: vi.fn() }));
@@ -32,6 +33,8 @@ function extras(battlegroup: number): ExtraChampion[] {
 function progress(marker: number): WarProgress {
   return { marker } as unknown as WarProgress;
 }
+const saved = (fightId = "bg1"): WarFightSaveResult => ({ success: true, fightId, convertedExtras: [] });
+const rejected = { success: false, error: "Rejected" } as const;
 const response = (fights: FightWithNode[]) => new Response(JSON.stringify(fights));
 type PendingRequest = {
   battlegroup: number;
@@ -95,7 +98,7 @@ beforeEach(() => {
   props = {
     war: { id: "war-1", mapType: WarMapType.STANDARD, status: WarStatus.PLANNING, result: WarResult.WIN, enemyDeaths: 5 } as War,
     warId: "war-1", champions: [], players: [], seasonBans: [], warBans: [], latestHistorySeason: 60,
-    updateWarFight: vi.fn().mockResolvedValue({ success: true }),
+    updateWarFight: vi.fn().mockResolvedValue(saved()),
     updateWarStatus: vi.fn().mockResolvedValue({ success: true }),
   };
   const onError = (error: unknown) => { throw error; };
@@ -109,6 +112,247 @@ afterEach(async () => {
 });
 
 describe("war planning fight availability", () => {
+  it.each(["network", "http", "empty"])("lets the planner retry a %s node map failure in the active BG", async failure => {
+    vi.mocked(fetch).mockImplementationOnce(async () => {
+      if (failure === "network") throw new Error("offline");
+      return failure === "http" ? new Response(null, { status: 503 }) : response([]);
+    });
+    await render();
+    expect(current.loadingFights).toBe(false);
+    expect(current.deathSummaryLoading).toBe(false);
+    expect(current.deathSummaryError).toMatch(/map/i);
+    expect(current.fightsReady).toBe(false);
+    expect(requests).toHaveLength(0);
+    await switchBg(2);
+    expect(current.deathSummaryError).toMatch(/map/i);
+    await act(async () => current.refreshFights());
+    expect(requests.map(r => r.battlegroup)).toEqual([2]);
+    await settle(requests[0]);
+    expect(current.fightsReady).toBe(true);
+    expect(current.fightsError).toBeNull();
+  });
+
+  it("ignores an obsolete map response after changing wars", async () => {
+    const old = deferred<Response>();
+    vi.mocked(fetch).mockReturnValueOnce(old.promise);
+    await render();
+    props.warId = "war-2";
+    await render();
+    await settle(requests[0]);
+    await act(async () => old.resolve(new Response(JSON.stringify([{ ...node, id: 99 }]))));
+    expect(requests).toHaveLength(1);
+    expect(current.fightsReady).toBe(true);
+  });
+
+  it.each(["attacker", "prefight"])("rolls back a rejected %s without dropping its extra", async kind => {
+    const extra = { ...extras(1)[0], playerId: "p", championId: 7 };
+    vi.mocked(getExtraChampions).mockResolvedValue([extra]);
+    props.champions = [{ id: 7 }] as typeof props.champions;
+    props.players = [{ id: "p" }] as typeof props.players;
+    const original = { ...fight("f", 1), playerId: "p", player: { id: "p", ingameName: "P", avatar: null } };
+    await render();
+    await settle(requests[0], [original]);
+    const save = deferred<WarFightSaveResult>();
+    vi.mocked(props.updateWarFight).mockReturnValueOnce(save.promise);
+    const change = kind === "attacker" ? { attackerId: 7 } : { prefightUpdates: [{ championId: 7, playerId: "p" }] };
+    await act(async () => { void current.handleSaveFight({ id: "f", ...change }); });
+    expect(current.currentFights[0]).toMatchObject(kind === "attacker" ? { attackerId: 7 } : { prefightChampions: [{ id: 7 }] });
+    await settle(await poll(), [original]);
+    await act(async () => save.resolve({ success: false, error: "Rejected" }));
+    expect(current.currentFights).toEqual([original]);
+    expect(current.fightsError).toBe("Rejected");
+    expect(removeExtraChampion).not.toHaveBeenCalled();
+    expect(current.extraChampions).toEqual([extra]);
+  });
+
+  it("keeps a successful extra conversion through an older poll and accepts new extras later", async () => {
+    const extra = { ...extras(1)[0], playerId: "p", championId: 7 };
+    const others = [{ ...extra, id: "other-player", playerId: "q" }, { ...extra, id: "other-champ", championId: 8 }];
+    vi.mocked(getExtraChampions).mockResolvedValue([extra, ...others]);
+    const original = fight("f", 1);
+    await render();
+    await settle(requests[0], [original]);
+    const stale = await poll();
+    const pair = { playerId: "p", championId: 7 };
+    const result: WarFightSaveResult = { success: true, fightId: "f", convertedExtras: [pair] };
+    vi.mocked(props.updateWarFight).mockResolvedValueOnce(result);
+    await act(async () => current.handleSaveFight({ id: "f", prefightUpdates: [pair] }));
+    expect(current.extraChampions).toEqual(others);
+    await settle(stale, [original]);
+    expect(current.extraChampions).toEqual(others);
+    expect(removeExtraChampion).not.toHaveBeenCalled();
+    await settle(await poll(), [original]);
+    expect(current.extraChampions).toEqual([extra, ...others]);
+  });
+
+  it("serializes rapid offseason edits, adopting the created ID before a fresh poll", async () => {
+    await render();
+    await settle(requests[0]);
+    const stale = await poll();
+    const create = deferred<WarFightSaveResult>();
+    vi.mocked(props.updateWarFight).mockReturnValueOnce(create.promise);
+    const slot = { warId: "war-1", battlegroup: 1, nodeId: 4 };
+    await act(async () => {
+      void current.handleSaveFight({ ...slot, defenderId: 12 });
+      void current.handleSaveFight({ ...slot, playerId: "p" });
+    });
+    expect(props.updateWarFight).toHaveBeenCalledOnce();
+    await act(async () => create.resolve(saved("created")));
+    expect(props.updateWarFight).toHaveBeenNthCalledWith(2, { ...slot, nodeId: 104, id: "created", playerId: "p" });
+    await settle(stale);
+    expect(current.currentFights).toMatchObject([{ id: "created", defenderId: 12, playerId: "p" }]);
+    await act(async () => current.handleSaveFight({ ...slot, notes: "Later" }));
+    expect(props.updateWarFight).toHaveBeenLastCalledWith({ ...slot, nodeId: 104, id: "created", notes: "Later" });
+  });
+
+  it("releases a rejected create for an explicit retry", async () => {
+    await render();
+    await settle(requests[0]);
+    const edit = { warId: "war-1", battlegroup: 1, nodeId: 4, defenderId: 12 };
+    const retry = saved("retry");
+    vi.mocked(props.updateWarFight).mockResolvedValueOnce(rejected).mockResolvedValueOnce(retry);
+    await act(async () => {
+      await Promise.all([current.handleSaveFight(edit), current.handleSaveFight({ ...edit, playerId: "p" })]);
+    });
+    expect(props.updateWarFight).toHaveBeenCalledOnce();
+    expect(current.currentFights).toEqual([]);
+    expect(current.fightsError).toBe("Rejected");
+    await act(async () => current.handleSaveFight(edit));
+    expect(current.currentFights).toMatchObject([{ id: "retry", defenderId: 12 }]);
+    expect(current.fightsError).toBeNull();
+  });
+
+  it.each([true, false])("waits for a fresh read before retrying an unconfirmed create (committed %s)", async committed => {
+    await render();
+    await settle(requests[0]);
+    const stale = await poll();
+    const edit = { warId: "war-1", battlegroup: 1, nodeId: 4, defenderId: 12 };
+    vi.mocked(props.updateWarFight).mockRejectedValueOnce(new Error("lost response")).mockResolvedValueOnce(saved("retry"));
+    await act(async () => current.handleSaveFight(edit));
+    expect(current.fightsError).toMatch(/confirm/);
+    await settle(stale);
+    await act(async () => current.handleSaveFight(edit));
+    expect(props.updateWarFight).toHaveBeenCalledOnce();
+    await settle(requests.at(-1)!, committed ? [fight("committed", 1)] : []);
+    await act(async () => current.handleSaveFight(edit));
+    expect(props.updateWarFight).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(props.updateWarFight).mock.calls[1][0].id).toBe(committed ? "committed" : undefined);
+  });
+
+  it("reuses the offseason creation key after a disconnect and an empty recovery poll", async () => {
+    props.war.warNumber = null;
+    await render();
+    await settle(requests[0]);
+    const edit = { warId: "war-1", battlegroup: 1, nodeId: 4, defenderId: 12 };
+    const save = vi.mocked(props.updateWarFight);
+    save.mockRejectedValueOnce(new Error("lost connection")).mockResolvedValueOnce(saved("created"));
+    await act(async () => current.handleSaveFight(edit));
+    await settle(requests.at(-1)!);
+    await switchBg(2);
+    await settle(requests.at(-1)!);
+    await switchBg(1);
+    await settle(requests.at(-1)!);
+    await act(async () => current.handleSaveFight(edit));
+    const key = save.mock.calls[0][0].createKey;
+    expect(key).toMatch(/^[a-f0-9-]{36}$/);
+    expect(save.mock.calls[1][0].createKey).toBe(key);
+    await settle(requests.at(-1)!, [fight("created", 1)]);
+    await settle(await poll(), []);
+    await act(async () => current.handleSaveFight(edit));
+    expect(save.mock.calls[2][0].createKey).not.toBe(key);
+  });
+
+  it.each(["current", "before render"])("queues the published ID behind waiting edits and leaves siblings independent (%s)", async source => {
+    props.war.warNumber = null;
+    await render();
+    await settle(requests[0]);
+    const create = deferred<WarFightSaveResult>();
+    const note = deferred<WarFightSaveResult>();
+    const save = vi.mocked(props.updateWarFight);
+    save.mockReturnValueOnce(create.promise).mockReturnValueOnce(note.promise).mockResolvedValue(saved("created"));
+    const beforeRender = current.handleSaveFight;
+    const slot = { warId: "war-1", battlegroup: 1, nodeId: 4 };
+    await act(async () => {
+      void current.handleSaveFight({ ...slot, defenderId: 12 });
+      void current.handleSaveFight({ ...slot, notes: "Wait" });
+      void current.handleSaveFight({ ...slot, defenderId: 13 });
+    });
+    await act(async () => create.resolve(saved("created")));
+    await settle(requests.at(-1)!, [fight("sibling", 1), { ...fight("created", 1), defenderId: 12 }]);
+    await act(async () => {
+      const saveById = source === "current" ? current.handleSaveFight : beforeRender;
+      void saveById({ id: "created", defenderId: 14 });
+      void current.handleSaveFight({ id: "sibling", defenderId: 20 });
+    });
+    expect(save.mock.calls.map(([edit]) => edit.id)).toEqual([undefined, "created", "sibling"]);
+    await act(async () => note.resolve(saved("created")));
+    expect(save.mock.calls.map(([edit]) => [edit.id, edit.defenderId ?? edit.notes])).toEqual([
+      [undefined, 12], ["created", "Wait"], ["sibling", 20], ["created", 13], ["created", 14],
+    ]);
+    expect(current.currentFights.map(f => [f.id, f.defenderId])).toEqual([["sibling", 20], ["created", 14]]);
+  });
+
+  it("refreshes a replayed create without showing the retry over newer edits", async () => {
+    props.war.warNumber = null;
+    await render();
+    await settle(requests[0]);
+    const edit = { warId: "war-1", battlegroup: 1, nodeId: 4, defenderId: 12 };
+    const save = vi.mocked(props.updateWarFight);
+    save.mockRejectedValueOnce(new Error("lost connection")).mockResolvedValueOnce({
+      success: true, fightId: "created", replayed: true, convertedExtras: [],
+    });
+    await act(async () => current.handleSaveFight(edit));
+    await settle(requests.at(-1)!);
+    await act(async () => current.handleSaveFight(edit));
+    expect(current.currentFights).toEqual([]);
+    expect(current.fightsError).toMatch(/already saved/);
+    await settle(requests.at(-1)!, [{ ...fight("created", 1), defenderId: 14 }]);
+    expect(current.currentFights).toMatchObject([{ id: "created", defenderId: 14 }]);
+    await act(async () => current.handleSaveFight({ ...edit, defenderId: 15 }));
+    expect(save).toHaveBeenLastCalledWith({ ...edit, id: "created", nodeId: 104, defenderId: 15 });
+  });
+
+  it("reconciles a create seen by polling before the server action resolves", async () => {
+    await render();
+    await settle(requests[0]);
+    const create = deferred<WarFightSaveResult>();
+    vi.mocked(props.updateWarFight).mockReturnValueOnce(create.promise);
+    const slot = { warId: "war-1", battlegroup: 1, nodeId: 4 };
+    await act(async () => { void current.handleSaveFight({ ...slot, defenderId: 12 }); });
+    await settle(await poll(), [{ ...fight("created", 1), defenderId: 12 }]);
+    await act(async () => current.handleSaveFight({ id: "created", defenderId: 14 }));
+    await act(async () => create.resolve(saved("created")));
+    const old = requests.at(-1)!;
+    expect(current.currentFights).toMatchObject([{ id: "created", defenderId: 14 }]);
+    expect(old.battlegroup).toBe(1);
+    await settle(old, [{ ...fight("created", 1), defenderId: 14 }]);
+    expect(current.currentFights).toHaveLength(1);
+  });
+
+  it("isolates pending creates for the same node in different BGs", async () => {
+    await render();
+    await settle(requests[0]);
+    const create = deferred<WarFightSaveResult>();
+    const bg2 = saved("second");
+    vi.mocked(props.updateWarFight).mockReturnValueOnce(create.promise).mockResolvedValueOnce(bg2);
+    const slot = { warId: "war-1", battlegroup: 1, nodeId: 4 };
+    await act(async () => { void current.handleSaveFight({ ...slot, defenderId: 12 }); });
+    await switchBg(2);
+    await settle(requests.at(-1)!);
+    await act(async () => current.handleSaveFight({ ...slot, battlegroup: 2, defenderId: 13 }));
+    await act(async () => create.resolve(saved("first")));
+    expect(current.currentFights).toMatchObject([{ id: "second", defenderId: 13 }]);
+    expect(props.updateWarFight).toHaveBeenNthCalledWith(2, { ...slot, battlegroup: 2, nodeId: 104, defenderId: 13 });
+  });
+
+  it("keeps independent offseason fights on one node addressable by ID", async () => {
+    await render();
+    await settle(requests[0], [fight("first", 1), fight("second", 1)]);
+    await act(async () => current.handleSaveFight({ id: "second", death: 8 }));
+    expect(current.currentFights.map(f => [f.id, f.death])).toEqual([["first", 3], ["second", 8]]);
+    expect(props.updateWarFight).toHaveBeenCalledExactlyOnceWith({ id: "second", death: 8 });
+  });
+
   it("preserves a note saved after an unchanged poll started, then accepts the next fresh snapshot", async () => {
     await render();
     const original = fight("bg1", 1);
@@ -170,13 +414,13 @@ describe("war planning fight availability", () => {
   it("reconciles an unchanged server snapshot after the optimistic save finishes", async () => {
     await render();
     await snapshot(requests[0], '"first"', [fight("bg1", 1)]);
-    const save = deferred<{ success: boolean }>();
+    const save = deferred<WarFightSaveResult>();
     vi.mocked(props.updateWarFight).mockReturnValueOnce(save.promise);
     let saving!: Promise<void>;
     await act(async () => { saving = current.handleSaveFight({ id: "bg1", death: 8 }); });
     await snapshot(await poll(), '"first"');
     expect(current.currentFights[0].death).toBe(8);
-    await act(async () => { save.resolve({ success: true }); await saving; });
+    await act(async () => { save.resolve(saved()); await saving; });
     // The server can normalize or undo an edit, so unchanged doesn't imply the local UI is current.
     await snapshot(await poll(), '"first"');
     expect(current.currentFights[0].death).toBe(3);
@@ -449,26 +693,26 @@ describe("war planning fight availability", () => {
     await render();
     const original = fight("bg1", 1);
     await settle(requests[0], [original]);
-    const first = deferred<{ success: boolean }>();
-    const second = deferred<{ success: boolean }>();
+    const first = deferred<WarFightSaveResult>();
+    const second = deferred<WarFightSaveResult>();
     vi.mocked(props.updateWarFight).mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
     await act(async () => { void current.handleSaveFight({ id: original.id, death: 4 }); });
     await act(async () => { void current.handleSaveFight({ id: original.id, notes: "Use SP2" }); });
-    await act(async () => first.resolve({ success: true }));
+    await act(async () => first.resolve(saved()));
     await settle(await poll(), [{ ...original, death: 4 }]);
     expect(current.currentFights[0].notes).toBe("Use SP2");
-    await act(async () => second.resolve({ success: true }));
+    await act(async () => second.resolve(saved()));
   });
 
   it("does not roll back a newer note when an earlier edit fails", async () => {
     await render();
     const original = fight("bg1", 1);
     await settle(requests[0], [original]);
-    const save = deferred<{ success: boolean }>();
+    const save = deferred<WarFightSaveResult>();
     vi.mocked(props.updateWarFight).mockReturnValueOnce(save.promise);
     await act(async () => { void current.handleSaveFight({ id: original.id, death: 4 }); });
     await act(async () => current.handleSaveFight({ id: original.id, notes: "Use SP2" }));
-    await act(async () => save.resolve({ success: false }));
+    await act(async () => save.resolve(rejected));
     expect(current.currentFights[0]).toMatchObject({ death: original.death, notes: "Use SP2" });
   });
 
@@ -479,7 +723,7 @@ describe("war planning fight availability", () => {
     const masteryRequirements = [{ id: "recoil", rank: 0, mode: "disabled" }];
     await act(async () => current.handleSaveFight({ id: original.id, masteryRequirements }));
     expect(current.currentFights[0].masteryRequirements).toEqual(masteryRequirements);
-    vi.mocked(props.updateWarFight).mockResolvedValueOnce({ success: false });
+    vi.mocked(props.updateWarFight).mockResolvedValueOnce(rejected);
     await act(async () => current.handleSaveFight({ id: original.id, masteryRequirements: [] }));
     expect(current.currentFights[0].masteryRequirements).toEqual(masteryRequirements);
   });
@@ -537,13 +781,13 @@ describe("war planning fight availability", () => {
     await render();
     const original = { ...fight("bg1", 1), notes: "Original" };
     await settle(requests[0], [original]);
-    const first = deferred<{ success: boolean }>();
-    const second = deferred<{ success: boolean }>();
+    const first = deferred<WarFightSaveResult>();
+    const second = deferred<WarFightSaveResult>();
     vi.mocked(props.updateWarFight).mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
     await act(async () => { void current.handleSaveFight({ id: original.id, notes: "A" }); });
     await act(async () => { void current.handleSaveFight({ id: original.id, notes: "B" }); });
-    const finishA = () => first.resolve({ success: firstOk });
-    const finishB = () => second.resolve({ success: secondOk });
+    const finishA = () => first.resolve(firstOk ? saved() : rejected);
+    const finishB = () => second.resolve(secondOk ? saved() : rejected);
     await act(async () => (reverse ? finishB() : finishA()));
     expect(current.currentFights[0].notes).toBe(reverse && !secondOk ? "A" : "B");
     await act(async () => (reverse ? finishA() : finishB()));
@@ -553,13 +797,13 @@ describe("war planning fight availability", () => {
   it("keeps optimistic fight changes while a save is pending during a poll", async () => {
     await render();
     await settle(requests[0], [fight("bg1", 1)]);
-    const save = deferred<{ success: boolean }>();
+    const save = deferred<WarFightSaveResult>();
     vi.mocked(props.updateWarFight).mockReturnValueOnce(save.promise);
     let saving!: Promise<void>;
     await act(async () => { saving = current.handleSaveFight({ id: "bg1", death: 8 }); });
     await settle(await poll(), [fight("bg1", 1)]);
     expect(current.currentFights[0].death).toBe(8);
-    await act(async () => { save.resolve({ success: true }); await saving; });
+    await act(async () => { save.resolve(saved()); await saving; });
     await settle(await poll(), [{ ...fight("bg1", 1), death: 8 }]);
     expect(current.currentFights[0].death).toBe(8);
     expect(current.fightsError).toBeNull();
@@ -571,7 +815,7 @@ describe("war planning fight availability", () => {
     await act(async () => current.refreshFights());
     const refresh = requests.at(-1)!;
 
-    const save = deferred<{ success: boolean }>();
+    const save = deferred<WarFightSaveResult>();
     vi.mocked(props.updateWarFight).mockReturnValueOnce(save.promise);
     let saving!: Promise<void>;
     await act(async () => { saving = current.handleSaveFight({ id: "bg1", death: 8 }); });
@@ -584,6 +828,6 @@ describe("war planning fight availability", () => {
       ["bg1", 8, undefined],
       ["imported", 3, 54],
     ]);
-    await act(async () => { save.resolve({ success: true }); await saving; });
+    await act(async () => { save.resolve(saved()); await saving; });
   });
 });

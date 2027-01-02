@@ -1,6 +1,7 @@
 import { audited } from "./admin-audit"
 import type { Player } from "@prisma/client"
 import { prisma } from "@/lib/prisma";
+import { preferFundingReceipt } from "@cerebro/core/services/rosterScreenshotQuotaService";
 
 const MONTHLY_COST_KEY = "monthly_cost_eur";
 
@@ -66,11 +67,8 @@ export async function getCurrentMonthCoveredMinor(): Promise<number> {
     }
 
     const existing = latestSubscriptionDonations.get(donation.stripeSubscriptionId);
-    if (!existing || donation.createdAt > existing.createdAt) {
-      latestSubscriptionDonations.set(donation.stripeSubscriptionId, {
-        amountMinor: donation.amountMinor,
-        createdAt: donation.createdAt,
-      });
+    if (preferFundingReceipt(donation, existing)) {
+      latestSubscriptionDonations.set(donation.stripeSubscriptionId, donation);
     }
   }
 

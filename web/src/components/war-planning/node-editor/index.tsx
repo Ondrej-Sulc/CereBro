@@ -33,7 +33,7 @@ interface NodeEditorProps {
   currentFight: FightWithNode | null;
   onSave: (updatedFight: Partial<WarFight> & { 
       prefightUpdates?: { championId: number; playerId?: string | null }[] 
-  }) => void;
+  }) => void | Promise<void>;
   champions: WarPlannerChampion[];
   players: PlayerWithRoster[];
   onNavigate?: (direction: 'up' | 'down' | 'left' | 'right') => void;
@@ -95,12 +95,12 @@ function FightEditor({
 }: NodeEditorProps) {
   const [defenderId, setDefenderId] = useState<number | undefined>(currentFight?.defenderId || undefined);
   const [attackerId, setAttackerId] = useState<number | undefined>(currentFight?.attackerId || undefined);
-  const [prefights, setPrefights] = useState<{ championId: number; playerId: string | null }[]>(
-    currentFight?.prefightChampions?.map(c => ({
-        championId: c.id,
-        playerId: c.player?.id || null
-    })) || []
-  );
+  // Each save replaces the full list. Earlier saves and polls must not remove
+  // a provider from the list used to construct the next replacement.
+  const [pendingPrefights, setPendingPrefights] = useState<{ championId: number; playerId: string | null }[] | null>(null);
+  const prefights = useMemo(() => pendingPrefights ?? currentFight?.prefightChampions?.map(c => ({
+    championId: c.id, playerId: c.player?.id ?? null,
+  })) ?? [], [pendingPrefights, currentFight?.prefightChampions]);
   const [playerId, setPlayerId] = useState<string | undefined>(currentFight?.playerId || undefined);
   const checkMasteries = useWarMasteries();
   const [creatingRules, setCreatingRules] = useState(false);
@@ -108,6 +108,7 @@ function FightEditor({
   const masteryRequirements = currentFight?.masteryRequirements ?? [];
   const [draft, setDraft] = useState<FightDraft | null>(null);
   const pendingSave = useRef<(() => void) | null>(null);
+  const draftFightId = useRef<string | undefined>(undefined);
   
   const [isDefenderOpen, setIsDefenderOpen] = useState(false);
 
@@ -150,20 +151,6 @@ function FightEditor({
     const newPlayerId = currentFight?.playerId || undefined;
     if (newPlayerId !== playerId) setPlayerId(newPlayerId);
 
-    const newPrefights = currentFight?.prefightChampions?.map(c => ({
-        championId: c.id,
-        playerId: c.player?.id || null
-    })) || [];
-    
-    const prefightsEqual = (a: typeof newPrefights, b: typeof newPrefights) => 
-        a.length === b.length && a.every((val, index) => 
-            val.championId === b[index].championId && val.playerId === b[index].playerId
-        );
-    
-    if (!prefightsEqual(newPrefights, prefights)) {
-        setPrefights(newPrefights);
-    }
-    
     // A BG load or poll should never steal focus from the planner or an open picker.
     if (newDefenderId !== prevFight?.defenderId && newDefenderId) setIsDefenderOpen(false);
   }
@@ -340,7 +327,7 @@ function FightEditor({
       ...updates
     };
 
-    onSave(payload);
+    return onSave(payload);
   }, [currentFight?.id, warId, battlegroup, nodeId, onSave]);
 
   const handleDefenderChange = useCallback((idStr: string) => {
@@ -361,24 +348,31 @@ function FightEditor({
     triggerSave({ playerId: val === undefined ? null : val });
   }, [triggerSave]);
 
-  const handlePrefightsChange = useCallback((newPrefights: { championId: number; playerId: string | null }[]) => {
-    setPrefights(newPrefights);
-    triggerSave({ prefightUpdates: newPrefights });
+  const handlePrefightsChange = useCallback(async (newPrefights: { championId: number; playerId: string | null }[]) => {
+    setPendingPrefights(newPrefights);
+    try {
+      await triggerSave({ prefightUpdates: newPrefights });
+    } finally {
+      setPendingPrefights(latest => latest === newPrefights ? null : latest);
+    }
   }, [triggerSave]);
 
-  // Polls replace fight objects and callbacks. Refresh the pending payload without
-  // overwriting typed text, restarting the timer, or sending untouched fields.
+  // An ID-less draft may adopt its first fight. Once bound, a poll that
+  // reorders siblings must never redirect notes or deaths to a different ID.
   useLayoutEffect(() => {
     pendingSave.current = null;
+    if (!draft) draftFightId.current = undefined;
     if (!draft || isReadOnly) return;
+    const id = draftFightId.current ??= currentFight?.id;
+    const target = currentFight?.id === id ? currentFight : currentFights.find(f => f.id === id);
     const updates: Partial<WarFight> = {};
-    if (draft.notes && draft.notes.value !== (currentFight?.notes ?? "")) updates.notes = draft.notes.value;
+    if (draft.notes && draft.notes.value !== (target?.notes ?? "")) updates.notes = draft.notes.value;
     if (draft.death) {
       const death = draft.death.value === "" ? 0 : draft.death.value;
-      if (death !== draft.death.initial && death !== (currentFight?.death ?? 0)) updates.death = death;
+      if (death !== draft.death.initial && death !== (target?.death ?? 0)) updates.death = death;
     }
-    if (Object.keys(updates).length) pendingSave.current = () => triggerSave(updates);
-  }, [draft, currentFight, triggerSave, isReadOnly]);
+    if (Object.keys(updates).length) pendingSave.current = () => triggerSave({ ...updates, id });
+  }, [draft, currentFight, currentFights, triggerSave, isReadOnly]);
 
   const flushDraft = useCallback(() => {
     const save = pendingSave.current;
