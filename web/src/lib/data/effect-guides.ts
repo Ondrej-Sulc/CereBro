@@ -14,6 +14,8 @@ export type Guide = {
   mechanics?: {
     category: string;
     titles: string[];
+    // One square [left, top, size] per ability, sampled inside the synergy rim.
+    icons: Partial<Record<number, number[]>>;
     description: string;
     note: string;
     related?: { slug: string; label: string; detail: string };

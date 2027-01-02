@@ -1,7 +1,7 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useLayoutEffect, useMemo, useRef } from 'react';
 import type { Guide } from '@/lib/data/effect-guides';
-import { guideChampionLabel } from '@/lib/effect-guide-ui';
+import { guideChampionLabel, posterCrop } from '@/lib/effect-guide-ui';
 import styles from './guides.module.css';
 
 type Entry = Guide['entries'][number];
@@ -17,11 +17,7 @@ function thumbnails(guide: Guide) {
     const inset = conditions[0].needs.length ? (guide.entries.length > 65 ? 32 : 39) : 0;
     const side = portraitSize ?? Math.min(widths.get(y) ?? w, h - inset);
     const left = x + (w - side) / 2;
-    return [name, {
-      backgroundImage: 'url("/effect-guides/' + guide.slug + '.webp")',
-      backgroundSize: (1080 / side) * 100 + '% auto',
-      backgroundPosition: (left / (1080 - side)) * 100 + '% ' + (y / (1920 - side)) * 100 + '%',
-    }];
+    return [name, posterCrop(guide.slug, left, y, side)];
   }));
 }
 

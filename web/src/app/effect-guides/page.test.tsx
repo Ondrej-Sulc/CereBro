@@ -106,7 +106,7 @@ it("finds both sides of Unblockable and keeps the counter visible when searching
   await visit({ q: "unblockable" });
   expect(links()).toEqual([guide("abilities-unblockable"), guide("unblockable")]);
   expect(guide("abilities-unblockable")?.textContent).toMatch(/Gains.*124 champions/);
-  expect(guide("unblockable")?.textContent).toMatch(/Counters.*30 champions/);
+  expect(guide("unblockable")?.textContent).toMatch(/Counters.*38 champions/);
   await choose("Counters");
   expect(links()).toEqual([guide("unblockable")]);
   await search("Kushala");

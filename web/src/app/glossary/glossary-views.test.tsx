@@ -57,7 +57,7 @@ describe('glossary rendered behavior', () => {
     expect(doc.querySelector('#effect-8 a')!.textContent).toBe('UnrecordedDefinition not recorded');
   });
   it.each([
-    ['Unblockable Counters', 'unblockable', 30],
+    ['Unblockable Counters', 'unblockable', 38],
     ['Auto-Block Counters', 'auto-block', 57],
     ['Evasion Counters', 'evade', 131],
     ['Miss Counters', 'miss', 59],

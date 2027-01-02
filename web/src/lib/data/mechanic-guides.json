@@ -33,8 +33,19 @@
     "Spiral": "https://storage.googleapis.com/champion-images/256/spiral_primary.png",
     "Maestro": "https://storage.googleapis.com/champion-images/256/maestro_primary.png",
     "The Destroyer": "https://storage.googleapis.com/champion-images/256/the_destroyer_primary.png",
+    "The Serpent": "https://storage.googleapis.com/champion-images/256/the_serpent_primary.png",
+    "Cassandra Nova": "https://storage.googleapis.com/champion-images/256/cassandra_nova_primary.png",
+    "Colossus (Age of Apocalypse)": "https://storage.googleapis.com/champion-images/mcoc/2026-10-07/colossus_aoa/primary-256.png",
+    "Gentle": "https://storage.googleapis.com/champion-images/256/gentle_primary.png",
+    "Dracula": "https://storage.googleapis.com/champion-images/256/dracula_primary.png",
+    "Ghost Rider": "https://storage.googleapis.com/champion-images/256/ghost_rider_primary.png",
+    "Madelyne Pryor": "https://storage.googleapis.com/champion-images/256/madelyne_pryor_primary.png",
+    "White Tiger": "https://storage.googleapis.com/champion-images/256/white_tiger_primary.png",
     "Magik": "https://storage.googleapis.com/champion-images/256/magik_primary.png",
     "Mephisto": "https://storage.googleapis.com/champion-images/256/mephisto_primary.png",
+    "Okoye": "https://storage.googleapis.com/champion-images/256/okoye_primary.png",
+    "Mr. Knight": "https://storage.googleapis.com/champion-images/256/mr_knight_primary.png",
+    "Pixie": "https://storage.googleapis.com/champion-images/256/pixie_primary.png",
     "Annihilus": "https://storage.googleapis.com/champion-images/256/annihilus_primary.png",
     "Cull Obsidian": "https://storage.googleapis.com/champion-images/256/cull_obsidian_primary.png",
     "Doctor Doom (Stellar-Forged)": "https://storage.googleapis.com/champion-images/game-extract/doctordoom_stellar/portrait-21da1ebcd1de91395ae2be210f0828fe31a8f55d1714049fd8d660dd1f894133.png",
@@ -94,7 +105,6 @@
     "Dragon Man": "https://storage.googleapis.com/champion-images/256/dragon_man_primary.png",
     "Tigra": "https://storage.googleapis.com/champion-images/256/tigra_primary.png",
     "Sasquatch": "https://storage.googleapis.com/champion-images/256/sasquatch_primary.png",
-    "The Serpent": "https://storage.googleapis.com/champion-images/256/the_serpent_primary.png",
     "Venompool": "https://storage.googleapis.com/champion-images/256/venompool_primary.png",
     "Bastion": "https://storage.googleapis.com/champion-images/256/bastion_primary.png",
     "Ghost": "https://storage.googleapis.com/champion-images/256/ghost_primary.png",
@@ -106,7 +116,6 @@
     "Apocalypse": "https://storage.googleapis.com/champion-images/256/apocalypse_primary.png",
     "Dazzler": "https://storage.googleapis.com/champion-images/256/dazzler_primary.png",
     "Emma Frost": "https://storage.googleapis.com/champion-images/256/emma_frost_primary.png",
-    "Gentle": "https://storage.googleapis.com/champion-images/256/gentle_primary.png",
     "Professor X": "https://storage.googleapis.com/champion-images/256/professor_x_primary.png",
     "Shatterstar": "https://storage.googleapis.com/champion-images/256/shatterstar_primary.png",
     "Wolverine (X-23)": "https://storage.googleapis.com/champion-images/256/wolverine_x-23_primary.png",
@@ -122,13 +131,10 @@
     "Vision (Aarkus)": "https://storage.googleapis.com/champion-images/256/vision_aarkus_primary.png",
     "Spider-Man (Stark Enhanced)": "https://storage.googleapis.com/champion-images/256/spider-man_stark_enhanced_primary.png",
     "Iceman": "https://storage.googleapis.com/champion-images/256/iceman_primary.png",
-    "Pixie": "https://storage.googleapis.com/champion-images/256/pixie_primary.png",
     "Storm (Pyramid X)": "https://storage.googleapis.com/champion-images/256/storm_pyramid_x_primary.png",
     "Doctor Bong": "https://storage.googleapis.com/champion-images/256/doctor_bong_primary.png",
     "Elsa Bloodstone": "https://storage.googleapis.com/champion-images/256/elsa_bloodstone_primary.png",
     "Misty Knight": "https://storage.googleapis.com/champion-images/256/misty_knight_primary.png",
-    "Mr. Knight": "https://storage.googleapis.com/champion-images/256/mr_knight_primary.png",
-    "Okoye": "https://storage.googleapis.com/champion-images/256/okoye_primary.png",
     "Doctor Strange": "https://storage.googleapis.com/champion-images/256/doctor_strange_primary.png",
     "Enchantress": "https://storage.googleapis.com/champion-images/256/enchantress_primary.png",
     "Scarlet Witch": "https://storage.googleapis.com/champion-images/256/scarlet_witch_primary.png",
@@ -157,7 +163,6 @@
     "Spider-Man (Classic)": "https://storage.googleapis.com/champion-images/256/spider-man_classic_primary.png",
     "Spider-Man 2099": "https://storage.googleapis.com/champion-images/256/spider-man_2099_primary.png",
     "Titania": "https://storage.googleapis.com/champion-images/256/titania_primary.png",
-    "Dracula": "https://storage.googleapis.com/champion-images/256/dracula_primary.png",
     "Purgatory": "https://storage.googleapis.com/champion-images/256/purgatory_primary.png",
     "Sorcerer Supreme": "https://storage.googleapis.com/champion-images/256/sorcerer_supreme_primary.png",
     "Summoned Symbiote": "https://storage.googleapis.com/champion-images/256/summoned_symbiote_primary.png",
@@ -189,7 +194,6 @@
     "Ant-Man": "https://storage.googleapis.com/champion-images/256/ant-man_primary.png",
     "Cosmic Ghost Rider": "https://storage.googleapis.com/champion-images/256/cosmic_ghost_rider_primary.png",
     "Omega Sentinel": "https://storage.googleapis.com/champion-images/256/omega_sentinel_primary.png",
-    "Cassandra Nova": "https://storage.googleapis.com/champion-images/256/cassandra_nova_primary.png",
     "Jean Grey": "https://storage.googleapis.com/champion-images/256/jean_grey_primary.png",
     "Lumatrix": "https://storage.googleapis.com/champion-images/256/lumatrix_primary.png",
     "Wave": "https://storage.googleapis.com/champion-images/256/wave_primary.png",
@@ -232,14 +236,47 @@
           "Direct block",
           "Specials only",
           "Steadfast",
-          "Prevent or remove"
+          "Prevent or remove",
+          "Fear"
         ],
         "note": "Check the attack type, opponent class and setup. Blocking can still cost you health.",
-        "description": "Find MCOC champions who can block Unblockable attacks or stop the effect. Check Special Attack restrictions, Steadfast and required teammates.",
+        "description": "Find MCOC champions who can block Unblockable attacks, remove the effect or reduce its chance to activate with Fear. Check restrictions and teammates.",
         "related": {
           "slug": "abilities-fear",
-          "label": "See who inflicts Fear",
-          "detail": "Fear reduces the chance of Unblockable activating. It won’t remove an effect that’s already active."
+          "label": "Explore Fear",
+          "detail": "Fear lowers Unblockable Ability Accuracy. It won’t remove an active Unblockable or prevent effects protected from Ability Accuracy reduction."
+        },
+        "icons": {
+          "747": [
+            603,
+            1494,
+            42
+          ],
+          "772": [
+            435,
+            1494,
+            42
+          ],
+          "893": [
+            83,
+            1124,
+            42
+          ],
+          "967": [
+            107,
+            384,
+            42
+          ],
+          "1008": [
+            852,
+            1495,
+            40
+          ],
+          "2922": [
+            355,
+            1494,
+            42
+          ]
         }
       },
       "entries": [
@@ -247,11 +284,11 @@
           "name": "Kushala",
           "rect": [
             45,
-            362,
+            316,
             246,
-            162
+            144
           ],
-          "portraitSize": 129,
+          "portraitSize": 112,
           "conditions": [
             {
               "group": 0,
@@ -269,11 +306,11 @@
           "name": "Red Guardian",
           "rect": [
             346,
-            362,
+            316,
             140,
-            162
+            144
           ],
-          "portraitSize": 129,
+          "portraitSize": 112,
           "conditions": [
             {
               "group": 0,
@@ -291,11 +328,11 @@
           "name": "Stryfe",
           "rect": [
             579,
-            362,
+            316,
             170,
-            162
+            144
           ],
-          "portraitSize": 129,
+          "portraitSize": 112,
           "conditions": [
             {
               "group": 0,
@@ -313,11 +350,11 @@
           "name": "Spot",
           "rect": [
             797,
-            362,
+            316,
             230,
-            162
+            144
           ],
-          "portraitSize": 129,
+          "portraitSize": 112,
           "conditions": [
             {
               "group": 0,
@@ -350,11 +387,11 @@
           "name": "Rocket Raccoon",
           "rect": [
             126,
-            540,
+            470,
             166,
-            162
+            144
           ],
-          "portraitSize": 129,
+          "portraitSize": 112,
           "conditions": [
             {
               "group": 0,
@@ -372,11 +409,11 @@
           "name": "Wiccan",
           "rect": [
             402,
-            540,
+            470,
             276,
-            164
+            146
           ],
-          "portraitSize": 129,
+          "portraitSize": 112,
           "conditions": [
             {
               "group": 0,
@@ -394,11 +431,11 @@
           "name": "Mole Man",
           "rect": [
             770,
-            540,
+            470,
             202,
-            162
+            144
           ],
-          "portraitSize": 129,
+          "portraitSize": 112,
           "conditions": [
             {
               "group": 0,
@@ -416,11 +453,11 @@
           "name": "Mordo",
           "rect": [
             48,
-            782,
+            686,
             192,
-            162
+            144
           ],
-          "portraitSize": 129,
+          "portraitSize": 112,
           "conditions": [
             {
               "group": 1,
@@ -437,12 +474,12 @@
         {
           "name": "Shuri",
           "rect": [
-            274,
-            782,
-            137,
-            164
+            275,
+            686,
+            134,
+            146
           ],
-          "portraitSize": 129,
+          "portraitSize": 112,
           "conditions": [
             {
               "group": 1,
@@ -459,12 +496,12 @@
         {
           "name": "Mister Sinister",
           "rect": [
-            472,
-            782,
-            137,
-            162
+            473,
+            686,
+            134,
+            144
           ],
-          "portraitSize": 129,
+          "portraitSize": 112,
           "conditions": [
             {
               "group": 1,
@@ -481,12 +518,12 @@
         {
           "name": "Onslaught",
           "rect": [
-            670,
-            782,
-            137,
-            164
+            671,
+            686,
+            134,
+            146
           ],
-          "portraitSize": 129,
+          "portraitSize": 112,
           "conditions": [
             {
               "group": 1,
@@ -503,12 +540,12 @@
         {
           "name": "Chee'Ilth",
           "rect": [
-            852,
-            782,
-            169,
-            162
+            860,
+            686,
+            152,
+            144
           ],
-          "portraitSize": 129,
+          "portraitSize": 112,
           "conditions": [
             {
               "group": 1,
@@ -529,12 +566,12 @@
         {
           "name": "Iron Man",
           "rect": [
-            100,
-            960,
-            137,
-            162
+            101,
+            840,
+            134,
+            144
           ],
-          "portraitSize": 129,
+          "portraitSize": 112,
           "conditions": [
             {
               "group": 1,
@@ -552,11 +589,11 @@
           "name": "Captain America (Sam Wilson)",
           "rect": [
             317,
-            960,
+            840,
             198,
-            162
+            144
           ],
-          "portraitSize": 129,
+          "portraitSize": 112,
           "conditions": [
             {
               "group": 1,
@@ -574,11 +611,11 @@
           "name": "Guardian",
           "rect": [
             571,
-            960,
+            840,
             186,
-            162
+            144
           ],
-          "portraitSize": 129,
+          "portraitSize": 112,
           "conditions": [
             {
               "group": 1,
@@ -596,11 +633,11 @@
           "name": "Ironheart",
           "rect": [
             817,
-            960,
+            840,
             190,
-            162
+            144
           ],
-          "portraitSize": 129,
+          "portraitSize": 112,
           "conditions": [
             {
               "group": 1,
@@ -618,11 +655,11 @@
           "name": "Agatha Harkness",
           "rect": [
             55,
-            1202,
+            1056,
             178,
-            163
+            144
           ],
-          "portraitSize": 129,
+          "portraitSize": 112,
           "conditions": [
             {
               "group": 2,
@@ -640,11 +677,11 @@
           "name": "Dust",
           "rect": [
             247,
-            1202,
+            1056,
             190,
-            165
+            146
           ],
-          "portraitSize": 129,
+          "portraitSize": 112,
           "conditions": [
             {
               "group": 2,
@@ -662,11 +699,11 @@
           "name": "Patriot",
           "rect": [
             461,
-            1202,
+            1056,
             158,
-            163
+            144
           ],
-          "portraitSize": 129,
+          "portraitSize": 112,
           "conditions": [
             {
               "group": 2,
@@ -684,11 +721,11 @@
           "name": "The Leader",
           "rect": [
             644,
-            1202,
+            1056,
             188,
-            165
+            146
           ],
-          "portraitSize": 129,
+          "portraitSize": 112,
           "conditions": [
             {
               "group": 2,
@@ -706,11 +743,11 @@
           "name": "The Overseer",
           "rect": [
             839,
-            1202,
+            1056,
             194,
-            163
+            144
           ],
-          "portraitSize": 129,
+          "portraitSize": 112,
           "conditions": [
             {
               "group": 2,
@@ -731,12 +768,12 @@
         {
           "name": "Scorpion",
           "rect": [
-            76,
-            1380,
-            137,
-            165
+            77,
+            1210,
+            134,
+            146
           ],
-          "portraitSize": 129,
+          "portraitSize": 112,
           "conditions": [
             {
               "group": 2,
@@ -754,11 +791,11 @@
           "name": "Hobgoblin (Phil Urich)",
           "rect": [
             265,
-            1380,
+            1210,
             154,
-            163
+            144
           ],
-          "portraitSize": 129,
+          "portraitSize": 112,
           "conditions": [
             {
               "group": 2,
@@ -776,11 +813,11 @@
           "name": "Arcade",
           "rect": [
             465,
-            1380,
+            1210,
             150,
-            165
+            146
           ],
-          "portraitSize": 129,
+          "portraitSize": 112,
           "conditions": [
             {
               "group": 2,
@@ -797,12 +834,12 @@
         {
           "name": "Solvarch",
           "rect": [
-            670,
-            1380,
-            137,
-            165
+            671,
+            1210,
+            134,
+            146
           ],
-          "portraitSize": 129,
+          "portraitSize": 112,
           "conditions": [
             {
               "group": 2,
@@ -820,11 +857,11 @@
           "name": "M.O.D.O.K.",
           "rect": [
             858,
-            1380,
+            1210,
             156,
-            163
+            144
           ],
-          "portraitSize": 129,
+          "portraitSize": 112,
           "conditions": [
             {
               "group": 2,
@@ -842,11 +879,11 @@
           "name": "Lady Deathstrike",
           "rect": [
             62,
-            1622,
+            1426,
             212,
-            163
+            144
           ],
-          "portraitSize": 129,
+          "portraitSize": 112,
           "conditions": [
             {
               "group": 3,
@@ -863,12 +900,12 @@
         {
           "name": "She-Hulk (Deathless)",
           "rect": [
-            341,
-            1622,
-            150,
-            163
+            322,
+            1426,
+            188,
+            144
           ],
-          "portraitSize": 129,
+          "portraitSize": 112,
           "conditions": [
             {
               "group": 3,
@@ -879,6 +916,16 @@
               },
               "detail": "Land a Heavy Attack while the opponent is Unblockable to remove all of their Unblockable effects.",
               "needs": []
+            },
+            {
+              "group": 4,
+              "source": {
+                "id": 772,
+                "name": "Fear",
+                "direction": "INFLICT"
+              },
+              "detail": "Against non-Skill opponents, Heavy hits also inflict Fear. This reduces the chance of a new Unblockable activating.",
+              "needs": []
             }
           ]
         },
@@ -886,11 +933,11 @@
           "name": "Spiral",
           "rect": [
             575,
-            1622,
+            1426,
             179,
-            163
+            144
           ],
-          "portraitSize": 129,
+          "portraitSize": 112,
           "conditions": [
             {
               "group": 3,
@@ -908,11 +955,11 @@
           "name": "The Destroyer",
           "rect": [
             814,
-            1622,
+            1426,
             196,
-            163
+            144
           ],
-          "portraitSize": 129,
+          "portraitSize": 112,
           "conditions": [
             {
               "group": 3,
@@ -928,6 +975,244 @@
                   "The Overseer"
                 ]
               ]
+            }
+          ]
+        },
+        {
+          "name": "The Serpent",
+          "rect": [
+            44,
+            1642,
+            124,
+            140
+          ],
+          "portraitSize": 108,
+          "conditions": [
+            {
+              "group": 4,
+              "source": {
+                "id": 772,
+                "name": "Fear",
+                "direction": "INFLICT"
+              },
+              "detail": "Activating SP1 inflicts Fear for 10 seconds if it isn’t already active.",
+              "needs": []
+            },
+            {
+              "group": 4,
+              "source": {
+                "id": 772,
+                "name": "Fear",
+                "direction": "INFLICT"
+              },
+              "detail": "On defense, the opponent activating Unblockable or Unstoppable also triggers Fear if it isn’t already active. The effect that triggered it stays active.",
+              "needs": []
+            },
+            {
+              "group": 4,
+              "source": {
+                "id": 772,
+                "name": "Fear",
+                "direction": "INFLICT"
+              },
+              "detail": "With Okoye on the team, The Serpent’s Fear lasts 15% longer.",
+              "needs": [
+                [
+                  "Okoye"
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Cassandra Nova",
+          "rect": [
+            168,
+            1642,
+            124,
+            140
+          ],
+          "portraitSize": 108,
+          "conditions": [
+            {
+              "group": 4,
+              "source": {
+                "id": 772,
+                "name": "Fear",
+                "direction": "INFLICT"
+              },
+              "detail": "When the opponent gains a bar of Power, Cassandra Nova inflicts Fear for 12 seconds.",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Colossus (Age of Apocalypse)",
+          "rect": [
+            292,
+            1642,
+            124,
+            139
+          ],
+          "portraitSize": 108,
+          "conditions": [
+            {
+              "group": 4,
+              "source": {
+                "id": 772,
+                "name": "Fear",
+                "direction": "INFLICT"
+              },
+              "detail": "With 10 or more Prowess from any source, Steel Burst hits inflict Fear for 16 seconds.",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Gentle",
+          "rect": [
+            416,
+            1642,
+            124,
+            139
+          ],
+          "portraitSize": 108,
+          "conditions": [
+            {
+              "group": 4,
+              "source": {
+                "id": 772,
+                "name": "Fear",
+                "direction": "INFLICT"
+              },
+              "detail": "The final hit of SP1 inflicts Fear for 15 seconds.",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Dracula",
+          "rect": [
+            540,
+            1642,
+            124,
+            140
+          ],
+          "portraitSize": 108,
+          "conditions": [
+            {
+              "group": 4,
+              "source": {
+                "id": 772,
+                "name": "Fear",
+                "direction": "INFLICT"
+              },
+              "detail": "Each bat hit on SP2 inflicts Fear for 60 seconds, even through Block.",
+              "needs": []
+            },
+            {
+              "group": 4,
+              "source": {
+                "id": 772,
+                "name": "Fear",
+                "direction": "INFLICT"
+              },
+              "detail": "With Mr. Knight, Dracula pauses his Fear for 5 seconds when reduced Ability Accuracy stops the opponent’s Unblockable, Unstoppable or Evade.",
+              "needs": [
+                [
+                  "Mr. Knight"
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Ghost Rider",
+          "rect": [
+            664,
+            1642,
+            124,
+            140
+          ],
+          "portraitSize": 108,
+          "conditions": [
+            {
+              "group": 4,
+              "source": {
+                "id": 772,
+                "name": "Fear",
+                "direction": "INFLICT"
+              },
+              "detail": "SP1 inflicts Fear for 6 seconds through Judgment of Malice. Each Judgment extends the duration. Malice cannot trigger again while its Judgment is active.",
+              "needs": []
+            }
+          ]
+        },
+        {
+          "name": "Madelyne Pryor",
+          "rect": [
+            788,
+            1642,
+            124,
+            140
+          ],
+          "portraitSize": 108,
+          "conditions": [
+            {
+              "group": 4,
+              "source": {
+                "id": 772,
+                "name": "Fear",
+                "direction": "INFLICT"
+              },
+              "detail": "When the opponent enters the Goblin Pit, they suffer Fear for 3 seconds. Fear is paused while they stay in the pit.",
+              "needs": []
+            },
+            {
+              "group": 4,
+              "source": {
+                "id": 772,
+                "name": "Fear",
+                "direction": "INFLICT"
+              },
+              "detail": "With Pixie on the team, activating SP2 also triggers the Goblin Pit entry effects, including Fear.",
+              "needs": [
+                [
+                  "Pixie"
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "name": "White Tiger",
+          "rect": [
+            912,
+            1642,
+            124,
+            142
+          ],
+          "portraitSize": 108,
+          "conditions": [
+            {
+              "group": 4,
+              "source": {
+                "id": 772,
+                "name": "Fear",
+                "direction": "INFLICT"
+              },
+              "detail": "When awakened, White Tiger inflicts Fear at the start of the fight.",
+              "needs": []
+            },
+            {
+              "group": 4,
+              "source": {
+                "id": 772,
+                "name": "Fear",
+                "direction": "INFLICT"
+              },
+              "detail": "SP3 also inflicts Fear. As an attacker, White Tiger must be charging or performing a Heavy Attack to use SP3.",
+              "needs": []
             }
           ]
         }
@@ -952,6 +1237,53 @@
           "slug": "abilities-unblockable",
           "label": "See who gains Unblockable",
           "detail": "Unblockable attacks can also bypass most Auto-Blocks. Some defenders can block them anyway."
+        },
+        "icons": {
+          "734": [
+            615,
+            769,
+            42
+          ],
+          "904": [
+            866,
+            769,
+            42
+          ],
+          "908": [
+            46,
+            394,
+            42
+          ],
+          "911": [
+            549,
+            394,
+            42
+          ],
+          "912": [
+            423,
+            394,
+            42
+          ],
+          "915": [
+            297,
+            394,
+            42
+          ],
+          "942": [
+            423,
+            644,
+            42
+          ],
+          "1015": [
+            238,
+            394,
+            42
+          ],
+          "1025": [
+            335,
+            1107,
+            42
+          ]
         }
       },
       "entries": [
@@ -1742,9 +2074,9 @@
         {
           "name": "Mole Man",
           "rect": [
-            136,
+            129,
             826,
-            116,
+            130,
             114
           ],
           "portraitSize": 112,
@@ -1764,9 +2096,9 @@
         {
           "name": "Night Thrasher",
           "rect": [
-            367,
+            360,
             826,
-            116,
+            130,
             114
           ],
           "portraitSize": 112,
@@ -1786,9 +2118,9 @@
         {
           "name": "Taskmaster",
           "rect": [
-            597,
+            590,
             826,
-            116,
+            130,
             114
           ],
           "portraitSize": 112,
@@ -1808,9 +2140,9 @@
         {
           "name": "Longshot",
           "rect": [
-            828,
+            821,
             826,
-            116,
+            130,
             114
           ],
           "portraitSize": 112,
@@ -1840,9 +2172,9 @@
         {
           "name": "Onslaught",
           "rect": [
-            51,
+            44,
             1039,
-            116,
+            130,
             114
           ],
           "portraitSize": 112,
@@ -1872,9 +2204,9 @@
         {
           "name": "Franken-Castle",
           "rect": [
-            195,
+            188,
             1039,
-            116,
+            130,
             114
           ],
           "portraitSize": 112,
@@ -1894,9 +2226,9 @@
         {
           "name": "Squirrel Girl",
           "rect": [
-            338,
+            331,
             1039,
-            116,
+            130,
             114
           ],
           "portraitSize": 112,
@@ -1940,9 +2272,9 @@
         {
           "name": "Blue Marvel",
           "rect": [
-            482,
+            475,
             1039,
-            116,
+            130,
             114
           ],
           "portraitSize": 112,
@@ -1972,9 +2304,9 @@
         {
           "name": "Cassie Lang",
           "rect": [
-            626,
+            619,
             1039,
-            116,
+            130,
             114
           ],
           "portraitSize": 112,
@@ -1994,9 +2326,9 @@
         {
           "name": "Doctor Doom (Doomsday)",
           "rect": [
-            770,
+            763,
             1039,
-            116,
+            130,
             114
           ],
           "portraitSize": 112,
@@ -2016,9 +2348,9 @@
         {
           "name": "Jessica Jones",
           "rect": [
-            913,
+            906,
             1039,
-            116,
+            130,
             114
           ],
           "portraitSize": 112,
@@ -2038,9 +2370,9 @@
         {
           "name": "Angela",
           "rect": [
-            194,
+            187,
             1252,
-            116,
+            130,
             114
           ],
           "portraitSize": 112,
@@ -2060,9 +2392,9 @@
         {
           "name": "Phoenix",
           "rect": [
-            482,
+            475,
             1252,
-            116,
+            130,
             114
           ],
           "portraitSize": 112,
@@ -2096,9 +2428,9 @@
         {
           "name": "Ebony Maw",
           "rect": [
-            770,
+            763,
             1252,
-            116,
+            130,
             114
           ],
           "portraitSize": 112,
@@ -2118,9 +2450,9 @@
         {
           "name": "Corvus Glaive",
           "rect": [
-            63,
+            56,
             1465,
-            116,
+            130,
             150
           ],
           "portraitSize": 112,
@@ -2144,9 +2476,9 @@
         {
           "name": "King Groot (Deathless)",
           "rect": [
-            230,
+            223,
             1465,
-            116,
+            130,
             150
           ],
           "portraitSize": 112,
@@ -2170,9 +2502,9 @@
         {
           "name": "Silver Surfer",
           "rect": [
-            398,
+            391,
             1465,
-            116,
+            130,
             150
           ],
           "portraitSize": 112,
@@ -2196,9 +2528,9 @@
         {
           "name": "Cyclops (New Xavier School)",
           "rect": [
-            566,
+            559,
             1465,
-            116,
+            130,
             150
           ],
           "portraitSize": 112,
@@ -2222,9 +2554,9 @@
         {
           "name": "Mister Sinister",
           "rect": [
-            734,
+            727,
             1465,
-            116,
+            130,
             150
           ],
           "portraitSize": 112,
@@ -2263,9 +2595,9 @@
         {
           "name": "Black Panther",
           "rect": [
-            901,
+            894,
             1465,
-            116,
+            130,
             150
           ],
           "portraitSize": 112,
@@ -2289,9 +2621,9 @@
         {
           "name": "Daredevil (Classic)",
           "rect": [
-            89,
+            82,
             1626,
-            116,
+            130,
             150
           ],
           "portraitSize": 112,
@@ -2329,9 +2661,9 @@
         {
           "name": "Daredevil (Hell'S Kitchen)",
           "rect": [
-            285,
+            278,
             1626,
-            116,
+            130,
             150
           ],
           "portraitSize": 112,
@@ -2369,9 +2701,9 @@
         {
           "name": "Mantis",
           "rect": [
-            482,
+            475,
             1626,
-            116,
+            130,
             150
           ],
           "portraitSize": 112,
@@ -2395,9 +2727,9 @@
         {
           "name": "Winter Soldier",
           "rect": [
-            679,
+            672,
             1626,
-            116,
+            130,
             150
           ],
           "portraitSize": 112,
@@ -2421,9 +2753,9 @@
         {
           "name": "Tigra",
           "rect": [
-            875,
+            868,
             1626,
-            116,
+            130,
             150
           ],
           "portraitSize": 112,
@@ -2460,15 +2792,87 @@
           "With a synergy"
         ],
         "note": "Slow normally fails against opponents with natural Class Advantage, except Superior. Ability Accuracy reduction can be partial.",
-        "description": "Find MCOC champions who bypass Evade, prevent it or lower the chance it activates. See which attacks and teammates unlock each counter."
+        "description": "Find MCOC champions who bypass Evade, prevent it or lower the chance it activates. See which attacks and teammates unlock each counter.",
+        "icons": {
+          "718": [
+            729,
+            557,
+            31
+          ],
+          "743": [
+            46,
+            1126,
+            31
+          ],
+          "764": [
+            547,
+            557,
+            31
+          ],
+          "825": [
+            166,
+            800,
+            31
+          ],
+          "856": [
+            456,
+            391,
+            31
+          ],
+          "880": [
+            883,
+            800,
+            31
+          ],
+          "908": [
+            46,
+            308,
+            31
+          ],
+          "910": [
+            137,
+            391,
+            31
+          ],
+          "912": [
+            228,
+            308,
+            31
+          ],
+          "945": [
+            228,
+            391,
+            31
+          ],
+          "989": [
+            46,
+            1043,
+            31
+          ],
+          "1025": [
+            559,
+            883,
+            31
+          ],
+          "1036": [
+            719,
+            800,
+            31
+          ],
+          "2664": [
+            419,
+            1126,
+            31
+          ]
+        }
       },
       "entries": [
         {
           "name": "Annihilus",
           "rect": [
-            45,
+            43,
             267,
-            78,
+            82,
             76
           ],
           "portraitSize": 74,
@@ -2488,9 +2892,9 @@
         {
           "name": "Cull Obsidian",
           "rect": [
-            136,
+            134,
             267,
-            78,
+            82,
             76
           ],
           "portraitSize": 74,
@@ -2510,9 +2914,9 @@
         {
           "name": "Doombot (Cosmic)",
           "rect": [
-            227,
+            225,
             267,
-            78,
+            82,
             76
           ],
           "portraitSize": 74,
@@ -2532,9 +2936,9 @@
         {
           "name": "Gamora",
           "rect": [
-            319,
+            317,
             267,
-            78,
+            82,
             76
           ],
           "portraitSize": 74,
@@ -2554,9 +2958,9 @@
         {
           "name": "Heimdall",
           "rect": [
-            410,
+            408,
             267,
-            78,
+            82,
             76
           ],
           "portraitSize": 74,
@@ -2586,9 +2990,9 @@
         {
           "name": "Knull",
           "rect": [
-            501,
+            499,
             267,
-            78,
+            82,
             76
           ],
           "portraitSize": 74,
@@ -2608,9 +3012,9 @@
         {
           "name": "Medusa",
           "rect": [
-            592,
+            590,
             267,
-            78,
+            82,
             76
           ],
           "portraitSize": 74,
@@ -2630,9 +3034,9 @@
         {
           "name": "Nova",
           "rect": [
-            683,
+            681,
             267,
-            78,
+            82,
             76
           ],
           "portraitSize": 74,
@@ -2652,9 +3056,9 @@
         {
           "name": "Odin",
           "rect": [
-            774,
+            772,
             267,
-            78,
+            82,
             76
           ],
           "portraitSize": 74,
@@ -2674,9 +3078,9 @@
         {
           "name": "Proxima Midnight",
           "rect": [
-            866,
+            864,
             267,
-            78,
+            82,
             76
           ],
           "portraitSize": 74,
@@ -2706,9 +3110,9 @@
         {
           "name": "Spider-Man (Symbiote)",
           "rect": [
-            957,
+            955,
             267,
-            78,
+            82,
             76
           ],
           "portraitSize": 74,
@@ -2728,9 +3132,9 @@
         {
           "name": "The Champion",
           "rect": [
-            45,
+            43,
             350,
-            78,
+            82,
             76
           ],
           "portraitSize": 74,
@@ -2750,9 +3154,9 @@
         {
           "name": "The Serpent",
           "rect": [
-            136,
+            134,
             350,
-            78,
+            82,
             76
           ],
           "portraitSize": 74,
@@ -2772,9 +3176,9 @@
         {
           "name": "Venom",
           "rect": [
-            227,
+            225,
             350,
-            78,
+            82,
             76
           ],
           "portraitSize": 74,
@@ -2804,9 +3208,9 @@
         {
           "name": "Venompool",
           "rect": [
-            319,
+            317,
             350,
-            78,
+            82,
             76
           ],
           "portraitSize": 74,
@@ -2826,9 +3230,9 @@
         {
           "name": "Bastion",
           "rect": [
-            410,
+            408,
             350,
-            78,
+            82,
             76
           ],
           "portraitSize": 74,
@@ -2858,9 +3262,9 @@
         {
           "name": "Ghost",
           "rect": [
-            501,
+            499,
             350,
-            78,
+            82,
             76
           ],
           "portraitSize": 74,
@@ -2890,9 +3294,9 @@
         {
           "name": "Guardian",
           "rect": [
-            592,
+            590,
             350,
-            78,
+            82,
             76
           ],
           "portraitSize": 74,
@@ -2912,9 +3316,9 @@
         {
           "name": "Iron Man (Infinity War)",
           "rect": [
-            683,
+            681,
             350,
-            78,
+            82,
             76
           ],
           "portraitSize": 74,
@@ -2960,9 +3364,9 @@
         {
           "name": "Mysterio",
           "rect": [
-            774,
+            772,
             350,
-            78,
+            82,
             76
           ],
           "portraitSize": 74,
@@ -3010,9 +3414,9 @@
         {
           "name": "Prowler",
           "rect": [
-            866,
+            864,
             350,
-            78,
+            82,
             76
           ],
           "portraitSize": 74,
@@ -3042,9 +3446,9 @@
         {
           "name": "Punisher 2099",
           "rect": [
-            957,
+            955,
             350,
-            78,
+            82,
             76
           ],
           "portraitSize": 74,
@@ -3078,9 +3482,9 @@
         {
           "name": "Shuri",
           "rect": [
-            45,
+            43,
             433,
-            78,
+            82,
             76
           ],
           "portraitSize": 74,
@@ -3100,9 +3504,9 @@
         {
           "name": "War Machine",
           "rect": [
-            136,
+            134,
             433,
-            78,
+            82,
             76
           ],
           "portraitSize": 74,
@@ -3122,9 +3526,9 @@
         {
           "name": "Apocalypse",
           "rect": [
-            227,
+            225,
             433,
-            78,
+            82,
             76
           ],
           "portraitSize": 74,
@@ -3144,9 +3548,9 @@
         {
           "name": "Cyclops (Blue Team)",
           "rect": [
-            319,
+            317,
             433,
-            78,
+            82,
             76
           ],
           "portraitSize": 74,
@@ -3186,9 +3590,9 @@
         {
           "name": "Dazzler",
           "rect": [
-            410,
+            408,
             433,
-            78,
+            82,
             76
           ],
           "portraitSize": 74,
@@ -3208,9 +3612,9 @@
         {
           "name": "Emma Frost",
           "rect": [
-            501,
+            499,
             433,
-            78,
+            82,
             76
           ],
           "portraitSize": 74,
@@ -3250,9 +3654,9 @@
         {
           "name": "Gentle",
           "rect": [
-            592,
+            590,
             433,
-            78,
+            82,
             76
           ],
           "portraitSize": 74,
@@ -3272,9 +3676,9 @@
         {
           "name": "Professor X",
           "rect": [
-            683,
+            681,
             433,
-            78,
+            82,
             76
           ],
           "portraitSize": 74,
@@ -3294,9 +3698,9 @@
         {
           "name": "Shatterstar",
           "rect": [
-            774,
+            772,
             433,
-            78,
+            82,
             76
           ],
           "portraitSize": 74,
@@ -3316,9 +3720,9 @@
         {
           "name": "Stryfe",
           "rect": [
-            866,
+            864,
             433,
-            78,
+            82,
             76
           ],
           "portraitSize": 74,
@@ -3348,9 +3752,9 @@
         {
           "name": "Wolverine (X-23)",
           "rect": [
-            957,
+            955,
             433,
-            78,
+            82,
             76
           ],
           "portraitSize": 74,
@@ -3380,9 +3784,9 @@
         {
           "name": "Aegon",
           "rect": [
-            45,
+            43,
             516,
-            78,
+            82,
             76
           ],
           "portraitSize": 74,
@@ -3402,9 +3806,9 @@
         {
           "name": "Attuma",
           "rect": [
-            136,
+            134,
             516,
-            78,
+            82,
             76
           ],
           "portraitSize": 74,
@@ -3424,9 +3828,9 @@
         {
           "name": "Bullseye",
           "rect": [
-            227,
+            225,
             516,
-            78,
+            82,
             76
           ],
           "portraitSize": 74,
@@ -3446,9 +3850,9 @@
         {
           "name": "Doombot (Skill)",
           "rect": [
-            319,
+            317,
             516,
-            78,
+            82,
             76
           ],
           "portraitSize": 74,
@@ -3468,9 +3872,9 @@
         {
           "name": "Hit-Monkey",
           "rect": [
-            410,
+            408,
             516,
-            78,
+            82,
             76
           ],
           "portraitSize": 74,
@@ -3520,9 +3924,9 @@
         {
           "name": "Jabari Panther",
           "rect": [
-            501,
+            499,
             516,
-            78,
+            82,
             76
           ],
           "portraitSize": 74,
@@ -3552,9 +3956,9 @@
         {
           "name": "Karnak",
           "rect": [
-            592,
+            590,
             516,
-            78,
+            82,
             76
           ],
           "portraitSize": 74,
@@ -3574,9 +3978,9 @@
         {
           "name": "Kate Bishop",
           "rect": [
-            683,
+            681,
             516,
-            78,
+            82,
             76
           ],
           "portraitSize": 74,
@@ -3606,9 +4010,9 @@
         {
           "name": "Killmonger",
           "rect": [
-            774,
+            772,
             516,
-            78,
+            82,
             76
           ],
           "portraitSize": 74,
@@ -3628,9 +4032,9 @@
         {
           "name": "Korg",
           "rect": [
-            866,
+            864,
             516,
-            78,
+            82,
             76
           ],
           "portraitSize": 74,
@@ -3650,9 +4054,9 @@
         {
           "name": "Kraven",
           "rect": [
-            957,
+            955,
             516,
-            78,
+            82,
             76
           ],
           "portraitSize": 74,
@@ -3686,9 +4090,9 @@
         {
           "name": "M’Baku",
           "rect": [
-            59,
+            52,
             599,
-            78,
+            92,
             76
           ],
           "portraitSize": 74,
@@ -3708,9 +4112,9 @@
         {
           "name": "Mole Man",
           "rect": [
-            169,
+            162,
             599,
-            78,
+            92,
             76
           ],
           "portraitSize": 74,
@@ -3730,9 +4134,9 @@
         {
           "name": "Moondragon",
           "rect": [
-            280,
+            273,
             599,
-            78,
+            92,
             76
           ],
           "portraitSize": 74,
@@ -3752,9 +4156,9 @@
         {
           "name": "Nick Fury",
           "rect": [
-            390,
+            383,
             599,
-            78,
+            92,
             76
           ],
           "portraitSize": 74,
@@ -3774,9 +4178,9 @@
         {
           "name": "Night Thrasher",
           "rect": [
-            501,
+            494,
             599,
-            78,
+            92,
             76
           ],
           "portraitSize": 74,
@@ -3796,9 +4200,9 @@
         {
           "name": "Taskmaster",
           "rect": [
-            612,
+            605,
             599,
-            78,
+            92,
             76
           ],
           "portraitSize": 74,
@@ -3818,9 +4222,9 @@
         {
           "name": "Yelena Belova",
           "rect": [
-            722,
+            715,
             599,
-            78,
+            92,
             76
           ],
           "portraitSize": 74,
@@ -3840,9 +4244,9 @@
         {
           "name": "Spider-Woman (Jessica Drew)",
           "rect": [
-            833,
+            826,
             599,
-            78,
+            92,
             76
           ],
           "portraitSize": 74,
@@ -3862,9 +4266,9 @@
         {
           "name": "Longshot",
           "rect": [
-            943,
+            936,
             599,
-            78,
+            92,
             76
           ],
           "portraitSize": 74,
@@ -3884,9 +4288,9 @@
         {
           "name": "Gladiator",
           "rect": [
-            59,
+            52,
             759,
-            78,
+            92,
             76
           ],
           "portraitSize": 74,
@@ -3906,9 +4310,9 @@
         {
           "name": "Thanos (Deathless)",
           "rect": [
-            169,
+            162,
             759,
-            78,
+            92,
             76
           ],
           "portraitSize": 74,
@@ -3928,9 +4332,9 @@
         {
           "name": "Vision (Aarkus)",
           "rect": [
-            280,
+            273,
             759,
-            78,
+            92,
             76
           ],
           "portraitSize": 74,
@@ -3950,9 +4354,9 @@
         {
           "name": "Solvarch",
           "rect": [
-            390,
+            383,
             759,
-            78,
+            92,
             76
           ],
           "portraitSize": 74,
@@ -3972,9 +4376,9 @@
         {
           "name": "Spider-Man (Stark Enhanced)",
           "rect": [
-            501,
+            494,
             759,
-            78,
+            92,
             76
           ],
           "portraitSize": 74,
@@ -4023,9 +4427,9 @@
         {
           "name": "Iceman",
           "rect": [
-            612,
+            605,
             759,
-            78,
+            92,
             76
           ],
           "portraitSize": 74,
@@ -4065,9 +4469,9 @@
         {
           "name": "Pixie",
           "rect": [
-            722,
+            715,
             759,
-            78,
+            92,
             76
           ],
           "portraitSize": 74,
@@ -4111,9 +4515,9 @@
         {
           "name": "Storm (Pyramid X)",
           "rect": [
-            833,
+            826,
             759,
-            78,
+            92,
             76
           ],
           "portraitSize": 74,
@@ -4143,9 +4547,9 @@
         {
           "name": "Doctor Bong",
           "rect": [
-            943,
+            936,
             759,
-            78,
+            92,
             76
           ],
           "portraitSize": 74,
@@ -4165,9 +4569,9 @@
         {
           "name": "Elsa Bloodstone",
           "rect": [
-            71,
+            64,
             842,
-            78,
+            92,
             76
           ],
           "portraitSize": 74,
@@ -4211,9 +4615,9 @@
         {
           "name": "Misty Knight",
           "rect": [
-            194,
+            187,
             842,
-            78,
+            92,
             76
           ],
           "portraitSize": 74,
@@ -4233,9 +4637,9 @@
         {
           "name": "Mr. Knight",
           "rect": [
-            317,
+            310,
             842,
-            78,
+            92,
             76
           ],
           "portraitSize": 74,
@@ -4255,9 +4659,9 @@
         {
           "name": "Okoye",
           "rect": [
-            440,
+            433,
             842,
-            78,
+            92,
             76
           ],
           "portraitSize": 74,
@@ -4307,9 +4711,9 @@
         {
           "name": "Squirrel Girl",
           "rect": [
-            562,
+            555,
             842,
-            78,
+            92,
             76
           ],
           "portraitSize": 74,
@@ -4353,9 +4757,9 @@
         {
           "name": "Doctor Strange",
           "rect": [
-            685,
+            678,
             842,
-            78,
+            92,
             76
           ],
           "portraitSize": 74,
@@ -4375,9 +4779,9 @@
         {
           "name": "Enchantress",
           "rect": [
-            808,
+            801,
             842,
-            78,
+            92,
             76
           ],
           "portraitSize": 74,
@@ -4421,9 +4825,9 @@
         {
           "name": "Scarlet Witch",
           "rect": [
-            931,
+            924,
             842,
-            78,
+            92,
             76
           ],
           "portraitSize": 74,
@@ -5035,9 +5439,9 @@
         {
           "name": "Silk",
           "rect": [
-            50,
+            43,
             1168,
-            78,
+            91,
             76
           ],
           "portraitSize": 74,
@@ -5067,9 +5471,9 @@
         {
           "name": "Spider-Gwen",
           "rect": [
-            150,
+            144,
             1168,
-            78,
+            91,
             76
           ],
           "portraitSize": 74,
@@ -5089,9 +5493,9 @@
         {
           "name": "Spider-Man (Classic)",
           "rect": [
-            250,
+            244,
             1168,
-            78,
+            91,
             76
           ],
           "portraitSize": 74,
@@ -5111,9 +5515,9 @@
         {
           "name": "Spider-Man 2099",
           "rect": [
-            351,
+            344,
             1168,
-            78,
+            91,
             76
           ],
           "portraitSize": 74,
@@ -5133,9 +5537,9 @@
         {
           "name": "Titania",
           "rect": [
-            451,
+            444,
             1168,
-            78,
+            91,
             76
           ],
           "portraitSize": 74,
@@ -5155,9 +5559,9 @@
         {
           "name": "Dracula",
           "rect": [
-            551,
+            545,
             1168,
-            78,
+            91,
             76
           ],
           "portraitSize": 74,
@@ -5177,9 +5581,9 @@
         {
           "name": "Dragon Man",
           "rect": [
-            651,
+            645,
             1168,
-            78,
+            91,
             76
           ],
           "portraitSize": 74,
@@ -5199,9 +5603,9 @@
         {
           "name": "Purgatory",
           "rect": [
-            752,
+            745,
             1168,
-            78,
+            91,
             76
           ],
           "portraitSize": 74,
@@ -5221,9 +5625,9 @@
         {
           "name": "Sorcerer Supreme",
           "rect": [
-            852,
+            845,
             1168,
-            78,
+            91,
             76
           ],
           "portraitSize": 74,
@@ -5243,9 +5647,9 @@
         {
           "name": "Summoned Symbiote",
           "rect": [
-            952,
+            946,
             1168,
-            78,
+            91,
             76
           ],
           "portraitSize": 74,
@@ -5275,9 +5679,9 @@
         {
           "name": "Corvus Glaive",
           "rect": [
-            71,
+            64,
             1328,
-            78,
+            92,
             106
           ],
           "portraitSize": 74,
@@ -5301,9 +5705,9 @@
         {
           "name": "Phoenix",
           "rect": [
-            215,
+            208,
             1328,
-            78,
+            92,
             106
           ],
           "portraitSize": 74,
@@ -5327,9 +5731,9 @@
         {
           "name": "Doctor Octopus",
           "rect": [
-            358,
+            351,
             1328,
-            78,
+            92,
             106
           ],
           "portraitSize": 74,
@@ -5382,9 +5786,9 @@
         {
           "name": "The Maker",
           "rect": [
-            644,
+            637,
             1328,
-            78,
+            92,
             106
           ],
           "portraitSize": 74,
@@ -5424,9 +5828,9 @@
         {
           "name": "Cyclops (New Xavier School)",
           "rect": [
-            788,
+            781,
             1328,
-            78,
+            92,
             106
           ],
           "portraitSize": 74,
@@ -5450,9 +5854,9 @@
         {
           "name": "Mister Sinister",
           "rect": [
-            931,
+            924,
             1328,
-            78,
+            92,
             106
           ],
           "portraitSize": 74,
@@ -5491,9 +5895,9 @@
         {
           "name": "Sunspot",
           "rect": [
-            71,
+            64,
             1442,
-            78,
+            92,
             106
           ],
           "portraitSize": 74,
@@ -5517,9 +5921,9 @@
         {
           "name": "Wolverine",
           "rect": [
-            215,
+            208,
             1442,
-            78,
+            92,
             106
           ],
           "portraitSize": 74,
@@ -5543,9 +5947,9 @@
         {
           "name": "Black Panther",
           "rect": [
-            358,
+            351,
             1442,
-            78,
+            92,
             106
           ],
           "portraitSize": 74,
@@ -5569,9 +5973,9 @@
         {
           "name": "Black Tarantula",
           "rect": [
-            501,
+            494,
             1442,
-            78,
+            92,
             106
           ],
           "portraitSize": 74,
@@ -5611,9 +6015,9 @@
         {
           "name": "Black Widow",
           "rect": [
-            644,
+            637,
             1442,
-            78,
+            92,
             106
           ],
           "portraitSize": 74,
@@ -5637,9 +6041,9 @@
         {
           "name": "Daredevil (Classic)",
           "rect": [
-            788,
+            781,
             1442,
-            78,
+            92,
             106
           ],
           "portraitSize": 74,
@@ -5677,9 +6081,9 @@
         {
           "name": "Daredevil (Hell'S Kitchen)",
           "rect": [
-            931,
+            924,
             1442,
-            78,
+            92,
             106
           ],
           "portraitSize": 74,
@@ -5717,9 +6121,9 @@
         {
           "name": "Kingpin",
           "rect": [
-            71,
+            64,
             1555,
-            78,
+            92,
             106
           ],
           "portraitSize": 74,
@@ -5744,9 +6148,9 @@
         {
           "name": "Mantis",
           "rect": [
-            215,
+            208,
             1555,
-            78,
+            92,
             106
           ],
           "portraitSize": 74,
@@ -5770,9 +6174,9 @@
         {
           "name": "Winter Soldier",
           "rect": [
-            358,
+            351,
             1555,
-            78,
+            92,
             106
           ],
           "portraitSize": 74,
@@ -5796,9 +6200,9 @@
         {
           "name": "Count Nefaria",
           "rect": [
-            501,
+            494,
             1555,
-            78,
+            92,
             106
           ],
           "portraitSize": 74,
@@ -5822,9 +6226,9 @@
         {
           "name": "Electro",
           "rect": [
-            644,
+            637,
             1555,
-            78,
+            92,
             106
           ],
           "portraitSize": 74,
@@ -5848,9 +6252,9 @@
         {
           "name": "Human Torch",
           "rect": [
-            788,
+            781,
             1555,
-            78,
+            92,
             106
           ],
           "portraitSize": 74,
@@ -5904,9 +6308,9 @@
         {
           "name": "Mister Negative",
           "rect": [
-            83,
+            76,
             1669,
-            78,
+            92,
             106
           ],
           "portraitSize": 74,
@@ -5930,9 +6334,9 @@
         {
           "name": "Rhino",
           "rect": [
-            250,
+            243,
             1669,
-            78,
+            92,
             106
           ],
           "portraitSize": 74,
@@ -5956,9 +6360,9 @@
         {
           "name": "Scorpion",
           "rect": [
-            417,
+            410,
             1669,
-            78,
+            92,
             106
           ],
           "portraitSize": 74,
@@ -5982,9 +6386,9 @@
         {
           "name": "Black Widow (Claire Voyant)",
           "rect": [
-            579,
+            578,
             1669,
-            89,
+            92,
             106
           ],
           "portraitSize": 74,
@@ -6010,9 +6414,9 @@
         {
           "name": "Mephisto",
           "rect": [
-            752,
+            745,
             1669,
-            78,
+            92,
             106
           ],
           "portraitSize": 74,
@@ -6036,9 +6440,9 @@
         {
           "name": "Wiccan",
           "rect": [
-            919,
+            912,
             1669,
-            78,
+            92,
             106
           ],
           "portraitSize": 74,
@@ -6075,7 +6479,49 @@
           "With a synergy"
         ],
         "note": "Some champions only bypass Miss on specific attacks. Disabling Untouchable does not stop every source of Miss.",
-        "description": "See who can bypass Miss in MCOC. Check specific hits, Vigilance, Tracking, True Sense and other answers to Miss."
+        "description": "See who can bypass Miss in MCOC. Check specific hits, Vigilance, Tracking, True Sense and other answers to Miss.",
+        "icons": {
+          "813": [
+            423,
+            1195,
+            42
+          ],
+          "825": [
+            46,
+            1195,
+            42
+          ],
+          "903": [
+            866,
+            519,
+            42
+          ],
+          "910": [
+            68,
+            982,
+            42
+          ],
+          "911": [
+            232,
+            857,
+            42
+          ],
+          "921": [
+            238,
+            394,
+            42
+          ],
+          "943": [
+            46,
+            394,
+            42
+          ],
+          "2522": [
+            172,
+            1320,
+            42
+          ]
+        }
       },
       "entries": [
         {
@@ -6673,9 +7119,9 @@
         {
           "name": "Cosmic Ghost Rider",
           "rect": [
-            71,
+            64,
             789,
-            116,
+            130,
             114
           ],
           "portraitSize": 112,
@@ -6695,9 +7141,9 @@
         {
           "name": "Galan",
           "rect": [
-            235,
+            228,
             789,
-            116,
+            130,
             114
           ],
           "portraitSize": 112,
@@ -6717,9 +7163,9 @@
         {
           "name": "Gladiator",
           "rect": [
-            400,
+            393,
             789,
-            116,
+            130,
             114
           ],
           "portraitSize": 112,
@@ -6749,9 +7195,9 @@
         {
           "name": "Hercules",
           "rect": [
-            564,
+            557,
             789,
-            116,
+            130,
             114
           ],
           "portraitSize": 112,
@@ -6771,9 +7217,9 @@
         {
           "name": "Red Goblin",
           "rect": [
-            729,
+            722,
             789,
-            116,
+            130,
             114
           ],
           "portraitSize": 112,
@@ -6793,9 +7239,9 @@
         {
           "name": "Silver Surfer",
           "rect": [
-            893,
+            886,
             789,
-            116,
+            130,
             114
           ],
           "portraitSize": 112,
@@ -6829,9 +7275,9 @@
         {
           "name": "The Serpent",
           "rect": [
-            71,
+            64,
             914,
-            116,
+            130,
             114
           ],
           "portraitSize": 112,
@@ -6851,9 +7297,9 @@
         {
           "name": "Vox",
           "rect": [
-            235,
+            228,
             914,
-            116,
+            130,
             114
           ],
           "portraitSize": 112,
@@ -6883,9 +7329,9 @@
         {
           "name": "Cyclops (Blue Team)",
           "rect": [
-            400,
+            393,
             914,
-            116,
+            130,
             114
           ],
           "portraitSize": 112,
@@ -6925,9 +7371,9 @@
         {
           "name": "Professor X",
           "rect": [
-            564,
+            557,
             914,
-            116,
+            130,
             114
           ],
           "portraitSize": 112,
@@ -6947,9 +7393,9 @@
         {
           "name": "Doombot (Skill)",
           "rect": [
-            729,
+            722,
             914,
-            116,
+            130,
             114
           ],
           "portraitSize": 112,
@@ -6969,9 +7415,9 @@
         {
           "name": "Patriot",
           "rect": [
-            893,
+            886,
             914,
-            116,
+            130,
             114
           ],
           "portraitSize": 112,
@@ -7563,9 +8009,9 @@
         {
           "name": "Ant-Man (Future)",
           "rect": [
-            128,
+            121,
             1465,
-            116,
+            130,
             150
           ],
           "portraitSize": 112,
@@ -7591,9 +8037,9 @@
         {
           "name": "Elsa Bloodstone",
           "rect": [
-            364,
+            357,
             1465,
-            116,
+            130,
             150
           ],
           "portraitSize": 112,
@@ -7617,9 +8063,9 @@
         {
           "name": "Gwenpool",
           "rect": [
-            600,
+            593,
             1465,
-            116,
+            130,
             150
           ],
           "portraitSize": 112,
@@ -7643,9 +8089,9 @@
         {
           "name": "Kraven",
           "rect": [
-            836,
+            829,
             1465,
-            116,
+            130,
             150
           ],
           "portraitSize": 112,
@@ -7702,9 +8148,9 @@
         {
           "name": "Sandman",
           "rect": [
-            482,
+            475,
             1626,
-            116,
+            130,
             150
           ],
           "portraitSize": 112,
@@ -7729,9 +8175,9 @@
         {
           "name": "Wiccan",
           "rect": [
-            777,
+            770,
             1626,
-            116,
+            130,
             150
           ],
           "portraitSize": 112,
@@ -7768,15 +8214,62 @@
           "With a synergy"
         ],
         "note": "Grit and Halt let opponents react to hits again. Slow also lowers activation chance, but normally fails against natural Class Advantage except Superior.",
-        "description": "Find MCOC champions who can interrupt Unstoppable opponents, prevent the effect, remove it or shorten its duration."
+        "description": "Find MCOC champions who can interrupt Unstoppable opponents, prevent the effect, remove it or shorten its duration.",
+        "icons": {
+          "743": [
+            344,
+            993,
+            36
+          ],
+          "785": [
+            80,
+            383,
+            36
+          ],
+          "786": [
+            567,
+            383,
+            36
+          ],
+          "821": [
+            405,
+            688,
+            36
+          ],
+          "880": [
+            314,
+            688,
+            36
+          ],
+          "998": [
+            80,
+            688,
+            36
+          ],
+          "1008": [
+            68,
+            1401,
+            34
+          ],
+          "2626": [
+            892,
+            688,
+            36
+          ],
+          "2902": [
+            242,
+            688,
+            36
+          ]
+        }
       },
       "entries": [
         {
           "name": "Beta Ray Bill",
           "rect": [
-            83,
+            76,
             323,
-            102,
+            116,
             101
           ],
           "portraitSize": 98,
@@ -7796,9 +8289,9 @@
         {
           "name": "Gwenom",
           "rect": [
-            245,
+            238,
             323,
-            102,
+            116,
             101
           ],
           "portraitSize": 98,
@@ -7818,9 +8311,9 @@
         {
           "name": "Dust",
           "rect": [
-            408,
+            401,
             323,
-            102,
+            116,
             101
           ],
           "portraitSize": 98,
@@ -7840,9 +8333,9 @@
         {
           "name": "Black Tarantula",
           "rect": [
-            570,
+            563,
             323,
-            102,
+            116,
             101
           ],
           "portraitSize": 98,
@@ -7862,9 +8355,9 @@
         {
           "name": "Chee'Ilth",
           "rect": [
-            733,
+            726,
             323,
-            102,
+            116,
             101
           ],
           "portraitSize": 98,
@@ -7884,9 +8377,9 @@
         {
           "name": "Punisher",
           "rect": [
-            895,
+            888,
             323,
-            102,
+            116,
             101
           ],
           "portraitSize": 98,
@@ -7906,9 +8399,9 @@
         {
           "name": "Valkyrie",
           "rect": [
-            110,
+            103,
             434,
-            102,
+            116,
             101
           ],
           "portraitSize": 98,
@@ -7928,9 +8421,9 @@
         {
           "name": "Green Goblin (Stellar-Forged)",
           "rect": [
-            299,
+            292,
             434,
-            102,
+            116,
             101
           ],
           "portraitSize": 98,
@@ -7960,9 +8453,9 @@
         {
           "name": "Sentry",
           "rect": [
-            489,
+            482,
             434,
-            102,
+            116,
             101
           ],
           "portraitSize": 98,
@@ -7982,9 +8475,9 @@
         {
           "name": "Ghost Rider (Robbie Reyes)",
           "rect": [
-            679,
+            672,
             434,
-            102,
+            116,
             101
           ],
           "portraitSize": 98,
@@ -8004,9 +8497,9 @@
         {
           "name": "Nico Minoru",
           "rect": [
-            868,
+            861,
             434,
-            102,
+            116,
             101
           ],
           "portraitSize": 98,
@@ -8026,9 +8519,9 @@
         {
           "name": "Stryfe",
           "rect": [
-            83,
+            76,
             628,
-            102,
+            116,
             100
           ],
           "portraitSize": 98,
@@ -8048,9 +8541,9 @@
         {
           "name": "Shang-Chi",
           "rect": [
-            245,
+            238,
             628,
-            102,
+            116,
             100
           ],
           "portraitSize": 98,
@@ -8090,9 +8583,9 @@
         {
           "name": "Captain America (Infinity War)",
           "rect": [
-            408,
+            401,
             628,
-            102,
+            116,
             100
           ],
           "portraitSize": 98,
@@ -8112,9 +8605,9 @@
         {
           "name": "She-Hulk",
           "rect": [
-            570,
+            563,
             628,
-            102,
+            116,
             100
           ],
           "portraitSize": 98,
@@ -8144,9 +8637,9 @@
         {
           "name": "Thing",
           "rect": [
-            733,
+            726,
             628,
-            102,
+            116,
             100
           ],
           "portraitSize": 98,
@@ -8180,9 +8673,9 @@
         {
           "name": "Spider-Man (Pavitr Prabhakar)",
           "rect": [
-            895,
+            888,
             628,
-            102,
+            116,
             100
           ],
           "portraitSize": 98,
@@ -8202,9 +8695,9 @@
         {
           "name": "Lady Deathstrike",
           "rect": [
-            62,
+            55,
             822,
-            102,
+            116,
             100
           ],
           "portraitSize": 98,
@@ -8224,9 +8717,9 @@
         {
           "name": "Silver Centurion",
           "rect": [
-            205,
+            198,
             822,
-            102,
+            116,
             100
           ],
           "portraitSize": 98,
@@ -8256,9 +8749,9 @@
         {
           "name": "Spider-Slayer (J. Jonah Jameson)",
           "rect": [
-            347,
+            340,
             822,
-            102,
+            116,
             100
           ],
           "portraitSize": 98,
@@ -8278,9 +8771,9 @@
         {
           "name": "Captain Britain",
           "rect": [
-            489,
+            482,
             822,
-            102,
+            116,
             100
           ],
           "portraitSize": 98,
@@ -8310,9 +8803,9 @@
         {
           "name": "Dani Moonstar",
           "rect": [
-            631,
+            624,
             822,
-            102,
+            116,
             100
           ],
           "portraitSize": 98,
@@ -8332,9 +8825,9 @@
         {
           "name": "Jubilee",
           "rect": [
-            774,
+            767,
             822,
-            102,
+            116,
             100
           ],
           "portraitSize": 98,
@@ -8354,9 +8847,9 @@
         {
           "name": "Northstar",
           "rect": [
-            916,
+            909,
             822,
-            102,
+            116,
             100
           ],
           "portraitSize": 98,
@@ -8376,9 +8869,9 @@
         {
           "name": "Storm (Pyramid X)",
           "rect": [
-            62,
+            55,
             933,
-            102,
+            116,
             100
           ],
           "portraitSize": 98,
@@ -8398,9 +8891,9 @@
         {
           "name": "Toad",
           "rect": [
-            205,
+            198,
             933,
-            102,
+            116,
             100
           ],
           "portraitSize": 98,
@@ -8420,9 +8913,9 @@
         {
           "name": "Baron Zemo",
           "rect": [
-            347,
+            340,
             933,
-            102,
+            116,
             100
           ],
           "portraitSize": 98,
@@ -8442,9 +8935,9 @@
         {
           "name": "Hawkeye",
           "rect": [
-            489,
+            482,
             933,
-            102,
+            116,
             100
           ],
           "portraitSize": 98,
@@ -8464,9 +8957,9 @@
         {
           "name": "Spider-Man (Stealth Suit)",
           "rect": [
-            631,
+            624,
             933,
-            102,
+            116,
             100
           ],
           "portraitSize": 98,
@@ -8486,9 +8979,9 @@
         {
           "name": "Anti-Venom",
           "rect": [
-            774,
+            767,
             933,
-            102,
+            116,
             100
           ],
           "portraitSize": 98,
@@ -8508,9 +9001,9 @@
         {
           "name": "Doombot (Science)",
           "rect": [
-            916,
+            909,
             933,
-            102,
+            116,
             100
           ],
           "portraitSize": 98,
@@ -8530,9 +9023,9 @@
         {
           "name": "Falcon (Joaquin Torres)",
           "rect": [
-            62,
+            55,
             1044,
-            102,
+            116,
             100
           ],
           "portraitSize": 98,
@@ -8562,9 +9055,9 @@
         {
           "name": "High Evolutionary",
           "rect": [
-            205,
+            198,
             1044,
-            102,
+            116,
             100
           ],
           "portraitSize": 98,
@@ -8584,9 +9077,9 @@
         {
           "name": "Quicksilver",
           "rect": [
-            347,
+            340,
             1044,
-            102,
+            116,
             100
           ],
           "portraitSize": 98,
@@ -8606,9 +9099,9 @@
         {
           "name": "Red Guardian",
           "rect": [
-            489,
+            482,
             1044,
-            102,
+            116,
             100
           ],
           "portraitSize": 98,
@@ -8628,9 +9121,9 @@
         {
           "name": "Sandman",
           "rect": [
-            631,
+            624,
             1044,
-            102,
+            116,
             100
           ],
           "portraitSize": 98,
@@ -8650,9 +9143,9 @@
         {
           "name": "Silk",
           "rect": [
-            774,
+            767,
             1044,
-            102,
+            116,
             100
           ],
           "portraitSize": 98,
@@ -8682,9 +9175,9 @@
         {
           "name": "Spider-Gwen",
           "rect": [
-            916,
+            909,
             1044,
-            102,
+            116,
             100
           ],
           "portraitSize": 98,
@@ -8704,9 +9197,9 @@
         {
           "name": "Spider-Man (Classic)",
           "rect": [
-            62,
+            55,
             1155,
-            102,
+            116,
             100
           ],
           "portraitSize": 98,
@@ -8726,9 +9219,9 @@
         {
           "name": "Spider-Man 2099",
           "rect": [
-            205,
+            198,
             1155,
-            102,
+            116,
             100
           ],
           "portraitSize": 98,
@@ -8748,9 +9241,9 @@
         {
           "name": "Titania",
           "rect": [
-            347,
+            340,
             1155,
-            102,
+            116,
             100
           ],
           "portraitSize": 98,
@@ -8770,9 +9263,9 @@
         {
           "name": "Dracula",
           "rect": [
-            489,
+            482,
             1155,
-            102,
+            116,
             100
           ],
           "portraitSize": 98,
@@ -8792,9 +9285,9 @@
         {
           "name": "Dragon Man",
           "rect": [
-            631,
+            624,
             1155,
-            102,
+            116,
             100
           ],
           "portraitSize": 98,
@@ -8814,9 +9307,9 @@
         {
           "name": "Purgatory",
           "rect": [
-            774,
+            767,
             1155,
-            102,
+            116,
             100
           ],
           "portraitSize": 98,
@@ -8836,9 +9329,9 @@
         {
           "name": "Sorcerer Supreme",
           "rect": [
-            916,
+            909,
             1155,
-            102,
+            116,
             100
           ],
           "portraitSize": 98,
@@ -8858,9 +9351,9 @@
         {
           "name": "Onslaught",
           "rect": [
-            70,
+            63,
             1348,
-            102,
+            116,
             137
           ],
           "portraitSize": 98,
@@ -8885,9 +9378,9 @@
         {
           "name": "Sabretooth",
           "rect": [
-            237,
+            230,
             1348,
-            102,
+            116,
             137
           ],
           "portraitSize": 98,
@@ -8911,9 +9404,9 @@
         {
           "name": "Sunspot",
           "rect": [
-            405,
+            398,
             1348,
-            102,
+            116,
             137
           ],
           "portraitSize": 98,
@@ -8937,9 +9430,9 @@
         {
           "name": "Elsa Bloodstone",
           "rect": [
-            573,
+            566,
             1348,
-            102,
+            116,
             137
           ],
           "portraitSize": 98,
@@ -8963,9 +9456,9 @@
         {
           "name": "Count Nefaria",
           "rect": [
-            741,
+            734,
             1348,
-            102,
+            116,
             137
           ],
           "portraitSize": 98,
@@ -8989,9 +9482,9 @@
         {
           "name": "Human Torch",
           "rect": [
-            908,
+            901,
             1348,
-            102,
+            116,
             137
           ],
           "portraitSize": 98,
@@ -9047,9 +9540,9 @@
         {
           "name": "Mister Negative",
           "rect": [
-            237,
+            230,
             1495,
-            102,
+            116,
             137
           ],
           "portraitSize": 98,
@@ -9073,9 +9566,9 @@
         {
           "name": "Rhino",
           "rect": [
-            405,
+            398,
             1495,
-            102,
+            116,
             137
           ],
           "portraitSize": 98,
@@ -9099,9 +9592,9 @@
         {
           "name": "Scorpion",
           "rect": [
-            573,
+            566,
             1495,
-            102,
+            116,
             137
           ],
           "portraitSize": 98,
@@ -9160,9 +9653,9 @@
         {
           "name": "Black Widow (Claire Voyant)",
           "rect": [
-            904,
+            901,
             1495,
-            111,
+            116,
             137
           ],
           "portraitSize": 98,
@@ -9188,9 +9681,9 @@
         {
           "name": "Enchantress",
           "rect": [
-            96,
+            89,
             1642,
-            102,
+            116,
             137
           ],
           "portraitSize": 98,
@@ -9214,9 +9707,9 @@
         {
           "name": "Mephisto",
           "rect": [
-            292,
+            285,
             1642,
-            102,
+            116,
             137
           ],
           "portraitSize": 98,
@@ -9240,9 +9733,9 @@
         {
           "name": "The Destroyer",
           "rect": [
-            489,
+            482,
             1642,
-            102,
+            116,
             137
           ],
           "portraitSize": 98,
@@ -9267,9 +9760,9 @@
         {
           "name": "Tigra",
           "rect": [
-            686,
+            679,
             1642,
-            102,
+            116,
             137
           ],
           "portraitSize": 98,
@@ -9294,9 +9787,9 @@
         {
           "name": "Wiccan",
           "rect": [
-            882,
+            875,
             1642,
-            102,
+            116,
             137
           ],
           "portraitSize": 98,

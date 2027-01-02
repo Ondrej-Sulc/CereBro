@@ -3,6 +3,7 @@
 import { memo, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import { EffectFacts, ReviewedSummary } from "@/components/champions/effect-facts";
 import { GuideChampionRail } from "./guide-champion-rail";
+import { CounterIcon, CounterKey, type Counter } from "./counter-key";
 import { EffectGlyph } from "@/components/effect-glyph";
 import Link from "next/link";
 import { ArrowLeft, ArrowUpRight, ChevronDown, ChevronLeft, ChevronRight, Download, Search, ShieldCheck, Sparkles, Swords, UsersRound, X, ZoomIn, ZoomOut } from "lucide-react";
@@ -14,10 +15,15 @@ import styles from "./guides.module.css";
 
 type Props = ReturnType<typeof guideProps>;
 type Entry = Guide["entries"][number];
-type Highlight = Form | number;
+type Highlight = Form | number | Counter;
+
+function matchesCondition(condition: Entry["conditions"][number], highlight: Highlight) {
+  if (typeof highlight === "object") return condition.source?.id === highlight.id;
+  return typeof highlight === "number" ? condition.group === highlight : condition.form === highlight;
+}
 
 function matches(entry: Entry, highlight: Highlight) {
-  return entry.conditions.some(c => typeof highlight === "number" ? c.group === highlight : c.form === highlight);
+  return entry.conditions.some(c => matchesCondition(c, highlight));
 }
 
 function entryForms(entry: Entry) {
@@ -243,11 +249,15 @@ function sourceHref(champion: string, id: number, group: string, direction?: str
   return "/glossary/" + id + query + (direction ? "&direction=" + direction : "");
 }
 
-function ChampionDetails({ entry, guide, titles, portraits, inline, entries, onChoose }: Pick<Props, "guide" | "titles" | "portraits"> & {
-  entry: Entry; inline?: boolean; entries: Entry[]; onChoose: (choice: Entry) => void;
+function ChampionDetails({ entry, guide, titles, portraits, inline, entries, onChoose, highlight }: Pick<Props, "guide" | "titles" | "portraits"> & {
+  entry: Entry; inline?: boolean; entries: Entry[]; onChoose: (choice: Entry) => void; highlight?: Highlight;
 }) {
   const sections = conditionGroups(entry);
-  const first = entry.conditions[0];
+  // A single portrait can answer more than one filter. Lead with the selected counter.
+  if (guide.mechanics && highlight !== undefined) {
+    sections.sort((a, b) => Number(matchesCondition(b.source, highlight)) - Number(matchesCondition(a.source, highlight)));
+  }
+  const first = sections[0].source;
   // Immunities and resistances have separate source lists, even for the same champion.
   const sourceDirection = first.source?.direction ?? guide.direction;
   const multipleAbilities = entry.conditions.some(({ source }) =>
@@ -278,6 +288,7 @@ function ChampionDetails({ entry, guide, titles, portraits, inline, entries, onC
           const extra = ability && needs.length > 0 && !first.needs.length && ability.id === first.source?.id;
           return <section key={i}>
             <h3>
+              {ability && <CounterIcon guide={guide} id={ability.id}/>}
               {multipleAbilities && ability
                 ? <Link prefetch={false} href={sourceHref(entry.name, ability.id, "ABILITY", ability.direction)}>
                     {ability.name} <ArrowUpRight size={15} aria-hidden />
@@ -332,12 +343,13 @@ export function EffectGuide({ guide, index, portraits, titles, date, modes, libr
   const active = selection?.entry ?? highlighted[0] ?? guide.entries[0];
   const choices = highlighted.includes(active) ? highlighted : guide.entries;
   function toggle(value: Highlight) {
-    const next = highlight === value ? undefined : value;
+    const selected = typeof highlight === "object" && typeof value === "object" ? highlight.id === value.id : highlight === value;
+    const next = selected ? undefined : value;
     setHighlight(next);
     if (next !== undefined && !matches(active, next)) setSelection(undefined);
   }
   const reader = <ChampionDetails inline={inline} entry={active} guide={guide} titles={titles} portraits={portraits}
-    entries={choices} onChoose={entry => setSelection({ entry, dialog: !inline })} />;
+    entries={choices} highlight={highlight} onChoose={entry => setSelection({ entry, dialog: !inline })} />;
 
   return <div className={styles.page} style={tint}>
     <div className={styles.navigator}>
@@ -364,8 +376,9 @@ export function EffectGuide({ guide, index, portraits, titles, date, modes, libr
     </div>
     <div className={styles.content} id="guide-poster" tabIndex={-1}>
       <div className={styles.instructions}>
+        {guide.mechanics ? <CounterKey guide={guide} active={typeof highlight === "object" ? highlight : undefined} onSelect={toggle}/> :
         <p>Select a portrait for details.{hasTeams && (!hasRequiredGroups ? " Small portraits show teammate options."
-          : <> Pick one teammate per group. <b>+</b> joins required groups.</>)}</p>
+          : <> Pick one teammate per group. <b>+</b> joins required groups.</>)}</p>}
         <button aria-pressed={zoom} aria-label="Zoom poster" onClick={() => setZoom(!zoom)}>
           {zoom ? <ZoomOut size={18}/> : <ZoomIn size={18}/>}
         </button>
@@ -377,11 +390,14 @@ export function EffectGuide({ guide, index, portraits, titles, date, modes, libr
           <img src={image} width="1080" height="1920" alt={ability ? `Champions who ${action} ${guide.effect}` : guide.effect + " counters"} />
           {guide.entries.map(entry => {
             const [x,y,w,h] = entry.rect;
-            return <button key={entry.name} aria-label={[guideChampionLabel(entry.name), titles[entry.conditions[0].group], ...(ability ? entryForms(entry) : [])].join(" · ")}
+            const labels = guide.mechanics ? [...new Set(entry.conditions.map(c => c.source!.name))]
+              : ability ? entryForms(entry) : [];
+            const name = guideChampionLabel(entry.name);
+            return <button key={entry.name} aria-label={[...new Set([name, titles[entry.conditions[0].group], ...labels])].join(" · ")}
               data-dim={highlight === undefined ? undefined : !matches(entry, highlight)}
               aria-current={inline && entry === active ? "true" : undefined}
               aria-controls={inline ? "guide-champion" : undefined} aria-haspopup={inline ? undefined : "dialog"}
-              title={[guideChampionLabel(entry.name), ...(ability ? entryForms(entry) : [])].join(" · ")}
+              title={[name, ...labels].join(" · ")}
               onClick={event => {
                 trigger.current = event.currentTarget;
                 setSelection({ entry, dialog: !inline });
@@ -391,6 +407,8 @@ export function EffectGuide({ guide, index, portraits, titles, date, modes, libr
         </figure>
       </div>
       {ability && <p>A white ring marks a {guide.direction === "GAIN" ? "buff" : "debuff"}. A solid circle marks a passive. {available.includes("Instant") && "Gold sparks mark instant effects. "}Unmarked champions have no confirmed form.</p>}
+      {guide.mechanics && <p>Select a portrait for conditions. A gold ring marks a counter that needs a synergy.
+        {hasRequiredGroups ? <> Pick one teammate per group. <b>+</b> joins required groups.</> : " Small portraits show teammate options."}</p>}
       {related && <p className={styles.related}>{related.detail}{" "}
         <Link prefetch={false} href={href(related.slug, search)}>{related.label} <ArrowUpRight size={14} aria-hidden/></Link>
       </p>}

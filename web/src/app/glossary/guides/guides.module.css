@@ -108,7 +108,25 @@
 .instructions button[aria-pressed=true] { color: #99e4ff; background: #10314a; border-color: #347b9b; }
 .face { width: 40px; height: 40px; flex: none; object-fit: cover; border-radius: 50%; border: 1px solid #465773; background: #17263b; }
 .instructions { margin-top: 10px; display: flex; gap: 12px; align-items: center; justify-content: space-between; }
-.instructions button { flex: none; width: 44px; height: 44px; }
+.instructions > button { flex: none; width: 44px; height: 44px; }
+.instructions:has(.counterKey) { align-items: flex-start; gap: 8px; }
+.counterKey { flex: 1; min-width: 0; }
+.keyBar { display: flex; gap: 6px; }
+.keyBar button, .counterList button {
+  display: flex; text-align: left; min-height: 44px; align-items: center; gap: 9px;
+  padding: 6px 11px; color: #e0edff; background: #0c1628; font-size: 13px; font-weight: 600;
+}
+.keyBar button:first-child { flex: 1; min-width: 0; scroll-margin-top: var(--sticky-top); }
+.keyBar button + button { width: 44px; justify-content: center; }
+.keyBar button > svg { margin-left: auto; flex: none; color: #96daff; }
+.keyBar button + button > svg { margin: 0; }
+.keyBar button[aria-expanded=true] svg { transform: rotate(180deg); }
+.samples { display: flex; }
+.samples .counterIcon + .counterIcon { margin-left: -5px; }
+.counterKey p { margin: 10px 0; }
+.counterList { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); gap: 6px; }
+.counterKey button:hover, .counterKey button[aria-expanded=true] { border-color: #527895; background: #10233b; }
+.counterList button { height: 100%; }
 .viewport { overflow: auto; margin: 10px 0; border-radius: 12px; scrollbar-width: thin; }
 .poster { position: relative; margin: 0; }
 .poster[data-zoom=true] { width: max(1080px, 150%); }
@@ -125,6 +143,7 @@
 .filters button[aria-pressed=true] { border-color: #b0d7ff; background: #1a304a; }
 .filters:has([aria-pressed=true]) button[aria-pressed=false] { opacity: .68; }
 .mechanics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.mechanics button:last-child:nth-child(odd) { grid-column: 1 / -1; }
 .mechanics button {
   display: flex; align-items: center; justify-content: space-between; gap: 5px;
   padding: 5px 9px; font-size: 12px; line-height: 1.2; text-align: left; font-weight: 600;
@@ -222,6 +241,10 @@
 .sources section + section { border-top: 1px solid #26344b; }
 .sources h3 { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 15px; font-weight: 650; color: #edf5ff; }
 .sources h3 .formLabel { font-size: 14px; gap: 7px; }
+.counterIcon {
+  display: inline-block; flex: none; width: 24px; height: 24px; border-radius: 50%;
+  box-shadow: 0 0 0 1px #ffffff38, 0 0 0 3px #070d18;
+}
 .sources h3 a { display: inline-flex; align-items: center; gap: 4px; color: #9bddff; min-height: 32px; }
 .sources h3 a:hover { text-decoration: underline; }
 .sources h3 small { margin-left: auto; color: #a0b5cd; font-size: 12px; font-weight: 500; }
