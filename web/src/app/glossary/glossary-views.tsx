@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { ArrowLeft, BookOpen, ChevronDown, Images } from 'lucide-react';
-import { guideForEffect } from '@/lib/data/effect-guides';
+import { guideForCategory, guideForEffect } from '@/lib/data/effect-guides';
 import type { CSSProperties, ReactNode } from 'react';
 import { glossaryQuery } from '@/lib/glossary-navigation';
 import type { GlossaryCatalog, GlossaryDetail, GlossaryEffect } from '@/lib/data/effect-glossary';
@@ -30,6 +30,7 @@ function Provenance() {
 export function GlossaryCatalogView({ data }: { data: GlossaryCatalog }) {
   const { filters, results, categories } = data;
   const selectedCategory = categories.find(category => category.id === filters.category);
+  const counterGuide = selectedCategory && guideForCategory(selectedCategory.name);
   const title = selectedCategory?.name ?? (filters.category ? 'Unknown category' : 'All effects');
   const currentPage = glossaryQuery('/glossary', filters);
   return <GlossaryShell>
@@ -54,6 +55,9 @@ export function GlossaryCatalogView({ data }: { data: GlossaryCatalog }) {
           <p aria-live="polite" className={filters.q ? styles.matchCount : undefined}>
             {results.total} {results.total === 1 ? 'effect' : 'effects'}{filters.q ? ` matching “${filters.q}”` : ''}
           </p>
+          {counterGuide && <Link prefetch={false} href={'/glossary/guides/' + counterGuide.slug} className={styles.guideLink}>
+            <Images size={16} aria-hidden />Counter guide · {counterGuide.entries.length} champions
+          </Link>}
         </div>
         {selectedCategory?.description && <p className={styles.categoryDescription}>{selectedCategory.description}</p>}
         {results.rows.length ? <GlossaryEffectList key={currentPage} effects={results.rows} previews={results.previews} returnTo={currentPage} />

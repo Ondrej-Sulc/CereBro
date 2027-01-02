@@ -34,6 +34,7 @@ const preferredExamples = new Map([
   ['evasion counters', ['Coldsnap', 'Slow', 'True Strike']],
   ['miss counters', ['Tracking', 'True Focus', 'Vigilance']],
   ['death counters', ['Death Immunity', 'Immortality', 'Indestructible']],
+  ['unblockable counters', ['Steadfast', 'Fear', 'Destroy']],
   ['unstoppable counters', ['Decelerate', 'Grit', 'Slow']],
   ['buff control (opponent)', ['Armor Break', 'Nullify', 'Stagger']],
   ['power control (opponent)', ['Enervate', 'Power Drain', 'Power Lock']],

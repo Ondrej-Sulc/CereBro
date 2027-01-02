@@ -1,18 +1,28 @@
 # Public effect glossary
 
-Standalone, read-only `/glossary` and `/glossary/[id]` pages. Effect glossary is a secondary public catalog in the deployed direct-navigation Header: desktop Explore and the phone menu's Explore group. Champions stays first, alliance tools follow, and Relics retains its collection behavior. Crystals is the first Explore destination. No schema, migration, manifest, auth, roster or saved-observation changes are required.
+The read-only `/glossary` and `/glossary/[id]` pages are available under Explore on desktop and mobile. The public catalog uses the shared ability categories.
 
 ## Effect guides
 
 The glossary links to the searchable library at `/effect-guides`. Individual effects link to their matching guides when available. The reader keeps the original search, sort order and guide type when switching guides. “Sources and rarities” opens the selected champion's glossary entry in the matching direction. Champions with both immunity and resistance have separate links to each set of sources. Editing the name restores ordinary search, including teammates.
 
-The website serves a reviewed snapshot. It needs no database changes. Each poster shows one primary source per playable champion. The interactive details also show other sources, with one required pick from each teammate group. Unconfirmed resistance values read “See kit”. Omit a counter poster if no playable counter remains. Keep self-protection such as Death Immunity separate from effects that counter an opponent.
+The website serves a reviewed snapshot. Each poster shows one primary source per playable champion. The interactive details also show other sources, with one required pick from each teammate group. Unconfirmed resistance values read “See kit”. Omit a counter poster if no playable counter remains. Keep self-protection such as Death Immunity separate from effects that counter an opponent.
 
 On wide screens, selecting a portrait updates a reader beside the poster. On smaller screens it opens a dialog with the same conditions. The champion strip uses the 1080 × 1920 poster and its hit boxes for thumbnails. A guide can have over 200 entries, so avoid fetching a separate image for every choice. Previous, Next, arrow keys, Home and End move through the choices and respect the highlighted form. Posters and downloads stay unchanged.
 
 After generating and reviewing a full batch in the CereBro HQ infographic generator, run `node scripts/import-effect-guides.mjs "<generator directory>"` in the repository root. The importer reads the catalog, roster snapshot and PNGs. Commit `web/public/effect-guides` and `web/src/lib/data/effect-guides.json` together so the portrait targets match the pictures. Run `pnpm exec vitest run web/src/app/glossary` before publishing.
 
 For Inflicts and Gains, run `node scripts/import-effect-guides.mjs "<Ability-Guides directory>" --abilities` using the matching catalog, snapshot, gallery PNGs and cached effect SVGs listed in `assets.json`. The app and poster generator share the form colors and symbols. A white ring indicates a buff or debuff. Passives have no ring. The smallest portrait markers omit the inner image, while the key retains it. Instant effects use a gold spark. Unconfirmed forms have no marker. Keep `ability-guides.json` and the ability posters together.
+
+### Counter categories
+
+The Unblockable, Auto-Block, Evade, Miss and Unstoppable guides group champions by how they handle a fight mechanic. The category name connects the glossary to a guide. For example, Evasion Counters opens Evade. The category count measures effects, while the guide counts distinct playable champions. A champion with several answers appears in one poster section and keeps each ability's conditions, teammates and exact glossary link in the reader.
+
+Review individual ability applications before including a champion. Check the target, direction, required attack, restrictions and synergy groups. A shared tag alone is insufficient. For example, instant damage from Coldsnap does not establish ongoing Evade prevention. Auto-Block links out to the full Unblockable Gains guide, and Unblockable links to Fear for indirect prevention.
+
+Run `node generate.cjs "<repository root>" --write` from the CereBro HQ `Mechanic-Counters` directory. Commit `web/src/lib/data/mechanic-guides.json` with its matching WebPs. The portrait size controls the thumbnail crop independently of the wider interactive target for a caption or teammate strip. Refresh these separately from the other two batches above. Test with `pnpm exec vitest run web/src/app/glossary web/src/app/effect-guides`.
+
+Apply the `20270102064500_unblockable_counters` data migration with the normal catalog deployment. It adds a category and six links using effect names. Existing definitions and manual descriptions are preserved. When refreshing an empty database from a catalog snapshot, include those memberships in the snapshot.
 
 ## Category-first browsing (12 November 2026)
 

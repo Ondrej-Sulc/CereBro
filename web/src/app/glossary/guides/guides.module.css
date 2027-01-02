@@ -124,6 +124,15 @@
 .filters button:hover { border-color: #567498; }
 .filters button[aria-pressed=true] { border-color: #b0d7ff; background: #1a304a; }
 .filters:has([aria-pressed=true]) button[aria-pressed=false] { opacity: .68; }
+.mechanics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.mechanics button {
+  display: flex; align-items: center; justify-content: space-between; gap: 5px;
+  padding: 5px 9px; font-size: 12px; line-height: 1.2; text-align: left; font-weight: 600;
+}
+.mechanics button span { color: #a9deff; font-variant-numeric: tabular-nums; }
+.content .related { color: #d3deef; margin-block: 12px; }
+.related a { display: inline-flex; gap: 3px; align-items: center; color: #96daff; font-weight: 650; }
+.related a:hover { text-decoration: underline; }
 .formLabel { color: #e4ecfc; display: inline-flex; align-items: center; gap: 5px; font-size: 13px; font-weight: 650; vertical-align: middle; }
 .formIcon { box-sizing: border-box; flex: none; display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; }
 .formIcon[data-ring=true] { border: 2px solid white; }
@@ -213,6 +222,8 @@
 .sources section + section { border-top: 1px solid #26344b; }
 .sources h3 { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 15px; font-weight: 650; color: #edf5ff; }
 .sources h3 .formLabel { font-size: 14px; gap: 7px; }
+.sources h3 a { display: inline-flex; align-items: center; gap: 4px; color: #9bddff; min-height: 32px; }
+.sources h3 a:hover { text-decoration: underline; }
 .sources h3 small { margin-left: auto; color: #a0b5cd; font-size: 12px; font-weight: 500; }
 .sources h3 + dl { margin-top: 10px; }
 .sources ul { margin-top: 8px; color: #d3deef; font-size: 14.5px; line-height: 1.52; text-wrap: pretty; }

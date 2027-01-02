@@ -2,7 +2,7 @@ import type { GlossaryCatalog } from '@/lib/data/effect-glossary';
 import { GlossaryCategoryPicker } from './glossary-category-picker';
 
 const groups = {
-  Counters: ['Auto-block', 'Evade', 'Miss', 'Death', 'Unstoppable'],
+  Counters: ['Auto-block', 'Evade', 'Miss', 'Death', 'Unblockable', 'Unstoppable'],
   Opponent: ['Buff control', 'Power control', 'Regeneration control', 'Ability accuracy reduction'],
   Self: ['Debuff control', 'Power control', 'Regeneration'],
   Other: [],

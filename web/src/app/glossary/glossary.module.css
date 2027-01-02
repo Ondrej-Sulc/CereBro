@@ -13,6 +13,8 @@
 .browseResults:focus{outline:none}
 .resultsHeading{display:flex;align-items:baseline;justify-content:space-between;gap:8px 18px;flex-wrap:wrap;overflow-wrap:anywhere}
 .resultsHeading h2{font-size:19px;line-height:26px;font-weight:600;letter-spacing:-.4px}
+.resultsHeading:has(.guideLink){justify-content:flex-start;column-gap:12px}
+.resultsHeading .guideLink{margin-left:auto}
 .resultsHeading p{font-size:13px;color:#9bb0c9;font-variant-numeric:tabular-nums}
 .categoryDescription{font-size:14px;line-height:1.55;color:#a6b8cf;overflow-wrap:anywhere;margin-top:8px}
 .effectList{

@@ -549,6 +549,81 @@ it("switches between Bleed guides and opens ability sources for the selected cha
   }
 });
 
+it("shows Unblockable counter types and links each counter to the ability that makes it work", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  viewport(1440);
+  const el = document.createElement("div");
+  const root = createRoot(el);
+  try {
+    const guide = guideForEffect("Unblockable")!;
+    const gainsGuide = guideForEffect("Unblockable", "abilities")!;
+    expect(guideProps(gainsGuide).modes.Counters).toBe(guide.slug);
+    expect(guideProps(guide).modes.Gains).toBe(gainsGuide.slug);
+    await act(async () => root.render(<EffectGuide {...guideProps(guide)} />));
+    const reader = el.querySelector("aside")!;
+    const select = (name: string) => act(async () => {
+      el.querySelector<HTMLButtonElement>(`figure button[aria-label^="${name} ·"]`)!.click();
+    });
+    const source = () => reader.querySelector("a")?.getAttribute("href");
+    const filters = [...el.querySelectorAll<HTMLButtonElement>('[aria-label="Highlight champions by counter type"] button')];
+    expect(filters.map(b => b.querySelector("span")?.textContent)).toEqual(["7", "9", "10", "4"]);
+    expect(el.querySelector("a[download]")?.getAttribute("href")).toBe("/effect-guides/unblockable.webp");
+    expect(el.querySelector('a[href="/glossary/913"]')).toBeTruthy();
+    expect(el.querySelector('a[href*="group=IMMUNITY"],a[href*="group=RESISTANCE"]')).toBeNull();
+    expect(el.querySelector('a[href="/glossary/guides/abilities-fear"]')).toBeTruthy();
+    await act(async () => filters[0].click());
+    expect(el.querySelectorAll('figure button[data-dim="false"]')).toHaveLength(7);
+    expect(reader.textContent).toMatch(/Kushala.*Blessing of Wisdom.*non-Science/);
+    expect(source()).toBe("/glossary/967?group=ABILITY&q=Kushala&exact=1&direction=GAIN");
+    await select("Spot");
+    expect(reader.textContent).toMatch(/Optional synergy.*Choose one.*Magik.*Mephisto/);
+    await act(async () => filters[1].click());
+    expect(reader.textContent).toContain("Specials only");
+    await select("Chee'Ilth");
+    expect(reader.textContent).toContain("Required teammateKushala");
+    await act(async () => filters[2].click());
+    await select("The Overseer");
+    expect(reader.textContent).toContain("Required teammateLizard");
+    expect(source()).toBe("/glossary/893?group=ABILITY&q=The%20Overseer&exact=1&direction=GAIN");
+    await select("M.O.D.O.K.");
+    expect(reader.textContent).toContain("Defender only");
+    await act(async () => filters[3].click());
+    expect(el.querySelectorAll('figure button[data-dim="false"]')).toHaveLength(4);
+    expect(source()).toBe("/glossary/967?group=ABILITY&q=Lady%20Deathstrike&exact=1&direction=INFLICT");
+    await select("She-Hulk (Deathless)");
+    expect(source()).toContain("/glossary/2922?");
+    await select("Spiral");
+    expect(source()).toBe("/glossary/747?group=ABILITY&q=Spiral&exact=1&direction=INFLICT");
+    await select("The Destroyer");
+    expect(reader.textContent).toMatch(/Choose one.*Maestro.*The Overseer/);
+    await act(async () => filters[3].click());
+    expect(el.querySelectorAll("figure button[data-dim]")).toHaveLength(0);
+    expect(reader.querySelectorAll("nav button[aria-pressed]")).toHaveLength(30);
+  } finally {
+    await act(async () => root.unmount());
+  }
+});
+
+it("keeps every relevant ability link and its triggers together when one champion has multiple counters", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  viewport(1440);
+  const el = document.createElement("div");
+  const root = createRoot(el);
+  try {
+    const guide = guideForEffect("Unstoppable")!;
+    await act(async () => root.render(<EffectGuide {...guideProps(guide)}/>));
+    await act(async () => el.querySelector<HTMLButtonElement>('figure button[aria-label^="Shang-Chi ·"]')!.click());
+    const sections = el.querySelectorAll("aside section");
+    expect(sections).toHaveLength(2);
+    expect(sections[0].querySelectorAll("li")).toHaveLength(2);
+    expect(sections[0].querySelector("a")?.getAttribute("href")).toBe("/glossary/2902?group=ABILITY&q=Shang-Chi&exact=1&direction=INFLICT");
+    expect(sections[1].querySelector("a")?.getAttribute("href")).toBe("/glossary/880?group=ABILITY&q=Shang-Chi&exact=1&direction=INFLICT");
+    expect(sections[1].textContent).toContain("Slow");
+  } finally {
+    await act(async () => root.unmount());
+  }
+});
+
 it("keeps poster targets and all alternate activation groups attached to their own counter", () => {
   expect(new Set(guides.map(g => g.slug)).size).toBe(guides.length);
   for (const guide of guides) {
@@ -562,7 +637,16 @@ it("keeps poster targets and all alternate activation groups attached to their o
       for (const c of entry.conditions) {
         expect(titles[c.group]).toBeTruthy();
         expect(c.kind).not.toBe("duration");
-        expect(c.needs.length > 0).toBe(c.group === 2 || c.group === 5);
+        if (guide.mechanics) {
+          expect(c.source?.id).toBeGreaterThan(0);
+          expect(c.source?.name).toBeTruthy();
+          expect(entry.portraitSize).toBeGreaterThan(0);
+          expect(entry.portraitSize).toBeLessThanOrEqual(Math.min(width, height));
+          expect(entry.name).not.toBe("Nameless Grandmaster");
+          expect(c.detail).toBeTruthy();
+        } else {
+          expect(c.needs.length > 0).toBe(c.group === 2 || c.group === 5);
+        }
         for (const team of c.needs) {
           expect(team.length).toBeGreaterThan(0);
           expect(team).not.toContain(entry.name);
@@ -572,6 +656,8 @@ it("keeps poster targets and all alternate activation groups attached to their o
     }
   }
   const sources = (effect: string, name: string) => guideForEffect(effect)!.entries.find(e => e.name === name)!.conditions;
+  expect(sources("Miss", "Mister Fantastic (Victorious)")[0].needs).toHaveLength(3);
+  expect(sources("Evade", "The Serpent").map(c => c.source?.name)).not.toContain("Coldsnap");
   expect(sources("Bleed", "Galan")[0].needs).toEqual([["Purgatory"], ["Dormammu", "Magik", "Mephisto", "The Hood"]]);
   expect(sources("Bleed", "Magik")[0].needs).toEqual([["Purgatory"]]);
   expect(sources("Bleed", "Purgatory")[0].needs).toEqual([["Dormammu", "Magik", "Mephisto", "The Hood"]]);

@@ -137,11 +137,11 @@ describe("effect symbols", () => {
     expect(resolveEffectIcon({ name })).toMatchObject({ source: "mechanic", symbol });
   });
 
-  it("keeps all 13 category symbols distinct, including names shared with abilities", () => {
+  it("keeps all category symbols distinct, including names shared with abilities", () => {
     for (const name of [
       "Ability Accuracy Reduction", "Auto-Block Counters", "Buff Control (Opponent)", "Damage Over Time (DoT)",
       "Death Counters", "Debuff Control (Self)", "Evasion Counters", "Miss Counters", "Power Control (Opponent)",
-      "Power Control (Self)", "Regeneration (Self)", "Regeneration Control (Opponent)", "Unstoppable Counters",
+      "Power Control (Self)", "Regeneration (Self)", "Regeneration Control (Opponent)", "Unblockable Counters", "Unstoppable Counters",
     ]) {
       expect(resolveEffectIcon({ name, kind: "category" })).toEqual({ source: "category", symbol: name });
     }

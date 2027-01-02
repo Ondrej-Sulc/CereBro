@@ -12,10 +12,10 @@ type Entry = Guide['entries'][number];
 function thumbnails(guide: Guide) {
   const widths = new Map<number, number>();
   for (const { rect: [, y, w] } of guide.entries) widths.set(y, Math.min(w, widths.get(y) ?? w));
-  return new Map(guide.entries.map(({ name, conditions, rect: [x, y, w, h] }) => {
+  return new Map(guide.entries.map(({ name, conditions, portraitSize, rect: [x, y, w, h] }) => {
     // The small partner heads overlap the bottom edge of synergy portraits.
     const inset = conditions[0].needs.length ? (guide.entries.length > 65 ? 32 : 39) : 0;
-    const side = Math.min(widths.get(y) ?? w, h - inset);
+    const side = portraitSize ?? Math.min(widths.get(y) ?? w, h - inset);
     const left = x + (w - side) / 2;
     return [name, {
       backgroundImage: 'url("/effect-guides/' + guide.slug + '.webp")',

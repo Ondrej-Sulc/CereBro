@@ -14,7 +14,7 @@ const categories = [
   "Ability Accuracy Reduction", "Auto-Block Counters", "Buff Control (Opponent)",
   "Damage Over Time (DoT)", "Death Counters", "Debuff Control (Self)", "Evasion Counters",
   "Miss Counters", "Power Control (Opponent)", "Power Control (Self)", "Regeneration (Self)",
-  "Regeneration Control (Opponent)", "Unstoppable Counters",
+  "Regeneration Control (Opponent)", "Unblockable Counters", "Unstoppable Counters",
 ] as const;
 
 const motifSymbols = Object.keys(effectMotifs) as (keyof typeof effectMotifs)[];
