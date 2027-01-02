@@ -42,6 +42,10 @@ export function SyncTagsButton() {
       formData.append("hero_tiers", heroTiersFile)
 
       const result = await syncTagsFromGameData(formData)
+      if ("error" in result) {
+        toast({ title: "Sync failed", description: result.error, variant: "destructive" })
+        return
+      }
       setReport(result)
       setResultsOpen(true)
 
@@ -58,10 +62,10 @@ export function SyncTagsButton() {
           : undefined,
         variant: result.blocked.length > 0 ? "destructive" : "default",
       })
-    } catch (e) {
+    } catch {
       toast({
         title: "Sync failed",
-        description: e instanceof Error ? e.message : "Unknown error",
+        description: "Unable to sync tags. Please try again.",
         variant: "destructive",
       })
     } finally {

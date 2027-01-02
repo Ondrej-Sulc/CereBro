@@ -56,6 +56,26 @@ describe('glossary rendered behavior', () => {
     expect(doc.querySelector('#effect-7 a')!.textContent).toContain('2 resistant champions');
     expect(doc.querySelector('#effect-8 a')!.textContent).toBe('UnrecordedDefinition not recorded');
   });
+  it.each([
+    ['Unblockable Counters', 'unblockable', 38],
+    ['Auto-Block Counters', 'auto-block', 57],
+    ['Evasion Counters', 'evade', 131],
+    ['Miss Counters', 'miss', 59],
+    ['Unstoppable Counters', 'unstoppable', 62],
+  ] as const)('links %s to the matching guide independently of catalog IDs', (name, slug, count) => {
+    const categories = [{ id: 117, name, description: '', examples: [], _count: { abilities: 6 } }];
+    const filters = normalizeGlossaryFilters({ category: '117' });
+    const data = { filters, categories, allExamples: [], catalogTotal: 889, searchOptions: [], results: { previews: {}, rows: [effect], total: 6 } };
+    const doc = documentFor(renderToStaticMarkup(<GlossaryCatalogView data={data}/>));
+    const link = doc.querySelector(`#effects-results a[href="/glossary/guides/${slug}"]`);
+    expect(link?.textContent).toBe(`Counter guide · ${count} champions`);
+  });
+  it('links to both gaining and countering Unblockable without requiring an immunity record', () => {
+    const data = { ...sourceCardDetail(), effect: { ...effect, id: 913, name: 'Unblockable' } };
+    const doc = documentFor(renderToStaticMarkup(<GlossaryDetailView data={data}/>));
+    expect(doc.querySelector('a[href="/glossary/guides/unblockable"]')?.textContent).toBe('Counter guide');
+    expect(doc.querySelector('a[href="/glossary/guides/abilities-unblockable"]')?.textContent).toBe('Gains guide');
+  });
   it('uses recorded badges in the catalog and detail unless an admin supplies an override', () => {
     const recorded = { ...effect, iconUrl: 'https://storage.googleapis.com/champion-images/mcoc/glossary-icons/bleed.svg' };
     const catalog = <GlossaryCatalogView data={{ filters: normalizeGlossaryFilters({}), categories: [], allExamples: [],
@@ -282,6 +302,7 @@ describe('glossary rendered behavior', () => {
     expect(picker?.getAttribute('aria-expanded')).toBe('false');
     expect(picker?.getAttribute('aria-label')).toContain('Death counters, 6 effects');
     expect(doc.querySelector('#effects-results h2')?.textContent).toBe('Death Counters');
+    expect(doc.querySelector('#effects-results a[href^="/glossary/guides/"]')).toBeNull();
     expect(doc.querySelector('#effects-results h2')?.nextElementSibling?.textContent).toBe('50 effects matching “death”');
   });
   it('keeps category context and recovery links for unknown or empty results', () => {

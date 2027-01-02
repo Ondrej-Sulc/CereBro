@@ -102,6 +102,19 @@ describe('glossary read boundaries', () => {
     expect(data.categories).toMatchObject([{ ...category, _count: { abilities: 52 } }]);
     expect(data.categories[0].examples.map(example => example.id)).toEqual([1, 2, 3]);
   });
+  it('resolves a counter guide category against the local catalog and keeps numeric links canonical', async () => {
+    const category = { id: 117, name: 'Unblockable Counters', description: 'Block or prevent Unblockable.' };
+    db.abilityCategory.findMany.mockResolvedValue([category]);
+    db.ability.findMany.mockResolvedValue([
+      { ...effect, name: 'Steadfast', categories: [category] },
+      { ...effect, id: 8, name: 'Unblockable' },
+    ]);
+    const named = await loadEffectGlossary({ category: 'Unblockable Counters' });
+    expect(named.filters.category).toBe(117);
+    expect(named.results.rows.map(row => row.name)).toEqual(['Steadfast']);
+    expect(named).toEqual(await loadEffectGlossary({ category: '117' }));
+    expect((await loadEffectGlossary({ category: 'Unblockable' })).filters.category).toBeNull();
+  });
   it('takes preferred examples only from current members and fills gaps independently of the search', async () => {
     const dot = { id: 105, name: 'Damage Over Time (DoT)', description: null };
     const other = { id: 9, name: 'New category', description: null };

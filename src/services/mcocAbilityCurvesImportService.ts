@@ -1,4 +1,6 @@
 import { Prisma, PrismaClient } from '@prisma/client';
+import { readImportJson, requireUniqueKeys, validateImport } from './mcocImportValidation';
+import { z } from 'zod';
 import { createGameChampionMatcher, MatchResult } from './mcocGameStatsImportService';
 
 export type GameAbilityCurveRecord = {
@@ -46,16 +48,39 @@ export type McocAbilityCurvesImportReport = {
   };
 };
 
+const nonBlank = z.string().regex(/\S/);
+const curveSchema = z.looseObject({
+  curveId: nonBlank,
+  sourceCurveId: nonBlank,
+  // Replacement deletes signature curves, so no other kind can stand in for them.
+  kind: z.literal('signature'),
+  formula: nonBlank,
+  minSig: z.int32().nullish(),
+  maxSig: z.int32().nullish(),
+  params: z.record(z.string(), z.json()),
+});
+
+const abilityCurvesSchema = z.looseObject({
+  champions: z.array(z.looseObject({
+    gameId: nonBlank,
+    fullName: z.string(),
+    shortName: z.string().optional(),
+    curves: z.array(curveSchema),
+  })),
+});
+
+function validateAbilityCurves(data: unknown): GameAbilityCurvesFile {
+  const file = validateImport(abilityCurvesSchema, data, 'ability curves file');
+  requireUniqueKeys(file.champions.map(c => c.gameId), 'game ID');
+  return file;
+}
+
 export function parseMcocAbilityCurvesJson(text: string): GameAbilityCurvesFile {
-  const data = JSON.parse(text) as GameAbilityCurvesFile;
-  if (!data || typeof data !== 'object' || !Array.isArray(data.champions)) {
-    throw new Error('Invalid ability curves file: expected object with champions array');
-  }
-  return data;
+  return validateAbilityCurves(readImportJson(text, 'ability curves file'));
 }
 
 function countCurves(data: GameAbilityCurvesFile) {
-  return data.champions.reduce((count, champion) => count + (champion.curves?.length ?? 0), 0);
+  return data.champions.reduce((count, champion) => count + champion.curves.length, 0);
 }
 
 function formatMatchIssue(champion: GameAbilityCurveChampion, reason: string) {
@@ -100,9 +125,10 @@ function summarize(
 
 export async function importMcocAbilityCurves(
   prisma: PrismaClient,
-  data: GameAbilityCurvesFile,
+  input: GameAbilityCurvesFile,
   options: { write?: boolean } = {}
 ): Promise<McocAbilityCurvesImportReport> {
+  const data = validateAbilityCurves(input);
   const dbChampions = await prisma.champion.findMany({
     select: { id: true, name: true, shortName: true, gameId: true },
   });
@@ -117,6 +143,10 @@ export async function importMcocAbilityCurves(
     }));
   }
 
+  // Only matched champions participate in replacements. Unmatched and ambiguous
+  // candidates may reference the same curve as a playable champion.
+  const replacements = data.champions.filter(c => matches.get(c.gameId)?.status === 'matched');
+  requireUniqueKeys(replacements.flatMap(c => c.curves.map(curve => curve.curveId)), 'curve ID');
   const report = summarize(data, matches);
   if (!options.write) return report;
 
@@ -136,7 +166,7 @@ export async function importMcocAbilityCurves(
       });
       deletedCurves += deleted.count;
 
-      for (const curve of champion.curves ?? []) {
+      for (const curve of champion.curves) {
         await tx.championAbilityCurve.upsert({
           where: { curveId: curve.curveId },
           update: {

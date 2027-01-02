@@ -1,4 +1,5 @@
 import { PrismaClient } from '@prisma/client';
+import { ChampionImportError, readImportJson } from './mcocImportValidation';
 import { createGameChampionMatcher } from './mcocGameStatsImportService';
 
 export type GameTagEntry = {
@@ -41,9 +42,9 @@ const HERO_TIER_SUFFIXES = ['_mls', '_cm', '_un', '_rar', '_ep', '_leg', '_t6', 
 const GENDER_CATEGORY = 'Gender';
 
 function parseObject<T>(text: string, label: string): T {
-  const data = JSON.parse(text) as T;
+  const data = readImportJson(text, label) as T;
   if (!data || typeof data !== 'object' || Array.isArray(data)) {
-    throw new Error(`Invalid ${label}: expected a JSON object`);
+    throw new ChampionImportError(`Invalid ${label}: expected a JSON object`);
   }
   return data;
 }
@@ -51,7 +52,7 @@ function parseObject<T>(text: string, label: string): T {
 export function parseMcocGameTagsJson(text: string): GameTagsFile {
   const data = parseObject<GameTagsFile>(text, 'tags file');
   if (!data.tags || typeof data.tags !== 'object' || Array.isArray(data.tags)) {
-    throw new Error('Invalid tags file: expected a tags object');
+    throw new ChampionImportError('Invalid tags file: expected a tags object');
   }
   return data;
 }
@@ -82,6 +83,12 @@ export function buildGenderMapFromHeroTiers(heroTiersData: GameHeroTiersFile) {
   const countsByGameId = new Map<string, Map<'Male' | 'Female', number>>();
 
   for (const [tierId, tier] of Object.entries(heroTiersData)) {
+    if (!tier || (tier.size === undefined && tier.tags === undefined) ||
+        (tier.id !== undefined && typeof tier.id !== 'string') ||
+        (tier.size !== undefined && typeof tier.size !== 'string') ||
+        (tier.tags !== undefined && (!Array.isArray(tier.tags) || tier.tags.some(t => typeof t !== 'string')))) {
+      throw new ChampionImportError(`Invalid hero_tiers.json: expected a hero tier with size or tags at ${tierId}`);
+    }
     const gender = inferGenderFromTier(tier);
     if (!gender) continue;
     const gameId = splitHeroTierId(tier.id || tierId);
@@ -102,16 +109,48 @@ export function buildGenderMapFromHeroTiers(heroTiersData: GameHeroTiersFile) {
   return { genderByGameId, sourceGenderTiers: Object.keys(heroTiersData).length };
 }
 
-function dedupeChampions(champions: GameChampionTagsFile, dbGameIds: Set<string>) {
-  const deduped = new Map<string, GameChampionTagEntry>();
-  for (const champ of Object.values(champions)) {
+type ResolvedChampion = Pick<GameChampionTagEntry, 'id' | 'full_name'> & {
+  tags: { name: string; category: string }[];
+};
+
+// Each champion commits separately, so resolve the whole file before replacing any links.
+function resolveChampionTags(champions: GameChampionTagsFile, tagMap: Map<string, GameTagEntry>): ResolvedChampion[] {
+  return Object.entries(champions).map(([key, champ]) => {
+    if (!Array.isArray(champ?.champion_tags)) {
+      throw new ChampionImportError(`Invalid champion_display.json: ${key} must have a champion_tags array`);
+    }
+    if (typeof champ.full_name !== 'string' || (champ.id !== undefined && typeof champ.id !== 'string')) {
+      throw new ChampionImportError(`Invalid champion_display.json: ${key} must have a valid full_name and optional string id`);
+    }
+    const label = `${key} (${champ.full_name || champ.id || key})`;
+    const tags = champ.champion_tags.map(tagId => {
+      if (typeof tagId !== 'string' || !tagId.trim()) {
+        throw new ChampionImportError(`Invalid champion_display.json: ${label} has an invalid tag ID`);
+      }
+      const entry = tagMap.get(tagId);
+      if (!entry) {
+        throw new ChampionImportError(`${label} references unknown tag ID "${tagId}" in tags.json`);
+      }
+      const name = typeof entry.name === 'string' ? entry.name.replace(/\[[^\]]*\]/g, '').trim() : '';
+      if (!name || typeof entry.category_name !== 'string' || !entry.category_name.trim()) {
+        throw new ChampionImportError(`Invalid tags.json: ${label} references tag "${tagId}" without a valid name or category_name`);
+      }
+      return { name, category: entry.category_name };
+    });
+    return { id: champ.id, full_name: champ.full_name, tags };
+  });
+}
+
+function dedupeChampions(champions: ResolvedChampion[], dbGameIds: Set<string>) {
+  const deduped = new Map<string, ResolvedChampion>();
+  for (const champ of champions) {
     const existing = deduped.get(champ.full_name);
     const existingHasKnownGameId = !!existing?.id && dbGameIds.has(existing.id);
     const currentHasKnownGameId = !!champ.id && dbGameIds.has(champ.id);
     if (
       !existing ||
       (!existingHasKnownGameId && currentHasKnownGameId) ||
-      (existingHasKnownGameId === currentHasKnownGameId && champ.champion_tags.length > existing.champion_tags.length)
+      (existingHasKnownGameId === currentHasKnownGameId && champ.tags.length > existing.tags.length)
     ) {
       deduped.set(champ.full_name, champ);
     }
@@ -129,12 +168,13 @@ export async function importMcocGameTags(
   options: { write?: boolean; pruneUnusedTags?: boolean } = {}
 ): Promise<McocGameTagsImportReport> {
   const tagMap = new Map(Object.entries(input.tags.tags));
+  const champions = resolveChampionTags(input.champions, tagMap);
   const { genderByGameId, sourceGenderTiers } = buildGenderMapFromHeroTiers(input.heroTiers);
   const dbChampions = await prisma.champion.findMany({
     select: { id: true, name: true, shortName: true, gameId: true },
   });
   const dbGameIds = new Set(dbChampions.map(champion => champion.gameId).filter((id): id is string => !!id));
-  const dedupedChampions = dedupeChampions(input.champions, dbGameIds);
+  const dedupedChampions = dedupeChampions(champions, dbGameIds);
   const matchChampion = createGameChampionMatcher(dbChampions);
 
   let updated = 0;
@@ -166,14 +206,11 @@ export async function importMcocGameTags(
     if (options.write) {
       await prisma.$transaction(async tx => {
         const tagConnections: { id: number }[] = [];
-        for (const tagId of champ.champion_tags) {
-          const entry = tagMap.get(tagId);
-          if (!entry) continue;
-          const name = entry.name.replace(/\[[^\]]*\]/g, '').trim();
+        for (const tagData of champ.tags) {
           const tag = await tx.tag.upsert({
-            where: { name_category: { name, category: entry.category_name } },
+            where: { name_category: tagData },
             update: {},
-            create: { name, category: entry.category_name },
+            create: tagData,
           });
           tagConnections.push({ id: tag.id });
         }
@@ -214,7 +251,7 @@ export async function importMcocGameTags(
   }
 
   return {
-    sourceChampions: Object.keys(input.champions).length,
+    sourceChampions: champions.length,
     dedupedChampions: dedupedChampions.size,
     sourceTags: tagMap.size,
     sourceGenderTiers,

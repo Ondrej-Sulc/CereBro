@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server"
 import { revalidatePath, revalidateTag } from "next/cache"
 import { prisma } from "@/lib/prisma"
 import { requireBotAdmin } from "@/lib/auth-helpers"
+import { ChampionImportError } from "@cerebro/core/services/mcocImportValidation"
 import {
   importMcocGameStats,
   parseMcocGameStatsJson,
@@ -11,10 +12,17 @@ import { withRouteContext } from "@/lib/with-request-context"
 export const runtime = "nodejs"
 export const maxDuration = 120
 
-export const POST = withRouteContext(async (req: NextRequest) => {
+const handleImport = withRouteContext(async (req: NextRequest) => {
   try {
     await requireBotAdmin("MANAGE_CHAMPIONS")
+  } catch (error) {
+    if (error instanceof Error && error.message === "Unauthorized") {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 })
+    }
+    throw error
+  }
 
+  try {
     const contentLength = Number(req.headers.get("content-length") ?? 0)
     if (contentLength > 25 * 1024 * 1024) {
       return NextResponse.json({ error: "JSON file is too large" }, { status: 413 })
@@ -37,9 +45,14 @@ export const POST = withRouteContext(async (req: NextRequest) => {
     revalidateTag("champion-details-shared", "default")
     return NextResponse.json(report)
   } catch (error) {
-    return NextResponse.json(
-      { error: error instanceof Error ? error.message : "Import failed" },
-      { status: 500 }
-    )
+    if (error instanceof ChampionImportError) {
+      return NextResponse.json({ error: error.message }, { status: 400 })
+    }
+    throw error
   }
 })
+
+export async function POST(req: NextRequest) {
+  // Let withRouteContext report unexpected failures before sanitizing the response.
+  return handleImport(req).catch(() => NextResponse.json({ error: "Import failed" }, { status: 500 }))
+}

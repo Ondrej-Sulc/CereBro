@@ -34,7 +34,7 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
   }
   return {
     title: guide.effect + " counters · Effect guides | CereBro",
-    description: "Explore " + guide.effect + " immunities, resistances and synergy requirements in MCOC.",
+    description: guide.mechanics?.description ?? "Explore " + guide.effect + " immunities, resistances and synergy requirements in MCOC.",
   };
 }
 

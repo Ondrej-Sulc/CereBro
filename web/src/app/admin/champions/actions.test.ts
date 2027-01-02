@@ -8,9 +8,14 @@ vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidatePath, revalidateT
 vi.mock("@/lib/with-request-context", () => ({ withActionContext: (_name: string, handler: unknown) => handler }))
 vi.mock("@cerebro/core/services/openRouterService", () => ({ OpenRouterService: vi.fn() }))
 vi.mock("@/lib/ability-draft-service", () => ({ generateAbilityDraft: vi.fn(), saveAbilityDraft: vi.fn() }))
-vi.mock("@cerebro/core/services/mcocGameTagsImportService", () => ({ importMcocGameTags: vi.fn(), parseMcocChampionTagsJson: vi.fn(), parseMcocGameTagsJson: vi.fn(), parseMcocHeroTiersJson: vi.fn() }))
+vi.mock("@cerebro/core/services/mcocGameTagsImportService", async importOriginal => ({
+  ...await importOriginal<typeof import("@cerebro/core/services/mcocGameTagsImportService")>(),
+  importMcocGameTags: vi.fn(),
+}))
 
-import { updateChampionDetails } from "./actions"
+import { importMcocGameTags } from "@cerebro/core/services/mcocGameTagsImportService"
+import { ChampionImportError } from "@cerebro/core/services/mcocImportValidation"
+import { syncTagsFromGameData, updateChampionDetails } from "./actions"
 
 const details = { name: "Collector", shortName: "Collector", class: "COSMIC", obtainable: [] }
 
@@ -59,4 +64,52 @@ it("rejects invalid dates and missing champions without writing", async () => {
   mocks.findUnique.mockResolvedValue(null)
   await expect(updateChampionDetails(999, { ...details, releaseDate: null })).rejects.toThrow("Champion not found")
   expect(mocks.update).not.toHaveBeenCalled()
+})
+
+function tagFiles(tags = '{"tags":{}}') {
+  const form = new FormData()
+  form.set("champion_display", new File(["{}"], "champion_display.json"))
+  form.set("tags", new File([tags], "tags.json"))
+  form.set("hero_tiers", new File(["{}"], "hero_tiers.json"))
+  return form
+}
+
+it("returns tag file errors to the admin without writes or cache invalidation", async () => {
+  const missing = tagFiles()
+  missing.set("tags", "not a file")
+  expect(await syncTagsFromGameData(missing)).toEqual({ error: expect.stringContaining("tags.json") })
+  expect(await syncTagsFromGameData(tagFiles("{}"))).toEqual({ error: expect.stringMatching(/tags/i) })
+  expect(importMcocGameTags).not.toHaveBeenCalled()
+  expect(mocks.revalidatePath).not.toHaveBeenCalled()
+})
+
+it("returns the importer's validation message without flushing champion data", async () => {
+  const error = "Champion references unknown tag ID in tags.json"
+  vi.mocked(importMcocGameTags).mockRejectedValue(new ChampionImportError(error))
+  const key = "all-champions-fights-v1"
+  await getFromCache(key, 3600, async () => "Original")
+  expect(await syncTagsFromGameData(tagFiles())).toEqual({ error })
+  expect(await getFromCache(key, 3600, async () => "Reloaded")).toBe("Original")
+  expect(mocks.revalidatePath).not.toHaveBeenCalled()
+})
+
+it("propagates unexpected tag failures for server action reporting", async () => {
+  const failure = new Error("private database detail")
+  vi.mocked(importMcocGameTags).mockRejectedValue(failure)
+  await expect(syncTagsFromGameData(tagFiles())).rejects.toBe(failure)
+  expect(mocks.revalidatePath).not.toHaveBeenCalled()
+})
+
+it("returns the tag report and refreshes champion data after a successful sync", async () => {
+  const report = {
+    sourceChampions: 0, dedupedChampions: 0, sourceTags: 0, sourceGenderTiers: 0,
+    genderTagged: 0, genderMissing: 0, updated: 0, skipped: [], blocked: [], deletedTags: 0,
+  }
+  vi.mocked(importMcocGameTags).mockResolvedValue(report)
+  expect(await syncTagsFromGameData(tagFiles())).toEqual(report)
+  expect(mocks.ensureAdmin).toHaveBeenCalledWith("MANAGE_CHAMPIONS")
+  expect(importMcocGameTags).toHaveBeenCalledWith(expect.anything(), {
+    champions: {}, tags: { tags: {} }, heroTiers: {},
+  }, { write: true, pruneUnusedTags: true })
+  expect(mocks.revalidatePath).toHaveBeenCalledWith("/admin/champions")
 })

@@ -60,6 +60,21 @@ jobs:
       - name: Verify champion artwork fallbacks
         run: pnpm exec vitest run web/src/lib/championHelper.test.ts --maxWorkers=1
 
+      - name: Verify champion imports and data preservation in PostgreSQL
+        env:
+          CHAMPION_IMPORT_TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/cerebro_test_champion_imports
+        run: |
+          DATABASE_URL="$CHAMPION_IMPORT_TEST_DATABASE_URL" pnpm exec prisma db push --skip-generate
+          pnpm exec vitest run \
+            src/services/mcocImportValidation.test.ts src/services/mcocGameChampionMatcher.test.ts \
+            src/services/mcocAbilityCurvesImportService.test.ts src/services/mcocGameStatsImportService.test.ts \
+            src/services/mcocGameTagsImportService.test.ts src/services/mcocChampionImports.postgres.test.ts \
+            web/src/app/api/admin/champion-imports.test.ts web/src/app/admin/champions/actions.test.ts \
+            web/src/app/admin/champions/sync-tags-button.test.tsx --maxWorkers=1
+
+      - name: Verify effect guide posters and counter filters
+        run: pnpm exec vitest run web/src/app/glossary/guides web/src/app/effect-guides --maxWorkers=1
+
       - name: Verify champion data, UI and Discord rendering
         run: pnpm exec vitest run src/domain/champion-overview-summary.test.ts web/src/lib/champion-kit.test.ts web/src/lib/champion-kit-source-display.test.ts web/src/lib/champion-kit-synergy-bonus.test.ts web/src/lib/champion-synergy-display.test.ts 'web/src/app/champions/[slug]/champion-synergies-panel.test.ts' web/src/lib/roster-kit.test.ts web/src/lib/roster-kit-details.test.ts web/src/lib/roster-filtering.test.ts web/src/lib/alliance-roster-filtering.test.ts web/src/app/actions/alliance-roster.test.ts web/src/app/profile/roster/components/roster-filter-rules.test.ts web/src/components/champions/compact-effect-grid.test.ts web/src/lib/game-icon-url.test.ts 'web/src/app/api/game-icons/[family]/[file]/route.test.ts' web/src/app/profile/roster/components/quick-champion-dialog.test.ts src/commands/champion src/commands/search src/commands/glossary/effect.test.ts web/src/lib/effect-glossary.test.ts web/src/lib/data/effect-glossary.test.ts web/src/app/glossary/glossary-views.test.tsx web/src/app/glossary/glossary-category-picker.test.tsx web/src/app/glossary/glossary-search-form.test.tsx src/utils/errorHandler.test.ts --maxWorkers=1
 

@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { abilityGuides, guides } from "@/lib/data/effect-guides";
 import GuidesPage from "./page";
-import GuidePage from "../glossary/guides/[slug]/page";
+import GuidePage, { generateMetadata } from "../glossary/guides/[slug]/page";
 
 let root: Root;
 beforeEach(() => {
@@ -78,7 +78,7 @@ it("lists matching effects before champions and brings each matching champion to
   expect(links().slice(4).every(link => link.textContent?.includes("Shocker"))).toBe(true);
   expect(guide("concussion")?.textContent).toContain("Shocker");
   await search("Shuri");
-  expect(links()).toHaveLength(8);
+  expect(links()).toHaveLength(10);
   expect(links().every(link => link.querySelector("img[title]")?.getAttribute("title") === "Shuri")).toBe(true);
   expect(guide("abilities-shock")?.textContent).toContain("Shuri");
   await search("mbaku");
@@ -102,9 +102,23 @@ it("can switch to Gains before hydration while keeping the search and sort", asy
   expect(Object.fromEntries(new FormData(gains.form!, gains))).toEqual({ q: "Shuri", type: "gains", sort: "name" });
 });
 
+it("finds both sides of Unblockable and keeps the counter visible when searching for Kushala", async () => {
+  await visit({ q: "unblockable" });
+  expect(links()).toEqual([guide("abilities-unblockable"), guide("unblockable")]);
+  expect(guide("abilities-unblockable")?.textContent).toMatch(/Gains.*124 champions/);
+  expect(guide("unblockable")?.textContent).toMatch(/Counters.*38 champions/);
+  await choose("Counters");
+  expect(links()).toEqual([guide("unblockable")]);
+  await search("Kushala");
+  expect(guide("unblockable")?.querySelector("img[title]")?.getAttribute("title")).toBe("Kushala");
+  const metadata = await generateMetadata({ params: Promise.resolve({ slug: "unblockable" }), searchParams: Promise.resolve({}) });
+  expect(metadata.description).toMatch(/block Unblockable attacks/);
+  expect(metadata.description).not.toMatch(/immunit|resistance/i);
+});
+
 it("filters by guide type without losing the search", async () => {
   await visit({ type: "counters" });
-  expect(links()).toHaveLength(70);
+  expect(links()).toHaveLength(75);
   expect(guide("shock")).toBeDefined();
   expect(guide("abilities-shock")).toBeUndefined();
   await choose("Inflicts");
@@ -149,7 +163,8 @@ it("includes the new Gains guides even when only a few champions gain the effect
 it("can browse by champion count or alphabetically within a guide type", async () => {
   await visit();
   await choose("Counters");
-  expect(links()[0]).toBe(guide("bleed"));
+  expect(links()[0]).toBe(guide("evade"));
+  expect(links()[0].textContent).toContain("131 champions");
   const sort = document.querySelector<HTMLSelectElement>('select[aria-label="Sort guides"]')!;
   expect(sort).not.toBeNull();
   await act(async () => {

@@ -1,4 +1,6 @@
 import { PrismaClient } from '@prisma/client';
+import { z } from 'zod';
+import { ChampionImportError, readImportJson, requireUniqueKeys, validateImport } from './mcocImportValidation';
 import { auditTeamRatings } from '../domain/team-rating-coverage';
 import { normalizeChampionName } from '../utils/championHelper';
 
@@ -9,50 +11,57 @@ export type ChampionRecord = {
   gameId: string | null;
 };
 
-export type GameStatsFile = {
-  metadata?: {
-    schemaVersion?: number;
-    generatedAt?: string;
-  };
-  champions: GameChampion[];
-};
+const optionalInt = z.int32().nullish();
+const nonBlank = z.string().regex(/\S/);
+const rankSchema = z.looseObject({
+  rank: z.int32().positive(),
+  level: optionalInt,
+  challengeRating: z.int32(),
+  health: optionalInt,
+  attack: optionalInt,
+  healthRating: optionalInt,
+  attackRating: optionalInt,
+  prestige: optionalInt,
+  armorRating: optionalInt,
+  armorPenetration: optionalInt,
+  criticalRating: optionalInt,
+  criticalResistance: optionalInt,
+  criticalDamageRating: optionalInt,
+  blockProficiency: optionalInt,
+  blockPenetration: optionalInt,
+  specialDamageMultiplier: z.number().nullish(),
+  energyResistance: optionalInt,
+  physicalResistance: optionalInt,
+  baseAbilityIds: z.array(nonBlank).optional(),
+  sigAbilityIds: z.array(nonBlank).optional(),
+});
 
-export type GameChampion = {
-  gameId: string;
-  gameFullName: string;
-  gameShortName: string;
-  tiers: GameTier[];
-};
+const tierSchema = z.looseObject({
+  tierId: nonBlank,
+  rarity: optionalInt,
+  rarityLabel: z.string().nullish(),
+  ranks: z.array(rankSchema),
+});
 
-export type GameTier = {
-  tierId: string;
-  rarity?: number | null;
-  rarityLabel?: string | null;
-  ranks: GameRank[];
-};
+const championSchema = z.looseObject({
+  gameId: nonBlank,
+  gameFullName: z.string(),
+  gameShortName: z.string(),
+  tiers: z.array(tierSchema),
+});
 
-export type GameRank = {
-  rank: number;
-  level?: number | null;
-  challengeRating: number;
-  health?: number | null;
-  attack?: number | null;
-  healthRating?: number | null;
-  attackRating?: number | null;
-  prestige?: number | null;
-  armorRating?: number | null;
-  armorPenetration?: number | null;
-  criticalRating?: number | null;
-  criticalResistance?: number | null;
-  criticalDamageRating?: number | null;
-  blockProficiency?: number | null;
-  blockPenetration?: number | null;
-  specialDamageMultiplier?: number | null;
-  energyResistance?: number | null;
-  physicalResistance?: number | null;
-  baseAbilityIds?: string[];
-  sigAbilityIds?: string[];
-};
+const gameStatsSchema = z.looseObject({
+  metadata: z.looseObject({
+    schemaVersion: z.number().optional(),
+    generatedAt: z.string().optional(),
+  }).optional(),
+  champions: z.array(championSchema),
+});
+
+export type GameRank = z.infer<typeof rankSchema>;
+export type GameTier = z.infer<typeof tierSchema>;
+export type GameChampion = z.infer<typeof championSchema>;
+export type GameStatsFile = z.infer<typeof gameStatsSchema>;
 
 export type MatchResult =
   | { status: 'matched'; champion: ChampionRecord; method: string }
@@ -118,12 +127,19 @@ const SUFFIX_RARITY: Record<string, number> = {
   mls: 1,
 };
 
-export function parseMcocGameStatsJson(text: string): GameStatsFile {
-  const data = JSON.parse(text) as GameStatsFile;
-  if (!Array.isArray(data.champions)) {
-    throw new Error('Invalid game stats file: expected champions array');
+function validateGameStats(data: unknown): GameStatsFile {
+  const file = validateImport(gameStatsSchema, data, 'game stats file');
+  requireUniqueKeys(file.champions.map(c => c.gameId), 'game ID');
+  const tiers = file.champions.flatMap(c => c.tiers);
+  requireUniqueKeys(tiers.map(tier => tier.tierId), 'tier ID');
+  for (const tier of tiers) {
+    requireUniqueKeys(tier.ranks.map(r => r.rank), `rank in ${tier.tierId}`);
   }
-  return data;
+  return file;
+}
+
+export function parseMcocGameStatsJson(text: string): GameStatsFile {
+  return validateGameStats(readImportJson(text, 'game stats file'));
 }
 
 function strictNameKey(name: string): string {
@@ -154,7 +170,8 @@ function addIndex(
 function pickIndexed(
   index: Map<string, ChampionRecord[]>,
   key: string,
-  method: string
+  method: string,
+  gameId: string
 ): MatchResult | null {
   const candidates = index.get(key);
   if (!candidates?.length) return null;
@@ -165,7 +182,15 @@ function pickIndexed(
       candidates: [...candidates],
     };
   }
-  return { status: 'matched', champion: candidates[0], method };
+  const [champion] = candidates;
+  if (champion.gameId !== null && champion.gameId !== gameId) {
+    return {
+      status: 'conflict',
+      reason: `matched champion already has gameId ${champion.gameId}`,
+      champion,
+    };
+  }
+  return { status: 'matched', champion, method };
 }
 
 function buildIndexes(champions: ChampionRecord[]) {
@@ -199,7 +224,7 @@ function matchChampion(
 
   const manualName = manualGameIdToChampionName[gameChampion.gameId];
   if (manualName) {
-    const manualMatch = pickIndexed(indexes.byCanonicalName, strictNameKey(manualName), 'manual');
+    const manualMatch = pickIndexed(indexes.byCanonicalName, strictNameKey(manualName), 'manual', gameChampion.gameId);
     if (manualMatch) return manualMatch;
   }
 
@@ -212,15 +237,8 @@ function matchChampion(
 
   for (const key of candidateKeys) {
     const match =
-      pickIndexed(indexes.byStrictName, key, 'name') ??
-      pickIndexed(indexes.byLooseName, key, 'looseName');
-    if (match?.status === 'matched' && match.champion.gameId && match.champion.gameId !== gameChampion.gameId) {
-      return {
-        status: 'conflict',
-        reason: `matched champion already has gameId ${match.champion.gameId}`,
-        champion: match.champion,
-      };
-    }
+      pickIndexed(indexes.byStrictName, key, 'name', gameChampion.gameId) ??
+      pickIndexed(indexes.byLooseName, key, 'looseName', gameChampion.gameId);
     if (match) return match;
   }
 
@@ -279,7 +297,7 @@ function summarizeReport(
 
     if (match.status === 'matched') {
       methodCounts.set(match.method, (methodCounts.get(match.method) ?? 0) + 1);
-      if (!match.champion.gameId) {
+      if (match.champion.gameId === null && champion.tiers.some(tier => tier.ranks.length > 0)) {
         gameIdsToSet.push(`${champion.gameId} -> ${match.champion.name}`);
       }
 
@@ -334,6 +352,29 @@ function summarizeReport(
   };
 }
 
+// Static rank data can be useful even when all runtime captures are missing.
+const emptyRank = {
+  level: null,
+  challengeRating: 0,
+  health: null,
+  attack: null,
+  healthRating: null,
+  attackRating: null,
+  prestige: null,
+  armorRating: null,
+  armorPenetration: null,
+  criticalRating: null,
+  criticalResistance: null,
+  criticalDamageRating: null,
+  blockProficiency: null,
+  blockPenetration: null,
+  specialDamageMultiplier: null,
+  energyResistance: null,
+  physicalResistance: null,
+  baseAbilityIds: { isEmpty: true },
+  sigAbilityIds: { isEmpty: true },
+};
+
 async function writeImport(
   prisma: PrismaClient,
   data: GameStatsFile,
@@ -341,22 +382,24 @@ async function writeImport(
 ) {
   let updatedChampions = 0;
   let upsertedStats = 0;
-  let deletedStaleNullStats = 0;
   const importedKeys = new Set<string>();
+  const importedTierOwners = new Map<string, number>();
 
   for (const gameChampion of data.champions) {
     const match = matches.get(gameChampion.gameId);
-    if (match?.status !== 'matched') continue;
+    if (match?.status !== 'matched' || !gameChampion.tiers.some(tier => tier.ranks.length > 0)) continue;
 
-    if (match.champion.gameId !== gameChampion.gameId) {
+    if (match.champion.gameId === null) {
       await prisma.champion.update({
-        where: { id: match.champion.id },
+        where: { id: match.champion.id, AND: { gameId: null } },
         data: { gameId: gameChampion.gameId },
       });
       updatedChampions++;
     }
 
     for (const tier of gameChampion.tiers) {
+      if (!tier.ranks.length) continue;
+      importedTierOwners.set(tier.tierId, match.champion.id);
       for (const rank of tier.ranks) {
         importedKeys.add(`${tier.tierId}:${rank.rank}`);
         await prisma.championStats.upsert({
@@ -366,29 +409,30 @@ async function writeImport(
               rank: rank.rank,
             },
           },
+          // Preserve omitted fields from earlier imports. Explicit empty lists still clear IDs.
           update: {
             championId: match.champion.id,
-            rarity: tier.rarity ?? null,
-            rarityLabel: tier.rarityLabel ?? null,
-            level: rank.level ?? null,
+            rarity: tier.rarity,
+            rarityLabel: tier.rarityLabel,
+            level: rank.level,
             challengeRating: rank.challengeRating,
             health: rank.health ?? undefined,
             attack: rank.attack ?? undefined,
             healthRating: rank.healthRating ?? undefined,
             attackRating: rank.attackRating ?? undefined,
             prestige: rank.prestige ?? undefined,
-            armorRating: rank.armorRating ?? null,
-            armorPenetration: rank.armorPenetration ?? null,
-            criticalRating: rank.criticalRating ?? null,
-            criticalResistance: rank.criticalResistance ?? null,
-            criticalDamageRating: rank.criticalDamageRating ?? null,
-            blockProficiency: rank.blockProficiency ?? null,
-            blockPenetration: rank.blockPenetration ?? null,
-            specialDamageMultiplier: rank.specialDamageMultiplier ?? null,
-            energyResistance: rank.energyResistance ?? null,
-            physicalResistance: rank.physicalResistance ?? null,
-            baseAbilityIds: rank.baseAbilityIds ?? [],
-            sigAbilityIds: rank.sigAbilityIds ?? [],
+            armorRating: rank.armorRating,
+            armorPenetration: rank.armorPenetration,
+            criticalRating: rank.criticalRating,
+            criticalResistance: rank.criticalResistance,
+            criticalDamageRating: rank.criticalDamageRating,
+            blockProficiency: rank.blockProficiency,
+            blockPenetration: rank.blockPenetration,
+            specialDamageMultiplier: rank.specialDamageMultiplier,
+            energyResistance: rank.energyResistance,
+            physicalResistance: rank.physicalResistance,
+            baseAbilityIds: rank.baseAbilityIds,
+            sigAbilityIds: rank.sigAbilityIds,
           },
           create: {
             championId: match.champion.id,
@@ -422,16 +466,30 @@ async function writeImport(
     }
   }
 
-  const staleNullRows = await prisma.championStats.findMany({
+  const deletedStaleNullStats = await pruneEmptyRanks(prisma, importedTierOwners, importedKeys);
+  return { updatedChampions, upsertedStats, deletedStaleNullStats };
+}
+
+async function pruneEmptyRanks(
+  prisma: PrismaClient,
+  importedTierOwners: Map<string, number>,
+  importedKeys: Set<string>
+) {
+  if (!importedTierOwners.size) return 0;
+
+  const emptyRows = await prisma.championStats.findMany({
     where: {
-      health: null,
-      attack: null,
-      healthRating: null,
-      attackRating: null,
-      prestige: null,
+      ...emptyRank,
+      tierId: { in: [...importedTierOwners.keys()] },
     },
-    select: { id: true, championId: true, tierId: true, rank: true },
+    select: { id: true, championId: true, tierId: true, rank: true, rarity: true },
   });
+  const staleNullRows = emptyRows.filter(row =>
+    importedTierOwners.get(row.tierId) === row.championId &&
+    !importedKeys.has(`${row.tierId}:${row.rank}`)
+  );
+  if (!staleNullRows.length) return 0;
+
   const staleChampionIds = [...new Set(staleNullRows.map(row => row.championId))];
   const prestigeRows = await prisma.championPrestige.findMany({
     where: { championId: { in: staleChampionIds } },
@@ -440,32 +498,31 @@ async function writeImport(
   const prestigeKeys = new Set(
     prestigeRows.map(row => `${row.championId}:${row.rarity}:${row.rank}`)
   );
-  const staleIds = staleNullRows
-    .filter(row => {
-      if (importedKeys.has(`${row.tierId}:${row.rank}`)) return false;
-      const raritySuffix = row.tierId.match(/_(un|rar|ep|leg|t6|t7|mls)$/)?.[1];
-      const rarity = raritySuffix ? SUFFIX_RARITY[raritySuffix] : null;
-      if (rarity && prestigeKeys.has(`${row.championId}:${rarity}:${row.rank}`)) return false;
-      return true;
-    })
-    .map(row => row.id);
+  const staleRows = staleNullRows.filter(row => {
+    const raritySuffix = row.tierId.match(/_(un|rar|ep|leg|t6|t7|mls)$/)?.[1];
+    const suffixRarity = raritySuffix ? SUFFIX_RARITY[raritySuffix] : null;
+    if (row.rarity != null && suffixRarity != null && row.rarity !== suffixRarity) return false;
+    const rarity = row.rarity ?? suffixRarity;
+    return rarity != null && !prestigeKeys.has(`${row.championId}:${rarity}:${row.rank}`);
+  });
 
-  for (let index = 0; index < staleIds.length; index += 1000) {
-    const ids = staleIds.slice(index, index + 1000);
+  // Recheck identity and emptiness in case another import changed a candidate.
+  let deleted = 0;
+  for (let index = 0; index < staleRows.length; index += 100) {
     const result = await prisma.championStats.deleteMany({
-      where: { id: { in: ids } },
+      where: { ...emptyRank, OR: staleRows.slice(index, index + 100) },
     });
-    deletedStaleNullStats += result.count;
+    deleted += result.count;
   }
-
-  return { updatedChampions, upsertedStats, deletedStaleNullStats };
+  return deleted;
 }
 
 export async function importMcocGameStats(
   prisma: PrismaClient,
-  data: GameStatsFile,
+  input: GameStatsFile,
   options: { write?: boolean } = {}
 ): Promise<McocGameStatsImportReport> {
+  const data = validateGameStats(input);
   const champions = await prisma.champion.findMany({
     select: { id: true, name: true, shortName: true, gameId: true, isPlayable: true, obtainable: true },
   });
@@ -481,7 +538,7 @@ export async function importMcocGameStats(
   if (!options.write) return report;
 
   if (!report.canWrite) {
-    throw new Error('Refusing to write while ambiguous or conflicting champions remain.');
+    throw new ChampionImportError('Refusing to write while ambiguous or conflicting champions remain.');
   }
 
   report.written = await writeImport(prisma, data, matches);

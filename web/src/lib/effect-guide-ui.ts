@@ -8,6 +8,15 @@ type Filters = { query: string; mode: typeof guideTypes[number]; sort?: "name" |
 // Keep punctuation and spacing optional in both the library and the reader.
 export const guideSearchKey = (value: string) => value.toLowerCase().replace(/[\s'’().-]/g, "");
 
+// Both the portrait rail and the counter key use the same downloaded 1080 × 1920 image.
+export function posterCrop(slug: string, left: number, top: number, side: number) {
+  return {
+    backgroundImage: 'url("/effect-guides/' + slug + '.webp")',
+    backgroundSize: (1080 / side) * 100 + '% auto',
+    backgroundPosition: (left / (1080 - side)) * 100 + '% ' + (top / (1920 - side)) * 100 + '%',
+  };
+}
+
 export function readGuideFilters({ q, type, sort }: GuideParams): Required<Filters> {
   return {
     query: typeof q === "string" ? q.slice(0, 100) : "",
